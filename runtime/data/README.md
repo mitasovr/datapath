@@ -1,0 +1,34 @@
+# Datapath data runtime
+
+This directory contains the shared Hasura and Steampipe runtime. Resources do not contain Compose or Docker configuration. They declare plugins, connections, SQL preparation, and Hasura subgraphs; the compiler combines all project resources into one runtime input tree.
+
+The default example uses the credential-free Hacker News Steampipe plugin.
+
+## Compile configuration only
+
+```sh
+python3 runtime/data/scripts/manage.py compile
+```
+
+Generated configuration is written to `runtime/data/.runtime` and is ignored by Git.
+
+## Start
+
+```sh
+python3 runtime/data/scripts/manage.py start
+```
+
+The command creates local passwords on first use, compiles all declared resources, starts one shared Steampipe service, creates SQL views, introspects them through Hasura NDC PostgreSQL, combines resource subgraphs into one OpenDD document, and starts Hasura GraphQL Engine.
+
+GraphQL is available at `http://127.0.0.1:3281/graphql`.
+
+Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `dashboard` resource, `hackernews` scope, and `hackernews_top` model expose `dashboard__hackernews__hackernews_top`. Generated GraphQL types use the same namespace with PascalCase segments. Object fields such as `title` and `score` keep their source names.
+
+## Stop or inspect
+
+```sh
+python3 runtime/data/scripts/manage.py status
+python3 runtime/data/scripts/manage.py stop
+```
+
+Pass another project explicitly with `--project /absolute/path/to/.datapath`.
