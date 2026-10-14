@@ -5,6 +5,8 @@ import argparse
 import os
 import json
 import secrets
+import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -34,7 +36,7 @@ def ensure_environment(state, env_file):
     env_file.write_text(
         "STEAMPIPE_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
         "NDC_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
-        "DATAPATH_GRAPHQL_PORT=3281\n"
+        "DATAPATH_GRAPHQL_PORT=" + os.environ.get("DATAPATH_GRAPHQL_PORT", "3281") + "\n"
         "STEAMPIPE_LOG_LEVEL=error\n"
         "STEAMPIPE_CACHE_MAX_TTL=300\n"
     )
@@ -57,17 +59,48 @@ def environment_values(env_file):
     return values
 
 
-def compile_resources(project: Path, compiled: Path):
-    run(
-        [
-            sys.executable,
-            str(RUNTIME / "scripts/compile_resources.py"),
-            "--project",
-            str(project),
-            "--output",
-            str(compiled),
-        ]
-    )
+def set_environment_value(env_file, key, value):
+    values = environment_values(env_file)
+    values[key] = str(value)
+    temporary = env_file.with_suffix(".env.tmp")
+    temporary.write_text("".join(f"{name}={item}\n" for name, item in values.items()))
+    temporary.replace(env_file)
+    env_file.chmod(0o600)
+
+
+def available_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def configure_port(state, port):
+    if not 1 <= port <= 65535:
+        raise ValueError("Port must be between 1 and 65535")
+    env_file = state / "runtime.env"
+    ensure_environment(state, env_file)
+    set_environment_value(env_file, "DATAPATH_GRAPHQL_PORT", port)
+    return env_file
+
+
+def runtime_context(state, instance):
+    env_file = state / "runtime.env"
+    ensure_environment(state, env_file)
+    environment = os.environ.copy()
+    environment["DATAPATH_STATE_DIR"] = str(state)
+    return env_file, environment, compose_command(env_file, instance)
+
+
+def compile_resources(projects: list[Path], compiled: Path):
+    command = [
+        sys.executable,
+        str(RUNTIME / "scripts/compile_resources.py"),
+        "--output",
+        str(compiled),
+    ]
+    for project in projects:
+        command.extend(["--project", str(project)])
+    run(command)
 
 
 def build_metadata(compose, state, environment):
@@ -132,27 +165,130 @@ def smoke_test(env_file):
     raise RuntimeError(f"GraphQL smoke test failed: {last_result}")
 
 
+def start_runtime(projects, state, instance, *, compile=True, prepare_images=None):
+    env_file, environment, compose = runtime_context(state, instance)
+    if compile:
+        compile_resources(projects, state / "compiled")
+    print("Building and starting the shared Steampipe service...")
+    if prepare_images == "build":
+        run(compose + ["build", "steampipe", "gateway"], environment=environment)
+    elif prepare_images == "pull":
+        run(compose + ["pull", "steampipe", "gateway"], environment=environment)
+    run(
+        compose + [
+            "up", "-d", "--force-recreate", "--remove-orphans", "--wait",
+            "--wait-timeout", "180", "steampipe",
+        ],
+        environment=environment,
+    )
+    print("Introspecting the compiled SQL surface through the Hasura PostgreSQL connector...")
+    build_metadata(compose, state, environment)
+    print("Starting Hasura GraphQL Engine and gateway...")
+    run(
+        compose + [
+            "up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90",
+            "connector", "engine", "gateway",
+        ],
+        environment=environment,
+    )
+    smoke_test(env_file)
+    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
+    print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
+
+
+def stop_runtime(state, instance, action="stop"):
+    _env_file, environment, compose = runtime_context(state, instance)
+    run(compose + [action], environment=environment)
+
+
+def remove_tree(path):
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def promote_runtime(projects, state, instance):
+    candidate = state.parent / f".{state.name}-candidate"
+    candidate_instance = f"{instance}-candidate"
+    if (candidate / "runtime.env").exists():
+        try:
+            stop_runtime(candidate, candidate_instance, "down")
+        except RuntimeError:
+            pass
+    remove_tree(candidate)
+    candidate_env, _candidate_environment, _candidate_compose = runtime_context(
+        candidate, candidate_instance
+    )
+    set_environment_value(candidate_env, "DATAPATH_GRAPHQL_PORT", available_port())
+
+    try:
+        print("Starting isolated candidate runtime...")
+        start_runtime(projects, candidate, candidate_instance)
+        stop_runtime(candidate, candidate_instance, "down")
+    except Exception:
+        try:
+            stop_runtime(candidate, candidate_instance, "down")
+        except RuntimeError:
+            pass
+        raise
+
+    backup = state / ".promotion-backup"
+    remove_tree(backup)
+    backup.mkdir(parents=True)
+    promoted_names = ("compiled", "connector", "engine")
+    print("Candidate passed health checks; promoting it to the active runtime...")
+    stop_runtime(state, instance)
+    swapped = []
+    try:
+        for name in promoted_names:
+            active_path = state / name
+            if active_path.exists():
+                active_path.replace(backup / name)
+            swapped.append(name)
+            (candidate / name).replace(active_path)
+        start_runtime(projects, state, instance, compile=False)
+    except Exception as promotion_error:
+        print("Active runtime failed after promotion; restoring the previous snapshot...", file=sys.stderr)
+        try:
+            stop_runtime(state, instance)
+        except RuntimeError:
+            pass
+        for name in swapped:
+            remove_tree(state / name)
+            previous = backup / name
+            if previous.exists():
+                previous.replace(state / name)
+        start_runtime(projects, state, instance, compile=False)
+        raise RuntimeError("Candidate promotion failed; previous runtime was restored") from promotion_error
+    remove_tree(backup)
+    remove_tree(candidate)
+    print("Candidate runtime promoted successfully.")
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["compile", "start", "stop", "status"])
     parser.add_argument(
-        "--project",
-        type=Path,
-        default=REPOSITORY / "examples/ui-vega/.datapath",
+        "action",
+        choices=["compile", "start", "promote", "stop", "status", "logs", "config-port"],
     )
+    parser.add_argument("--project", type=Path, action="append")
     parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
     parser.add_argument("--instance", default="local")
     parser.add_argument("--build-images", action="store_true")
+    parser.add_argument("--service", choices=["steampipe", "connector", "engine", "gateway"])
+    parser.add_argument("--follow", action="store_true")
+    parser.add_argument("--tail", type=int, default=200)
+    parser.add_argument("--port", type=int)
     args = parser.parse_args()
-    project = args.project.resolve()
+    projects = [project.resolve() for project in (args.project or [REPOSITORY / "examples/ui-vega/.datapath"])]
     state = args.state.resolve()
-    compiled = state / "compiled"
-    env_file = state / "runtime.env"
+    env_file, environment, compose = runtime_context(state, args.instance)
 
-    ensure_environment(state, env_file)
-    environment = os.environ.copy()
-    environment["DATAPATH_STATE_DIR"] = str(state)
-    compose = compose_command(env_file, args.instance)
+    if args.action == "config-port":
+        if args.port is None:
+            raise ValueError("config-port requires --port")
+        configure_port(state, args.port)
+        print(f"GraphQL and UI port for instance {args.instance} is now {args.port}.")
+        return
 
     if args.action == "stop":
         run(compose + ["stop"], environment=environment)
@@ -160,25 +296,34 @@ def main():
         return
     if args.action == "status":
         run(compose + ["ps"], environment=environment)
+        port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
+        print(f"Endpoint: http://127.0.0.1:{port}")
+        return
+    if args.action == "logs":
+        if args.tail < 0:
+            raise ValueError("--tail must be zero or greater")
+        command = compose + ["logs", "--tail", str(args.tail)]
+        if args.follow:
+            command.append("--follow")
+        if args.service:
+            command.append(args.service)
+        run(command, environment=environment)
         return
 
-    compile_resources(project, compiled)
+    if args.action == "promote":
+        promote_runtime(projects, state, args.instance)
+        return
+
+    compile_resources(projects, state / "compiled")
     if args.action == "compile":
         return
-
-    print("Building and starting the shared Steampipe service...")
-    if args.build_images:
-        run(compose + ["build", "steampipe", "gateway"], environment=environment)
-    else:
-        run(compose + ["pull", "steampipe", "gateway"], environment=environment)
-    run(compose + ["up", "-d", "--force-recreate", "--remove-orphans", "--wait", "--wait-timeout", "180", "steampipe"], environment=environment)
-    print("Introspecting the compiled SQL surface through the Hasura PostgreSQL connector...")
-    build_metadata(compose, state, environment)
-    print("Starting Hasura GraphQL Engine and gateway...")
-    run(compose + ["up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90", "connector", "engine", "gateway"], environment=environment)
-    smoke_test(env_file)
-    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
-    print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
+    start_runtime(
+        projects,
+        state,
+        args.instance,
+        compile=False,
+        prepare_images="build" if args.build_images else "pull",
+    )
 
 
 if __name__ == "__main__":

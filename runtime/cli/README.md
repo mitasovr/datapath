@@ -47,6 +47,55 @@ Instance state is stored outside the source project. On macOS the default is
 
 `start` uses the released Docker images selected by `DATAPATH_VERSION` and
 `DATAPATH_IMAGE_NAMESPACE`. `dev` builds the images from the current checkout.
+When the CLI runs directly from a Git checkout, `start` and `restart` build and
+use the local `dev` images instead of attempting to pull an unpublished release.
+
+## Runtime operations
+
+```sh
+datapath restart --instance local
+datapath logs --instance local
+datapath logs gateway --tail 100 --instance local
+datapath logs steampipe --follow --instance local
+datapath config get port --instance local
+datapath config set port 4280 --instance local
+datapath restart --instance local
+```
+
+`restart` validates and compiles every registered source, recreates the runtime,
+checks GraphQL, and restarts the source watcher. `logs` accepts an optional
+service and supports bounded output or follow mode. Port configuration is stored
+in the protected instance `runtime.env`; changing it requires a start or restart.
+`status` prints both the endpoint and source watcher state.
+
+## Project sources
+
+One instance can compose resources from multiple repositories:
+
+```sh
+datapath source add /path/to/first-repository --watch --instance local
+datapath source add /path/to/second/.datapath --instance local
+datapath source list --instance local
+datapath source status --instance local
+datapath source remove project-id --instance local
+datapath start --instance local
+```
+
+`source add` accepts either a repository containing `.datapath` or the
+`.datapath` directory itself. It validates the project before atomically updating
+the instance registry. `source status --json` reports validity, Git revision,
+watch mode, and diagnostic counts. When `start` runs, watched sources are
+monitored by a background supervisor. A valid change is built and tested in an
+isolated candidate runtime before a rolling restart promotes it to the active
+instance. Invalid changes preserve the previous runtime and appear in
+`source status --json`. If the promoted runtime fails its final health check, the
+previous state is restored and restarted.
+
+When sources are registered, `start` compiles all of them into one snapshot and
+rejects identity conflicts. With no registered sources, `--project` remains the
+single-project fallback. See
+[`docs/09-source-lifecycle.md`](../../docs/09-source-lifecycle.md) for the full
+lifecycle contract.
 
 ## Contracts
 

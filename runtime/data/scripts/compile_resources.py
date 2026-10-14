@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 
@@ -99,6 +100,7 @@ def compile_project(project_directory: Path, output_directory: Path):
     sql_files = []
     resource_index = []
     frontend_resources = []
+    resource_ids = set()
 
     for resource_ref in manifest["resources"]:
         if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
@@ -109,6 +111,9 @@ def compile_project(project_directory: Path, output_directory: Path):
         index = read_json(resource_directory / "index.json")
         resource_id = index.get("id")
         require_identifier(resource_id, "Resource id")
+        if resource_id in resource_ids:
+            raise ValueError(f"Duplicate resource id across projects: {resource_id}")
+        resource_ids.add(resource_id)
         resource_index.append({"id": resource_id, "path": resource_ref["path"]})
         if index.get("interfaces"):
             frontend_resources.append(compile_frontend_resource(resource_directory, index))
@@ -211,13 +216,59 @@ def compile_project(project_directory: Path, output_directory: Path):
     (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
 
 
+def compile_projects(project_directories: list[Path], output_directory: Path):
+    projects = [path.resolve() for path in project_directories]
+    if not projects:
+        raise ValueError("At least one project is required")
+    with tempfile.TemporaryDirectory(prefix="datapath-sources-") as temporary:
+        aggregate = Path(temporary) / ".datapath"
+        aggregate.mkdir()
+        resources = []
+        project_ids = set()
+        for project in projects:
+            manifest = read_json(project / "project.json")
+            project_id = manifest.get("id")
+            if not isinstance(project_id, str) or not project_id:
+                raise ValueError(f"Project has no valid id: {project}")
+            if project_id in project_ids:
+                raise ValueError(f"Duplicate project id across sources: {project_id}")
+            project_ids.add(project_id)
+            for position, resource_ref in enumerate(manifest.get("resources", [])):
+                if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
+                    raise ValueError(f"Invalid resource entry in project {project_id}")
+                source = (project / resource_ref["path"]).resolve()
+                if source != project and project not in source.parents:
+                    raise ValueError(f"Resource path escapes project {project_id}: {resource_ref['path']}")
+                destination = aggregate / "resources" / project_id / str(position)
+                shutil.copytree(source, destination)
+                resources.append({"path": str(destination.relative_to(aggregate))})
+        (aggregate / "project.json").write_text(
+            json.dumps({"version": 1, "id": "runtime_snapshot", "resources": resources}, indent=2)
+            + "\n"
+        )
+        candidate = output_directory.parent / f".{output_directory.name}.candidate"
+        backup = output_directory.parent / f".{output_directory.name}.previous"
+        shutil.rmtree(candidate, ignore_errors=True)
+        shutil.rmtree(backup, ignore_errors=True)
+        compile_project(aggregate, candidate)
+        if output_directory.exists():
+            output_directory.replace(backup)
+        try:
+            candidate.replace(output_directory)
+        except Exception:
+            if backup.exists() and not output_directory.exists():
+                backup.replace(output_directory)
+            raise
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--project", required=True, type=Path)
+    parser.add_argument("--project", required=True, type=Path, action="append")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    compile_project(args.project, args.output)
-    print(f"Compiled project resources into {args.output}")
+    compile_projects(args.project, args.output)
+    print(f"Compiled {len(args.project)} project source(s) into {args.output}")
 
 
 if __name__ == "__main__":

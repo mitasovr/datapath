@@ -55,6 +55,8 @@ GraphQL root fields use the `resource__scope__table` namespace.
 - `datapath dev` for the source-checkout development workflow;
 - `datapath start`, `datapath stop`, and `datapath status` for named local
   instances;
+- `datapath restart`, service-scoped `datapath logs`, and persistent instance
+  port configuration;
 - version reporting and external instance directories on macOS and Linux.
 
 ### Distribution preparation
@@ -72,8 +74,7 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ### Source registration and live updates
 
-The agreed multi-repository source model is not implemented. The intended API is
-similar to:
+The persistent multi-repository registry and its CLI are implemented:
 
 ```sh
 datapath source add /path/to/repository --watch
@@ -82,10 +83,13 @@ datapath source status
 datapath source remove project-id
 ```
 
-A local instance must eventually accept resources from multiple registered
-projects, watch them for changes, validate a consistent snapshot, rebuild only
-affected resource or subgraph artifacts, validate final supergraph composition,
-and atomically retain the last valid build when an update fails.
+A local instance compiles resources from all registered projects, rejects
+cross-project identity collisions, and retains its last-known-good runtime when
+an update fails. A background watcher observes opted-in sources, debounces
+changes, validates them, starts an isolated candidate runtime, checks GraphQL,
+and performs a rolling promotion with rollback. Incremental rebuild and
+zero-downtime network switching are not implemented. The lifecycle is specified
+in [09-source-lifecycle.md](./09-source-lifecycle.md).
 
 ### Remote deployment
 
@@ -125,8 +129,8 @@ files directly into container volumes.
 5. Create the `homebrew-tap` repository.
 6. Configure the GitHub Actions variables and secrets documented in
    [06-distribution.md](./06-distribution.md).
-7. Implement the persistent source registry and watch mode, or explicitly scope
-   `0.1.0` to one project per local instance.
+7. Implement watch mode and last-known-good runtime promotion for the persistent
+   multi-project source registry.
 8. Add collision-safe project and resource identities across repositories.
 9. Run CI on GitHub, publish a release candidate, and test Homebrew installation
    on a clean Apple Silicon and Intel environment.
@@ -135,12 +139,9 @@ files directly into container volumes.
 
 ## Recommended next engineering sequence
 
-1. Implement `source add/list/status/remove` and the instance source registry.
-2. Add a debounced watcher with snapshot validation and last-known-good builds.
-3. Make the compiler incrementally rebuild resource and Hasura subgraph inputs,
+1. Make the compiler incrementally rebuild resource and Hasura subgraph inputs,
    followed by full supergraph composition validation.
-4. Add `logs`, `restart`, and explicit instance port configuration to the CLI.
-5. Add a clean-install test that uses only a release archive and published-style
+2. Add a clean-install test that uses only a release archive and published-style
    images rather than repository-relative commands.
-6. Create the first agent skill only after the CLI lifecycle is stable.
+3. Create the first agent skill now that the local CLI lifecycle is stable.
 

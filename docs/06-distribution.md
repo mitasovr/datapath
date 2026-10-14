@@ -74,6 +74,8 @@ are configured.
 - workflow files parse as YAML;
 - CLI validation, Python tests, frontend type checking, and production builds
   pass.
+- a named development instance supports persistent port configuration, restart,
+  service logs, watcher status, and a verified GraphQL endpoint.
 
 ## Remaining release blockers
 
@@ -81,8 +83,7 @@ are configured.
 - configure the public GitHub remote;
 - create Docker Hub image repositories and credentials;
 - create and authorize the Homebrew tap;
-- decide whether `0.1.0` may support one project per instance or must wait for
-  persistent multi-project source registration;
+- test candidate promotion and rollback with published images on clean machines;
 - run the workflows on GitHub and perform clean-machine installation tests;
 - document support policy, upgrade behavior, rollback, logs, and recovery.
 
