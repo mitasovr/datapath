@@ -28,16 +28,24 @@ function datapathResourcePlugin(): Plugin {
     },
     configureServer(server) {
       server.watcher.add(path.join(resourceDirectory, "**/*"));
-      server.watcher.on("change", (file) => {
+      const reloadResource = (file: string) => {
         if (!file.startsWith(resourceDirectory)) return;
         const module = server.moduleGraph.getModuleById(resolvedVirtualModuleId);
         if (module) server.moduleGraph.invalidateModule(module);
         server.ws.send({ type: "full-reload" });
-      });
+      };
+      server.watcher.on("add", reloadResource);
+      server.watcher.on("change", reloadResource);
+      server.watcher.on("unlink", reloadResource);
     },
   };
 }
 
 export default defineConfig({
   plugins: [react(), datapathResourcePlugin()],
+  server: {
+    proxy: {
+      "/graphql": "http://127.0.0.1:3281",
+    },
+  },
 });

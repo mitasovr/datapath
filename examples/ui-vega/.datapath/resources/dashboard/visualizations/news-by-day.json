@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "news_by_day",
+  "renderer": "vega-lite",
+  "title": "Hacker News stories by day",
+  "data": {
+    "source": "graphql",
+    "queryId": "news_by_day",
+    "endpoint": "/graphql",
+    "resultPath": ["data", "dashboard__hackernews__hackernews_news_by_day"]
+  },
+  "spec": {
+    "$file": "news-by-day.vl.json"
+  }
+}

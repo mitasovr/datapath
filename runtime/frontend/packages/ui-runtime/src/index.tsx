@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useRef,
+  useState,
   type ComponentProps,
   type PropsWithChildren,
   type ReactNode,
@@ -13,7 +14,25 @@ import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import { schema } from "@json-render/react/schema";
 import embed, { type VisualizationSpec } from "vega-embed";
 import { z } from "zod";
-import type { CompiledResource, CompiledVisualization } from "@datapath/contracts";
+import { graphqlDataSourceSchema } from "@datapath/contracts";
+import type {
+  CompiledQuery,
+  CompiledResource,
+  CompiledVisualization,
+  GraphqlDataSource,
+} from "@datapath/contracts";
+
+const tablePropsSchema = graphqlDataSourceSchema.extend({
+  columns: z.array(
+    z.object({
+      field: z.string().min(1),
+      label: z.string().min(1),
+      format: z.enum(["text", "number", "datetime", "link"]).optional(),
+    }),
+  ).min(1),
+});
+
+type TableProps = z.infer<typeof tablePropsSchema>;
 
 const catalog = defineCatalog(schema, {
   components: {
@@ -64,11 +83,23 @@ const catalog = defineCatalog(schema, {
       }),
       description: "A visualization declared by the current resource",
     },
+    DataTable: {
+      props: tablePropsSchema,
+      description: "A table populated by a declared GraphQL operation",
+    },
   },
   actions: {},
 });
 
-const VisualizationContext = createContext<Record<string, CompiledVisualization>>({});
+interface RuntimeDeclarations {
+  queries: Record<string, CompiledQuery>;
+  visualizations: Record<string, CompiledVisualization>;
+}
+
+const RuntimeContext = createContext<RuntimeDeclarations>({
+  queries: {},
+  visualizations: {},
+});
 
 function TwoColumnLayout({
   props,
@@ -149,17 +180,86 @@ function Card({ props, children }: PropsWithChildren<{ props: { title: string } 
   );
 }
 
-function VegaVisualization({ visualization }: { visualization: CompiledVisualization }) {
-  const container = useRef<HTMLDivElement>(null);
+function readResultPath(value: unknown, path: string[]): unknown {
+  return path.reduce<unknown>((current, segment) => {
+    if (typeof current !== "object" || current === null || Array.isArray(current)) {
+      return undefined;
+    }
+    return (current as Record<string, unknown>)[segment];
+  }, value);
+}
+
+function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefined) {
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>();
+  const [error, setError] = useState<string>();
 
   useEffect(() => {
-    if (!container.current) return;
+    if (!query) return;
+    const abortController = new AbortController();
+    setRows(undefined);
+    setError(undefined);
+
+    async function load() {
+      const response = await fetch(data.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: query!.document, variables: data.variables ?? {} }),
+        signal: abortController.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`GraphQL request failed with status ${response.status}`);
+      }
+      const payload: unknown = await response.json();
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        Array.isArray((payload as { errors?: unknown }).errors)
+      ) {
+        const firstError = (payload as { errors: Array<{ message?: string }> }).errors[0];
+        throw new Error(firstError?.message ?? "GraphQL returned an error");
+      }
+      const result = readResultPath(payload, data.resultPath);
+      if (!Array.isArray(result)) {
+        throw new Error(
+          `GraphQL resultPath did not resolve to an array: ${data.resultPath.join(".")}`,
+        );
+      }
+      setRows(result as Array<Record<string, unknown>>);
+    }
+
+    load().catch((reason: unknown) => {
+      if (!abortController.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    });
+    return () => abortController.abort();
+  }, [data, query]);
+
+  return { rows, error };
+}
+
+function VegaVisualization({
+  visualization,
+  query,
+}: {
+  visualization: CompiledVisualization;
+  query: CompiledQuery;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const { rows, error } = useGraphqlRows(visualization.data, query);
+
+  useEffect(() => {
+    if (!container.current || !rows) return;
     let active = true;
     let view: Awaited<ReturnType<typeof embed>>["view"] | undefined;
+    container.current.replaceChildren();
 
-    embed(container.current, visualization.spec as VisualizationSpec, {
-      actions: false,
-      renderer: "svg",
+    embed(container.current, {
+      ...visualization.spec,
+      data: { values: rows },
+    } as VisualizationSpec, {
+        actions: false,
+        renderer: "svg",
     }).then((result) => {
       if (active) view = result.view;
       else result.view.finalize();
@@ -169,13 +269,53 @@ function VegaVisualization({ visualization }: { visualization: CompiledVisualiza
       active = false;
       view?.finalize();
     };
-  }, [visualization]);
+  }, [rows, visualization.spec]);
 
-  return <div className="dp-visualization" ref={container} />;
+  return (
+    <div className="dp-visualization-frame">
+      {!rows && !error ? <div className="dp-status">Loading data…</div> : null}
+      {error ? <div className="dp-error" role="alert">{error}</div> : null}
+      <div className="dp-visualization" ref={container} />
+    </div>
+  );
+}
+
+function formatCell(value: unknown, format: TableProps["columns"][number]["format"]) {
+  if (value === null || value === undefined) return "—";
+  if (format === "datetime") return new Date(String(value)).toLocaleString();
+  if (format === "number" && typeof value === "number") return value.toLocaleString();
+  if (format === "link") {
+    const href = String(value);
+    return <a href={href} target="_blank" rel="noreferrer">Open</a>;
+  }
+  return String(value);
+}
+
+function DataTable({ props }: { props: TableProps }) {
+  const { queries } = useContext(RuntimeContext);
+  const query = queries[props.queryId];
+  const { rows, error } = useGraphqlRows(props, query);
+  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
+  if (error) return <div className="dp-error" role="alert">{error}</div>;
+  if (!rows) return <div className="dp-status">Loading data…</div>;
+  return (
+    <div className="dp-table-scroll">
+      <table className="dp-table">
+        <thead><tr>{props.columns.map((column) => <th key={column.field}>{column.label}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((row, index) => (
+            <tr key={String(row.id ?? index)}>
+              {props.columns.map((column) => <td key={column.field}>{formatCell(row[column.field], column.format)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function Visualization({ props }: { props: { visualizationId: string } }) {
-  const visualizations = useContext(VisualizationContext);
+  const { queries, visualizations } = useContext(RuntimeContext);
   const visualization = visualizations[props.visualizationId];
   if (!visualization) {
     return (
@@ -184,7 +324,15 @@ function Visualization({ props }: { props: { visualizationId: string } }) {
       </div>
     );
   }
-  return <VegaVisualization visualization={visualization} />;
+  const query = queries[visualization.data.queryId];
+  if (!query) {
+    return (
+      <div className="dp-error" role="alert">
+        Unknown query: {visualization.data.queryId}
+      </div>
+    );
+  }
+  return <VegaVisualization visualization={visualization} query={query} />;
 }
 
 const { registry } = defineRegistry(catalog, {
@@ -197,16 +345,19 @@ const { registry } = defineRegistry(catalog, {
     Main,
     Card,
     Visualization,
+    DataTable,
   },
 });
 
 export function ResourceRenderer({ resource }: { resource: CompiledResource }) {
   const interfaceSpec = resource.interface as unknown as ComponentProps<typeof Renderer>["spec"];
   return (
-    <VisualizationContext.Provider value={resource.visualizations}>
+    <RuntimeContext.Provider
+      value={{ queries: resource.queries, visualizations: resource.visualizations }}
+    >
       <JSONUIProvider registry={registry}>
         <Renderer spec={interfaceSpec} registry={registry} />
       </JSONUIProvider>
-    </VisualizationContext.Provider>
+    </RuntimeContext.Provider>
   );
 }

@@ -57,6 +57,18 @@ export async function compileResource(resourceDirectory: string): Promise<Compil
     resolveInsideResource(resourceDirectory, interfaceEntry.file),
   );
 
+  const queries = Object.fromEntries(
+    await Promise.all(
+      manifest.queries.map(async (entry) => {
+        const queryFile = resolveInsideResource(resourceDirectory, entry.file);
+        return [
+          entry.id,
+          { id: entry.id, document: await readFile(queryFile, "utf8") },
+        ] as const;
+      }),
+    ),
+  );
+
   const visualizations = Object.fromEntries(
     await Promise.all(
       manifest.visualizations.map(async (entry) => {
@@ -65,6 +77,11 @@ export async function compileResource(resourceDirectory: string): Promise<Compil
         if (declaration.id !== entry.id) {
           throw new Error(
             `Visualization id mismatch: manifest uses "${entry.id}", file declares "${declaration.id}"`,
+          );
+        }
+        if (!queries[declaration.data.queryId]) {
+          throw new Error(
+            `Visualization "${entry.id}" uses unknown query "${declaration.data.queryId}"`,
           );
         }
         const specFile = resolveInsideResource(
@@ -80,6 +97,7 @@ export async function compileResource(resourceDirectory: string): Promise<Compil
   return {
     id: manifest.id,
     interface: interfaceSpec,
+    queries,
     visualizations,
   };
 }

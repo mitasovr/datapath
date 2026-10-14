@@ -40,7 +40,7 @@
     "activity-item": {
       "type": "NavigationItem",
       "props": {
-        "label": "Weekly activity",
+        "label": "News by day",
         "active": true
       },
       "children": []
@@ -71,19 +71,42 @@
     "main": {
       "type": "Main",
       "props": {},
-      "children": ["chart-card"]
+      "children": ["chart-card", "news-card"]
     },
     "chart-card": {
       "type": "Card",
       "props": {
-        "title": "Weekly activity"
+        "title": "Hacker News stories by day"
       },
       "children": ["activity-chart"]
     },
     "activity-chart": {
       "type": "Visualization",
       "props": {
-        "visualizationId": "weekly_activity"
+        "visualizationId": "news_by_day"
+      },
+      "children": []
+    },
+    "news-card": {
+      "type": "Card",
+      "props": {"title": "Latest stories"},
+      "children": ["news-table"]
+    },
+    "news-table": {
+      "type": "DataTable",
+      "props": {
+        "source": "graphql",
+        "queryId": "recent_news",
+        "endpoint": "/graphql",
+        "variables": {"limit": 10},
+        "resultPath": ["data", "dashboard__hackernews__hackernews_top"],
+        "columns": [
+          {"field": "title", "label": "Title"},
+          {"field": "author", "label": "Author"},
+          {"field": "score", "label": "Score", "format": "number"},
+          {"field": "published_at", "label": "Published", "format": "datetime"},
+          {"field": "url", "label": "Link", "format": "link"}
+        ]
       },
       "children": []
     }

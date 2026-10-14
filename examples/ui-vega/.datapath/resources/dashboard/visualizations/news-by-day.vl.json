@@ -1,0 +1,45 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "description": "Daily count of stories currently returned by the Hacker News top stories table.",
+  "width": "container",
+  "height": 420,
+  "padding": 8,
+  "mark": {
+    "type": "bar",
+    "color": "#4f46e5",
+    "cornerRadiusTopLeft": 4,
+    "cornerRadiusTopRight": 4
+  },
+  "encoding": {
+    "x": {
+      "field": "day",
+      "type": "ordinal",
+      "sort": "ascending",
+      "title": "Date",
+      "scale": {"paddingInner": 0.25, "paddingOuter": 0.15},
+      "axis": {
+        "labelAngle": 0,
+        "labelExpr": "timeFormat(datum.value, '%d %b')"
+      }
+    },
+    "y": {
+      "field": "news_count",
+      "type": "quantitative",
+      "title": "Stories",
+      "scale": {"zero": true}
+    },
+    "tooltip": [
+      {"field": "day", "type": "temporal", "title": "Date", "format": "%d %B %Y"},
+      {"field": "news_count", "type": "quantitative", "title": "Stories", "format": ",d"}
+    ]
+  },
+  "config": {
+    "view": {"stroke": null},
+    "axis": {
+      "domainColor": "#d0d5dd",
+      "gridColor": "#eaecf0",
+      "labelColor": "#667085",
+      "titleColor": "#344054"
+    }
+  }
+}
