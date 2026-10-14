@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "ui-vega-example",
+  "resources": [
+    {
+      "path": "resources/dashboard"
+    }
+  ]
+}

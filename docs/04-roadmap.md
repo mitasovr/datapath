@@ -6,9 +6,9 @@ Status: tentative sequence without dates.
 
 Add multiple Hasura v3 sources, relationships, file-based permissions, and diagnostics for schemas and cross-source query boundaries. **Outcome:** a dashboard combines authorized data from two databases while configuration remains file-based.
 
-## M4 — Live APIs through Steampipe
+## M4 — Production-ready live APIs through Steampipe
 
-Add a runtime adapter and DSL that let a resource declare an external or local Steampipe plugin, its version, connections, and secret references. The runtime installs the plugin and generates native Steampipe configuration. Account for rate limits, latency, pagination, and caching. **Outcome:** a user connects a chosen API without an application-specific backend and without bundling the plugin with the runtime.
+Extend the initial Steampipe runtime adapter and DSL to support authenticated external and local plugins, robust secret references, trust policy, rate limits, latency, pagination, and caching. **Outcome:** a user connects a chosen production API without an application-specific backend and without bundling the plugin with the runtime.
 
 ## M5 — Declarative ingestion through Airbyte/PyAirbyte
 

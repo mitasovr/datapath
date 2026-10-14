@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Compile project resources into one deterministic runtime input tree."""
+
+import argparse
+import json
+import re
+import shutil
+from pathlib import Path
+
+
+IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def read_json(path: Path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"Cannot read JSON file {path}: {error}") from error
+
+
+def resolve_inside(root: Path, relative: str) -> Path:
+    resolved = (root / relative).resolve()
+    if resolved != root and root not in resolved.parents:
+        raise ValueError(f"Path escapes resource directory: {relative}")
+    if not resolved.is_file():
+        raise ValueError(f"Resource file does not exist: {resolved}")
+    return resolved
+
+
+def require_identifier(value: str, label: str):
+    if not isinstance(value, str) or not IDENTIFIER.fullmatch(value):
+        raise ValueError(f"{label} must match {IDENTIFIER.pattern}: {value!r}")
+
+
+def compile_project(project_directory: Path, output_directory: Path):
+    project_directory = project_directory.resolve()
+    manifest = read_json(project_directory / "project.json")
+    if manifest.get("version") != 1 or not isinstance(manifest.get("resources"), list):
+        raise ValueError("project.json must use version 1 and declare a resources array")
+
+    plugins = {}
+    connections = {}
+    subgraphs = {}
+    sql_files = []
+    resource_index = []
+
+    for resource_ref in manifest["resources"]:
+        if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
+            raise ValueError("Each project resource must contain a path")
+        resource_directory = (project_directory / resource_ref["path"]).resolve()
+        if resource_directory != project_directory and project_directory not in resource_directory.parents:
+            raise ValueError(f"Resource path escapes project directory: {resource_ref['path']}")
+        index = read_json(resource_directory / "index.json")
+        resource_id = index.get("id")
+        require_identifier(resource_id, "Resource id")
+        resource_index.append({"id": resource_id, "path": resource_ref["path"]})
+
+        steampipe_path = index.get("steampipe")
+        if steampipe_path:
+            declaration = read_json(resolve_inside(resource_directory, steampipe_path))
+            if declaration.get("version") != 1 or not isinstance(declaration.get("plugins"), list):
+                raise ValueError(f"Invalid Steampipe declaration in resource {resource_id}")
+            for plugin in declaration["plugins"]:
+                plugin_id = plugin.get("id")
+                require_identifier(plugin_id, "Steampipe plugin id")
+                source = plugin.get("source")
+                version = plugin.get("version")
+                if not isinstance(source, str) or not isinstance(version, str):
+                    raise ValueError(f"Plugin {plugin_id} requires source and version")
+                identity = {"id": plugin_id, "source": source, "version": version}
+                if plugin_id in plugins and plugins[plugin_id] != identity:
+                    raise ValueError(f"Conflicting declarations for Steampipe plugin {plugin_id}")
+                plugins[plugin_id] = identity
+                for connection in plugin.get("connections", []):
+                    name = connection.get("name")
+                    require_identifier(name, "Steampipe connection name")
+                    compiled_connection = {
+                        "name": name,
+                        "plugin": f"{plugin_id}@{version}",
+                        "config": connection.get("config", {}),
+                    }
+                    if name in connections and connections[name] != compiled_connection:
+                        raise ValueError(f"Conflicting Steampipe connection {name}")
+                    connections[name] = compiled_connection
+
+        for relative_sql in index.get("sql", []):
+            sql_files.append((resource_id, resolve_inside(resource_directory, relative_sql)))
+
+        hasura_path = index.get("hasura")
+        if hasura_path:
+            subgraph = read_json(resolve_inside(resource_directory, hasura_path))
+            name = subgraph.get("name")
+            require_identifier(name, "Hasura subgraph name")
+            if not isinstance(subgraph.get("objects"), list):
+                raise ValueError(f"Hasura subgraph {name} must contain an objects array")
+            if name in subgraphs:
+                raise ValueError(f"Duplicate Hasura subgraph name: {name}")
+            subgraphs[name] = subgraph
+
+    if not plugins:
+        raise ValueError("The project does not declare any Steampipe plugins")
+    if not subgraphs:
+        raise ValueError("The project does not declare any Hasura subgraphs")
+
+    if output_directory.exists():
+        shutil.rmtree(output_directory)
+    steampipe_output = output_directory / "steampipe"
+    hasura_output = output_directory / "hasura"
+    steampipe_output.mkdir(parents=True)
+    hasura_output.mkdir(parents=True)
+
+    install_specs = []
+    for plugin in sorted(plugins.values(), key=lambda item: item["id"]):
+        short_name = plugin["source"].rsplit("/", 1)[-1]
+        install_specs.append(f"{short_name}@{plugin['version']}")
+    (steampipe_output / "plugins.txt").write_text("\n".join(install_specs) + "\n")
+    (steampipe_output / "connections.json").write_text(
+        json.dumps(sorted(connections.values(), key=lambda item: item["name"]), indent=2) + "\n"
+    )
+    (steampipe_output / "ready-schemas.txt").write_text(
+        "\n".join(sorted(connections)) + "\n"
+    )
+
+    with (steampipe_output / "bootstrap.sql").open("w") as target:
+        target.write("set client_min_messages = warning;\n")
+        for resource_id, sql_path in sql_files:
+            target.write(f"\n-- Resource: {resource_id}; source: {sql_path.name}\n")
+            target.write(sql_path.read_text().rstrip() + "\n")
+
+    (hasura_output / "subgraphs.json").write_text(
+        json.dumps([subgraphs[name] for name in sorted(subgraphs)], indent=2) + "\n"
+    )
+    (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    compile_project(args.project, args.output)
+    print(f"Compiled project resources into {args.output}")
+
+
+if __name__ == "__main__":
+    main()

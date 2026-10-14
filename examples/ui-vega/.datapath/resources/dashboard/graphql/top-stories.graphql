@@ -1,0 +1,11 @@
+query TopHackerNewsStories($limit: Int = 10) {
+  dashboard__hackernews__hackernews_top(order_by: [{score: desc}], limit: $limit) {
+    id
+    title
+    author
+    score
+    comment_count
+    published_at
+    url
+  }
+}

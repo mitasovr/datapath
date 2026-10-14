@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "plugins": [
+    {
+      "id": "hackernews",
+      "source": "turbot/hackernews",
+      "version": "1.2.0",
+      "connections": [
+        {
+          "name": "hackernews",
+          "config": {}
+        }
+      ]
+    }
+  ]
+}

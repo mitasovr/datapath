@@ -10,10 +10,19 @@
       "file": "ui/dashboard.json"
     }
   ],
+  "queries": [
+    {
+      "id": "top_stories",
+      "file": "graphql/top-stories.graphql"
+    }
+  ],
   "visualizations": [
     {
       "id": "weekly_activity",
       "file": "visualizations/weekly-activity.json"
     }
-  ]
+  ],
+  "steampipe": "steampipe/plugin.json",
+  "sql": ["sql/hackernews.sql"],
+  "hasura": "hasura/subgraph.json"
 }
