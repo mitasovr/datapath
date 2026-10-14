@@ -129,4 +129,4 @@ A user can reference an existing external integration or keep a custom implement
 
 ## Unresolved questions
 
-Project and resource manifest contracts; root directory name; specification versioning; building Hasura OpenDD from files; the boundary between custom DSLs and native formats; GraphQL-to-visualization typing; pagination; authentication propagation; reactive state; caching policy; installation and version pinning of external plugins and connectors; and operational state requirements for connectors. Existing libraries must not be assumed to solve all of these concerns.
+Migration between contract versions; GraphQL result typing beyond explicit paths; pagination; authentication propagation; reactive state; caching policy; trust rules for external plugins and connectors; and operational state requirements for connectors. Version 1 project, resource, visualization, UI, Steampipe, and Hasura-wrapper contracts now have JSON Schemas and semantic CLI validation.

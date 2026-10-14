@@ -87,6 +87,10 @@ const catalog = defineCatalog(schema, {
       props: tablePropsSchema,
       description: "A table populated by a declared GraphQL operation",
     },
+    EmptyState: {
+      props: z.object({message: z.string()}),
+      description: "A clear no-data state",
+    },
   },
   actions: {},
 });
@@ -180,6 +184,10 @@ function Card({ props, children }: PropsWithChildren<{ props: { title: string } 
   );
 }
 
+function EmptyState({ props }: { props: { message: string } }) {
+  return <div className="dp-empty">{props.message}</div>;
+}
+
 function readResultPath(value: unknown, path: string[]): unknown {
   return path.reduce<unknown>((current, segment) => {
     if (typeof current !== "object" || current === null || Array.isArray(current)) {
@@ -271,6 +279,10 @@ function VegaVisualization({
     };
   }, [rows, visualization.spec]);
 
+  if (rows?.length === 0) {
+    return <EmptyState props={{ message: "No data available for this chart." }} />;
+  }
+
   return (
     <div className="dp-visualization-frame">
       {!rows && !error ? <div className="dp-status">Loading data…</div> : null}
@@ -298,6 +310,7 @@ function DataTable({ props }: { props: TableProps }) {
   if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (!rows) return <div className="dp-status">Loading data…</div>;
+  if (rows.length === 0) return <EmptyState props={{ message: "No rows to display." }} />;
   return (
     <div className="dp-table-scroll">
       <table className="dp-table">
@@ -346,6 +359,7 @@ const { registry } = defineRegistry(catalog, {
     Card,
     Visualization,
     DataTable,
+    EmptyState,
   },
 });
 

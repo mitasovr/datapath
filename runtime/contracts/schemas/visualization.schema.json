@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/visualization.schema.json",
+  "title": "Datapath visualization declaration",
+  "$defs": {
+    "graphqlData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "queryId", "endpoint", "resultPath"],
+      "properties": {
+        "source": {"const": "graphql"},
+        "queryId": {"type": "string", "minLength": 1},
+        "endpoint": {"type": "string", "minLength": 1},
+        "variables": {"type": "object"},
+        "resultPath": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "renderer", "data", "spec"],
+  "properties": {
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "renderer": {"const": "vega-lite"},
+    "title": {"type": "string"},
+    "data": {"$ref": "#/$defs/graphqlData"},
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$file"],
+      "properties": {"$file": {"type": "string", "minLength": 1}}
+    }
+  }
+}

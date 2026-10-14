@@ -166,6 +166,18 @@ body,
   border-radius: 8px;
 }
 
+.dp-empty {
+  display: grid;
+  min-height: 160px;
+  place-items: center;
+  padding: 24px;
+  color: #667085;
+  background: #f9fafb;
+  border: 1px dashed #d0d5dd;
+  border-radius: 8px;
+  text-align: center;
+}
+
 @media (max-width: 720px) {
   .dp-shell {
     grid-template-columns: 1fr !important;

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/ui.schema.json",
+  "title": "Datapath json-render interface",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root", "elements"],
+  "properties": {
+    "root": {"type": "string", "minLength": 1},
+    "elements": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "props", "children"],
+        "properties": {
+          "type": {
+            "enum": ["TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup", "NavigationItem", "Main", "Card", "Visualization", "DataTable", "EmptyState"]
+          },
+          "props": {"type": "object"},
+          "children": {"type": "array", "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    }
+  }
+}
