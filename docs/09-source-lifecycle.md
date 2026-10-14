@@ -42,11 +42,18 @@ It is runtime state and must not be committed to a project repository.
 entries, the explicit `--project` argument or current project remains a
 backward-compatible fallback.
 
-The compiler validates project identities and composes all resources into one
-candidate snapshot. Project ids, resource ids, Steampipe connections, and Hasura
-subgraphs must be collision-free across the complete source set. The compiled
-directory is replaced only after candidate compilation succeeds, so a compiler
-error retains the last valid snapshot.
+The compiler fingerprints each resource directory and stores its compiled unit
+inside the successful snapshot. A subsequent build reuses unchanged units and
+rebuilds only resources whose declarations or referenced files changed. It then
+reassembles the complete Steampipe, frontend, SQL, and Hasura inputs and validates
+the shared composition; caching never bypasses cross-resource checks.
+
+Project ids, resource ids, Steampipe connections, Hasura subgraphs, and composed
+GraphQL names must be collision-free across the complete source set. The
+compiled directory is replaced only after candidate compilation succeeds, so a
+compiler error retains the last valid snapshot. Candidate runtimes are seeded
+with the active snapshot cache, allowing watched updates to use the same
+incremental path.
 
 Hasura subgraphs remain independently declared by resources. The runtime-level
 build performs the final shared metadata and GraphQL composition checks.

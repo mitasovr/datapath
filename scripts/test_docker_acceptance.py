@@ -95,6 +95,7 @@ def main():
         status = state / "diagnostics/source-watcher.json"
         if status.exists():
             previous_success = json.loads(status.read_text()).get("lastSuccessAt")
+            status.unlink()
         watched_file.write_text(watched_file.read_text() + "\n")
         wait_for_watcher(state, previous_success)
         graphql_smoke_test(port)

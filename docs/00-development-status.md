@@ -72,6 +72,8 @@ GraphQL root fields use the `resource__scope__table` namespace.
   HTML, and combined Markdown reports;
 - a clean, isolated Docker acceptance environment covering GraphQL, watched
   source promotion, restart, and cleanup;
+- an installed release-archive acceptance environment using an empty prefix and
+  release-versioned Docker image names;
 - successful local image builds and an end-to-end production-runtime test.
 
 ## Not implemented yet
@@ -89,11 +91,13 @@ datapath source remove project-id
 
 A local instance compiles resources from all registered projects, rejects
 cross-project identity collisions, and retains its last-known-good runtime when
-an update fails. A background watcher observes opted-in sources, debounces
-changes, validates them, starts an isolated candidate runtime, checks GraphQL,
-and performs a rolling promotion with rollback. Incremental rebuild and
-zero-downtime network switching are not implemented. The lifecycle is specified
-in [09-source-lifecycle.md](./09-source-lifecycle.md).
+an update fails. Resource fingerprints and cached compilation units let watcher
+updates rebuild only changed resources before the complete shared output and
+Hasura composition are validated. A background watcher observes opted-in
+sources, debounces changes, starts an isolated candidate runtime, checks
+GraphQL, and performs a rolling promotion with rollback. Zero-downtime network
+switching is not implemented. The lifecycle is specified in
+[09-source-lifecycle.md](./09-source-lifecycle.md).
 
 ### Remote deployment
 
@@ -140,11 +144,7 @@ files directly into container volumes.
 
 ## Recommended next engineering sequence
 
-1. Make the compiler incrementally rebuild resource and Hasura subgraph inputs,
-   followed by full supergraph composition validation.
-2. Extend the clean Docker acceptance environment to use only a release archive
-   and published images rather than repository-relative commands.
-3. Create the first agent skill now that the local CLI lifecycle is stable.
+1. Create the first agent skill now that the local CLI lifecycle is stable.
 
 Testing commands, coverage scopes, thresholds, and report formats are documented
 in [10-testing.md](./10-testing.md).

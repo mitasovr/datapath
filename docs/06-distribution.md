@@ -60,6 +60,7 @@ pnpm --dir runtime/frontend test:coverage
 pnpm --dir runtime/frontend typecheck
 pnpm --dir runtime/frontend build
 python3 scripts/test_docker_acceptance.py
+python3 scripts/test_release_archive.py
 ```
 
 The release workflow is intentionally parameterized and contains no account
@@ -80,6 +81,8 @@ are configured.
   service logs, watcher status, and a verified GraphQL endpoint.
 - coverage reports are produced in JSON, XML, LCOV, HTML, and combined Markdown
   formats as described in [10-testing.md](./10-testing.md).
+- the Homebrew-style release archive is installed into an empty prefix and
+  verified against locally preloaded, release-versioned Docker images.
 
 ## Remaining release blockers
 
@@ -87,7 +90,8 @@ are configured.
 - configure the public GitHub remote;
 - create Docker Hub image repositories and credentials;
 - create and authorize the Homebrew tap;
-- test candidate promotion and rollback with published images on clean machines;
+- test candidate promotion and rollback with actually published images on clean
+  machines;
 - run the workflows on GitHub and perform clean-machine installation tests;
 - document support policy, upgrade behavior, rollback, logs, and recovery.
 
