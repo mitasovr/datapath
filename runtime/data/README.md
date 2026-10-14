@@ -10,7 +10,8 @@ The default example uses the credential-free Hacker News Steampipe plugin.
 python3 runtime/data/scripts/manage.py compile
 ```
 
-Generated configuration is written to `runtime/data/.runtime` and is ignored by Git.
+The low-level command defaults to `runtime/data/.runtime`. The public CLI passes
+an instance directory outside the source project with `--state`.
 
 ## Start
 
@@ -18,9 +19,15 @@ Generated configuration is written to `runtime/data/.runtime` and is ignored by 
 python3 runtime/data/scripts/manage.py start
 ```
 
-The command creates local passwords on first use, compiles all declared resources, starts one shared Steampipe service, creates SQL views, introspects them through Hasura NDC PostgreSQL, combines resource subgraphs into one OpenDD document, and starts Hasura GraphQL Engine.
+The command creates local passwords on first use, compiles all declared resources,
+starts one shared Steampipe service, creates SQL views, introspects them through
+Hasura NDC PostgreSQL, combines resource subgraphs into one OpenDD document, and
+starts Hasura GraphQL Engine and the production frontend gateway. Pass
+`--build-images` when developing the images locally; released CLI commands pull
+versioned images instead.
 
-GraphQL is available at `http://127.0.0.1:3281/graphql`.
+The application is available at `http://127.0.0.1:3281/` and GraphQL at
+`http://127.0.0.1:3281/graphql`.
 
 Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `dashboard` resource, `hackernews` scope, and `hackernews_top` model expose `dashboard__hackernews__hackernews_top`. Generated GraphQL types use the same namespace with PascalCase segments. Object fields such as `title` and `score` keep their source names.
 

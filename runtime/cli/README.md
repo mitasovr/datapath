@@ -4,8 +4,11 @@ The MVP CLI validates complete projects before invoking the lower-level data and
 
 ## Initialize
 
+During repository development, replace `datapath` in the examples below with
+`python3 runtime/cli/datapath.py`.
+
 ```sh
-python3 runtime/cli/datapath.py init /path/to/project
+datapath init /path/to/project
 ```
 
 The command creates `/path/to/project/.datapath` and refuses to overwrite an existing manifest.
@@ -13,8 +16,8 @@ The command creates `/path/to/project/.datapath` and refuses to overwrite an exi
 ## Validate
 
 ```sh
-python3 runtime/cli/datapath.py validate --project /path/to/project/.datapath
-python3 runtime/cli/datapath.py validate --project /path/to/project/.datapath --json
+datapath validate --project /path/to/project/.datapath
+datapath validate --project /path/to/project/.datapath --json
 ```
 
 Validation covers JSON syntax, manifest structure, safe relative paths, file existence, identifier uniqueness, entrypoint resolution, UI tree references, query references, visualization bindings, environment references, and the custom Steampipe and Hasura wrappers. Native tools still validate GraphQL execution, Hasura OpenDD semantics, SQL execution, and Vega-Lite rendering during build or startup.
@@ -24,10 +27,26 @@ Diagnostics contain a severity, stable `DP` code, file, message, and optional re
 ## Develop
 
 ```sh
-python3 runtime/cli/datapath.py dev --project /path/to/project/.datapath
+datapath dev --project /path/to/project/.datapath
 ```
 
 `dev` validates the project, starts the shared data runtime, selects the only UI resource, and starts Vite. Use `--resource RESOURCE_ID` when a project contains multiple resources. Stopping the command also stops the data runtime.
+
+## Runtime instances
+
+```sh
+datapath start --instance local --project /path/to/project/.datapath
+datapath status --instance local
+datapath stop --instance local
+```
+
+Instance state is stored outside the source project. On macOS the default is
+`~/Library/Application Support/Datapath/instances/<name>`; on Linux it is
+`${XDG_DATA_HOME:-~/.local/share}/datapath/instances/<name>`. Set
+`DATAPATH_DATA_HOME` to override the root directory.
+
+`start` uses the released Docker images selected by `DATAPATH_VERSION` and
+`DATAPATH_IMAGE_NAMESPACE`. `dev` builds the images from the current checkout.
 
 ## Contracts
 

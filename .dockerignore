@@ -1,0 +1,11 @@
+.git
+.github
+.runtime
+**/.runtime
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.DS_Store
+

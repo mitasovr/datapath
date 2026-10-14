@@ -32,6 +32,61 @@ def require_identifier(value: str, label: str):
         raise ValueError(f"{label} must match {IDENTIFIER.pattern}: {value!r}")
 
 
+def find_entry(entries, entry_id, kind, resource_id):
+    for entry in entries:
+        if entry.get("id") == entry_id and isinstance(entry.get("file"), str):
+            return entry
+    raise ValueError(f"Resource {resource_id} references unknown {kind}: {entry_id}")
+
+
+def compile_frontend_resource(resource_directory: Path, index):
+    resource_id = index["id"]
+    interfaces = index.get("interfaces", [])
+    queries = index.get("queries", [])
+    visualizations = index.get("visualizations", [])
+    entrypoint = index.get("entrypoint", {})
+    interface_entry = find_entry(
+        interfaces, entrypoint.get("interface"), "interface", resource_id
+    )
+    compiled_queries = {}
+    for entry in queries:
+        query_id = entry.get("id")
+        require_identifier(query_id, "Query id")
+        compiled_queries[query_id] = {
+            "id": query_id,
+            "document": resolve_inside(resource_directory, entry["file"]).read_text(),
+        }
+
+    compiled_visualizations = {}
+    for entry in visualizations:
+        visualization_id = entry.get("id")
+        require_identifier(visualization_id, "Visualization id")
+        declaration_path = resolve_inside(resource_directory, entry["file"])
+        declaration = read_json(declaration_path)
+        if declaration.get("id") != visualization_id:
+            raise ValueError(
+                f"Visualization id mismatch in resource {resource_id}: {visualization_id}"
+            )
+        query_id = declaration.get("data", {}).get("queryId")
+        if query_id not in compiled_queries:
+            raise ValueError(
+                f"Visualization {visualization_id} references unknown query {query_id}"
+            )
+        spec_reference = declaration.get("spec", {}).get("$file")
+        if not isinstance(spec_reference, str):
+            raise ValueError(f"Visualization {visualization_id} requires spec.$file")
+        compiled = dict(declaration)
+        compiled["spec"] = read_json(resolve_inside(declaration_path.parent, spec_reference))
+        compiled_visualizations[visualization_id] = compiled
+
+    return {
+        "id": resource_id,
+        "interface": read_json(resolve_inside(resource_directory, interface_entry["file"])),
+        "queries": compiled_queries,
+        "visualizations": compiled_visualizations,
+    }
+
+
 def compile_project(project_directory: Path, output_directory: Path):
     project_directory = project_directory.resolve()
     manifest = read_json(project_directory / "project.json")
@@ -43,6 +98,7 @@ def compile_project(project_directory: Path, output_directory: Path):
     subgraphs = {}
     sql_files = []
     resource_index = []
+    frontend_resources = []
 
     for resource_ref in manifest["resources"]:
         if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
@@ -54,6 +110,8 @@ def compile_project(project_directory: Path, output_directory: Path):
         resource_id = index.get("id")
         require_identifier(resource_id, "Resource id")
         resource_index.append({"id": resource_id, "path": resource_ref["path"]})
+        if index.get("interfaces"):
+            frontend_resources.append(compile_frontend_resource(resource_directory, index))
 
         steampipe_path = index.get("steampipe")
         if steampipe_path:
@@ -106,8 +164,10 @@ def compile_project(project_directory: Path, output_directory: Path):
         shutil.rmtree(output_directory)
     steampipe_output = output_directory / "steampipe"
     hasura_output = output_directory / "hasura"
+    frontend_output = output_directory / "frontend"
     steampipe_output.mkdir(parents=True)
     hasura_output.mkdir(parents=True)
+    (frontend_output / "resources").mkdir(parents=True)
 
     install_specs = []
     for plugin in sorted(plugins.values(), key=lambda item: item["id"]):
@@ -129,6 +189,24 @@ def compile_project(project_directory: Path, output_directory: Path):
 
     (hasura_output / "subgraphs.json").write_text(
         json.dumps([subgraphs[name] for name in sorted(subgraphs)], indent=2) + "\n"
+    )
+    sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
+    for resource in sorted_frontend:
+        (frontend_output / "resources" / f"{resource['id']}.json").write_text(
+            json.dumps(resource, indent=2) + "\n"
+        )
+    (frontend_output / "index.json").write_text(
+        json.dumps(
+            {
+                "defaultResource": sorted_frontend[0]["id"] if sorted_frontend else None,
+                "resources": [
+                    {"id": resource["id"], "file": f"resources/{resource['id']}.json"}
+                    for resource in sorted_frontend
+                ],
+            },
+            indent=2,
+        )
+        + "\n"
     )
     (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
 

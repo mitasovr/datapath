@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
@@ -15,6 +16,27 @@ from validation import validate_project
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parent
 DEFAULT_PROJECT = REPOSITORY / "examples/ui-vega/.datapath"
+VERSION = "0.1.0"
+
+
+def data_home():
+    override = os.environ.get("DATAPATH_DATA_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    if platform.system() == "Darwin":
+        return Path.home() / "Library/Application Support/Datapath"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "datapath"
+
+
+def instance_state(name: str):
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+        raise RuntimeError("Instance name must start with a letter and contain lowercase letters, digits, '_' or '-'.")
+    return data_home() / "instances" / name
+
+
+def default_project():
+    candidate = Path.cwd() / ".datapath"
+    return candidate if candidate.is_dir() else DEFAULT_PROJECT
 
 
 def print_report(report, json_output=False):
@@ -86,22 +108,37 @@ def run_checked(command, **kwargs):
 
 def main():
     parser = argparse.ArgumentParser(prog="datapath")
+    parser.add_argument("--version", action="version", version=f"datapath {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     init_parser = commands.add_parser("init", help="Create a minimal .datapath project")
     init_parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd())
     validate_parser = commands.add_parser("validate", help="Validate an entire project")
-    validate_parser.add_argument("--project", type=Path, default=DEFAULT_PROJECT)
+    validate_parser.add_argument("--project", type=Path)
     validate_parser.add_argument("--json", action="store_true", dest="json_output")
     dev_parser = commands.add_parser("dev", help="Validate and run data plus frontend runtimes")
-    dev_parser.add_argument("--project", type=Path, default=DEFAULT_PROJECT)
+    dev_parser.add_argument("--project", type=Path)
     dev_parser.add_argument("--resource")
+    dev_parser.add_argument("--instance", default="development")
+    for command in ("start", "stop", "status"):
+        runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
+        runtime_parser.add_argument("--project", type=Path)
+        runtime_parser.add_argument("--instance", default="local")
     args = parser.parse_args()
 
     if args.command == "init":
         init_project(args.directory)
         return
 
-    project = args.project.resolve()
+    project = (args.project or default_project()).resolve()
+    manage = RUNTIME / "data/scripts/manage.py"
+    state = instance_state(getattr(args, "instance", "local"))
+    if args.command in {"stop", "status"}:
+        run_checked([
+            sys.executable, str(manage), args.command,
+            "--project", str(project), "--state", str(state),
+            "--instance", args.instance,
+        ])
+        return
     report = validate_project(project)
     print_report(report, getattr(args, "json_output", False))
     if report.errors:
@@ -109,9 +146,21 @@ def main():
     if args.command == "validate":
         return
 
+    if args.command == "start":
+        environment = os.environ.copy()
+        environment.setdefault("DATAPATH_VERSION", VERSION)
+        run_checked([
+            sys.executable, str(manage), "start",
+            "--project", str(project), "--state", str(state),
+            "--instance", args.instance,
+        ], env=environment)
+        return
+
     selected_resource = resource_directory(project, args.resource)
-    manage = RUNTIME / "data/scripts/manage.py"
-    run_checked([sys.executable, str(manage), "start", "--project", str(project)])
+    run_checked([
+        sys.executable, str(manage), "start", "--project", str(project),
+        "--state", str(state), "--instance", args.instance, "--build-images",
+    ])
     environment = os.environ.copy()
     environment["DATAPATH_RESOURCE"] = str(selected_resource)
     try:
@@ -122,7 +171,10 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        subprocess.run([sys.executable, str(manage), "stop"], check=False)
+        subprocess.run([
+            sys.executable, str(manage), "stop", "--project", str(project),
+            "--state", str(state), "--instance", args.instance,
+        ], check=False)
 
 
 if __name__ == "__main__":

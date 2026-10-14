@@ -12,26 +12,33 @@ const defaultResourceDirectory = path.resolve(
 const resourceDirectory = path.resolve(
   process.env.DATAPATH_RESOURCE ?? defaultResourceDirectory,
 );
-const virtualModuleId = "virtual:datapath-resource";
-const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 
 function datapathResourcePlugin(): Plugin {
   return {
     name: "datapath-resource",
-    resolveId(id) {
-      return id === virtualModuleId ? resolvedVirtualModuleId : undefined;
-    },
-    async load(id) {
-      if (id !== resolvedVirtualModuleId) return undefined;
-      const resource = await compileResource(resourceDirectory);
-      return `export default ${JSON.stringify(resource)};`;
-    },
     configureServer(server) {
+      let compiled = compileResource(resourceDirectory);
+      server.middlewares.use(async (request, response, next) => {
+        if (request.url === "/runtime/index.json") {
+          const resource = await compiled;
+          response.setHeader("Content-Type", "application/json");
+          response.end(JSON.stringify({
+            defaultResource: resource.id,
+            resources: [{ id: resource.id, file: `resources/${resource.id}.json` }],
+          }));
+          return;
+        }
+        if (request.url?.startsWith("/runtime/resources/")) {
+          response.setHeader("Content-Type", "application/json");
+          response.end(JSON.stringify(await compiled));
+          return;
+        }
+        next();
+      });
       server.watcher.add(path.join(resourceDirectory, "**/*"));
       const reloadResource = (file: string) => {
         if (!file.startsWith(resourceDirectory)) return;
-        const module = server.moduleGraph.getModuleById(resolvedVirtualModuleId);
-        if (module) server.moduleGraph.invalidateModule(module);
+        compiled = compileResource(resourceDirectory);
         server.ws.send({ type: "full-reload" });
       };
       server.watcher.on("add", reloadResource);

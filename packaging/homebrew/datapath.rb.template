@@ -1,0 +1,23 @@
+class Datapath < Formula
+  desc "Agent-first runtime for file-defined data applications"
+  homepage "https://github.com/@REPOSITORY@"
+  url "https://github.com/@REPOSITORY@/releases/download/v@VERSION@/datapath-@VERSION@.tar.gz"
+  sha256 "@SHA256@"
+  version "@VERSION@"
+  license "Elastic-2.0"
+
+  depends_on "python@3.14"
+
+  def install
+    libexec.install "runtime", "examples"
+    (bin/"datapath").write_env_script libexec/"runtime/cli/datapath.py",
+      PATH: "#{Formula["python@3.14"].opt_bin}:#{ENV["PATH"]}",
+      DATAPATH_IMAGE_NAMESPACE: "@DOCKERHUB_NAMESPACE@",
+      DATAPATH_VERSION: "@VERSION@"
+  end
+
+  test do
+    assert_match "datapath @VERSION@", shell_output("#{bin}/datapath --version")
+    system bin/"datapath", "validate", "--project", libexec/"examples/ui-vega/.datapath"
+  end
+end
