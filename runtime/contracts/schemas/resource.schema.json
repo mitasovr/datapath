@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/resource.schema.json",
+  "title": "Datapath resource manifest",
+  "$defs": {
+    "fileEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "file"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+        "file": {"type": "string", "minLength": 1}
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "entrypoint", "interfaces", "queries", "visualizations"],
+  "properties": {
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "entrypoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["interface"],
+      "properties": {"interface": {"type": "string", "minLength": 1}}
+    },
+    "interfaces": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/fileEntry"}},
+    "queries": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
+    "visualizations": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
+    "steampipe": {"type": "string", "minLength": 1},
+    "sql": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "hasura": {"type": "string", "minLength": 1}
+  }
+}

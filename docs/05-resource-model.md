@@ -1,6 +1,6 @@
 # Resource model and runtime boundary
 
-Status: architectural hypothesis, 2026-10-14. Concrete schemas and field names are not yet approved.
+Status: MVP 1 contract, version 1, updated 2026-10-14.
 
 ## Purpose
 
@@ -59,24 +59,23 @@ Not every directory is required. A resource may contain only a GraphQL operation
 
 `index.json` lists a resource's contents and relationships. It does not need to inline configuration: large or native specifications remain in separate files.
 
-Conceptual example:
+Version 1 example:
 
 ```json
 {
   "version": 1,
   "id": "news_feed",
-  "hasura": ["hasura/subgraph.hml"],
+  "entrypoint": {"interface": "dashboard"},
+  "interfaces": [{"id": "dashboard", "file": "ui/dashboard.json"}],
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
-  "integrations": {
-    "steampipe": "steampipe/plugins.json",
-    "airbyte": "airbyte/sync.json"
-  },
-  "visualizations": ["visualizations/articles-by-day.json"],
-  "interfaces": ["ui/page.json"]
+  "visualizations": [{"id": "articles_by_day", "file": "visualizations/articles-by-day.json"}],
+  "steampipe": "steampipe/plugins.json",
+  "sql": ["sql/daily-article-count.sql"],
+  "hasura": "hasura/subgraph.json"
 }
 ```
 
-The final contract must define stable identifiers, relative references, namespaces, versions, and rules for composing multiple resources.
+Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
 ## Source and derived files
 
@@ -142,18 +141,16 @@ A visualization is a platform wrapper around a particular renderer. It connects 
 
 ```json
 {
+  "version": 1,
   "id": "articles_by_day",
   "renderer": "vega-lite",
-  "queries": {
-    "series": {
-      "query": "../graphql/article-count.graphql",
-      "select": "$.data.articles_by_day"
-    }
+  "data": {
+    "source": "graphql",
+    "queryId": "article_count",
+    "endpoint": "/graphql",
+    "resultPath": ["data", "news__feed__articles_by_day"]
   },
-  "spec": {"$file": "./articles-by-day.vl.json"},
-  "datasets": {
-    "articles": {"$query": "series"}
-  }
+  "spec": {"$file": "articles-by-day.vl.json"}
 }
 ```
 
@@ -173,19 +170,17 @@ CLI and runtime
 user data application
 ```
 
-The minimal CLI contract is expected to include `init`, `validate`, `dev`, `status`, and per-resource diagnostics. Exact syntax will be defined while designing MVP 1.
+The MVP CLI provides `init`, `validate`, and `dev`. Validation supports human-readable and JSON diagnostic reports with stable diagnostic codes. The lower-level data runtime also provides `compile`, `start`, `stop`, and `status`.
 
 ## Open questions
 
-- root directory name: `.datapath` or `.dataviz`;
-- contracts for `project.json` and `index.json`;
+- migration rules for future declaration versions;
 - identifiers and namespaces when composing resources;
 - dependencies and references between resources;
 - compilation order and service lifecycle;
 - environment-reference and secret schema;
 - version pinning, acquisition, and trust for external plugins and connectors;
 - representation of Airbyte and other stateful connector operational state;
-- boundary between GraphQL resource, operation, view, and visualization;
-- result mapping and GraphQL typing;
+- static GraphQL result typing beyond explicit `resultPath` mappings;
 - expansion of visualization adapters;
 - migration between declaration versions.
