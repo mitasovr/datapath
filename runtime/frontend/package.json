@@ -1,0 +1,10 @@
+{
+  "name": "datapath",
+  "private": true,
+  "packageManager": "pnpm@9.1.2",
+  "scripts": {
+    "build": "pnpm --filter @datapath/web build",
+    "dev": "pnpm --filter @datapath/web dev",
+    "typecheck": "pnpm --filter @datapath/web typecheck"
+  }
+}

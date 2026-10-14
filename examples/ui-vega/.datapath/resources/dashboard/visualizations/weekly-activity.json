@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "weekly_activity",
+  "renderer": "vega-lite",
+  "title": "Weekly activity",
+  "spec": {
+    "$file": "weekly-activity.vl.json"
+  }
+}

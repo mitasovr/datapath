@@ -1,0 +1,27 @@
+{
+  "name": "@datapath/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "dev": "vite",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@datapath/contracts": "workspace:*",
+    "@datapath/ui-runtime": "workspace:*",
+    "@json-render/react": "latest",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@datapath/project-loader": "workspace:*",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "latest",
+    "vite": "^6.1.0"
+  }
+}

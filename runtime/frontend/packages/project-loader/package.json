@@ -1,0 +1,11 @@
+{
+  "name": "@datapath/project-loader",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@datapath/contracts": "workspace:*",
+    "zod": "^4.0.0"
+  }
+}
