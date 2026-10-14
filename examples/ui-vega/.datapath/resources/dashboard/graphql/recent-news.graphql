@@ -1,0 +1,10 @@
+query RecentNews($limit: Int = 10) {
+  dashboard__hackernews__hackernews_top(order_by: [{published_at: desc}], limit: $limit) {
+    id
+    title
+    author
+    score
+    published_at
+    url
+  }
+}

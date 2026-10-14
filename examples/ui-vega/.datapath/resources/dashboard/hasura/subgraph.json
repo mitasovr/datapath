@@ -213,6 +213,71 @@
       "kind": "TypePermissions",
       "version": "v1",
       "definition": {
+        "typeName": "hackernews_news_by_day",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {"allowedFields": ["day", "news_count"]}
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "hackernews_news_by_day",
+        "fields": [
+          {"name": "day", "type": "String"},
+          {"name": "news_count", "type": "Int"}
+        ],
+        "graphql": {"typeName": "HackerNewsByDay"},
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "db",
+            "dataConnectorObjectType": "hackernews_news_by_day",
+            "fieldMapping": {
+              "day": {"column": {"name": "day"}},
+              "news_count": {"column": {"name": "news_count"}}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "hackernews_news_by_day",
+        "objectType": "hackernews_news_by_day",
+        "source": {
+          "dataConnectorName": "db",
+          "collection": "hackernews_news_by_day"
+        },
+        "orderableFields": [
+          {"fieldName": "day", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {"queryRootField": "hackernews_news_by_day"},
+          "orderByExpressionType": "HackerNewsByDayOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "hackernews_news_by_day",
+        "permissions": [
+          {"role": "reader", "select": {"filter": null}}
+        ]
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
         "typeName": "hackernews_top_stories",
         "permissions": [
           {

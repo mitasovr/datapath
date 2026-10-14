@@ -4,15 +4,35 @@ A minimal resource with a credential-free live data source. It demonstrates:
 
 - a json-render interface with a two-level navigation tree in the left column;
 - a main column that occupies all remaining width;
-- a platform visualization declaration;
-- a Vega-Lite specification with local demonstration data;
+- a visualization declaration that binds a GraphQL operation and response path to a renderer;
+- a Vega-Lite specification that receives live data from the frontend runtime;
 - a pinned Hacker News Steampipe plugin;
 - a SQL view exposed by a native Hasura OpenDD subgraph;
 - a reusable GraphQL operation.
 
-Resource-owned GraphQL entities use the `resource__scope__table` namespace. This example therefore queries `dashboard__hackernews__hackernews_top`.
+Resource-owned GraphQL entities use the `resource__scope__table` namespace. The chart queries `dashboard__hackernews__hackernews_news_by_day`.
 
-Run from the frontend workspace:
+The visualization declaration connects the layers without embedding data in the Vega-Lite specification:
+
+```json
+{
+  "data": {
+    "source": "graphql",
+    "queryId": "news_by_day",
+    "endpoint": "/graphql",
+    "resultPath": ["data", "dashboard__hackernews__hackernews_news_by_day"]
+  },
+  "spec": {"$file": "news-by-day.vl.json"}
+}
+```
+
+Start the data runtime from the repository root:
+
+```sh
+python3 runtime/data/scripts/manage.py start
+```
+
+Then run the frontend workspace:
 
 ```sh
 cd runtime/frontend
@@ -22,9 +42,8 @@ pnpm dev
 
 Run another resource with `DATAPATH_RESOURCE=/absolute/path/to/resource pnpm dev`.
 
-Compile and start the shared data runtime from the repository root:
+To compile the data declarations without starting containers:
 
 ```sh
 python3 runtime/data/scripts/manage.py compile
-python3 runtime/data/scripts/manage.py start
 ```

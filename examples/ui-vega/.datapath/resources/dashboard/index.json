@@ -14,12 +14,20 @@
     {
       "id": "top_stories",
       "file": "graphql/top-stories.graphql"
+    },
+    {
+      "id": "news_by_day",
+      "file": "graphql/news-by-day.graphql"
+    },
+    {
+      "id": "recent_news",
+      "file": "graphql/recent-news.graphql"
     }
   ],
   "visualizations": [
     {
-      "id": "weekly_activity",
-      "file": "visualizations/weekly-activity.json"
+      "id": "news_by_day",
+      "file": "visualizations/news-by-day.json"
     }
   ],
   "steampipe": "steampipe/plugin.json",

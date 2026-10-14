@@ -1,0 +1,6 @@
+query NewsByDay {
+  dashboard__hackernews__hackernews_news_by_day(order_by: [{day: asc}]) {
+    day
+    news_count
+  }
+}

@@ -12,7 +12,16 @@ export const resourceManifestSchema = z.object({
     interface: z.string().min(1),
   }),
   interfaces: z.array(fileEntrySchema).min(1),
+  queries: z.array(fileEntrySchema),
   visualizations: z.array(fileEntrySchema),
+});
+
+export const graphqlDataSourceSchema = z.object({
+  source: z.literal("graphql"),
+  queryId: z.string().min(1),
+  endpoint: z.string().min(1),
+  variables: z.record(z.string(), z.unknown()).optional(),
+  resultPath: z.array(z.string().min(1)).min(1),
 });
 
 export const visualizationSchema = z.object({
@@ -23,17 +32,25 @@ export const visualizationSchema = z.object({
   spec: z.object({
     $file: z.string().min(1),
   }),
+  data: graphqlDataSourceSchema,
 });
 
 export type ResourceManifest = z.infer<typeof resourceManifestSchema>;
 export type VisualizationDeclaration = z.infer<typeof visualizationSchema>;
+export type GraphqlDataSource = z.infer<typeof graphqlDataSourceSchema>;
 
 export interface CompiledVisualization extends Omit<VisualizationDeclaration, "spec"> {
   spec: Record<string, unknown>;
 }
 
+export interface CompiledQuery {
+  id: string;
+  document: string;
+}
+
 export interface CompiledResource {
   id: string;
   interface: Record<string, unknown>;
+  queries: Record<string, CompiledQuery>;
   visualizations: Record<string, CompiledVisualization>;
 }
