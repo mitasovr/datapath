@@ -9,7 +9,7 @@ class Datapath < Formula
   depends_on "python@3.14"
 
   def install
-    libexec.install "runtime", "examples"
+    libexec.install "runtime", "examples", "skills"
     (bin/"datapath").write_env_script libexec/"runtime/cli/datapath.py",
       PATH: "#{Formula["python@3.14"].opt_bin}:#{ENV["PATH"]}",
       DATAPATH_IMAGE_NAMESPACE: "@DOCKERHUB_NAMESPACE@",

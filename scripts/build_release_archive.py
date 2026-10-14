@@ -14,7 +14,10 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 
 def distribution_files() -> list[Path]:
     result = subprocess.run(
-        ["git", "ls-files", "runtime", "examples", "LICENSE", "THIRD_PARTY_NOTICES.md"],
+        [
+            "git", "ls-files", "--cached", "--others", "--exclude-standard",
+            "runtime", "examples", "skills", "LICENSE", "THIRD_PARTY_NOTICES.md",
+        ],
         cwd=REPOSITORY,
         text=True,
         capture_output=True,

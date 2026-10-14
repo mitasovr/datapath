@@ -13,6 +13,9 @@ A Datapath version consists of three artifacts with the same semantic version:
 - `<dockerhub-namespace>/datapath-frontend` for the static UI runtime and GraphQL gateway;
 - a GitHub release archive installed by the `datapath` Homebrew formula.
 
+The release archive also contains the version-matched `datapath-runtime` Agent
+Skill and the CLI adapters documented in [11-agent-skill.md](./11-agent-skill.md).
+
 Hasura Engine and the PostgreSQL NDC connector continue to use their pinned
 upstream images. A contract version inside a resource is independent from the
 Datapath product version.
