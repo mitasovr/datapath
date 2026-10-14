@@ -6,6 +6,12 @@
   "scripts": {
     "build": "pnpm --filter @datapath/web build",
     "dev": "pnpm --filter @datapath/web dev",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "pnpm --filter @datapath/web typecheck"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "3.2.4",
+    "vitest": "3.2.4"
   }
 }

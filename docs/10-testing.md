@@ -1,0 +1,75 @@
+# Testing and coverage
+
+Datapath has three complementary test environments: Python runtime tests,
+frontend contract tests, and a clean Docker acceptance environment. CI runs all
+three on every pull request and push to `main`.
+
+## Python runtime
+
+Install the pinned test dependency and run the complete Python suite:
+
+```sh
+python3 -m pip install -r requirements-test.txt
+python3 scripts/test_python.py
+```
+
+The suite covers the CLI, declaration validation, resource compilation, source
+registration and watching, and candidate promotion and rollback. It currently
+runs against Python 3.11, 3.13, and 3.14 in CI.
+
+The initial quality gate is 55% total runtime coverage with branch measurement
+enabled. The gate is deliberately modest because Docker orchestration still has
+substantial process and failure-path behavior that is better exercised by the
+acceptance environment. The threshold should only move upward as tests are
+added; it must not be lowered to accommodate a regression.
+
+## Frontend
+
+Install dependencies, run coverage, and verify the production application:
+
+```sh
+pnpm --dir runtime/frontend install --frozen-lockfile
+pnpm --dir runtime/frontend test:coverage
+pnpm --dir runtime/frontend typecheck
+pnpm --dir runtime/frontend build
+```
+
+The current unit-test scope is the stable declarations package and runtime
+project loader. Its gates are 80% statements, functions, and lines, and 70%
+branches. Rendering components should receive their own DOM tests when filters,
+actions, and additional component types are introduced.
+
+## Docker acceptance environment
+
+The acceptance test creates an isolated temporary user data directory and
+project copy, chooses an unused port, builds and starts a named runtime, verifies
+GraphQL, triggers a watched resource update and candidate promotion, restarts
+the runtime, and removes its containers, volumes, and files:
+
+```sh
+python3 scripts/test_docker_acceptance.py
+```
+
+Use `--keep` only when diagnosing a failure. The Docker environment is an
+acceptance test and does not contribute synthetic line-coverage data.
+
+## Reports
+
+Generated output is kept out of Git under `test-results/coverage`:
+
+- `python/coverage.xml`: Cobertura-compatible Python report;
+- `python/coverage.json`: detailed Python report;
+- `python/html/index.html`: local Python report;
+- `frontend/coverage-final.json`: detailed frontend report;
+- `frontend/lcov.info`: LCOV-compatible frontend report;
+- `frontend/index.html`: local frontend report;
+- `summary.md`: combined CI summary.
+
+CI retains the raw reports as artifacts and publishes the combined table to the
+GitHub Actions job summary. These stable JSON, XML, and LCOV outputs are the
+integration boundary for sending coverage history to a Datapath demo instance
+later; test execution does not depend on that external service.
+
+At the time this document was introduced, the measured baseline was 55.1% for
+the complete Python runtime coverage calculation and 96.7% statements, 86.4%
+branches, and 100% functions for the frontend contract and loader scope.

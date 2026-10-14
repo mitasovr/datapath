@@ -68,7 +68,11 @@ GraphQL root fields use the `resource__scope__table` namespace.
   provenance, and Homebrew tap updates;
 - a generated Homebrew formula that supplies the Docker Hub namespace and
   runtime version to the installed CLI;
-- successful local image builds and an end-to-end production-runtime smoke test.
+- Python runtime and frontend unit-test coverage gates with machine-readable,
+  HTML, and combined Markdown reports;
+- a clean, isolated Docker acceptance environment covering GraphQL, watched
+  source promotion, restart, and cleanup;
+- successful local image builds and an end-to-end production-runtime test.
 
 ## Not implemented yet
 
@@ -129,19 +133,19 @@ files directly into container volumes.
 5. Create the `homebrew-tap` repository.
 6. Configure the GitHub Actions variables and secrets documented in
    [06-distribution.md](./06-distribution.md).
-7. Implement watch mode and last-known-good runtime promotion for the persistent
-   multi-project source registry.
-8. Add collision-safe project and resource identities across repositories.
-9. Run CI on GitHub, publish a release candidate, and test Homebrew installation
+7. Run CI on GitHub, publish a release candidate, and test Homebrew installation
    on a clean Apple Silicon and Intel environment.
-10. Test Linux installation and both published image architectures.
-11. Document upgrade, rollback, logs, diagnostics, and recovery procedures.
+8. Test Linux installation and both published image architectures.
+9. Document upgrade, rollback, logs, diagnostics, and recovery procedures.
 
 ## Recommended next engineering sequence
 
 1. Make the compiler incrementally rebuild resource and Hasura subgraph inputs,
    followed by full supergraph composition validation.
-2. Add a clean-install test that uses only a release archive and published-style
-   images rather than repository-relative commands.
+2. Extend the clean Docker acceptance environment to use only a release archive
+   and published images rather than repository-relative commands.
 3. Create the first agent skill now that the local CLI lifecycle is stable.
+
+Testing commands, coverage scopes, thresholds, and report formats are documented
+in [10-testing.md](./10-testing.md).
 
