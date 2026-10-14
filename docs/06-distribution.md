@@ -54,10 +54,12 @@ any correction.
 ```sh
 python3 scripts/check_version.py 0.1.0
 python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
-python3 -m unittest discover -s runtime/cli/tests
-python3 -m unittest discover -s runtime/data/tests
+python3 -m pip install -r requirements-test.txt
+python3 scripts/test_python.py
+pnpm --dir runtime/frontend test:coverage
 pnpm --dir runtime/frontend typecheck
 pnpm --dir runtime/frontend build
+python3 scripts/test_docker_acceptance.py
 ```
 
 The release workflow is intentionally parameterized and contains no account
@@ -76,6 +78,8 @@ are configured.
   pass.
 - a named development instance supports persistent port configuration, restart,
   service logs, watcher status, and a verified GraphQL endpoint.
+- coverage reports are produced in JSON, XML, LCOV, HTML, and combined Markdown
+  formats as described in [10-testing.md](./10-testing.md).
 
 ## Remaining release blockers
 

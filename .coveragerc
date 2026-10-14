@@ -1,0 +1,26 @@
+[run]
+branch = True
+source =
+    runtime/cli
+    runtime/data/scripts
+omit =
+    */tests/*
+
+[report]
+exclude_also =
+    if __name__ == .__main__.:
+    raise NotImplementedError
+show_missing = True
+skip_covered = False
+precision = 1
+fail_under = 55
+
+[html]
+directory = test-results/coverage/python/html
+
+[xml]
+output = test-results/coverage/python/coverage.xml
+
+[json]
+output = test-results/coverage/python/coverage.json
+pretty_print = True

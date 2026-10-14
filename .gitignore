@@ -6,3 +6,7 @@ dist/
 __pycache__/
 *.pyc
 runtime/data/.runtime/
+.coverage
+test-results/
+.venv-test/
+.test-python-deps/
