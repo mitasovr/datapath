@@ -1,0 +1,80 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "description": "Example weekly activity chart for the UI-only Datapath resource.",
+  "width": "container",
+  "height": 420,
+  "padding": 8,
+  "data": {
+    "values": [
+      { "day": "2026-10-08", "requests": 118 },
+      { "day": "2026-10-09", "requests": 156 },
+      { "day": "2026-10-10", "requests": 141 },
+      { "day": "2026-10-11", "requests": 192 },
+      { "day": "2026-10-12", "requests": 224 },
+      { "day": "2026-10-13", "requests": 207 },
+      { "day": "2026-10-14", "requests": 263 }
+    ]
+  },
+  "mark": {
+    "type": "line",
+    "point": {
+      "filled": true,
+      "size": 70
+    },
+    "strokeWidth": 3,
+    "color": "#4f46e5"
+  },
+  "encoding": {
+    "x": {
+      "field": "day",
+      "type": "temporal",
+      "title": "Date",
+      "axis": {
+        "format": "%d %b",
+        "labelAngle": 0,
+        "values": [
+          "2026-10-08",
+          "2026-10-09",
+          "2026-10-10",
+          "2026-10-11",
+          "2026-10-12",
+          "2026-10-13",
+          "2026-10-14"
+        ]
+      }
+    },
+    "y": {
+      "field": "requests",
+      "type": "quantitative",
+      "title": "Requests",
+      "scale": {
+        "zero": true
+      }
+    },
+    "tooltip": [
+      {
+        "field": "day",
+        "type": "temporal",
+        "title": "Date",
+        "format": "%d %B %Y"
+      },
+      {
+        "field": "requests",
+        "type": "quantitative",
+        "title": "Requests",
+        "format": ",d"
+      }
+    ]
+  },
+  "config": {
+    "view": {
+      "stroke": null
+    },
+    "axis": {
+      "domainColor": "#d0d5dd",
+      "gridColor": "#eaecf0",
+      "labelColor": "#667085",
+      "titleColor": "#344054"
+    }
+  }
+}

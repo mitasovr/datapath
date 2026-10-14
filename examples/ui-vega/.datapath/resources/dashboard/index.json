@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "dashboard",
+  "entrypoint": {
+    "interface": "dashboard"
+  },
+  "interfaces": [
+    {
+      "id": "dashboard",
+      "file": "ui/dashboard.json"
+    }
+  ],
+  "visualizations": [
+    {
+      "id": "weekly_activity",
+      "file": "visualizations/weekly-activity.json"
+    }
+  ]
+}

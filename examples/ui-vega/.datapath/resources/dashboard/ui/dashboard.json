@@ -1,0 +1,91 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "sidebarWidth": 240
+      },
+      "children": ["sidebar", "main"]
+    },
+    "sidebar": {
+      "type": "Sidebar",
+      "props": {
+        "label": "Navigation"
+      },
+      "children": ["navigation"]
+    },
+    "navigation": {
+      "type": "Navigation",
+      "props": {
+        "title": "Datapath"
+      },
+      "children": ["workspace-group", "data-group"]
+    },
+    "workspace-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Workspace"
+      },
+      "children": ["overview-item", "activity-item"]
+    },
+    "overview-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Overview",
+        "active": false
+      },
+      "children": []
+    },
+    "activity-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Weekly activity",
+        "active": true
+      },
+      "children": []
+    },
+    "data-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Data"
+      },
+      "children": ["sources-item", "queries-item"]
+    },
+    "sources-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Sources",
+        "active": false
+      },
+      "children": []
+    },
+    "queries-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Queries",
+        "active": false
+      },
+      "children": []
+    },
+    "main": {
+      "type": "Main",
+      "props": {},
+      "children": ["chart-card"]
+    },
+    "chart-card": {
+      "type": "Card",
+      "props": {
+        "title": "Weekly activity"
+      },
+      "children": ["activity-chart"]
+    },
+    "activity-chart": {
+      "type": "Visualization",
+      "props": {
+        "visualizationId": "weekly_activity"
+      },
+      "children": []
+    }
+  }
+}
