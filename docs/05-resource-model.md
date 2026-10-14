@@ -170,13 +170,14 @@ CLI and runtime
 user data application
 ```
 
-The CLI provides `init`, `validate`, `dev`, and named local `start`, `stop`, and
-`status` commands. Validation supports human-readable and JSON diagnostic reports
-with stable diagnostic codes. The lower-level data runtime also provides
-`compile`, `start`, `stop`, and `status`. Instance state and compiled files live
-outside the source repository.
-Persistent registration of multiple local project sources and automatic watch
-mode are the next lifecycle features and are not yet implemented.
+The CLI provides `init`, `validate`, `dev`, source registration, and named local
+`start`, `restart`, `stop`, `status`, `logs`, and `config` commands. Validation
+supports human-readable and JSON diagnostic reports with stable diagnostic
+codes. The lower-level data runtime also provides compilation, candidate
+promotion, lifecycle, logs, and configuration operations. Instance state and
+compiled files live outside source repositories. Multiple registered projects,
+automatic watch mode, candidate health checks, promotion, and rollback are
+implemented.
 
 ## Delivery modes
 

@@ -8,7 +8,7 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from compile_resources import compile_project
+from compile_resources import compile_project, compile_projects
 
 
 class CompileResourcesTest(unittest.TestCase):
@@ -90,6 +90,37 @@ class CompileResourcesTest(unittest.TestCase):
             sql = (output / "steampipe/bootstrap.sql").read_text()
             self.assertIn("public.news_view", sql)
             self.assertIn("public.trends_view", sql)
+
+    def test_combines_multiple_projects_and_rejects_resource_collisions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first = root / "first"
+            second = root / "second"
+            self.create_resource(first, "news", "hackernews")
+            self.create_resource(second, "trends", "hackernews_trends")
+            self.write_json(first / "project.json", {
+                "version": 1, "id": "first", "resources": [{"path": "resources/news"}],
+            })
+            self.write_json(second / "project.json", {
+                "version": 1, "id": "second", "resources": [{"path": "resources/trends"}],
+            })
+
+            output = root / "compiled"
+            compile_projects([first, second], output)
+            resources = json.loads((output / "resources.json").read_text())
+            self.assertEqual([item["id"] for item in resources], ["news", "trends"])
+
+            collision = root / "collision"
+            self.create_resource(collision, "news", "other_news")
+            self.write_json(collision / "project.json", {
+                "version": 1, "id": "collision", "resources": [{"path": "resources/news"}],
+            })
+            with self.assertRaisesRegex(ValueError, "Duplicate resource id"):
+                compile_projects([first, collision], output)
+            self.assertEqual(
+                [item["id"] for item in json.loads((output / "resources.json").read_text())],
+                ["news", "trends"],
+            )
 
 
 if __name__ == "__main__":
