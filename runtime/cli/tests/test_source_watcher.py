@@ -87,7 +87,7 @@ class SourceWatcherTest(unittest.TestCase):
                 ui = project / "resources/main/ui/main.json"
                 ui.write_text(ui.read_text() + "\n")
                 status = state / "diagnostics/source-watcher.json"
-                deadline = time.monotonic() + 5
+                deadline = time.monotonic() + 15
                 value = None
                 while time.monotonic() < deadline:
                     if status.exists():

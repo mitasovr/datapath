@@ -122,7 +122,8 @@ files directly into container volumes.
 
 ### Agent experience
 
-- first setup and resource-authoring skill;
+- first cross-assistant setup, resource-authoring, and diagnostics skill;
+- safe CLI-managed skill installation for Codex, Claude Code, and Cursor;
 - source exploration and visualization skills;
 - troubleshooting and repair workflows;
 - agent-driven clean-install acceptance test.
@@ -144,8 +145,12 @@ files directly into container volumes.
 
 ## Recommended next engineering sequence
 
-1. Create the first agent skill now that the local CLI lifecycle is stable.
+The initial three-part runtime lifecycle plan is complete. The next sequence
+should split richer source exploration and visualization guidance into focused
+skills, then add immutable remote bundles and authenticated deployment.
 
 Testing commands, coverage scopes, thresholds, and report formats are documented
 in [10-testing.md](./10-testing.md).
+Agent skill packaging and installation are documented in
+[11-agent-skill.md](./11-agent-skill.md).
 

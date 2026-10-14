@@ -110,6 +110,22 @@ def main():
         version = run(cli + ["--version"], environment=environment, capture=True).stdout.strip()
         if version != f"datapath {version_number}":
             raise RuntimeError(f"Unexpected installed CLI version: {version}")
+        agent_project = temporary / "agent-project"
+        agent_project.mkdir()
+        run(cli + [
+            "agent", "install", "codex", "--scope", "project",
+            "--project", str(agent_project), "--yes",
+        ], environment=environment)
+        agent_status = run(cli + [
+            "agent", "status", "codex", "--scope", "project",
+            "--project", str(agent_project), "--json",
+        ], environment=environment, capture=True)
+        if not json.loads(agent_status.stdout)["agents"][0]["managed"]:
+            raise RuntimeError("Installed release skill is not reported as managed")
+        run(cli + [
+            "agent", "uninstall", "codex", "--scope", "project",
+            "--project", str(agent_project), "--yes",
+        ], environment=environment)
         run(cli + ["config", "set", "port", str(port), "--instance", instance], environment=environment)
         run(cli + ["source", "add", str(project), "--instance", instance], environment=environment)
         run(cli + ["start", "--instance", instance], environment=environment)

@@ -22,6 +22,7 @@ class BuildReleaseArchiveTest(unittest.TestCase):
             self.assertIn("datapath-test/runtime/cli/datapath.py", names)
             self.assertIn("datapath-test/runtime/data/compose.yaml", names)
             self.assertIn("datapath-test/examples/ui-vega/.datapath/project.json", names)
+            self.assertIn("datapath-test/skills/datapath-runtime/SKILL.md", names)
             self.assertFalse(any("/.git/" in name for name in names))
             self.assertFalse(any("node_modules" in name for name in names))
 

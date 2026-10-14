@@ -1,5 +1,18 @@
 # Datapath CLI
 
+The CLI validates resource projects, manages named local runtime instances, and
+installs the bundled `datapath-runtime` Agent Skill for supported assistants.
+
+```sh
+datapath agent status
+datapath agent install codex
+datapath agent install all --scope project --project . --yes
+datapath agent uninstall codex
+```
+
+See `docs/11-agent-skill.md` in the source repository for adapter paths,
+ownership rules, and packaging behavior.
+
 The MVP CLI validates complete projects before invoking the lower-level data and frontend runtimes.
 
 ## Initialize

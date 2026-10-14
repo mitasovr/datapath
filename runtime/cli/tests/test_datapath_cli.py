@@ -112,6 +112,83 @@ class DatapathCliTest(unittest.TestCase):
             report = datapath.validate_project(destination / ".datapath")
             self.assertEqual(report.errors, 0)
 
+    def test_agent_skill_project_install_status_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = self.invoke(
+                "agent", "install", "all", "--scope", "project",
+                "--project", str(root), "--yes", data_home=root / "state",
+            )
+            self.assertIn("Installed datapath-runtime for codex using copy", output)
+            self.assertTrue((root / ".agents/skills/datapath-runtime/SKILL.md").is_file())
+            self.assertTrue((root / ".claude/skills/datapath-runtime/SKILL.md").is_file())
+            self.assertTrue((root / ".cursor/skills/datapath-runtime/SKILL.md").is_file())
+
+            output = self.invoke(
+                "agent", "status", "all", "--scope", "project",
+                "--project", str(root), "--json", data_home=root / "state",
+            )
+            self.assertTrue(all(item["managed"] for item in json.loads(output)["agents"]))
+
+            self.invoke(
+                "agent", "uninstall", "all", "--scope", "project",
+                "--project", str(root), "--yes", data_home=root / "state",
+            )
+            self.assertFalse((root / ".agents/skills/datapath-runtime").exists())
+            self.assertFalse((root / ".claude/skills/datapath-runtime").exists())
+            self.assertFalse((root / ".cursor/skills/datapath-runtime").exists())
+
+    def test_agent_skill_refuses_to_replace_unmanaged_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / ".agents/skills/datapath-runtime"
+            target.mkdir(parents=True)
+            (target / "SKILL.md").write_text("user-owned")
+            with self.assertRaisesRegex(RuntimeError, "unmanaged skill"):
+                self.invoke(
+                    "agent", "install", "codex", "--scope", "project",
+                    "--project", str(root), "--yes", data_home=root / "state",
+                )
+            self.assertEqual((target / "SKILL.md").read_text(), "user-owned")
+
+    def test_codex_desktop_is_detected_without_cli_in_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            applications = root / "Applications"
+            (home / ".codex").mkdir(parents=True)
+            (applications / "ChatGPT.app").mkdir(parents=True)
+            with patch.object(datapath.shutil, "which", return_value=None), \
+                    patch.object(datapath.platform, "system", return_value="Darwin"):
+                detection = datapath.agent_detection("codex", home, applications)
+
+            self.assertTrue(detection["detected"])
+            self.assertFalse(detection["cliAvailable"])
+            self.assertIn(f"home:{home / '.codex'}", detection["evidence"])
+            self.assertIn(f"app:{applications / 'ChatGPT.app'}", detection["evidence"])
+
+    def test_agent_install_accepts_the_default_confirmation(self):
+        statuses = [{"agent": "codex", "scope": "user", "path": "/tmp/skill"}]
+        with patch.object(datapath.sys.stdin, "isatty", return_value=True), \
+                patch("builtins.input", return_value=""):
+            self.assertTrue(datapath.confirm_agent_changes("install", statuses, False))
+
+    def test_agent_cancellation_is_not_an_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            output = io.StringIO()
+            with patch.object(sys, "argv", [
+                    "datapath", "agent", "install", "codex", "--scope", "project",
+                    "--project", str(root),
+                ]), patch.object(datapath, "data_home", return_value=root / "state"), \
+                    patch.object(datapath.sys.stdin, "isatty", return_value=True), \
+                    patch("builtins.input", return_value="n"), \
+                    contextlib.redirect_stdout(output):
+                datapath.main()
+
+            self.assertIn("Cancelled.", output.getvalue())
+            self.assertFalse((root / ".agents/skills/datapath-runtime").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

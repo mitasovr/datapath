@@ -8,6 +8,7 @@ from pathlib import Path
 import platform
 import re
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -20,6 +21,28 @@ RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parent
 DEFAULT_PROJECT = REPOSITORY / "examples/ui-vega/.datapath"
 VERSION = "0.1.0"
+AGENT_EXECUTABLES = {
+    "codex": ("codex",),
+    "claude": ("claude",),
+    "cursor": ("cursor", "cursor-agent"),
+}
+AGENT_HOME_DIRECTORIES = {
+    "codex": ".codex",
+    "claude": ".claude",
+    "cursor": ".cursor",
+}
+AGENT_MACOS_APPLICATIONS = {
+    "codex": ("ChatGPT.app", "Codex.app"),
+    "claude": ("Claude.app",),
+    "cursor": ("Cursor.app",),
+}
+AGENT_SKILL_DIRECTORIES = {
+    "codex": (".codex/skills", ".agents/skills"),
+    "claude": (".claude/skills", ".claude/skills"),
+    "cursor": (".cursor/skills", ".cursor/skills"),
+}
+SKILL_NAME = "datapath-runtime"
+MANAGED_SKILL_MARKER = ".datapath-managed.json"
 
 
 def development_checkout():
@@ -44,6 +67,180 @@ def instance_state(name: str):
 def default_project():
     candidate = Path.cwd() / ".datapath"
     return candidate if candidate.is_dir() else DEFAULT_PROJECT
+
+
+def bundled_skill():
+    skill = REPOSITORY / "skills" / SKILL_NAME
+    if not (skill / "SKILL.md").is_file():
+        raise RuntimeError(f"Bundled skill is missing: {skill}")
+    return skill
+
+
+def agent_detection(
+    agent: str,
+    home: Path | None = None,
+    applications: Path | None = None,
+):
+    home = home or Path.home()
+    applications = applications or Path("/Applications")
+    executable = next(
+        (path for name in AGENT_EXECUTABLES[agent] if (path := shutil.which(name))),
+        None,
+    )
+    evidence = []
+    if executable:
+        evidence.append(f"cli:{executable}")
+    home_directory = home / AGENT_HOME_DIRECTORIES[agent]
+    if home_directory.is_dir():
+        evidence.append(f"home:{home_directory}")
+    if platform.system() == "Darwin":
+        for application in AGENT_MACOS_APPLICATIONS[agent]:
+            path = applications / application
+            if path.is_dir():
+                evidence.append(f"app:{path}")
+                break
+    return {
+        "detected": bool(evidence),
+        "cliAvailable": executable is not None,
+        "evidence": evidence,
+    }
+
+
+def detected_agents():
+    return [agent for agent in AGENT_EXECUTABLES if agent_detection(agent)["detected"]]
+
+
+def agent_skill_target(agent: str, scope: str, project_root: Path | None = None):
+    user_directory, project_directory = AGENT_SKILL_DIRECTORIES[agent]
+    root = Path.home() if scope == "user" else (project_root or Path.cwd()).resolve()
+    return root / (user_directory if scope == "user" else project_directory) / SKILL_NAME
+
+
+def skill_install_status(agent: str, scope: str, project_root: Path | None = None):
+    target = agent_skill_target(agent, scope, project_root)
+    source = bundled_skill().resolve()
+    installed = target.exists() or target.is_symlink()
+    managed = False
+    method = None
+    version = None
+    if target.is_symlink():
+        method = "link"
+        try:
+            managed = target.resolve() == source
+        except OSError:
+            managed = False
+    elif target.is_dir():
+        marker = target / MANAGED_SKILL_MARKER
+        if marker.is_file():
+            try:
+                metadata = json.loads(marker.read_text())
+                managed = metadata.get("name") == SKILL_NAME
+                version = metadata.get("version")
+                method = "copy"
+            except (OSError, json.JSONDecodeError):
+                pass
+    detection = agent_detection(agent)
+    return {
+        "agent": agent,
+        **detection,
+        "scope": scope,
+        "path": str(target),
+        "installed": installed,
+        "managed": managed,
+        "method": method,
+        "version": version,
+    }
+
+
+def install_agent_skill(agent: str, scope: str, method: str, project_root: Path | None = None):
+    source = bundled_skill().resolve()
+    target = agent_skill_target(agent, scope, project_root)
+    status = skill_install_status(agent, scope, project_root)
+    if status["installed"] and not status["managed"]:
+        raise RuntimeError(f"Refusing to replace unmanaged skill: {target}")
+    if target.is_symlink() or target.is_file():
+        target.unlink()
+    elif target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    selected_method = ("link" if scope == "user" else "copy") if method == "auto" else method
+    if selected_method == "link":
+        target.symlink_to(source, target_is_directory=True)
+    else:
+        shutil.copytree(source, target)
+        (target / MANAGED_SKILL_MARKER).write_text(json.dumps({
+            "name": SKILL_NAME,
+            "version": VERSION,
+            "source": str(source),
+        }, indent=2) + "\n")
+    return target, selected_method
+
+
+def uninstall_agent_skill(agent: str, scope: str, project_root: Path | None = None):
+    target = agent_skill_target(agent, scope, project_root)
+    status = skill_install_status(agent, scope, project_root)
+    if not status["installed"]:
+        return False
+    if not status["managed"]:
+        raise RuntimeError(f"Refusing to remove unmanaged skill: {target}")
+    if target.is_symlink() or target.is_file():
+        target.unlink()
+    else:
+        shutil.rmtree(target)
+    return True
+
+
+def selected_agents(selection: str | None, *, include_all_when_empty=False):
+    if selection == "all" or (selection is None and include_all_when_empty):
+        return list(AGENT_EXECUTABLES)
+    if selection:
+        return [selection]
+    agents = detected_agents()
+    if not agents:
+        raise RuntimeError("No supported AI assistants detected; specify an agent or use --all.")
+    return agents
+
+
+def confirm_agent_changes(action: str, statuses: list[dict], assume_yes: bool):
+    for status in statuses:
+        print(f"{action}: {status['agent']} ({status['scope']}) -> {status['path']}")
+    if assume_yes:
+        return
+    if not sys.stdin.isatty():
+        raise RuntimeError("Confirmation requires an interactive terminal; pass --yes to continue.")
+    answer = input("Continue? [Y/n] " if action == "install" else "Continue? [y/N] ").strip().lower()
+    if action == "install":
+        return answer in {"", "y", "yes"}
+    return answer in {"y", "yes"}
+
+
+def manage_agent_skills(args):
+    include_all = args.agent_command == "status"
+    agents = selected_agents(args.agent, include_all_when_empty=include_all)
+    project_root = args.project.resolve() if args.project else Path.cwd().resolve()
+    statuses = [skill_install_status(agent, args.scope, project_root) for agent in agents]
+    if args.agent_command == "status":
+        if args.json_output:
+            print(json.dumps({"skill": SKILL_NAME, "agents": statuses}, indent=2))
+        else:
+            for status in statuses:
+                state = "managed" if status["managed"] else "unmanaged" if status["installed"] else "not installed"
+                host = "host detected" if status["detected"] else "host not detected"
+                cli = "CLI available" if status["cliAvailable"] else "CLI unavailable in PATH"
+                print(f"{status['agent']}: {state}, {host}, {cli}, {status['path']}")
+        return
+    action = "install" if args.agent_command == "install" else "uninstall"
+    if confirm_agent_changes(action, statuses, args.yes) is False:
+        print("Cancelled.")
+        return
+    for agent in agents:
+        if args.agent_command == "install":
+            target, method = install_agent_skill(agent, args.scope, args.method, project_root)
+            print(f"Installed {SKILL_NAME} for {agent} using {method}: {target}")
+        elif uninstall_agent_skill(agent, args.scope, project_root):
+            print(f"Removed {SKILL_NAME} for {agent}")
+        else:
+            print(f"No managed {SKILL_NAME} installation for {agent}")
 
 
 def print_report(report, json_output=False):
@@ -271,6 +468,25 @@ def main():
     source_remove = source_commands.add_parser("remove", help="Remove a registered project source")
     source_remove.add_argument("source_id")
     source_remove.add_argument("--instance", default="local")
+    agent_parser = commands.add_parser("agent", help="Install Datapath guidance for AI assistants")
+    agent_commands = agent_parser.add_subparsers(dest="agent_command", required=True)
+    agent_choices = [*AGENT_EXECUTABLES, "all"]
+    agent_status = agent_commands.add_parser("status", help="Show AI assistant integrations")
+    agent_status.add_argument("agent", nargs="?", choices=agent_choices)
+    agent_status.add_argument("--scope", choices=["user", "project"], default="user")
+    agent_status.add_argument("--project", type=Path)
+    agent_status.add_argument("--json", action="store_true", dest="json_output")
+    agent_install = agent_commands.add_parser("install", help="Install the bundled Datapath skill")
+    agent_install.add_argument("agent", nargs="?", choices=agent_choices)
+    agent_install.add_argument("--scope", choices=["user", "project"], default="user")
+    agent_install.add_argument("--project", type=Path)
+    agent_install.add_argument("--method", choices=["auto", "link", "copy"], default="auto")
+    agent_install.add_argument("--yes", action="store_true")
+    agent_uninstall = agent_commands.add_parser("uninstall", help="Remove a CLI-managed Datapath skill")
+    agent_uninstall.add_argument("agent", nargs="?", choices=agent_choices)
+    agent_uninstall.add_argument("--scope", choices=["user", "project"], default="user")
+    agent_uninstall.add_argument("--project", type=Path)
+    agent_uninstall.add_argument("--yes", action="store_true")
     for command in ("start", "restart", "stop", "status"):
         runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
         runtime_parser.add_argument("--project", type=Path)
@@ -296,6 +512,9 @@ def main():
         return
     if args.command == "source":
         manage_sources(args)
+        return
+    if args.command == "agent":
+        manage_agent_skills(args)
         return
 
     manage = RUNTIME / "data/scripts/manage.py"
