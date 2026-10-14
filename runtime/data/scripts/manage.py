@@ -2,6 +2,7 @@
 """Compile resources and manage the shared local data runtime."""
 
 import argparse
+import os
 import json
 import secrets
 import subprocess
@@ -13,13 +14,12 @@ from urllib.request import Request, urlopen
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parents[1]
-STATE = RUNTIME / ".runtime"
-COMPILED = STATE / "compiled"
-ENV_FILE = STATE / "runtime.env"
 
 
-def run(command, *, capture=False):
-    result = subprocess.run(command, cwd=RUNTIME, text=True, capture_output=capture)
+def run(command, *, capture=False, environment=None):
+    result = subprocess.run(
+        command, cwd=RUNTIME, text=True, capture_output=capture, env=environment
+    )
     if result.returncode:
         if capture and result.stderr:
             print(result.stderr, file=sys.stderr)
@@ -27,34 +27,37 @@ def run(command, *, capture=False):
     return result.stdout if capture else None
 
 
-def ensure_environment():
-    STATE.mkdir(parents=True, exist_ok=True)
-    if ENV_FILE.exists():
+def ensure_environment(state, env_file):
+    state.mkdir(parents=True, exist_ok=True)
+    if env_file.exists():
         return
-    ENV_FILE.write_text(
+    env_file.write_text(
         "STEAMPIPE_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
         "NDC_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
         "DATAPATH_GRAPHQL_PORT=3281\n"
         "STEAMPIPE_LOG_LEVEL=error\n"
         "STEAMPIPE_CACHE_MAX_TTL=300\n"
     )
-    ENV_FILE.chmod(0o600)
+    env_file.chmod(0o600)
 
 
-def compose_command():
-    return ["docker", "compose", "--env-file", str(ENV_FILE), "-f", str(RUNTIME / "compose.yaml")]
+def compose_command(env_file, instance):
+    return [
+        "docker", "compose", "--project-name", f"datapath-{instance}",
+        "--env-file", str(env_file), "-f", str(RUNTIME / "compose.yaml")
+    ]
 
 
-def environment_values():
+def environment_values(env_file):
     values = {}
-    for line in ENV_FILE.read_text().splitlines():
+    for line in env_file.read_text().splitlines():
         if line.strip() and not line.lstrip().startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             values[key.strip()] = value.strip()
     return values
 
 
-def compile_resources(project: Path):
+def compile_resources(project: Path, compiled: Path):
     run(
         [
             sys.executable,
@@ -62,17 +65,17 @@ def compile_resources(project: Path):
             "--project",
             str(project),
             "--output",
-            str(COMPILED),
+            str(compiled),
         ]
     )
 
 
-def build_metadata(compose):
-    connector_directory = STATE / "connector"
+def build_metadata(compose, state, environment):
+    connector_directory = state / "connector"
     connector_directory.mkdir(parents=True, exist_ok=True)
     if not (connector_directory / "configuration.json").exists():
-        run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "initialize"])
-    run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "update"])
+        run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "initialize"], environment=environment)
+    run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "update"], environment=environment)
     snapshot = run(
         compose
         + [
@@ -86,7 +89,7 @@ def build_metadata(compose):
             "--configuration",
             "/etc/connector",
         ],
-        capture=True,
+        capture=True, environment=environment,
     )
     json.loads(snapshot)
     ndc_schema = connector_directory / "ndc-schema.json"
@@ -96,24 +99,24 @@ def build_metadata(compose):
             sys.executable,
             str(RUNTIME / "scripts/build_metadata.py"),
             "--subgraphs",
-            str(COMPILED / "hasura/subgraphs.json"),
+            str(state / "compiled/hasura/subgraphs.json"),
             "--ndc-schema",
             str(ndc_schema),
             "--output",
-            str(STATE / "engine/open_dd.json"),
+            str(state / "engine/open_dd.json"),
         ]
     )
 
 
-def smoke_test():
-    port = environment_values().get("DATAPATH_GRAPHQL_PORT", "3281")
+def smoke_test(env_file):
+    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     last_result = None
     for _ in range(12):
         request = Request(
             f"http://127.0.0.1:{port}/graphql",
             data=json.dumps(
                 {
-                    "query": "query { dashboard__hackernews__hackernews_top(order_by: [{score: desc}], limit: 1) { id title score } }"
+                    "query": "query { __typename }"
                 }
             ).encode(),
             headers={"Content-Type": "application/json"},
@@ -121,9 +124,7 @@ def smoke_test():
         try:
             with urlopen(request, timeout=10) as response:
                 last_result = json.load(response)
-            if not last_result.get("errors") and last_result.get("data", {}).get(
-                "dashboard__hackernews__hackernews_top"
-            ):
+            if not last_result.get("errors") and last_result.get("data", {}).get("__typename"):
                 return
         except OSError as error:
             last_result = str(error)
@@ -139,33 +140,44 @@ def main():
         type=Path,
         default=REPOSITORY / "examples/ui-vega/.datapath",
     )
+    parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
+    parser.add_argument("--instance", default="local")
+    parser.add_argument("--build-images", action="store_true")
     args = parser.parse_args()
     project = args.project.resolve()
+    state = args.state.resolve()
+    compiled = state / "compiled"
+    env_file = state / "runtime.env"
 
-    ensure_environment()
-    compose = compose_command()
+    ensure_environment(state, env_file)
+    environment = os.environ.copy()
+    environment["DATAPATH_STATE_DIR"] = str(state)
+    compose = compose_command(env_file, args.instance)
 
     if args.action == "stop":
-        run(compose + ["stop"])
+        run(compose + ["stop"], environment=environment)
         print("Datapath data runtime stopped.")
         return
     if args.action == "status":
-        run(compose + ["ps"])
+        run(compose + ["ps"], environment=environment)
         return
 
-    compile_resources(project)
+    compile_resources(project, compiled)
     if args.action == "compile":
         return
 
     print("Building and starting the shared Steampipe service...")
-    run(compose + ["build", "steampipe"])
-    run(compose + ["up", "-d", "--force-recreate", "--remove-orphans", "--wait", "--wait-timeout", "180", "steampipe"])
+    if args.build_images:
+        run(compose + ["build", "steampipe", "gateway"], environment=environment)
+    else:
+        run(compose + ["pull", "steampipe", "gateway"], environment=environment)
+    run(compose + ["up", "-d", "--force-recreate", "--remove-orphans", "--wait", "--wait-timeout", "180", "steampipe"], environment=environment)
     print("Introspecting the compiled SQL surface through the Hasura PostgreSQL connector...")
-    build_metadata(compose)
+    build_metadata(compose, state, environment)
     print("Starting Hasura GraphQL Engine and gateway...")
-    run(compose + ["up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90", "connector", "engine", "gateway"])
-    smoke_test()
-    port = environment_values().get("DATAPATH_GRAPHQL_PORT", "3281")
+    run(compose + ["up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90", "connector", "engine", "gateway"], environment=environment)
+    smoke_test(env_file)
+    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
 
 

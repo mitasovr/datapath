@@ -2,6 +2,12 @@
 
 Status: tentative sequence without dates.
 
+Distribution work originally assigned to M8 started during MVP 1 because the
+runtime boundary depends on it. Dockerfiles, release CI, a GitHub release archive,
+and a Homebrew formula template exist, but no public artifacts have been
+published. Source registration, remote deployment, upgrades, and migrations
+remain future work.
+
 ## M3 — Multiple PostgreSQL databases and permissions
 
 Add multiple Hasura v3 sources, relationships, file-based permissions, and diagnostics for schemas and cross-source query boundaries. **Outcome:** a dashboard combines authorized data from two databases while configuration remains file-based.
@@ -22,9 +28,13 @@ Add source-specific proxies or extractors for news sites and other web sources. 
 
 Add multiple pages, navigation, URL state, reusable dashboards, chart-click actions, richer inputs, and schema-aware refactoring. **Outcome:** a connected data application rather than one dashboard.
 
-## M8 — Distribution and ecosystem
+## M8 — Distribution and ecosystem completion
 
-Publish Docker images and Compose configuration, CLI distributions, a skill catalog, examples, source and chart templates, CI validation, and upgrade or migration tooling. **Outcome:** a new user installs the tooling in an existing project and quickly obtains the first visualization.
+Complete the initial release scaffold by publishing Docker images and the
+Homebrew tap, then add a skill catalog, source and chart templates, remote
+deployment, signed or attested artifacts, upgrades, rollback, and migration
+tooling. **Outcome:** a new user installs the tooling in an existing project and
+quickly obtains the first visualization.
 
 ## Cross-cutting concerns
 

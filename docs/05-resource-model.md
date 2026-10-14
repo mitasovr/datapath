@@ -170,12 +170,38 @@ CLI and runtime
 user data application
 ```
 
-The MVP CLI provides `init`, `validate`, and `dev`. Validation supports human-readable and JSON diagnostic reports with stable diagnostic codes. The lower-level data runtime also provides `compile`, `start`, `stop`, and `status`.
+The CLI provides `init`, `validate`, `dev`, and named local `start`, `stop`, and
+`status` commands. Validation supports human-readable and JSON diagnostic reports
+with stable diagnostic codes. The lower-level data runtime also provides
+`compile`, `start`, `stop`, and `status`. Instance state and compiled files live
+outside the source repository.
+Persistent registration of multiple local project sources and automatic watch
+mode are the next lifecycle features and are not yet implemented.
+
+## Delivery modes
+
+Local and remote resource delivery share validation and compilation but use
+different transports:
+
+| Mode | Source | Intended behavior | Status |
+| --- | --- | --- | --- |
+| Development | current project path | temporary watch and fast feedback | partially implemented by `dev` |
+| Persistent local | registered project paths | automatic validated rebuild after file or Git changes | not implemented |
+| CI or remote | immutable resource bundle | authenticated, revisioned, atomic deployment | not implemented |
+
+Following a local path does not mean loading partially written files into live
+services. The runtime must debounce changes, create a consistent candidate
+snapshot, validate and compile it, and retain the last known good build if the
+candidate fails.
+
+Hasura subgraphs may be authored, tested, and compiled independently. A shared
+runtime can reuse unchanged subgraph artifacts, but it must validate final
+supergraph composition before activating the common GraphQL endpoint.
 
 ## Open questions
 
 - migration rules for future declaration versions;
-- identifiers and namespaces when composing resources;
+- collision-safe project and resource identities across repositories;
 - dependencies and references between resources;
 - compilation order and service lifecycle;
 - environment-reference and secret schema;

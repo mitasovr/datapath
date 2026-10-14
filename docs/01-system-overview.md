@@ -25,12 +25,15 @@ Users operate the system through a coding agent and project files. There is no s
 
 ### What the runtime provides
 
-- CLI, schemas, validators, compiler, dependency graph, and diagnostics;
+- CLI, schemas, validators, compiler, and diagnostics;
+- a planned explicit dependency graph for incremental rebuilds;
 - React/json-render renderer and visualization adapters;
-- mechanisms for configuring and running Hasura, Steampipe, Airbyte, and proxy services;
+- implemented mechanisms for configuring and running Hasura and Steampipe;
+- planned adapters for Airbyte and proxy services;
 - environment-variable resolution without writing secrets into committed configuration;
 - generation of reproducible derived configuration;
-- Docker images, Compose, and lifecycle commands such as compile, start, reload, stop, and status.
+- Docker images, Compose, and lifecycle commands for compile, start, stop, and status;
+- a planned source registry, live-reload supervisor, and remote deployment path.
 
 The runtime knows how to install and run a declared plugin or connector, but it does not have to distribute a catalog of user-specific Steampipe plugins or Airbyte connectors.
 
@@ -86,10 +89,10 @@ UI execution flow: `UI state → GraphQL operation → result mapping → visual
 
 Project build flow: `resource declarations → discovery and validation → dependency graph → execution plan → native service configuration → services`.
 
-Example files for a simple resource; this is not an approved contract:
+Example files for a simple resource:
 
 ```text
-.dataviz/
+.datapath/
   project.json
   resources/
     sales/
@@ -100,7 +103,26 @@ Example files for a simple resource; this is not an approved contract:
       ui/*.json
 ```
 
-The root directory name, `.dataviz` or `.datapath`, is not yet finalized.
+The version 1 project root directory is `.datapath`.
+
+## Projects, sources, and runtime instances
+
+Project repositories contain committed `.datapath` declarations and remain the
+source of truth. Installed runtime code and operational state do not live inside
+those repositories. The CLI stores named local instance state under the user's
+application-data directory.
+
+The intended source model allows one instance to consume resources from many
+repositories. A local source is registered once and then watched for changes.
+Each change is validated and compiled as a consistent candidate snapshot; only a
+successful candidate replaces the last active build. CI and remote instances use
+immutable resource bundles because a remote runtime cannot follow a local path.
+
+Hasura subgraphs are developed and compiled independently. Activation in the
+shared GraphQL endpoint still includes supergraph composition validation so that
+global objects, names, connector schemas, and cross-subgraph relationships remain
+consistent. The persistent source registry and incremental activation workflow
+are architectural decisions but are not implemented yet.
 
 ## Shared filters: architectural direction for MVP 2+
 
@@ -129,4 +151,10 @@ A user can reference an existing external integration or keep a custom implement
 
 ## Unresolved questions
 
-Migration between contract versions; GraphQL result typing beyond explicit paths; pagination; authentication propagation; reactive state; caching policy; trust rules for external plugins and connectors; and operational state requirements for connectors. Version 1 project, resource, visualization, UI, Steampipe, and Hasura-wrapper contracts now have JSON Schemas and semantic CLI validation.
+Migration between contract versions; cross-repository identities; GraphQL result
+typing beyond explicit paths; pagination; authentication propagation; reactive
+state; caching policy; trust rules for external plugins and connectors; and
+operational state requirements for connectors. Version 1 project, resource,
+visualization, UI, Steampipe, and Hasura-wrapper contracts have JSON Schemas and
+semantic CLI validation. See [00-development-status.md](./00-development-status.md)
+for the implementation checklist.

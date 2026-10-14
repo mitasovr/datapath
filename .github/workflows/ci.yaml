@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install frontend dependencies
+        run: pnpm --dir runtime/frontend install --frozen-lockfile
+      - name: Validate the example project
+        run: python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
+      - name: Run Python tests
+        run: |
+          python3 -m unittest discover -s runtime/cli/tests
+          python3 -m unittest discover -s runtime/data/tests
+      - name: Check the frontend
+        run: |
+          pnpm --dir runtime/frontend typecheck
+          pnpm --dir runtime/frontend build
+      - name: Compile runtime inputs
+        run: |
+          temporary_state="$(mktemp -d)"
+          python3 runtime/data/scripts/manage.py compile \
+            --project examples/ui-vega/.datapath \
+            --state "$temporary_state"
+          test -f "$temporary_state/compiled/frontend/index.json"
+          test -f "$temporary_state/compiled/frontend/resources/dashboard.json"
+      - name: Validate Compose
+        env:
+          STEAMPIPE_DATABASE_PASSWORD: test
+          NDC_DATABASE_PASSWORD: test
+        run: docker compose -f runtime/data/compose.yaml config --quiet
+
