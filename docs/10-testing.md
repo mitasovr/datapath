@@ -1,8 +1,9 @@
 # Testing and coverage
 
 Datapath has three complementary test environments: Python runtime tests,
-frontend contract tests, and a clean Docker acceptance environment. CI runs all
-three on every pull request and push to `main`.
+frontend contract tests, a source-checkout Docker environment, and an installed
+release-archive environment. CI runs all four on every pull request and push to
+`main`.
 
 ## Python runtime
 
@@ -52,6 +53,24 @@ python3 scripts/test_docker_acceptance.py
 
 Use `--keep` only when diagnosing a failure. The Docker environment is an
 acceptance test and does not contribute synthetic line-coverage data.
+
+## Release archive acceptance environment
+
+The distribution acceptance test builds the same minimal archive consumed by
+the Homebrew formula, extracts it into a temporary installation prefix, and
+runs that installed CLI without Git metadata or repository-relative Python
+paths. It builds locally tagged images using the final
+`namespace/image:version` convention, disables network pulls for those preloaded
+test images, starts the installed runtime, verifies GraphQL, and cleans up the
+instance and images:
+
+```sh
+python3 scripts/test_release_archive.py
+```
+
+The `DATAPATH_IMAGE_PULL=never` override is intended for hermetic tests and
+air-gapped environments where the correctly versioned images are already loaded.
+Normal installed CLI operation continues to pull its versioned runtime images.
 
 ## Reports
 

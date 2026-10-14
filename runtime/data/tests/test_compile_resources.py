@@ -49,7 +49,7 @@ class CompileResourcesTest(unittest.TestCase):
         sql.write_text(f"create or replace view public.{resource_id}_view as select 1 as id;\n")
         self.write_json(
             resource / "hasura/subgraph.json",
-            {"name": resource_id, "objects": []},
+            {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
         )
 
     def test_combines_resources_into_one_runtime_tree(self):
@@ -121,6 +121,65 @@ class CompileResourcesTest(unittest.TestCase):
                 [item["id"] for item in json.loads((output / "resources.json").read_text())],
                 ["news", "trends"],
             )
+
+    def test_reuses_unchanged_resource_compilation_units(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "project"
+            self.create_resource(project, "news", "hackernews")
+            self.create_resource(project, "trends", "hackernews_trends")
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "incremental",
+                "resources": [
+                    {"path": "resources/news"},
+                    {"path": "resources/trends"},
+                ],
+            })
+            output = root / "compiled"
+            compile_projects([project], output)
+            first_cache = json.loads((output / ".compile-cache.json").read_text())
+
+            sql = project / "resources/news/sql/view.sql"
+            sql.write_text(sql.read_text() + "-- changed\n")
+            compile_projects([project], output)
+            second_cache = json.loads((output / ".compile-cache.json").read_text())
+
+            self.assertNotEqual(
+                first_cache["resources"]["incremental:news"]["fingerprint"],
+                second_cache["resources"]["incremental:news"]["fingerprint"],
+            )
+            self.assertEqual(
+                first_cache["resources"]["incremental:trends"],
+                second_cache["resources"]["incremental:trends"],
+            )
+
+    def test_rejects_composed_graphql_name_collisions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "project"
+            self.create_resource(project, "news", "hackernews")
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "composition",
+                "resources": [{"path": "resources/news"}],
+            })
+            subgraph = project / "resources/news/hasura/subgraph.json"
+            value = json.loads(subgraph.read_text())
+            value["objects"] = [
+                {
+                    "kind": "Model",
+                    "definition": {"graphql": {"selectMany": {"queryRootField": "items"}}},
+                },
+                {
+                    "kind": "Model",
+                    "definition": {"graphql": {"selectMany": {"queryRootField": "items"}}},
+                },
+            ]
+            self.write_json(subgraph, value)
+
+            with self.assertRaisesRegex(ValueError, "GraphQL root field"):
+                compile_project(project, root / "compiled")
 
 
 if __name__ == "__main__":

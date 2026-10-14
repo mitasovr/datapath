@@ -29,9 +29,15 @@ class PromoteRuntimeTest(unittest.TestCase):
     def test_promotes_a_validated_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = self.create_active_state(Path(temporary))
+            (state / "compiled/.compile-cache.json").write_text('{"version": 1}')
+            cache_was_seeded = False
 
             def start_runtime(_projects, target, _instance, **_kwargs):
+                nonlocal cache_was_seeded
                 if target != state:
+                    cache_was_seeded = (
+                        target / "compiled/.compile-cache.json"
+                    ).read_text() == '{"version": 1}'
                     self.candidate_side_effect(target)
 
             with patch.object(manage, "start_runtime", side_effect=start_runtime), \
@@ -41,6 +47,7 @@ class PromoteRuntimeTest(unittest.TestCase):
 
             for name in ("compiled", "connector", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "candidate")
+            self.assertTrue(cache_was_seeded)
             self.assertFalse((state / ".promotion-backup").exists())
 
     def test_restores_previous_runtime_when_active_start_fails(self):

@@ -65,8 +65,9 @@ jobs:
       - name: Create release archive
         run: |
           version="${{ steps.version.outputs.value }}"
-          git archive --format=tar.gz --prefix="datapath-$version/" \
-            --output="datapath-$version.tar.gz" HEAD
+          python3 scripts/build_release_archive.py \
+            --version="$version" \
+            --output="datapath-$version.tar.gz"
           shasum -a 256 "datapath-$version.tar.gz" > checksums.txt
       - name: Create GitHub release
         env:

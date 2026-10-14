@@ -172,7 +172,7 @@ def start_runtime(projects, state, instance, *, compile=True, prepare_images=Non
     print("Building and starting the shared Steampipe service...")
     if prepare_images == "build":
         run(compose + ["build", "steampipe", "gateway"], environment=environment)
-    elif prepare_images == "pull":
+    elif prepare_images == "pull" and os.environ.get("DATAPATH_IMAGE_PULL") != "never":
         run(compose + ["pull", "steampipe", "gateway"], environment=environment)
     run(
         compose + [
@@ -215,6 +215,11 @@ def promote_runtime(projects, state, instance):
         except RuntimeError:
             pass
     remove_tree(candidate)
+    active_cache = state / "compiled/.compile-cache.json"
+    if active_cache.exists():
+        candidate_cache = candidate / "compiled/.compile-cache.json"
+        candidate_cache.parent.mkdir(parents=True)
+        shutil.copy2(active_cache, candidate_cache)
     candidate_env, _candidate_environment, _candidate_compose = runtime_context(
         candidate, candidate_instance
     )
