@@ -6,8 +6,14 @@ description: Create, validate, connect, run, and troubleshoot file-defined Datap
 # Datapath runtime
 
 Use the installed `datapath` CLI as the authority for validation and runtime
-lifecycle. Edit source declarations only; never edit instance state, compiled
-outputs, connector metadata, or generated Hasura metadata directly.
+lifecycle. The agent's authoring task is to create or change declarations inside
+the target resource. Do not change Datapath runtime code, shared schemas,
+connectors, compiler behavior, UI component implementations, or files outside
+that resource to make a declaration work. Never edit instance state, compiled
+outputs, connector metadata, or generated Hasura metadata directly. If the
+installed declaration vocabulary cannot express the request, report the missing
+capability and ask for a separate runtime change instead of silently expanding
+the implementation scope.
 
 ## Route the request
 
@@ -24,7 +30,9 @@ outputs, connector metadata, or generated Hasura metadata directly.
    anything. Preserve existing project conventions and unrelated changes.
 2. Check `datapath --version`. Check Docker only when the request requires a
    running local instance.
-3. Make the smallest source-declaration change that satisfies the request.
+3. Make the smallest source-declaration change inside the target resource that
+   satisfies the request. Project-index changes are allowed only when needed to
+   register a new resource.
 4. Run `datapath validate --project <path> --json` and resolve every error.
 5. When a running result is requested, register the project with
    `datapath source add <repository> --watch --instance <name>` and start or
