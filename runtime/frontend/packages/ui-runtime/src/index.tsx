@@ -45,7 +45,7 @@ interface TodoItem {
   title: string;
   completed: boolean;
 }
-type FormPayload = Record<string, FormDataEntryValue>;
+type FormPayload = Record<string, unknown>;
 
 const columnSizeSchema = z.string().regex(/^\d+(?:\.\d+)?(?:px|%)$/);
 const twoColumnLayoutPropsSchema = z.object({
@@ -125,6 +125,16 @@ const catalog = defineCatalog(schema, {
         required: z.boolean().optional(),
       }),
       description: "A labelled text input",
+    },
+    FileInput: {
+      props: z.object({
+        name: z.string().min(1),
+        label: z.string(),
+        accept: z.string().optional(),
+        required: z.boolean().optional(),
+        multiple: z.boolean().optional(),
+      }),
+      description: "A labelled file input",
     },
     HiddenInput: {
       props: z.object({
@@ -423,14 +433,26 @@ function Form({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const payload = Object.fromEntries(new FormData(form).entries());
+    const formData = new FormData(form);
+    for (const element of [...form.elements]) {
+      if (!(element instanceof HTMLInputElement) || element.type !== "file" || !element.name) continue;
+      formData.delete(element.name);
+      for (const file of [...(element.files ?? [])]) formData.append(element.name, file);
+    }
+    const entries = [...formData.entries()].filter(([, value]) => (
+      !(value instanceof File) || value.size > 0 || value.name.length > 0
+    ));
+    const hasFiles = entries.some(([, value]) => value instanceof File);
+    const payload = Object.fromEntries(entries);
+    const submissionData = new FormData();
+    for (const [name, value] of entries) submissionData.append(name, value);
     setError(undefined);
     setSubmitting(true);
     try {
       const response = await fetch(props.endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        headers: hasFiles ? undefined : { "Content-Type": "application/json" },
+        body: hasFiles ? submissionData : JSON.stringify(payload),
       });
       const responsePayload: unknown = await response.json();
       if (!response.ok) {
@@ -479,6 +501,25 @@ function TextInput({
 
 function HiddenInput({ props }: { props: { name: string; value: string } }) {
   return <input type="hidden" name={props.name} value={props.value} />;
+}
+
+function FileInput({
+  props,
+}: {
+  props: { name: string; label: string; accept?: string; required?: boolean; multiple?: boolean };
+}) {
+  return (
+    <label className="dp-field">
+      <span>{props.label}</span>
+      <input
+        type="file"
+        name={props.name}
+        accept={props.accept}
+        required={props.required}
+        multiple={props.multiple}
+      />
+    </label>
+  );
 }
 
 function SubmitButton({ props }: { props: { label: string } }) {
@@ -667,6 +708,7 @@ const { registry } = defineRegistry(catalog, {
     TodoList,
     Form,
     TextInput,
+    FileInput,
     HiddenInput,
     SubmitButton,
     TodoSummary,

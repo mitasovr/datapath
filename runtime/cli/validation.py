@@ -12,7 +12,7 @@ PROJECT_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
     "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList",
-    "Form", "TextInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
+    "Form", "TextInput", "FileInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
     "EmptyState",
 }
 

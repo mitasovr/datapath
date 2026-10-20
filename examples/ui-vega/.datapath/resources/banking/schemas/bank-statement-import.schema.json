@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/bank-statement-import.schema.json",
+  "title": "Bank statement import",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "tables"],
+  "properties": {
+    "type": {
+      "const": "bank_statement_import"
+    },
+    "tables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "columns", "rows", "source"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "columns": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": ["string", "number", "boolean", "null"]
+              }
+            }
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fileName", "storedAs", "mediaType"],
+            "properties": {
+              "fileName": {"type": "string", "minLength": 1},
+              "storedAs": {"type": "string", "pattern": "^uploads/[0-9a-f-]+\\.xlsx$"},
+              "mediaType": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

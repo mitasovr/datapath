@@ -1,0 +1,5 @@
+{
+  "type": "bank_statement_import",
+  "schema": "schemas/bank-statement-import.schema.json",
+  "table": "bank_statement_imports"
+}

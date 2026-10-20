@@ -107,9 +107,10 @@ storage:
 The form posts JSON to `/api/forms`. It must include a string `type` matching the
 data-type declaration. The Form API validates the complete payload against the
 referenced JSON Schema, removes only `type`, inserts the remaining properties
-into `table`, and returns the complete inserted row. The storage layer creates
-the table from the schema and supplies `uuid` and `created_at`; therefore these
-two names are reserved and must not be declared as payload properties.
+into `table`, and returns the transformed request payload for debugging. The
+storage layer creates the table from the schema and supplies `uuid` and
+`created_at`; therefore these two names are reserved and must not be declared as
+payload properties.
 
 Table creation is additive only for a database that does not yet contain the
 table. Changing a JSON Schema does not migrate an existing SQLite table. Treat
@@ -148,6 +149,16 @@ and exact `resultPath`. A successful write should be followed by the declared
 query again so the database read model, rather than optimistic local state,
 remains authoritative. Verify create, update, reload, empty state, and error
 behavior in the running UI.
+
+For file ingestion, use a declared `FileInput`. The form automatically switches
+to `multipart/form-data`; each uploaded file field is replaced with the tables
+returned by its registered parser before JSON Schema validation. The current
+spreadsheet parser accepts XLSX. It treats each non-empty worksheet as one table,
+removes leading empty rows and columns, promotes the first remaining row to the
+`columns` array, and returns the remaining cells in `rows`. This normalization is
+spreadsheet-specific and must not be assumed for CSV, JSON, PDF, or other future
+parsers. Original files are stored only after the transformed payload validates,
+and table source metadata carries their resource-relative stored path.
 
 ## Model changes as an event journal
 
@@ -211,8 +222,8 @@ After validation, verify the complete declared path rather than only the form
 endpoint:
 
 1. Open the resource UI and submit a valid form.
-2. Confirm `/api/forms` returns the inserted row including `uuid` and
-   `created_at`.
+2. Confirm `/api/forms` returns the transformed request payload and the stored
+   row receives a generated `uuid` and `created_at`.
 3. Confirm an invalid action receives a validation error and writes no row.
 4. Execute the indexed GraphQL query through the running Hasura endpoint.
 5. Reload the UI and confirm the projection is unchanged.
