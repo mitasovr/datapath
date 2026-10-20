@@ -10,3 +10,4 @@ runtime/data/.runtime/
 test-results/
 .venv-test/
 .test-python-deps/
+prototypes/
