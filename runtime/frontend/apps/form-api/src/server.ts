@@ -1,0 +1,164 @@
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync } from "node:fs";
+import { Ajv2020, type AnySchema, type ValidateFunction } from "ajv/dist/2020.js";
+import { compileJsonSchema, type TableDefinition } from "./schema-compiler.js";
+import { StorageManager, type SQLiteStorage } from "./storage.js";
+
+const DEFAULT_PORT = 3000;
+const MAX_BODY_BYTES = 1024 * 1024;
+const DEFAULT_DATA_TYPE_REGISTRY = "/runtime/data-types.json";
+const DEFAULT_STORAGE_ROOT = "/data";
+
+export interface DataTypeDefinition {
+  type: string;
+  table: string;
+  resourceId: string;
+  storage: {
+    driver: "sqlite";
+    path: string;
+    views?: Array<{ name: string; query: string }>;
+  };
+  schema: AnySchema;
+}
+
+export type DataTypeRegistry = Record<string, DataTypeDefinition>;
+
+interface PreparedDataType {
+  table: TableDefinition;
+  validate: ValidateFunction;
+  storage: SQLiteStorage;
+}
+
+function sendJson(response: ServerResponse, status: number, value: unknown) {
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+  response.end(JSON.stringify(value));
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.length;
+    if (size > MAX_BODY_BYTES) throw new Error("Request body exceeds 1 MiB");
+    chunks.push(buffer);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+function prepareDataTypes(registry: DataTypeRegistry, storageRoot: string) {
+  const ajv = new Ajv2020({ allErrors: true });
+  ajv.addFormat("uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  const storageManager = new StorageManager(storageRoot);
+  const prepared = new Map<string, PreparedDataType>();
+  const initialization: Promise<void>[] = [];
+  const views = new Map<string, { storage: SQLiteStorage; name: string; query: string }>();
+  for (const [type, declaration] of Object.entries(registry)) {
+    if (type !== declaration.type) throw new Error(`Data type registry key mismatch: ${type}`);
+    if (declaration.storage.driver !== "sqlite") {
+      throw new Error(`Unsupported storage driver: ${declaration.storage.driver}`);
+    }
+    const table = compileJsonSchema(declaration.table, declaration.schema);
+    const storage = storageManager.sqlite(declaration.resourceId, declaration.storage.path);
+    initialization.push(storage.ensureTable(table));
+    for (const view of declaration.storage.views ?? []) {
+      views.set(`${declaration.resourceId}:${declaration.storage.path}:${view.name}`, {
+        storage,
+        ...view,
+      });
+    }
+    prepared.set(type, { table, storage, validate: ajv.compile(declaration.schema) });
+  }
+  const ready = Promise.all(initialization)
+    .then(() => Promise.all([...views.values()].map((view) => (
+      view.storage.replaceView(view.name, view.query)
+    ))))
+    .then(() => undefined);
+  void ready.catch(() => undefined);
+  return {
+    prepared,
+    ready,
+    storageManager,
+  };
+}
+
+export function createRequestHandler(registry: DataTypeRegistry, storageRoot: string) {
+  const runtime = prepareDataTypes(registry, storageRoot);
+  const handler = async function handleRequest(request: IncomingMessage, response: ServerResponse) {
+    if (request.method === "GET" && request.url === "/healthz") {
+      await runtime.ready;
+      sendJson(response, 200, { status: "ok" });
+      return;
+    }
+    if (request.url !== "/api/forms") {
+      sendJson(response, 404, { error: "Not found" });
+      return;
+    }
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      sendJson(response, 405, { error: "Method not allowed" });
+      return;
+    }
+    if (!request.headers["content-type"]?.startsWith("application/json")) {
+      sendJson(response, 415, { error: "Content-Type must be application/json" });
+      return;
+    }
+    await runtime.ready;
+    let payload: unknown;
+    try {
+      payload = await readJson(request);
+    } catch (error) {
+      sendJson(response, 400, {
+        error: error instanceof Error ? error.message : "Invalid JSON body",
+      });
+      return;
+    }
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      sendJson(response, 422, { error: "Form payload must be a JSON object" });
+      return;
+    }
+    const record = payload as Record<string, unknown>;
+    const type = record.type;
+    if (typeof type !== "string" || !type) {
+      sendJson(response, 422, { error: "Form payload requires a string type" });
+      return;
+    }
+    const dataType = runtime.prepared.get(type);
+    if (!dataType) {
+      sendJson(response, 422, { error: `Unknown form type: ${type}` });
+      return;
+    }
+    if (!dataType.validate(payload)) {
+      sendJson(response, 422, { error: "Form validation failed", details: dataType.validate.errors });
+      return;
+    }
+    const values = Object.fromEntries(Object.entries(record).filter(([name]) => name !== "type"));
+    const inserted = await dataType.storage.insert(dataType.table.name, values);
+    sendJson(response, 200, inserted);
+  };
+  return { handler, close: () => runtime.storageManager.destroy() };
+}
+
+function loadDataTypeRegistry(path = process.env.DATA_TYPE_REGISTRY_PATH ?? DEFAULT_DATA_TYPE_REGISTRY) {
+  return JSON.parse(readFileSync(path, "utf8")) as DataTypeRegistry;
+}
+
+export function startServer(
+  port = Number(process.env.PORT ?? DEFAULT_PORT),
+  host = "0.0.0.0",
+  registry = loadDataTypeRegistry(),
+  storageRoot = process.env.STORAGE_ROOT ?? DEFAULT_STORAGE_ROOT,
+) {
+  const application = createRequestHandler(registry, storageRoot);
+  const server = createServer((request, response) => {
+    application.handler(request, response).catch((error: unknown) => {
+      sendJson(response, 500, {
+        error: error instanceof Error ? error.message : "Internal server error",
+      });
+    });
+  }).listen(port, host, () => console.log(`Datapath form API listening on port ${port}`));
+  server.on("close", () => void application.close());
+  return server;
+}
+
+if (process.env.NODE_ENV !== "test") startServer();

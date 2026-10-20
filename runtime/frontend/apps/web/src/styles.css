@@ -23,6 +23,12 @@ body,
   min-height: 100vh;
 }
 
+.dp-two-column {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
 .dp-sidebar {
   min-height: 100vh;
   background: #111827;
@@ -178,6 +184,141 @@ body,
   text-align: center;
 }
 
+.dp-todos {
+  display: grid;
+  gap: 20px;
+}
+
+.dp-form {
+  display: grid;
+  gap: 8px;
+}
+
+.dp-form-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dp-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dp-field > span {
+  color: #344054;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dp-field input {
+  width: 100%;
+  padding: 10px 12px;
+  color: #101828;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.dp-field input:focus {
+  border-color: #6366f1;
+  outline: 3px solid rgb(99 102 241 / 15%);
+}
+
+.dp-submit-button {
+  align-self: end;
+  width: 100%;
+  padding: 10px 16px;
+  color: #ffffff;
+  background: #4338ca;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dp-submit-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.dp-todo-summary {
+  color: #667085;
+  font-size: 13px;
+}
+
+.dp-todo-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dp-todo-list li {
+  padding: 12px 14px;
+  background: #f9fafb;
+  border: 1px solid #eaecf0;
+  border-radius: 8px;
+}
+
+.dp-todo-row,
+.dp-todo-list label,
+.dp-todo-edit {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.dp-todo-row label {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.dp-todo-list input {
+  width: 17px;
+  height: 17px;
+  accent-color: #4338ca;
+}
+
+.dp-todo-completed span {
+  color: #98a2b3;
+  text-decoration: line-through;
+}
+
+.dp-todo-row button,
+.dp-todo-edit button {
+  padding: 6px 10px;
+  color: #344054;
+  background: #ffffff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dp-todo-row button:disabled,
+.dp-todo-edit button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dp-todo-edit input {
+  min-width: 0;
+  flex: 1;
+  padding: 7px 10px;
+  border: 1px solid #6366f1;
+  border-radius: 6px;
+  font: inherit;
+  outline: 3px solid rgb(99 102 241 / 15%);
+}
+
 @media (max-width: 720px) {
   .dp-shell {
     grid-template-columns: 1fr !important;
@@ -190,4 +331,9 @@ body,
   .dp-main {
     padding: 16px;
   }
+
+  .dp-two-column {
+    grid-template-columns: 1fr !important;
+  }
+
 }

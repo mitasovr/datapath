@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parents[1]
+LOCAL_IMAGE_SERVICES = ["steampipe", "form-api", "sqlite-connector", "gateway"]
 
 
 def run(command, *, capture=False, environment=None):
@@ -141,28 +142,40 @@ def build_metadata(compose, state, environment):
     )
 
 
-def smoke_test(env_file):
+def graphql_request(port, query):
+    request = Request(
+        f"http://127.0.0.1:{port}/graphql",
+        data=json.dumps({"query": query}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urlopen(request, timeout=10) as response:
+        return json.load(response)
+
+
+def smoke_test(env_file, compiled):
     port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     last_result = None
     for _ in range(12):
-        request = Request(
-            f"http://127.0.0.1:{port}/graphql",
-            data=json.dumps(
-                {
-                    "query": "query { __typename }"
-                }
-            ).encode(),
-            headers={"Content-Type": "application/json"},
-        )
         try:
-            with urlopen(request, timeout=10) as response:
-                last_result = json.load(response)
+            last_result = graphql_request(port, "query { __typename }")
             if not last_result.get("errors") and last_result.get("data", {}).get("__typename"):
-                return
+                break
         except OSError as error:
             last_result = str(error)
         time.sleep(2)
-    raise RuntimeError(f"GraphQL smoke test failed: {last_result}")
+    else:
+        raise RuntimeError(f"GraphQL smoke test failed: {last_result}")
+
+    frontend = compiled / "frontend"
+    index = json.loads((frontend / "index.json").read_text())
+    for resource_entry in index["resources"]:
+        resource = json.loads((frontend / resource_entry["file"]).read_text())
+        for query_id, query in resource.get("queries", {}).items():
+            result = graphql_request(port, query["document"])
+            if result.get("errors"):
+                raise RuntimeError(
+                    f"GraphQL query smoke test failed for {resource_entry['id']}:{query_id}: {result['errors']}"
+                )
 
 
 def start_runtime(projects, state, instance, *, compile=True, prepare_images=None):
@@ -171,9 +184,9 @@ def start_runtime(projects, state, instance, *, compile=True, prepare_images=Non
         compile_resources(projects, state / "compiled")
     print("Building and starting the shared Steampipe service...")
     if prepare_images == "build":
-        run(compose + ["build", "steampipe", "gateway"], environment=environment)
+        run(compose + ["build", *LOCAL_IMAGE_SERVICES], environment=environment)
     elif prepare_images == "pull" and os.environ.get("DATAPATH_IMAGE_PULL") != "never":
-        run(compose + ["pull", "steampipe", "gateway"], environment=environment)
+        run(compose + ["pull", *LOCAL_IMAGE_SERVICES], environment=environment)
     run(
         compose + [
             "up", "-d", "--force-recreate", "--remove-orphans", "--wait",
@@ -187,11 +200,11 @@ def start_runtime(projects, state, instance, *, compile=True, prepare_images=Non
     run(
         compose + [
             "up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90",
-            "connector", "engine", "gateway",
+            "connector", "engine", "form-api", "sqlite-connector", "gateway",
         ],
         environment=environment,
     )
-    smoke_test(env_file)
+    smoke_test(env_file, state / "compiled")
     port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
 
@@ -279,7 +292,7 @@ def main():
     parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
     parser.add_argument("--instance", default="local")
     parser.add_argument("--build-images", action="store_true")
-    parser.add_argument("--service", choices=["steampipe", "connector", "engine", "gateway"])
+    parser.add_argument("--service", choices=["steampipe", "connector", "engine", "form-api", "sqlite-connector", "gateway"])
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)

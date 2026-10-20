@@ -1,6 +1,8 @@
-import {
+import React, {
   Children,
   createContext,
+  type FormEvent,
+  useCallback,
   useContext,
   useEffect,
   useRef,
@@ -34,13 +36,30 @@ const tablePropsSchema = graphqlDataSourceSchema.extend({
 
 type TableProps = z.infer<typeof tablePropsSchema>;
 
+const todoListPropsSchema = graphqlDataSourceSchema.extend({
+  mutationEndpoint: z.string().min(1),
+});
+
+interface TodoItem {
+  id: string;
+  title: string;
+  completed: boolean;
+}
+type FormPayload = Record<string, FormDataEntryValue>;
+
+const columnSizeSchema = z.string().regex(/^\d+(?:\.\d+)?(?:px|%)$/);
+const twoColumnLayoutPropsSchema = z.object({
+  sidebarWidth: z.number().int().min(160).max(480).optional(),
+  columns: z.tuple([columnSizeSchema, columnSizeSchema]).optional(),
+}).refine((props) => props.sidebarWidth !== undefined || props.columns !== undefined, {
+  message: "TwoColumnLayout requires sidebarWidth or columns",
+});
+
 const catalog = defineCatalog(schema, {
   components: {
     TwoColumnLayout: {
-      props: z.object({
-        sidebarWidth: z.number().int().min(160).max(480),
-      }),
-      description: "A sidebar and a fluid main content column",
+      props: twoColumnLayoutPropsSchema,
+      description: "A two-column layout sized with a sidebar width or px/% columns",
     },
     Sidebar: {
       props: z.object({
@@ -87,6 +106,49 @@ const catalog = defineCatalog(schema, {
       props: tablePropsSchema,
       description: "A table populated by a declared GraphQL operation",
     },
+    TodoList: {
+      props: todoListPropsSchema,
+      description: "A todo list populated by a declared GraphQL operation",
+    },
+    Form: {
+      props: z.object({
+        ariaLabel: z.string(),
+        endpoint: z.string().min(1),
+      }),
+      description: "A form that submits its named child fields",
+    },
+    TextInput: {
+      props: z.object({
+        name: z.string().min(1),
+        label: z.string(),
+        placeholder: z.string().optional(),
+        required: z.boolean().optional(),
+      }),
+      description: "A labelled text input",
+    },
+    HiddenInput: {
+      props: z.object({
+        name: z.string().min(1),
+        value: z.string(),
+      }),
+      description: "A hidden form value",
+    },
+    SubmitButton: {
+      props: z.object({
+        label: z.string(),
+      }),
+      description: "A form submit button",
+    },
+    TodoSummary: {
+      props: z.object({}),
+      description: "A completion summary for the nearest TodoList",
+    },
+    TodoItems: {
+      props: z.object({
+        emptyMessage: z.string(),
+      }),
+      description: "Todo rows for the nearest TodoList",
+    },
     EmptyState: {
       props: z.object({message: z.string()}),
       description: "A clear no-data state",
@@ -109,14 +171,19 @@ function TwoColumnLayout({
   props,
   children,
 }: {
-  props: { sidebarWidth: number };
+  props: z.infer<typeof twoColumnLayoutPropsSchema>;
   children?: ReactNode;
 }) {
   const columns = Children.toArray(children);
+  const template = props.columns
+    ? props.columns.map((size) => (
+      size.endsWith("%") ? `minmax(0, ${size.slice(0, -1)}fr)` : size
+    )).join(" ")
+    : `${props.sidebarWidth}px minmax(0, 1fr)`;
   return (
     <div
-      className="dp-shell"
-      style={{ gridTemplateColumns: `${props.sidebarWidth}px minmax(0, 1fr)` }}
+      className={props.columns ? "dp-two-column" : "dp-shell"}
+      style={{ gridTemplateColumns: template }}
     >
       {columns}
     </div>
@@ -200,6 +267,8 @@ function readResultPath(value: unknown, path: string[]): unknown {
 function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefined) {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>();
   const [error, setError] = useState<string>();
+  const [revision, setRevision] = useState(0);
+  const reload = useCallback(() => setRevision((current) => current + 1), []);
 
   useEffect(() => {
     if (!query) return;
@@ -241,9 +310,9 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
       }
     });
     return () => abortController.abort();
-  }, [data, query]);
+  }, [data, query, revision]);
 
-  return { rows, error };
+  return { rows, error, reload };
 }
 
 function VegaVisualization({
@@ -327,6 +396,242 @@ function DataTable({ props }: { props: TableProps }) {
   );
 }
 
+interface TodoContextValue {
+  items: TodoItem[];
+  submit: (payload: FormPayload) => void;
+  toggle: (id: string) => Promise<void>;
+  rename: (id: string, title: string) => Promise<boolean>;
+  pending: Set<string>;
+}
+
+const TodoContext = createContext<TodoContextValue | undefined>(undefined);
+
+function useTodos() {
+  const context = useContext(TodoContext);
+  if (!context) throw new Error("Todo components must be children of TodoList");
+  return context;
+}
+
+function Form({
+  props,
+  children,
+}: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string } }>) {
+  const todoContext = useContext(TodoContext);
+  const [error, setError] = useState<string>();
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const payload = Object.fromEntries(new FormData(form).entries());
+    setError(undefined);
+    setSubmitting(true);
+    try {
+      const response = await fetch(props.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const responsePayload: unknown = await response.json();
+      if (!response.ok) {
+        const message = typeof responsePayload === "object" && responsePayload !== null
+          && "error" in responsePayload ? String(responsePayload.error) : `Form request failed with status ${response.status}`;
+        throw new Error(message);
+      }
+      if (typeof responsePayload !== "object" || responsePayload === null || Array.isArray(responsePayload)) {
+        throw new Error("Form response must be a JSON object");
+      }
+      todoContext?.submit(responsePayload as FormPayload);
+      form.reset();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form className="dp-form" aria-label={props.ariaLabel} onSubmit={handleSubmit} aria-busy={submitting}>
+      <fieldset className="dp-form-fields" disabled={submitting}>{children}</fieldset>
+      {error ? <div className="dp-error" role="alert">{error}</div> : null}
+    </form>
+  );
+}
+
+function TextInput({
+  props,
+}: {
+  props: { name: string; label: string; placeholder?: string; required?: boolean };
+}) {
+  return (
+    <label className="dp-field">
+      <span>{props.label}</span>
+      <input
+        type="text"
+        name={props.name}
+        placeholder={props.placeholder}
+        required={props.required}
+        autoComplete="off"
+      />
+    </label>
+  );
+}
+
+function HiddenInput({ props }: { props: { name: string; value: string } }) {
+  return <input type="hidden" name={props.name} value={props.value} />;
+}
+
+function SubmitButton({ props }: { props: { label: string } }) {
+  return <button className="dp-submit-button" type="submit">{props.label}</button>;
+}
+
+function TodoList({
+  props,
+  children,
+}: PropsWithChildren<{ props: z.infer<typeof todoListPropsSchema> }>) {
+  const { queries } = useContext(RuntimeContext);
+  const query = queries[props.queryId];
+  const { rows, error, reload } = useGraphqlRows(props, query);
+  const [mutationError, setMutationError] = useState<string>();
+  const [pending, setPending] = useState<Set<string>>(() => new Set());
+  const items = (rows ?? []).flatMap<TodoItem>((row) => {
+    if (row.deleted === 1 || row.deleted === "1") return [];
+    const id = typeof row.uuid === "string" ? row.uuid : undefined;
+    const title = typeof row.title === "string" ? row.title.trim() : "";
+    if (!id || !title) return [];
+    return [{
+      id,
+      title,
+      completed: row.done === 1 || row.done === "1",
+    }];
+  });
+
+  function submit() {
+    reload();
+  }
+
+  async function writeAction(id: string, field: "done" | "title", value: string | null) {
+    if (pending.has(id)) return false;
+    setMutationError(undefined);
+    setPending((values) => new Set(values).add(id));
+    try {
+      const response = await fetch(props.mutationEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "todo_action",
+          task_uuid: id,
+          field,
+          value,
+        }),
+      });
+      const responsePayload: unknown = await response.json();
+      if (!response.ok) {
+        const message = typeof responsePayload === "object" && responsePayload !== null
+          && "error" in responsePayload ? String(responsePayload.error) : `Todo update failed with status ${response.status}`;
+        throw new Error(message);
+      }
+      reload();
+      return true;
+    } catch (reason) {
+      setMutationError(reason instanceof Error ? reason.message : String(reason));
+      return false;
+    } finally {
+      setPending((values) => {
+        const next = new Set(values);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
+
+  async function toggleTodo(id: string) {
+    const current = items.find((item) => item.id === id);
+    if (current) await writeAction(id, "done", current.completed ? null : "1");
+  }
+
+  async function renameTodo(id: string, title: string) {
+    const normalized = title.trim();
+    if (!normalized) return false;
+    return writeAction(id, "title", normalized);
+  }
+
+  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
+  if (error) return <div className="dp-error" role="alert">{error}</div>;
+  if (!rows) return <div className="dp-status">Loading todos…</div>;
+
+  return (
+    <TodoContext.Provider value={{ items, submit, toggle: toggleTodo, rename: renameTodo, pending }}>
+      <div className="dp-todos">
+        {mutationError ? <div className="dp-error" role="alert">{mutationError}</div> : null}
+        {children}
+      </div>
+    </TodoContext.Provider>
+  );
+}
+
+function TodoSummary() {
+  const { items } = useTodos();
+  const completed = items.filter((item) => item.completed).length;
+  return <div className="dp-todo-summary" aria-live="polite">{completed} of {items.length} completed</div>;
+}
+
+function TodoItems({ props }: { props: { emptyMessage: string } }) {
+  const { items, toggle, rename, pending } = useTodos();
+  const [editingId, setEditingId] = useState<string>();
+  const [draft, setDraft] = useState("");
+
+  function startEditing(item: TodoItem) {
+    setEditingId(item.id);
+    setDraft(item.title);
+  }
+
+  async function saveRename(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    if (await rename(id, draft)) setEditingId(undefined);
+  }
+
+  return (
+    <>
+      {items.length === 0 ? (
+        <EmptyState props={{ message: props.emptyMessage }} />
+      ) : (
+        <ul className="dp-todo-list">
+          {items.map((item) => (
+            <li key={item.id} className={item.completed ? "dp-todo-completed" : undefined}>
+              {editingId === item.id ? (
+                <form className="dp-todo-edit" onSubmit={(event) => void saveRename(event, item.id)}>
+                  <input
+                    aria-label={`Rename ${item.title}`}
+                    autoFocus
+                    value={draft}
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                  <button type="submit" disabled={!draft.trim() || pending.has(item.id)}>Save</button>
+                  <button type="button" disabled={pending.has(item.id)} onClick={() => setEditingId(undefined)}>Cancel</button>
+                </form>
+              ) : (
+                <div className="dp-todo-row">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={item.completed}
+                      disabled={pending.has(item.id)}
+                      onChange={() => void toggle(item.id)}
+                    />
+                    <span>{item.title}</span>
+                  </label>
+                  <button type="button" disabled={pending.has(item.id)} onClick={() => startEditing(item)}>Edit</button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function Visualization({ props }: { props: { visualizationId: string } }) {
   const { queries, visualizations } = useContext(RuntimeContext);
   const visualization = visualizations[props.visualizationId];
@@ -359,6 +664,13 @@ const { registry } = defineRegistry(catalog, {
     Card,
     Visualization,
     DataTable,
+    TodoList,
+    Form,
+    TextInput,
+    HiddenInput,
+    SubmitButton,
+    TodoSummary,
+    TodoItems,
     EmptyState,
   },
 });

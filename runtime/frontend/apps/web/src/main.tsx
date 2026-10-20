@@ -16,14 +16,20 @@ function RuntimeApplication() {
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
-      const indexResponse = await fetch("/runtime/index.json", { signal: controller.signal });
+      const indexResponse = await fetch("/runtime/index.json", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!indexResponse.ok) throw new Error(`Runtime index returned ${indexResponse.status}`);
       const index = await indexResponse.json() as RuntimeIndex;
       const requested = new URLSearchParams(window.location.search).get("resource");
       const selected = requested ?? index.defaultResource;
       const entry = index.resources.find((candidate) => candidate.id === selected);
       if (!entry) throw new Error(`Unknown runtime resource: ${selected}`);
-      const resourceResponse = await fetch(`/runtime/${entry.file}`, { signal: controller.signal });
+      const resourceResponse = await fetch(`/runtime/${entry.file}`, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!resourceResponse.ok) throw new Error(`Resource config returned ${resourceResponse.status}`);
       setResource(await resourceResponse.json() as CompiledResource);
     }

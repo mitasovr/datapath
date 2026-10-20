@@ -1,0 +1,10 @@
+query TodoList {
+  todos__list__todo_list(order_by: [{created_at: asc}]) {
+    uuid
+    title
+    done
+    deleted
+    created_at
+    updated_at
+  }
+}

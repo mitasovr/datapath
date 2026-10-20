@@ -4,6 +4,9 @@
   "resources": [
     {
       "path": "resources/dashboard"
+    },
+    {
+      "path": "resources/todos"
     }
   ]
 }

@@ -98,5 +98,65 @@ class RuntimeConfigurationTest(unittest.TestCase):
                     manage.configure_port(state, port)
 
 
+class RuntimeImageTest(unittest.TestCase):
+    def test_local_services_include_sqlite_connector_for_build_and_pull(self):
+        self.assertIn("sqlite-connector", manage.LOCAL_IMAGE_SERVICES)
+
+        for action in ("build", "pull"):
+            with self.subTest(action=action):
+                calls = []
+
+                def record_run(arguments, **_kwargs):
+                    calls.append(arguments)
+
+                with tempfile.TemporaryDirectory() as temporary, \
+                        patch.object(manage, "run", side_effect=record_run), \
+                        patch.object(manage, "build_metadata"), \
+                        patch.object(manage, "smoke_test"):
+                    state = Path(temporary) / "state"
+                    manage.start_runtime(
+                        [], state, "test", compile=False,
+                        prepare_images=action,
+                    )
+
+                image_command = next(call for call in calls if action in call)
+                self.assertEqual(
+                    image_command[image_command.index(action):],
+                    [action, *manage.LOCAL_IMAGE_SERVICES],
+                )
+
+
+class RuntimeSmokeTest(unittest.TestCase):
+    def test_executes_every_compiled_graphql_operation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env_file = root / "runtime.env"
+            env_file.write_text("DATAPATH_GRAPHQL_PORT=43281\n")
+            frontend = root / "compiled/frontend"
+            resources = frontend / "resources"
+            resources.mkdir(parents=True)
+            (frontend / "index.json").write_text(
+                '{"resources":[{"id":"todos","file":"resources/todos.json"}]}'
+            )
+            (resources / "todos.json").write_text(
+                '{"queries":{"todo_list":{"document":"query TodoList { todos }"}}}'
+            )
+            queries = []
+
+            def graphql_request(_port, query):
+                queries.append(query)
+                if query == "query { __typename }":
+                    return {"data": {"__typename": "Query"}}
+                return {"data": {"todos": []}}
+
+            with patch.object(manage, "graphql_request", side_effect=graphql_request):
+                manage.smoke_test(env_file, root / "compiled")
+
+            self.assertEqual(
+                queries,
+                ["query { __typename }", "query TodoList { todos }"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

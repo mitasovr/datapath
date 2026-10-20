@@ -23,9 +23,26 @@ class CompileResourcesTest(unittest.TestCase):
             {
                 "version": 1,
                 "id": resource_id,
+                "schemas": [
+                    {"id": f"{resource_id}_event", "file": "schemas/event.json"},
+                ],
+                "storage": {"driver": "sqlite", "path": f"{resource_id}.sqlite"},
+                "dataTypes": ["data-types/event.json"],
                 "steampipe": "steampipe/plugin.json",
                 "sql": ["sql/view.sql"],
                 "hasura": "hasura/subgraph.json",
+            },
+        )
+        self.write_json(
+            resource / "schemas/event.json",
+            {"type": "object", "properties": {"type": {"const": f"{resource_id}_event"}}},
+        )
+        self.write_json(
+            resource / "data-types/event.json",
+            {
+                "type": f"{resource_id}_event",
+                "schema": "schemas/event.json",
+                "table": f"{resource_id}_events",
             },
         )
         self.write_json(
@@ -90,6 +107,11 @@ class CompileResourcesTest(unittest.TestCase):
             sql = (output / "steampipe/bootstrap.sql").read_text()
             self.assertIn("public.news_view", sql)
             self.assertIn("public.trends_view", sql)
+            schemas = json.loads((output / "form-api/schemas.json").read_text())
+            self.assertEqual(sorted(schemas), ["news_event", "trends_event"])
+            data_types = json.loads((output / "form-api/data-types.json").read_text())
+            self.assertEqual(sorted(data_types), ["news_event", "trends_event"])
+            self.assertEqual(data_types["news_event"]["storage"]["path"], "news.sqlite")
 
     def test_combines_multiple_projects_and_rejects_resource_collisions(self):
         with tempfile.TemporaryDirectory() as temporary:
