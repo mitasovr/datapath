@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "banking",
+  "entrypoint": {
+    "interface": "banking"
+  },
+  "interfaces": [
+    {
+      "id": "banking",
+      "file": "ui/banking.json"
+    }
+  ],
+  "queries": [],
+  "storage": {
+    "driver": "sqlite",
+    "path": "banking.sqlite"
+  },
+  "dataTypes": [
+    "data-types/bank_statement_import.json"
+  ],
+  "visualizations": []
+}

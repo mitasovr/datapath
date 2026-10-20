@@ -3,6 +3,12 @@ import { readFileSync } from "node:fs";
 import { Ajv2020, type AnySchema, type ValidateFunction } from "ajv/dist/2020.js";
 import { compileJsonSchema, type TableDefinition } from "./schema-compiler.js";
 import { StorageManager, type SQLiteStorage } from "./storage.js";
+import {
+  parseUploads,
+  readMultipart,
+  replaceUploads,
+  storeUploads,
+} from "./uploads.js";
 
 const DEFAULT_PORT = 3000;
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -24,6 +30,7 @@ export interface DataTypeDefinition {
 export type DataTypeRegistry = Record<string, DataTypeDefinition>;
 
 interface PreparedDataType {
+  resourceId: string;
   table: TableDefinition;
   validate: ValidateFunction;
   storage: SQLiteStorage;
@@ -47,7 +54,7 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 }
 
 function prepareDataTypes(registry: DataTypeRegistry, storageRoot: string) {
-  const ajv = new Ajv2020({ allErrors: true });
+  const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true });
   ajv.addFormat("uuid", /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   const storageManager = new StorageManager(storageRoot);
   const prepared = new Map<string, PreparedDataType>();
@@ -67,7 +74,12 @@ function prepareDataTypes(registry: DataTypeRegistry, storageRoot: string) {
         ...view,
       });
     }
-    prepared.set(type, { table, storage, validate: ajv.compile(declaration.schema) });
+    prepared.set(type, {
+      resourceId: declaration.resourceId,
+      table,
+      storage,
+      validate: ajv.compile(declaration.schema),
+    });
   }
   const ready = Promise.all(initialization)
     .then(() => Promise.all([...views.values()].map((view) => (
@@ -99,17 +111,27 @@ export function createRequestHandler(registry: DataTypeRegistry, storageRoot: st
       sendJson(response, 405, { error: "Method not allowed" });
       return;
     }
-    if (!request.headers["content-type"]?.startsWith("application/json")) {
-      sendJson(response, 415, { error: "Content-Type must be application/json" });
+    const contentType = request.headers["content-type"] ?? "";
+    const isJson = contentType.startsWith("application/json");
+    const isMultipart = contentType.startsWith("multipart/form-data");
+    if (!isJson && !isMultipart) {
+      sendJson(response, 415, { error: "Content-Type must be application/json or multipart/form-data" });
       return;
     }
     await runtime.ready;
     let payload: unknown;
+    let parsedUploads: Awaited<ReturnType<typeof parseUploads>> = [];
     try {
-      payload = await readJson(request);
+      if (isMultipart) {
+        const multipart = await readMultipart(request);
+        payload = multipart.fields;
+        parsedUploads = await parseUploads(multipart.files);
+      } else {
+        payload = await readJson(request);
+      }
     } catch (error) {
       sendJson(response, 400, {
-        error: error instanceof Error ? error.message : "Invalid JSON body",
+        error: error instanceof Error ? error.message : "Invalid form body",
       });
       return;
     }
@@ -128,13 +150,15 @@ export function createRequestHandler(registry: DataTypeRegistry, storageRoot: st
       sendJson(response, 422, { error: `Unknown form type: ${type}` });
       return;
     }
+    const uploadsToStore = isMultipart ? replaceUploads(record, parsedUploads) : [];
     if (!dataType.validate(payload)) {
       sendJson(response, 422, { error: "Form validation failed", details: dataType.validate.errors });
       return;
     }
+    await storeUploads(uploadsToStore, storageRoot, dataType.resourceId);
     const values = Object.fromEntries(Object.entries(record).filter(([name]) => name !== "type"));
-    const inserted = await dataType.storage.insert(dataType.table.name, values);
-    sendJson(response, 200, inserted);
+    await dataType.storage.insert(dataType.table.name, values);
+    sendJson(response, 200, record);
   };
   return { handler, close: () => runtime.storageManager.destroy() };
 }

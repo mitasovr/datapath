@@ -43,6 +43,16 @@ The production frontend includes libraries under permissive licenses, including:
 | Zod | MIT |
 | D3 modules | ISC or BSD-3-Clause, depending on the module |
 
+## Runtime Node.js libraries
+
+| Component | Version | License | Source |
+| --- | --- | --- | --- |
+| Ajv | 8.17.1 | MIT | <https://github.com/ajv-validator/ajv> |
+| better-sqlite3 | 12.4.1 | MIT | <https://github.com/WiseLibs/better-sqlite3> |
+| Busboy | 1.6.0 | MIT | <https://github.com/mscdex/busboy> |
+| ExcelJS | 4.4.0 | MIT | <https://github.com/exceljs/exceljs> |
+| Kysely | 0.28.8 | MIT | <https://github.com/kysely-org/kysely> |
+
 The release SBOM contains the exact dependency versions. Package-level license
 files and notices remain authoritative. Before every public release, the SBOM and
 license inventory must be reviewed for changes.

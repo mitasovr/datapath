@@ -1,0 +1,94 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "sidebarWidth": 240
+      },
+      "children": ["sidebar", "main"]
+    },
+    "sidebar": {
+      "type": "Sidebar",
+      "props": {
+        "label": "Navigation"
+      },
+      "children": ["navigation"]
+    },
+    "navigation": {
+      "type": "Navigation",
+      "props": {
+        "title": "Datapath"
+      },
+      "children": ["data-group"]
+    },
+    "data-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Personal data"
+      },
+      "children": ["banking-item"]
+    },
+    "banking-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Bank statements",
+        "active": true
+      },
+      "children": []
+    },
+    "main": {
+      "type": "Main",
+      "props": {},
+      "children": ["import-card"]
+    },
+    "import-card": {
+      "type": "Card",
+      "props": {
+        "title": "Import bank statement"
+      },
+      "children": ["import-form"]
+    },
+    "import-form": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Import a bank statement",
+        "endpoint": "/api/forms"
+      },
+      "children": ["form-type", "form-row"]
+    },
+    "form-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_statement_import"
+      },
+      "children": []
+    },
+    "form-row": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "columns": ["80%", "20%"]
+      },
+      "children": ["statement-file", "submit-import"]
+    },
+    "statement-file": {
+      "type": "FileInput",
+      "props": {
+        "name": "tables",
+        "label": "XLSX bank statement",
+        "accept": ".xlsx",
+        "required": true,
+        "multiple": true
+      },
+      "children": []
+    },
+    "submit-import": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Import"
+      },
+      "children": []
+    }
+  }
+}
