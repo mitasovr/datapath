@@ -16,7 +16,7 @@
         "required": ["type", "props", "children"],
         "properties": {
           "type": {
-            "enum": ["TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup", "NavigationItem", "Main", "Card", "Visualization", "DataTable", "EmptyState"]
+            "enum": ["TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup", "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList", "Form", "TextInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems", "EmptyState"]
           },
           "props": {"type": "object"},
           "children": {"type": "array", "items": {"type": "string", "minLength": 1}}

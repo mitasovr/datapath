@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+const identifierSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
+
 const fileEntrySchema = z.object({
   id: z.string().min(1),
   file: z.string().min(1),
@@ -13,6 +15,13 @@ export const resourceManifestSchema = z.object({
   }),
   interfaces: z.array(fileEntrySchema).min(1),
   queries: z.array(fileEntrySchema),
+  schemas: z.array(fileEntrySchema).optional(),
+  storage: z.object({
+    driver: z.literal("sqlite"),
+    path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/),
+    views: z.array(fileEntrySchema).optional(),
+  }).optional(),
+  dataTypes: z.array(z.string().min(1)).optional(),
   visualizations: z.array(fileEntrySchema),
 });
 

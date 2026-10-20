@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "todos",
+  "entrypoint": {
+    "interface": "todos"
+  },
+  "interfaces": [
+    {
+      "id": "todos",
+      "file": "ui/todos.json"
+    }
+  ],
+  "queries": [
+    {
+      "id": "todo_list",
+      "file": "graphql/todo-list.graphql"
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
+  "storage": {
+    "driver": "sqlite",
+    "path": "todos.sqlite",
+    "views": [
+      {
+        "id": "todo_list_state",
+        "file": "storage/todo-list-state.sql"
+      }
+    ]
+  },
+  "dataTypes": [
+    "data-types/todo_action.json"
+  ],
+  "visualizations": []
+}

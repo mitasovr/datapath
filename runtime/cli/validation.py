@@ -11,7 +11,9 @@ IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 PROJECT_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Visualization", "DataTable", "EmptyState",
+    "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList",
+    "Form", "TextInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
+    "EmptyState",
 }
 
 
@@ -157,7 +159,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "visualizations", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "schemas", "storage", "dataTypes", "visualizations", "steampipe", "sql", "hasura"},
         index_file,
         report,
         "resource manifest",
@@ -167,11 +169,65 @@ def validate_resource(resource: Path, report: Report):
 
     interfaces = validate_file_entries(index.get("interfaces"), "interfaces", resource, index_file, report)
     queries = validate_file_entries(index.get("queries"), "queries", resource, index_file, report)
+    schemas = validate_file_entries(index.get("schemas", []), "schemas", resource, index_file, report)
     visualizations = validate_file_entries(index.get("visualizations"), "visualizations", resource, index_file, report)
     entrypoint = index.get("entrypoint")
     entrypoint_id = entrypoint.get("interface") if isinstance(entrypoint, dict) else None
     if entrypoint_id not in interfaces:
         report.error("DP011", index_file, f"Unknown entrypoint interface: {entrypoint_id!r}")
+
+    for schema_id, path in schemas.items():
+        value = read_json(path, report)
+        if not isinstance(value, dict):
+            report.error("DP060", path, f"JSON Schema {schema_id!r} must be an object.")
+
+    storage = index.get("storage")
+    data_types = index.get("dataTypes", [])
+    if storage is not None:
+        if not isinstance(storage, dict):
+            report.error("DP060", index_file, "storage must be an object.")
+        else:
+            reject_unknown(storage, {"driver", "path", "views"}, index_file, report, "storage")
+            if storage.get("driver") != "sqlite":
+                report.error("DP060", index_file, "storage.driver must be sqlite.")
+            storage_path = storage.get("path")
+            if (
+                not isinstance(storage_path, str)
+                or not storage_path
+                or storage_path.startswith("/")
+                or "\\" in storage_path
+                or any(part in ("", ".", "..") for part in storage_path.split("/"))
+            ):
+                report.error(
+                    "DP060", index_file,
+                    "storage.path must be a safe relative POSIX path.",
+                )
+            validate_file_entries(storage.get("views", []), "storage views", resource, index_file, report)
+    if not isinstance(data_types, list):
+        report.error("DP060", index_file, "dataTypes must be an array.")
+        data_types = []
+    if data_types and not isinstance(storage, dict):
+        report.error("DP060", index_file, "A resource with dataTypes must declare storage.")
+    seen_data_types = set()
+    for relative in data_types:
+        declaration_path = resolve_inside(resource, relative, report, index_file)
+        if not declaration_path:
+            continue
+        declaration = read_json(declaration_path, report)
+        if not isinstance(declaration, dict):
+            continue
+        reject_unknown(declaration, {"type", "schema", "table"}, declaration_path, report, "data type")
+        data_type = declaration.get("type")
+        if require_identifier(data_type, "Data type", declaration_path, report):
+            if data_type in seen_data_types:
+                report.error("DP008", declaration_path, f"Duplicate data type: {data_type}")
+            seen_data_types.add(data_type)
+        require_identifier(declaration.get("table"), "Data type table", declaration_path, report)
+        schema_path = resolve_inside(resource, declaration.get("schema"), report, declaration_path)
+        if schema_path:
+            schema = read_json(schema_path, report)
+            if not isinstance(schema, dict):
+                report.error("DP060", schema_path, "Data type schema must be an object.")
 
     visualization_documents = {}
     for visualization_id, path in visualizations.items():

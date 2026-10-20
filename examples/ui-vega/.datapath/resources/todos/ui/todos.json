@@ -1,0 +1,155 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "sidebarWidth": 240
+      },
+      "children": ["sidebar", "main"]
+    },
+    "sidebar": {
+      "type": "Sidebar",
+      "props": {
+        "label": "Navigation"
+      },
+      "children": ["navigation"]
+    },
+    "navigation": {
+      "type": "Navigation",
+      "props": {
+        "title": "Datapath"
+      },
+      "children": ["workspace-group", "data-group"]
+    },
+    "workspace-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Workspace"
+      },
+      "children": ["overview-item", "todos-item"]
+    },
+    "overview-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Overview",
+        "active": false
+      },
+      "children": []
+    },
+    "todos-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Todo list",
+        "active": true
+      },
+      "children": []
+    },
+    "data-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Data"
+      },
+      "children": ["schemas-item", "imports-item"]
+    },
+    "schemas-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Schemas",
+        "active": false
+      },
+      "children": []
+    },
+    "imports-item": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Imports",
+        "active": false
+      },
+      "children": []
+    },
+    "main": {
+      "type": "Main",
+      "props": {},
+      "children": ["todo-card"]
+    },
+    "todo-card": {
+      "type": "Card",
+      "props": {
+        "title": "Todo list"
+      },
+      "children": ["todo-list"]
+    },
+    "todo-list": {
+      "type": "TodoList",
+      "props": {
+        "source": "graphql",
+        "queryId": "todo_list",
+        "endpoint": "/graphql",
+        "mutationEndpoint": "/api/forms",
+        "resultPath": ["data", "todos__list__todo_list"]
+      },
+      "children": ["add-form", "todo-summary", "todo-items"]
+    },
+    "add-form": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Add a todo",
+        "endpoint": "/api/forms"
+      },
+      "children": ["form-type", "form-field", "form-row"]
+    },
+    "form-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "todo_action"
+      },
+      "children": []
+    },
+    "form-field": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "field",
+        "value": "title"
+      },
+      "children": []
+    },
+    "form-row": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "columns": ["80%", "20%"]
+      },
+      "children": ["todo-title", "add-button"]
+    },
+    "todo-title": {
+      "type": "TextInput",
+      "props": {
+        "name": "value",
+        "label": "What needs to be done?",
+        "placeholder": "Add a task",
+        "required": true
+      },
+      "children": []
+    },
+    "add-button": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Add task"
+      },
+      "children": []
+    },
+    "todo-summary": {
+      "type": "TodoSummary",
+      "props": {},
+      "children": []
+    },
+    "todo-items": {
+      "type": "TodoItems",
+      "props": {
+        "emptyMessage": "No tasks yet. Add the first one above."
+      },
+      "children": []
+    }
+  }
+}

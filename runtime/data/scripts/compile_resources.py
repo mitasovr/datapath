@@ -10,7 +10,8 @@ from pathlib import Path
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
-CACHE_VERSION = 1
+SAFE_RELATIVE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
+CACHE_VERSION = 2
 
 
 def read_json(path: Path):
@@ -106,11 +107,63 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         "frontend": None,
         "plugins": [],
         "connections": [],
+        "schemas": [],
+        "dataTypes": [],
         "sql": [],
         "subgraph": None,
     }
     if index.get("interfaces"):
         contribution["frontend"] = compile_frontend_resource(resource_directory, index)
+
+    for entry in index.get("schemas", []):
+        schema_id = entry.get("id")
+        require_identifier(schema_id, "Schema id")
+        contribution["schemas"].append({
+            "id": schema_id,
+            "schema": read_json(resolve_inside(resource_directory, entry["file"])),
+        })
+
+    storage = index.get("storage")
+    compiled_storage = None
+    if isinstance(storage, dict):
+        storage_path = storage.get("path")
+        if (
+            not isinstance(storage_path, str)
+            or not SAFE_RELATIVE_PATH.fullmatch(storage_path)
+            or any(part in ("", ".", "..") for part in storage_path.split("/"))
+        ):
+            raise ValueError(f"Resource {resource_id} has an invalid storage path")
+        compiled_storage = {
+            "driver": storage.get("driver"),
+            "path": storage_path,
+            "views": [],
+        }
+        for view in storage.get("views", []):
+            view_id = view.get("id")
+            require_identifier(view_id, "Storage view id")
+            compiled_storage["views"].append({
+                "name": view_id,
+                "query": resolve_inside(resource_directory, view["file"]).read_text().strip(),
+            })
+    for relative in index.get("dataTypes", []):
+        declaration_path = resolve_inside(resource_directory, relative)
+        declaration = read_json(declaration_path)
+        data_type = declaration.get("type")
+        require_identifier(data_type, "Data type")
+        table = declaration.get("table")
+        require_identifier(table, "Data type table")
+        schema_reference = declaration.get("schema")
+        if not isinstance(schema_reference, str):
+            raise ValueError(f"Data type {data_type} requires schema")
+        if not isinstance(storage, dict):
+            raise ValueError(f"Resource {resource_id} requires storage for data types")
+        contribution["dataTypes"].append({
+            "type": data_type,
+            "table": table,
+            "resourceId": resource_id,
+            "storage": compiled_storage,
+            "schema": read_json(resolve_inside(resource_directory, schema_reference)),
+        })
 
     steampipe_path = index.get("steampipe")
     if steampipe_path:
@@ -190,6 +243,8 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
     resource_index = []
     frontend_resources = []
     sql_entries = []
+    schemas = {}
+    data_types = {}
     resource_ids = set()
     for contribution in contributions:
         resource = contribution["resource"]
@@ -200,6 +255,16 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
         resource_index.append(resource)
         if contribution["frontend"]:
             frontend_resources.append(contribution["frontend"])
+        for schema in contribution.get("schemas", []):
+            schema_id = schema["id"]
+            if schema_id in schemas:
+                raise ValueError(f"Duplicate JSON Schema id: {schema_id}")
+            schemas[schema_id] = schema["schema"]
+        for data_type in contribution.get("dataTypes", []):
+            name = data_type["type"]
+            if name in data_types:
+                raise ValueError(f"Duplicate data type: {name}")
+            data_types[name] = data_type
         for plugin in contribution["plugins"]:
             plugin_id = plugin["id"]
             if plugin_id in plugins and plugins[plugin_id] != plugin:
@@ -229,9 +294,11 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
     steampipe_output = output_directory / "steampipe"
     hasura_output = output_directory / "hasura"
     frontend_output = output_directory / "frontend"
+    form_api_output = output_directory / "form-api"
     steampipe_output.mkdir(parents=True)
     hasura_output.mkdir(parents=True)
     (frontend_output / "resources").mkdir(parents=True)
+    form_api_output.mkdir(parents=True)
 
     install_specs = [
         f"{plugin['source'].rsplit('/', 1)[-1]}@{plugin['version']}"
@@ -262,6 +329,12 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
             for resource in sorted_frontend
         ],
     }, indent=2) + "\n")
+    (form_api_output / "schemas.json").write_text(
+        json.dumps({name: schemas[name] for name in sorted(schemas)}, indent=2) + "\n"
+    )
+    (form_api_output / "data-types.json").write_text(
+        json.dumps({name: data_types[name] for name in sorted(data_types)}, indent=2) + "\n"
+    )
     (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
     if cache_entries is not None:
         (output_directory / ".compile-cache.json").write_text(json.dumps({

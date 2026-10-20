@@ -50,6 +50,47 @@ services:
     depends_on:
       connector:
         condition: service_healthy
+      sqlite-connector:
+        condition: service_healthy
+
+  form-api:
+    image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-form-api:${DATAPATH_VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: runtime/frontend/apps/form-api/Dockerfile
+    environment:
+      DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
+      STORAGE_ROOT: /data
+    volumes:
+      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
+      - ${DATAPATH_STATE_DIR:-./.runtime}/data:/data
+    networks: [isolated]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/healthz]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  sqlite-connector:
+    image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-sqlite-connector:${DATAPATH_VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: runtime/frontend/apps/sqlite-connector/Dockerfile
+    environment:
+      DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
+      STORAGE_ROOT: /data
+    volumes:
+      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
+      - ${DATAPATH_STATE_DIR:-./.runtime}/data:/data
+    networks: [isolated]
+    depends_on:
+      form-api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/healthz]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 
   gateway:
     image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-frontend:${DATAPATH_VERSION:-dev}
@@ -64,6 +105,10 @@ services:
     depends_on:
       engine:
         condition: service_started
+      form-api:
+        condition: service_healthy
+      sqlite-connector:
+        condition: service_healthy
     healthcheck:
       test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/health"]
       interval: 2s
