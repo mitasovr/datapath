@@ -4,7 +4,6 @@ import { extname, join } from "node:path";
 import type { IncomingMessage } from "node:http";
 import Busboy from "busboy";
 import ExcelJS from "exceljs";
-import { parsePdfWithDocling } from "./pdf-parser.js";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 10;
@@ -27,7 +26,7 @@ export interface ParsedTable {
   rows: unknown[][];
 }
 
-export interface ParsedUpload {
+interface ParsedUpload {
   file: UploadedFile;
   extension: string;
   tables: ParsedTable[];
@@ -38,14 +37,6 @@ interface PreparedUpload extends ParsedUpload {
 }
 
 export class UploadInputError extends Error {}
-
-export interface FileParsers {
-  pdf: (contents: Buffer) => Promise<ParsedTable[]>;
-}
-
-export const defaultFileParsers: FileParsers = {
-  pdf: parsePdfWithDocling,
-};
 
 export function readMultipart(request: IncomingMessage): Promise<MultipartBody> {
   return new Promise((resolve, reject) => {
@@ -175,26 +166,14 @@ async function parseXlsx(contents: Buffer): Promise<ParsedTable[]> {
   });
 }
 
-export async function parseUploads(
-  files: UploadedFile[],
-  parsers: FileParsers = defaultFileParsers,
-): Promise<ParsedUpload[]> {
+export async function parseUploads(files: UploadedFile[]): Promise<ParsedUpload[]> {
   const parsed: ParsedUpload[] = [];
   for (const file of files) {
     const extension = extname(file.fileName).toLowerCase();
-    if (extension === ".xlsx") {
-      parsed.push({ file, extension, tables: await parseXlsx(file.contents) });
-      continue;
+    if (extension !== ".xlsx") {
+      throw new UploadInputError(`No parser is available for file: ${file.fileName}`);
     }
-    if (extension === ".pdf") {
-      try {
-        parsed.push({ file, extension, tables: await parsers.pdf(file.contents) });
-      } catch (error) {
-        throw new UploadInputError(error instanceof Error ? error.message : "Invalid PDF file");
-      }
-      continue;
-    }
-    throw new UploadInputError(`No parser is available for file: ${file.fileName}`);
+    parsed.push({ file, extension, tables: await parseXlsx(file.contents) });
   }
   return parsed;
 }
