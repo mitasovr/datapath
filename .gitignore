@@ -11,3 +11,7 @@ test-results/
 .venv-test/
 .test-python-deps/
 prototypes/
+/bank_statements/
+/tmp/
+/trans2.json
+/trasn1.json

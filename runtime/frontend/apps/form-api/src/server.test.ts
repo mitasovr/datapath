@@ -270,12 +270,77 @@ describe("form API", () => {
     const port = (server.address() as AddressInfo).port;
     const body = new FormData();
     body.append("type", "bank_statement_import");
-    body.append("tables", new Blob(["not a spreadsheet"], { type: "application/pdf" }), "statement.pdf");
+    body.append("tables", new Blob(["not supported"], { type: "text/plain" }), "statement.txt");
 
     const response = await fetch(`http://127.0.0.1:${port}/api/forms`, { method: "POST", body });
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "No parser is available for file: statement.pdf" });
+    expect(await response.json()).toEqual({ error: "No parser is available for file: statement.txt" });
+  });
+
+  test("parses PDF files through Docling and stores the original", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const pdfContents = Buffer.from("%PDF-1.7 test fixture");
+    const server = startServer(
+      0,
+      "127.0.0.1",
+      bankImportRegistry(),
+      storageRoot,
+      {
+        pdf: async (contents) => {
+          expect(contents).toEqual(pdfContents);
+          return [{
+            name: "Page 1 table 1",
+            columns: ["Date", "Description", "Amount"],
+            rows: [["2026-10-20", "Coffee", -4.5]],
+          }];
+        },
+      },
+    );
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const body = new FormData();
+    body.append("type", "bank_statement_import");
+    body.append("tables", new Blob([pdfContents], { type: "application/pdf" }), "statement.pdf");
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, { method: "POST", body });
+
+    expect(response.status).toBe(200);
+    const transformed = await response.json() as Record<string, unknown>;
+    expect(transformed.tables).toEqual([{
+      name: "Page 1 table 1",
+      columns: ["Date", "Description", "Amount"],
+      rows: [["2026-10-20", "Coffee", -4.5]],
+      source: expect.objectContaining({
+        fileName: "statement.pdf",
+        storedAs: expect.stringMatching(/^uploads\/[0-9a-f-]+\.pdf$/),
+      }),
+    }]);
+    const uploads = readdirSync(join(storageRoot, "banking", "uploads"));
+    expect(uploads).toHaveLength(1);
+    expect(readFileSync(join(storageRoot, "banking", "uploads", uploads[0]!))).toEqual(pdfContents);
+  });
+
+  test("returns 400 when Docling cannot parse a PDF", async () => {
+    const server = startServer(
+      0,
+      "127.0.0.1",
+      bankImportRegistry(),
+      mkdtempSync(join(tmpdir(), "datapath-form-api-")),
+      { pdf: async () => { throw new Error("Invalid PDF file: conversion failed"); } },
+    );
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const body = new FormData();
+    body.append("type", "bank_statement_import");
+    body.append("tables", new Blob(["broken"], { type: "application/pdf" }), "statement.pdf");
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, { method: "POST", body });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Invalid PDF file: conversion failed" });
   });
 
   test("does not store files when the transformed payload fails validation", async () => {

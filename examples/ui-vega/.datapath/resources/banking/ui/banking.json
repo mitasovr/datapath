@@ -76,8 +76,8 @@
       "type": "FileInput",
       "props": {
         "name": "tables",
-        "label": "XLSX bank statement",
-        "accept": ".xlsx",
+        "label": "XLSX or PDF bank statement",
+        "accept": ".xlsx,.pdf",
         "required": true,
         "multiple": true
       },

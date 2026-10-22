@@ -43,7 +43,7 @@
             "required": ["fileName", "storedAs", "mediaType"],
             "properties": {
               "fileName": {"type": "string", "minLength": 1},
-              "storedAs": {"type": "string", "pattern": "^uploads/[0-9a-f-]+\\.xlsx$"},
+              "storedAs": {"type": "string", "pattern": "^uploads/[0-9a-f-]+\\.(xlsx|pdf)$"},
               "mediaType": {"type": "string"}
             }
           }

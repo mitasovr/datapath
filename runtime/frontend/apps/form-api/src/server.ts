@@ -8,6 +8,8 @@ import {
   readMultipart,
   replaceUploads,
   storeUploads,
+  defaultFileParsers,
+  type FileParsers,
 } from "./uploads.js";
 
 const DEFAULT_PORT = 3000;
@@ -94,7 +96,11 @@ function prepareDataTypes(registry: DataTypeRegistry, storageRoot: string) {
   };
 }
 
-export function createRequestHandler(registry: DataTypeRegistry, storageRoot: string) {
+export function createRequestHandler(
+  registry: DataTypeRegistry,
+  storageRoot: string,
+  fileParsers: FileParsers = defaultFileParsers,
+) {
   const runtime = prepareDataTypes(registry, storageRoot);
   const handler = async function handleRequest(request: IncomingMessage, response: ServerResponse) {
     if (request.method === "GET" && request.url === "/healthz") {
@@ -125,7 +131,7 @@ export function createRequestHandler(registry: DataTypeRegistry, storageRoot: st
       if (isMultipart) {
         const multipart = await readMultipart(request);
         payload = multipart.fields;
-        parsedUploads = await parseUploads(multipart.files);
+        parsedUploads = await parseUploads(multipart.files, fileParsers);
       } else {
         payload = await readJson(request);
       }
@@ -172,8 +178,9 @@ export function startServer(
   host = "0.0.0.0",
   registry = loadDataTypeRegistry(),
   storageRoot = process.env.STORAGE_ROOT ?? DEFAULT_STORAGE_ROOT,
+  fileParsers: FileParsers = defaultFileParsers,
 ) {
-  const application = createRequestHandler(registry, storageRoot);
+  const application = createRequestHandler(registry, storageRoot, fileParsers);
   const server = createServer((request, response) => {
     application.handler(request, response).catch((error: unknown) => {
       sendJson(response, 500, {

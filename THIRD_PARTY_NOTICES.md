@@ -52,6 +52,11 @@ The production frontend includes libraries under permissive licenses, including:
 | Busboy | 1.6.0 | MIT | <https://github.com/mscdex/busboy> |
 | ExcelJS | 4.4.0 | MIT | <https://github.com/exceljs/exceljs> |
 | Kysely | 0.28.8 | MIT | <https://github.com/kysely-org/kysely> |
+| Docling | 2.70.0 | MIT | <https://github.com/docling-project/docling/tree/v2.70.0> |
+
+The Form API image includes Docling and its local document-processing models.
+Those packages and model artifacts retain their own license files and notices;
+the release SBOM is the authoritative inventory for their exact versions.
 
 The release SBOM contains the exact dependency versions. Package-level license
 files and notices remain authoritative. Before every public release, the SBOM and
