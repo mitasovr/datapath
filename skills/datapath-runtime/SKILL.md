@@ -26,20 +26,24 @@ the implementation scope.
 
 ## Shared workflow
 
-1. Inspect the repository and find `.datapath/project.json` before creating
+1. When working in the Datapath repository itself, follow
+   `docs/15-project-task-tracker.md`: select or create the relevant task and
+   persist `in_progress` before implementation. A task is not complete until
+   its final state and verification source are persisted through the Form API.
+2. Inspect the repository and find `.datapath/project.json` before creating
    anything. Preserve existing project conventions and unrelated changes.
-2. Check `datapath --version`. Check Docker only when the request requires a
+3. Check `datapath --version`. Check Docker only when the request requires a
    running local instance.
-3. Make the smallest source-declaration change inside the target resource that
+4. Make the smallest source-declaration change inside the target resource that
    satisfies the request. Project-index changes are allowed only when needed to
    register a new resource.
-4. Run `datapath validate --project <path> --json` and resolve every error.
-5. When a running result is requested, register the project with
+5. Run `datapath validate --project <path> --json` and resolve every error.
+6. When a running result is requested, register the project with
    `datapath source add <repository> --watch --instance <name>` and start or
    restart that instance.
-6. Verify `datapath status`, the reported endpoint, and the requested GraphQL or
+7. Verify `datapath status`, the reported endpoint, and the requested GraphQL or
    UI behavior. Do not treat container startup alone as success.
-7. Report changed source files, validation results, instance name, endpoint, and
+8. Report changed source files, validation results, instance name, endpoint, and
    any remaining limitation.
 
 Ask before installing software, changing an unrelated agent configuration,
