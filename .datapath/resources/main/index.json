@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "main",
+  "entrypoint": {
+    "interface": "main"
+  },
+  "interfaces": [
+    {
+      "id": "main",
+      "file": "ui/main.json"
+    }
+  ],
+  "queries": [
+    {"id": "task_timeline", "file": "graphql/task-timeline.graphql"}
+  ],
+  "storage": {
+    "driver": "sqlite",
+    "path": "project-tasks.sqlite",
+    "views": [
+      {"id": "task_timeline", "file": "storage/task-timeline.sql"}
+    ]
+  },
+  "dataTypes": ["data-types/task_event.json"],
+  "hasura": "hasura/subgraph.json",
+  "visualizations": [
+    {"id": "project_gantt", "file": "visualizations/project-gantt.json"}
+  ]
+}

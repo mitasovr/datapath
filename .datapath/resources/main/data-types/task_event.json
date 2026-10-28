@@ -1,0 +1,5 @@
+{
+  "type": "project_task_event",
+  "schema": "schemas/task-event.schema.json",
+  "table": "task_events"
+}

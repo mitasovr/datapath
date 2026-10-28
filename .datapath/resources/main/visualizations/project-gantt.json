@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "project_gantt",
+  "renderer": "vega-lite",
+  "title": "Datapath project Gantt",
+  "data": {
+    "source": "graphql",
+    "queryId": "task_timeline",
+    "endpoint": "/graphql",
+    "resultPath": ["data", "main__tasks__task_timeline"]
+  },
+  "spec": {"$file": "project-gantt.vl.json"}
+}

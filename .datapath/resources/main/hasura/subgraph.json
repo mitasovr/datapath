@@ -1,0 +1,101 @@
+{
+  "name": "main",
+  "graphql": {"scope": "tasks"},
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "main_db",
+        "url": {"singleUrl": {"value": "http://sqlite-connector:3000/ndc/main"}},
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {"version": "0.2.4", "capabilities": {"query": {}, "mutation": {}, "relationships": null}},
+          "schema": {
+            "scalar_types": {"text": {"representation": {"type": "string"}, "aggregate_functions": {}, "comparison_operators": {}, "extraction_functions": {}}},
+            "object_types": {
+              "task_timeline": {
+                "fields": {
+                  "uuid": {"type": {"type": "named", "name": "text"}},
+                  "task_id": {"type": {"type": "named", "name": "text"}},
+                  "effective_at": {"type": {"type": "named", "name": "text"}},
+                  "title": {"type": {"type": "named", "name": "text"}},
+                  "display_title": {"type": {"type": "named", "name": "text"}},
+                  "kind": {"type": {"type": "named", "name": "text"}},
+                  "parent_uuid": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "status": {"type": {"type": "named", "name": "text"}},
+                  "planned_start": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "planned_end": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "description": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "source": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "order_key": {"type": {"type": "named", "name": "text"}},
+                  "status_first_at": {"type": {"type": "named", "name": "text"}},
+                  "timeline_sort_key": {"type": {"type": "named", "name": "text"}}
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [{"name": "task_timeline", "arguments": {}, "type": "task_timeline", "uniqueness_constraints": {}}],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {"kind": "DataConnectorScalarRepresentation", "version": "v1", "definition": {"dataConnectorName": "main_db", "dataConnectorScalarType": "text", "representation": "String"}},
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "task_timeline",
+        "fields": [
+          {"name": "uuid", "type": "String!"}, {"name": "task_id", "type": "String!"}, {"name": "effective_at", "type": "String!"},
+          {"name": "title", "type": "String!"}, {"name": "display_title", "type": "String!"},
+          {"name": "kind", "type": "String!"}, {"name": "parent_uuid", "type": "String"},
+          {"name": "status", "type": "String!"}, {"name": "planned_start", "type": "String"},
+          {"name": "planned_end", "type": "String"}, {"name": "description", "type": "String"},
+          {"name": "source", "type": "String"}, {"name": "order_key", "type": "String!"},
+          {"name": "status_first_at", "type": "String!"}, {"name": "timeline_sort_key", "type": "String!"}
+        ],
+        "graphql": {"typeName": "ProjectTaskSnapshot"},
+        "dataConnectorTypeMapping": [{
+          "dataConnectorName": "main_db",
+          "dataConnectorObjectType": "task_timeline",
+          "fieldMapping": {
+            "uuid": {"column": {"name": "uuid"}}, "task_id": {"column": {"name": "task_id"}}, "effective_at": {"column": {"name": "effective_at"}},
+            "title": {"column": {"name": "title"}}, "display_title": {"column": {"name": "display_title"}},
+            "kind": {"column": {"name": "kind"}}, "parent_uuid": {"column": {"name": "parent_uuid"}},
+            "status": {"column": {"name": "status"}}, "planned_start": {"column": {"name": "planned_start"}},
+            "planned_end": {"column": {"name": "planned_end"}}, "description": {"column": {"name": "description"}},
+            "source": {"column": {"name": "source"}}, "order_key": {"column": {"name": "order_key"}},
+            "status_first_at": {"column": {"name": "status_first_at"}}, "timeline_sort_key": {"column": {"name": "timeline_sort_key"}}
+          }
+        }]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "task_timeline",
+        "objectType": "task_timeline",
+        "source": {"dataConnectorName": "main_db", "collection": "task_timeline"},
+        "orderableFields": [
+          {"fieldName": "order_key", "orderByDirections": {"enableAll": true}},
+          {"fieldName": "effective_at", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "task_timeline"}, "orderByExpressionType": "ProjectTaskTimelineOrderBy"}
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "task_timeline",
+        "permissions": [{"role": "reader", "output": {"allowedFields": ["uuid", "task_id", "effective_at", "title", "display_title", "kind", "parent_uuid", "status", "planned_start", "planned_end", "description", "source", "order_key", "status_first_at", "timeline_sort_key"]}}]
+      }
+    },
+    {"kind": "ModelPermissions", "version": "v1", "definition": {"modelName": "task_timeline", "permissions": [{"role": "reader", "select": {"filter": null}}]}}
+  ]
+}
