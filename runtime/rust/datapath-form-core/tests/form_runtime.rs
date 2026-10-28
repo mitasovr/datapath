@@ -1,0 +1,223 @@
+use std::fs;
+
+use datapath_form_core::{DataTypeDefinition, FormRuntime};
+use rusqlite::Connection;
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+fn todo_definition() -> DataTypeDefinition {
+    DataTypeDefinition {
+        type_name: "todo_action".into(),
+        table: "todo_events".into(),
+        resource_id: "todos".into(),
+        storage_path: "todos.sqlite".into(),
+        schema: json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "field", "value"],
+            "properties": {
+                "type": {"const": "todo_action"},
+                "task_uuid": {"type": ["string", "null"]},
+                "field": {"enum": ["title", "done"]},
+                "value": {"type": ["string", "null"]}
+            }
+        }),
+    }
+}
+
+fn audit_definition() -> DataTypeDefinition {
+    DataTypeDefinition {
+        type_name: "audit_action".into(),
+        table: "audit_events".into(),
+        resource_id: "audit".into(),
+        storage_path: "audit.sqlite".into(),
+        schema: json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "message"],
+            "properties": {
+                "type": {"const": "audit_action"},
+                "message": {"type": "string", "minLength": 1}
+            }
+        }),
+    }
+}
+
+fn runtime(root: &TempDir) -> FormRuntime {
+    FormRuntime::new(root.path(), vec![todo_definition()]).expect("runtime initializes")
+}
+
+fn database(root: &TempDir, resource: &str, file: &str) -> Connection {
+    Connection::open(root.path().join(resource).join(file)).expect("database opens")
+}
+
+#[test]
+fn persists_one_valid_entity_with_system_fields() {
+    let root = TempDir::new().unwrap();
+    let runtime = runtime(&root);
+
+    let persisted = runtime
+        .submit(json!({"type": "todo_action", "field": "title", "value": "Write tests"}))
+        .expect("valid entity persists");
+
+    assert_eq!(persisted["type"], "todo_action");
+    assert_eq!(persisted["value"], "Write tests");
+    assert!(persisted["uuid"].as_str().unwrap().len() == 36);
+    assert!(persisted["created_at"].as_str().unwrap().ends_with('Z'));
+    let connection = database(&root, "todos", "todos.sqlite");
+    assert_eq!(
+        connection
+            .query_row("select count(*) from todo_events", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn commits_a_valid_batch_in_request_order() {
+    let root = TempDir::new().unwrap();
+    let runtime = runtime(&root);
+
+    let persisted = runtime
+        .submit(json!([
+            {"type": "todo_action", "field": "title", "value": "First"},
+            {"type": "todo_action", "field": "title", "value": "Second"}
+        ]))
+        .expect("batch persists");
+
+    let entities = persisted.as_array().unwrap();
+    assert_eq!(entities[0]["value"], "First");
+    assert_eq!(entities[1]["value"], "Second");
+    let connection = database(&root, "todos", "todos.sqlite");
+    let values = connection
+        .prepare("select value from todo_events order by rowid")
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(values, vec!["First", "Second"]);
+}
+
+#[test]
+fn validation_error_reports_index_and_writes_nothing() {
+    let root = TempDir::new().unwrap();
+    let runtime = runtime(&root);
+
+    let error = runtime
+        .submit(json!([
+            {"type": "todo_action", "field": "title", "value": "Valid"},
+            {"type": "todo_action", "field": "unknown", "value": "Invalid"}
+        ]))
+        .unwrap_err();
+
+    assert_eq!(error.code(), "invalid_entity");
+    assert_eq!(error.index(), Some(1));
+    let connection = database(&root, "todos", "todos.sqlite");
+    assert_eq!(
+        connection
+            .query_row("select count(*) from todo_events", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn sqlite_failure_rolls_back_the_complete_batch() {
+    let root = TempDir::new().unwrap();
+    let runtime = runtime(&root);
+    let connection = database(&root, "todos", "todos.sqlite");
+    connection
+        .execute_batch(
+            "create trigger reject_forced_value before insert on todo_events
+             when new.value = 'Force failure'
+             begin select raise(abort, 'forced failure'); end;",
+        )
+        .unwrap();
+    drop(connection);
+
+    let error = runtime
+        .submit(json!([
+            {"type": "todo_action", "field": "title", "value": "Must roll back"},
+            {"type": "todo_action", "field": "title", "value": "Force failure"}
+        ]))
+        .unwrap_err();
+
+    assert_eq!(error.code(), "storage_unavailable");
+    let connection = database(&root, "todos", "todos.sqlite");
+    assert_eq!(
+        connection
+            .query_row("select count(*) from todo_events", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn rejects_batches_that_span_storage_instances() {
+    let root = TempDir::new().unwrap();
+    let runtime =
+        FormRuntime::new(root.path(), vec![todo_definition(), audit_definition()]).unwrap();
+
+    let error = runtime
+        .submit(json!([
+            {"type": "todo_action", "field": "title", "value": "No write"},
+            {"type": "audit_action", "message": "Different storage"}
+        ]))
+        .unwrap_err();
+
+    assert_eq!(error.code(), "incompatible_storage");
+    for (resource, file, table) in [
+        ("todos", "todos.sqlite", "todo_events"),
+        ("audit", "audit.sqlite", "audit_events"),
+    ] {
+        let connection = database(&root, resource, file);
+        let count: i64 = connection
+            .query_row(&format!("select count(*) from {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+}
+
+#[test]
+fn derives_required_and_nullable_sqlite_columns_from_schema() {
+    let root = TempDir::new().unwrap();
+    let _runtime = runtime(&root);
+    let connection = database(&root, "todos", "todos.sqlite");
+    let columns = connection
+        .prepare("pragma table_info(todo_events)")
+        .unwrap()
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?,
+            ))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+
+    assert!(columns.contains(&("field".into(), "TEXT".into(), 1)));
+    assert!(columns.contains(&("value".into(), "TEXT".into(), 0)));
+    assert!(columns.contains(&("task_uuid".into(), "TEXT".into(), 0)));
+}
+
+#[test]
+fn rejects_a_storage_path_that_escapes_the_resource_root() {
+    let root = TempDir::new().unwrap();
+    let mut definition = todo_definition();
+    definition.storage_path = "../outside.sqlite".into();
+
+    let error = FormRuntime::new(root.path(), vec![definition]).unwrap_err();
+
+    assert_eq!(error.code(), "invalid_resource");
+    assert!(!fs::exists(root.path().join("outside.sqlite")).unwrap_or(false));
+}
+
+fn _assert_json_value_is_public(_: Value) {}

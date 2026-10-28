@@ -6,6 +6,7 @@ dist/
 __pycache__/
 *.pyc
 runtime/data/.runtime/
+/runtime/rust/target/
 .coverage
 test-results/
 .venv-test/
