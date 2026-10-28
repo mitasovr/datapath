@@ -1,0 +1,13 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {"type": "TwoColumnLayout", "props": {"sidebarWidth": 240}, "children": ["sidebar", "main"]},
+    "sidebar": {"type": "Sidebar", "props": {"label": "Project navigation"}, "children": ["navigation"]},
+    "navigation": {"type": "Navigation", "props": {"title": "Datapath"}, "children": ["planning-group"]},
+    "planning-group": {"type": "NavigationGroup", "props": {"label": "Planning"}, "children": ["timeline-item"]},
+    "timeline-item": {"type": "NavigationItem", "props": {"label": "Project timeline", "active": true}, "children": []},
+    "main": {"type": "Main", "props": {}, "children": ["gantt-card"]},
+    "gantt-card": {"type": "Card", "props": {"title": "Project state over time"}, "children": ["gantt"]},
+    "gantt": {"type": "Visualization", "props": {"visualizationId": "project_gantt"}, "children": []}
+  }
+}

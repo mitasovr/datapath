@@ -1,0 +1,289 @@
+{
+  "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+  "width": "container",
+  "height": {"step": 32},
+  "params": [
+    {
+      "name": "zoom_percent",
+      "value": 100,
+      "bind": {"input": "range", "name": "Timeline scale: ", "min": 25, "max": 100, "step": 5}
+    }
+  ],
+  "transform": [
+    {"calculate": "toDate(datum.effective_at)", "as": "effective_date"},
+    {"calculate": "toDate(datum.planned_start)", "as": "start_date"},
+    {"calculate": "toDate(datum.planned_end)", "as": "end_date"},
+    {"calculate": "toNumber(toDate(selected_date.cursor_date))", "as": "selected_ms"},
+    {"filter": "toNumber(datum.effective_date) < datum.selected_ms + 86400000"}
+  ],
+  "layer": [
+    {
+      "params": [
+        {
+          "name": "hovered_task",
+          "select": {"type": "point", "fields": ["uuid"], "on": "pointermove[!event.buttons]", "clear": "pointerout"}
+        }
+      ],
+      "transform": [
+        {
+          "window": [{"op": "row_number", "as": "snapshot_rank"}],
+          "sort": [{"field": "effective_date", "order": "descending"}],
+          "groupby": ["uuid"]
+        },
+        {"filter": "datum.snapshot_rank === 1"},
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_ms + 43200000 - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"calculate": "toDate(datum.view_start_ms)", "as": "row_start"},
+        {"calculate": "toDate(datum.view_start_ms + datum.view_span)", "as": "row_end"}
+      ],
+      "mark": {"type": "bar", "size": 30, "color": "#fef3c7", "cursor": "pointer"},
+      "encoding": {
+        "x": {"field": "row_start", "type": "temporal"},
+        "x2": {"field": "row_end"},
+        "y": {
+          "field": "display_title",
+          "type": "nominal",
+          "title": null,
+          "sort": {"field": "timeline_sort_key", "order": "ascending"},
+          "axis": {
+            "labelAlign": "left",
+            "labelLimit": 250,
+            "labelPadding": 270,
+            "labelColor": "transparent",
+            "ticks": false
+          }
+        },
+        "opacity": {"condition": {"param": "hovered_task", "empty": false, "value": 0.85}, "value": 0.001},
+        "tooltip": [
+          {"field": "task_id", "type": "nominal", "title": "Task ID"},
+          {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "kind", "type": "nominal", "title": "Level"},
+          {"field": "status", "type": "nominal", "title": "State on selected date"}
+        ]
+      }
+    },
+    {
+      "transform": [
+        {
+          "window": [{"op": "row_number", "as": "snapshot_rank"}],
+          "sort": [{"field": "effective_date", "order": "descending"}],
+          "groupby": ["uuid"]
+        },
+        {"filter": "datum.snapshot_rank === 1"},
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_ms + 43200000 - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"calculate": "toDate(datum.view_start_ms)", "as": "row_start"}
+      ],
+      "mark": {
+        "type": "text",
+        "align": "left",
+        "dx": -270,
+        "limit": 250,
+        "ellipsis": "…",
+        "color": "#111827",
+        "cursor": "text"
+      },
+      "encoding": {
+        "x": {"field": "row_start", "type": "temporal"},
+        "y": {
+          "field": "display_title",
+          "type": "nominal",
+          "sort": {"field": "timeline_sort_key", "order": "ascending"},
+          "axis": {
+            "labelAlign": "left",
+            "labelLimit": 250,
+            "labelPadding": 270,
+            "labelColor": "transparent",
+            "ticks": false,
+            "title": null
+          }
+        },
+        "text": {"field": "display_title"},
+        "tooltip": [
+          {"field": "task_id", "type": "nominal", "title": "Task ID"},
+          {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "kind", "type": "nominal", "title": "Level"},
+          {"field": "status", "type": "nominal", "title": "State on selected date"}
+        ]
+      }
+    },
+    {
+      "transform": [
+        {
+          "window": [{"op": "row_number", "as": "snapshot_rank"}],
+          "sort": [{"field": "effective_date", "order": "descending"}],
+          "groupby": ["uuid"]
+        },
+        {"filter": "datum.snapshot_rank === 1"},
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_ms + 43200000 - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"calculate": "datum.view_start_ms + datum.view_span", "as": "view_end_ms"},
+        {"calculate": "toDate(max(toNumber(datum.start_date), datum.view_start_ms))", "as": "visible_start"},
+        {"calculate": "toDate(min(toNumber(datum.end_date) + 86400000, datum.view_end_ms))", "as": "visible_end"},
+        {"filter": "toNumber(datum.end_date) + 86400000 >= datum.view_start_ms && toNumber(datum.start_date) <= datum.view_end_ms"}
+      ],
+      "mark": {"type": "bar", "cornerRadius": 4, "color": "#e2e8f0", "stroke": "#cbd5e1", "strokeWidth": 1},
+      "encoding": {
+        "x": {
+          "field": "visible_start",
+          "type": "temporal",
+          "title": "Project timeline",
+          "axis": {
+            "format": "%d %b",
+            "labelAngle": 0,
+            "tickCount": {"interval": "day", "step": 1},
+            "values": [
+              "2026-10-26T00:00:00Z",
+              "2026-10-27T00:00:00Z",
+              "2026-10-28T00:00:00Z"
+            ]
+          }
+        },
+        "x2": {"field": "visible_end"},
+        "y": {
+          "field": "display_title",
+          "type": "nominal",
+          "title": null,
+          "sort": {"field": "timeline_sort_key", "order": "ascending"},
+          "axis": {
+            "labelAlign": "left",
+            "labelLimit": 250,
+            "labelPadding": 270,
+            "labelColor": "transparent",
+            "ticks": false
+          }
+        },
+        "size": {"condition": {"test": "datum.kind === 'milestone'", "value": 22}, "value": 14},
+        "tooltip": [
+          {"field": "task_id", "type": "nominal", "title": "Task ID"},
+          {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "kind", "type": "nominal", "title": "Level"},
+          {"field": "status", "type": "nominal", "title": "State on selected date"},
+          {"field": "planned_start", "type": "nominal", "title": "Start"},
+          {"field": "planned_end", "type": "nominal", "title": "End"}
+        ]
+      }
+    },
+    {
+      "transform": [
+        {
+          "window": [{"op": "lead", "field": "effective_date", "as": "next_effective_date"}],
+          "sort": [{"field": "effective_date", "order": "ascending"}],
+          "groupby": ["uuid"]
+        },
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_ms + 43200000 - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"calculate": "datum.view_start_ms + datum.view_span", "as": "view_end_ms"},
+        {"calculate": "isValid(datum.next_effective_date) ? toNumber(datum.next_effective_date) : datum.selected_ms + 86400000", "as": "status_end_ms"},
+        {"calculate": "max(toNumber(datum.start_date), toNumber(datum.effective_date), datum.view_start_ms)", "as": "segment_start_ms"},
+        {"calculate": "min(toNumber(datum.end_date) + 86400000, datum.status_end_ms, datum.selected_ms + 86400000, datum.view_end_ms)", "as": "segment_end_ms"},
+        {"filter": "datum.segment_end_ms > datum.segment_start_ms"},
+        {"calculate": "toDate(datum.segment_start_ms)", "as": "segment_start"},
+        {"calculate": "toDate(datum.segment_end_ms)", "as": "segment_end"}
+      ],
+      "mark": {"type": "bar", "cornerRadius": 2},
+      "encoding": {
+        "x": {"field": "segment_start", "type": "temporal"},
+        "x2": {"field": "segment_end"},
+        "y": {
+          "field": "display_title",
+          "type": "nominal",
+          "sort": {"field": "timeline_sort_key", "order": "ascending"},
+          "axis": {
+            "labelAlign": "left",
+            "labelLimit": 250,
+            "labelPadding": 270,
+            "labelColor": "transparent",
+            "ticks": false,
+            "title": null
+          }
+        },
+        "size": {"condition": {"test": "datum.kind === 'milestone'", "value": 22}, "value": 14},
+        "color": {
+          "field": "status",
+          "type": "nominal",
+          "scale": {
+            "domain": ["not_started", "in_progress", "blocked", "verified", "rejected"],
+            "range": ["#94a3b8", "#3b82f6", "#ef4444", "#22c55e", "#64748b"]
+          },
+          "title": "Status periods"
+        },
+        "opacity": {"condition": {"test": "datum.kind === 'milestone'", "value": 0.65}, "value": 0.95},
+        "tooltip": [
+          {"field": "task_id", "type": "nominal", "title": "Task ID"},
+          {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "status", "type": "nominal", "title": "Status period"},
+          {"field": "segment_start", "type": "temporal", "title": "From", "format": "%d %b %Y"},
+          {"field": "segment_end", "type": "temporal", "title": "Until", "format": "%d %b %Y"}
+        ]
+      }
+    },
+    {
+      "data": {"values": [{"edge": "start"}, {"edge": "end"}]},
+      "transform": [
+        {"calculate": "toNumber(toDate(selected_date.cursor_date)) + 43200000", "as": "selected_cursor_ms"},
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_cursor_ms - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"calculate": "datum.edge === 'start' ? toDate(datum.view_start_ms) : toDate(datum.view_start_ms + datum.view_span)", "as": "view_edge"}
+      ],
+      "mark": {"type": "point", "opacity": 0},
+      "encoding": {"x": {"field": "view_edge", "type": "temporal"}}
+    },
+    {
+      "data": {"values": [{}]},
+      "transform": [{"calculate": "toDate(toNumber(toDate(selected_date.cursor_date)) + 43200000)", "as": "cursor_time"}],
+      "mark": {"type": "rule", "color": "#f59e0b", "strokeWidth": 3, "cursor": "ew-resize"},
+      "encoding": {
+        "x": {"field": "cursor_time", "type": "temporal"},
+        "tooltip": [{"field": "cursor_time", "type": "temporal", "title": "Selected date", "format": "%d %b %Y"}]
+      }
+    },
+    {
+      "data": {"values": [{}]},
+      "transform": [{"calculate": "toDate(toNumber(toDate(selected_date.cursor_date)) + 43200000)", "as": "cursor_time"}],
+      "mark": {"type": "rule", "opacity": 0.001, "strokeWidth": 18, "cursor": "ew-resize", "aria": false},
+      "encoding": {
+        "x": {"field": "cursor_time", "type": "temporal"}
+      }
+    },
+    {
+      "data": {"sequence": {"start": 1792972800000, "stop": 1793232000000, "step": 86400000, "as": "cursor_ms"}},
+      "params": [
+        {
+          "name": "selected_date",
+          "value": [{"cursor_date": "2026-10-28"}],
+          "select": {
+            "type": "point",
+            "fields": ["cursor_date"],
+            "on": "pointermove[event.buttons === 1]",
+            "nearest": true,
+            "toggle": false,
+            "clear": false
+          },
+          "bind": {
+            "cursor_date": {"input": "date", "name": "Selected date: ", "min": "2026-10-26", "max": "2026-10-28"}
+          }
+        }
+      ],
+      "transform": [
+        {"calculate": "toNumber(toDate(selected_date.cursor_date)) + 43200000", "as": "selected_cursor_ms"},
+        {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
+        {"calculate": "max(1792972800000, min(datum.selected_cursor_ms - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
+        {"filter": "datum.cursor_ms >= datum.view_start_ms && datum.cursor_ms <= datum.view_start_ms + datum.view_span"},
+        {"calculate": "timeFormat(toDate(datum.cursor_ms), '%Y-%m-%d')", "as": "cursor_date"},
+        {"calculate": "toDate(datum.cursor_ms)", "as": "cursor_time"}
+      ],
+      "mark": {"type": "point", "opacity": 0.001, "size": 16, "cursor": "ew-resize", "aria": false},
+      "encoding": {
+        "x": {"field": "cursor_time", "type": "temporal"},
+        "y": {"value": 1}
+      }
+    }
+  ],
+  "resolve": {"scale": {"x": "shared", "y": "shared"}},
+  "config": {
+    "view": {"stroke": null},
+    "axis": {"gridColor": "#e2e8f0", "domainColor": "#cbd5e1"},
+    "legend": {"orient": "top", "columns": 3, "labelLimit": 110}
+  }
+}

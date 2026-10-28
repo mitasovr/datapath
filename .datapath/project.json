@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "datapath",
+  "resources": [
+    {
+      "path": "resources/main"
+    }
+  ]
+}

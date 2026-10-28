@@ -1,0 +1,19 @@
+query ProjectTaskTimeline {
+  main__tasks__task_timeline(order_by: [{order_key: asc}, {effective_at: asc}]) {
+    uuid
+    task_id
+    effective_at
+    title
+    display_title
+    kind
+    parent_uuid
+    status
+    planned_start
+    planned_end
+    description
+    source
+    order_key
+    status_first_at
+    timeline_sort_key
+  }
+}
