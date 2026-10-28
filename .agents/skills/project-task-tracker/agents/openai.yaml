@@ -1,0 +1,7 @@
+interface:
+  display_name: "Project Task Tracker"
+  short_description: "Keep all Datapath work attached to tasks"
+  default_prompt: "Use $project-task-tracker to select, announce, and maintain the task for this repository work."
+
+policy:
+  allow_implicit_invocation: true

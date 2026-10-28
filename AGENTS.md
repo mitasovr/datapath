@@ -1,5 +1,12 @@
 # Repository instructions
 
+## Mandatory skill usage
+
+- Use `$project-task-tracker` for every repository work request, including
+  analysis, implementation, documentation, review, and runtime operations.
+- Select and announce the task before substantive work, and keep its journal
+  state current throughout the request.
+
 ## Language
 
 - All repository file contents must be written in English.
@@ -12,3 +19,8 @@
 - Keep repository-level documentation in `/docs`.
 - Keep all frontend Node.js workspace files under `/runtime/frontend`; the repository root is not a pnpm workspace.
 - Keep user-project examples under `/examples` and runtime implementation under `/runtime`.
+
+## Project task tracking
+
+- Follow the mandatory `$project-task-tracker` workflow and
+  `/docs/15-project-task-tracker.md`.

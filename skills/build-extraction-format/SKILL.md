@@ -7,6 +7,11 @@ description: Build, validate, and maintain a datapath-extract DSL format for an 
 
 Use `/Users/roman/projects/datapath-extract` as the extraction-engine checkout. The Datapath repository consumes the resulting deterministic interface; do not copy extraction runtime code into Datapath.
 
+When this work is initiated from the Datapath repository, first follow
+`/Users/roman/projects/datapath/docs/15-project-task-tracker.md`. Persist the
+selected task as `in_progress` before implementation, and persist its final
+state and verification source before reporting completion.
+
 Before acting, read the extraction checkout's current `docs/dsl-v0.md`, `docs/architecture.md`, and focused skills under `skills/`. Treat that checkout as authoritative for the DSL, CLI, fixtures, and quality gates.
 
 ## Input isolation
@@ -55,3 +60,5 @@ Report separately:
 - Datapath resource files, validation/runtime verification, and commit when integration was requested.
 
 Keep repository content in English and converse in the user's language.
+Do not report Datapath project work as complete until the tracker update required
+above succeeds.
