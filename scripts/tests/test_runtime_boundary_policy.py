@@ -41,6 +41,23 @@ class RuntimeBoundaryPolicyTest(unittest.TestCase):
         self.assertIn("tokio", contents)
         self.assertIn("axum", contents)
 
+    def test_shared_form_core_has_no_platform_or_transport_dependencies(self) -> None:
+        manifest = (
+            REPOSITORY_ROOT / "runtime/rust/datapath-form-core/Cargo.toml"
+        ).read_text(encoding="utf-8").lower()
+
+        for forbidden_dependency in (
+            "axum",
+            "hasura",
+            "tokio",
+            "swift",
+            "kotlin",
+            "jni",
+            "node",
+        ):
+            with self.subTest(dependency=forbidden_dependency):
+                self.assertNotIn(forbidden_dependency, manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
