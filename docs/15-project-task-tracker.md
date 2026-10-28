@@ -22,15 +22,54 @@ For every repository-development task:
 1. Find the most specific existing tracker node that covers the requested work.
 2. If no node exists, create one under the nearest valid parent and assign the
    correct hierarchy level.
-3. Before implementation, append a `status = in_progress` event with an
+3. Give every development task a meaningful `description` event before work
+   begins. The description must record the intended outcome, scope, important
+   constraints, and a concrete `Test plan` in enough detail that a later
+   session can continue the work without reconstructing the plan from chat
+   history.
+4. Before implementation, follow the test-driven development workflow below.
+5. Append a `status = in_progress` event with an
    `effective_at` timestamp.
-4. Append changes to title, parent, dates, description, or source as events;
+6. Append changes to title, parent, dates, description, or source as events;
    never rewrite historical rows.
-5. After verification, append `status = verified` and a `source` event that
+7. After verification, append `status = verified` and a `source` event that
    identifies the verification evidence. Use `blocked` or `rejected` when those
    states describe the outcome.
-6. Do not claim completion if the final tracker event was not accepted by the
+8. Do not claim completion if the final tracker event was not accepted by the
    Form API.
+
+## Test-driven development workflow
+
+For every development task:
+
+1. Write a `Test plan` in the durable task description before `status = in_progress`.
+   It must name scenarios, observable expected results, important boundaries,
+   and relevant regression coverage.
+2. Write the tests before production code.
+3. Run the new or changed tests and preserve the expected failing result in the
+   task evidence. When a regression test protects behavior that already exists,
+   record why a red result is not available instead of weakening the test.
+4. Add the smallest implementation needed to make the tests pass.
+5. Run focused tests and the relevant regression suites. Record both the red
+   and green evidence in `source` before verification.
+
+Documentation, investigation, and operational work must use the same sequence
+with executable verification checks, but does not require artificial unit tests.
+
+## Task descriptions
+
+Task descriptions are long-form planning records, not short labels. Store them
+as `field = "description"` events. SQLite stores the event `value` in a `TEXT`
+column, so the task schema does not impose a separate character limit on
+descriptions. The Form API still limits the complete JSON request body to 1 MiB.
+
+Every development description must contain an explicit `Test plan` before the
+task enters `in_progress`. If scope changes, update both the plan and expected
+results before continuing implementation.
+
+The current description at a historical point is exposed through
+`main__tasks__task_timeline` and appears in the Gantt tooltip. Updating a
+description appends another event; it never rewrites the previous text.
 
 Allowed states are `not_started`, `in_progress`, `blocked`, `verified`, and
 `rejected`.

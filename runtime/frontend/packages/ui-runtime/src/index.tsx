@@ -15,6 +15,7 @@ import { defineCatalog } from "@json-render/core";
 import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import { schema } from "@json-render/react/schema";
 import embed, { type VisualizationSpec } from "vega-embed";
+import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
 import { graphqlDataSourceSchema } from "@datapath/contracts";
 import type {
@@ -117,6 +118,10 @@ const catalog = defineCatalog(schema, {
       }),
       description: "A form that submits its named child fields",
     },
+    FieldGroup: {
+      props: z.object({}),
+      description: "An entity boundary for a grouped form submission",
+    },
     TextInput: {
       props: z.object({
         name: z.string().min(1),
@@ -142,6 +147,13 @@ const catalog = defineCatalog(schema, {
         value: z.string(),
       }),
       description: "A hidden form value",
+    },
+    UUIDInput: {
+      props: z.object({
+        name: z.string().min(1),
+        seed: z.string().min(1),
+      }),
+      description: "A hidden UUID derived from the current form namespace and a seed",
     },
     SubmitButton: {
       props: z.object({
@@ -176,6 +188,34 @@ const RuntimeContext = createContext<RuntimeDeclarations>({
   queries: {},
   visualizations: {},
 });
+
+const FormUUIDContext = createContext<string | undefined>(undefined);
+
+function randomUUID() {
+  if (!globalThis.crypto?.randomUUID) {
+    throw new Error("Secure UUID generation is unavailable in this browser");
+  }
+  return globalThis.crypto.randomUUID();
+}
+
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+function controlEntries(controls: FormControl[]): [string, FormDataEntryValue][] {
+  return controls.flatMap((control): [string, FormDataEntryValue][] => {
+    if (!control.name || control.disabled) return [];
+    if (control instanceof HTMLInputElement) {
+      if (["button", "reset", "submit"].includes(control.type)) return [];
+      if (["checkbox", "radio"].includes(control.type) && !control.checked) return [];
+      if (control.type === "file") {
+        return [...(control.files ?? [])].map((file) => [control.name, file]);
+      }
+    }
+    if (control instanceof HTMLSelectElement && control.multiple) {
+      return [...control.selectedOptions].map((option) => [control.name, option.value]);
+    }
+    return [[control.name, control.value]];
+  });
+}
 
 function TwoColumnLayout({
   props,
@@ -429,21 +469,44 @@ function Form({
   const todoContext = useContext(TodoContext);
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
+  const [uuidNamespace, setUUIDNamespace] = useState(randomUUID);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const formData = new FormData(form);
-    for (const element of [...form.elements]) {
-      if (!(element instanceof HTMLInputElement) || element.type !== "file" || !element.name) continue;
-      formData.delete(element.name);
-      for (const file of [...(element.files ?? [])]) formData.append(element.name, file);
-    }
-    const entries = [...formData.entries()].filter(([, value]) => (
-      !(value instanceof File) || value.size > 0 || value.name.length > 0
-    ));
+    const groups = [...form.querySelectorAll<HTMLElement>("[data-datapath-field-group]")];
+    const controls = [...form.querySelectorAll<FormControl>("input[name], select[name], textarea[name]")];
+    const entries = controlEntries(controls);
     const hasFiles = entries.some(([, value]) => value instanceof File);
-    const payload = Object.fromEntries(entries);
+    let payload: Record<string, FormDataEntryValue> | Record<string, FormDataEntryValue>[];
+    try {
+      if (groups.some((group) => group.parentElement?.closest("[data-datapath-field-group]"))) {
+        throw new Error("Nested FieldGroup components are not supported");
+      }
+      if (groups.length > 0 && hasFiles) {
+        throw new Error("FieldGroup does not support file inputs");
+      }
+      if (groups.length === 0) {
+        payload = Object.fromEntries(entries);
+      } else {
+        const commonEntries = controlEntries(controls.filter((control) => (
+          !control.closest("[data-datapath-field-group]")
+        )));
+        const commonNames = new Set(commonEntries.map(([name]) => name));
+        payload = groups.map((group) => {
+          const groupEntries = controlEntries(
+            [...group.querySelectorAll<FormControl>("input[name], select[name], textarea[name]")],
+          );
+          const groupNames = new Set(groupEntries.map(([name]) => name));
+          const collision = [...groupNames].find((name) => commonNames.has(name));
+          if (collision) throw new Error(`FieldGroup field \"${collision}\" conflicts with a common form field`);
+          return Object.fromEntries([...commonEntries, ...groupEntries]);
+        });
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      return;
+    }
     const submissionData = new FormData();
     for (const [name, value] of entries) submissionData.append(name, value);
     setError(undefined);
@@ -460,11 +523,14 @@ function Form({
           && "error" in responsePayload ? String(responsePayload.error) : `Form request failed with status ${response.status}`;
         throw new Error(message);
       }
-      if (typeof responsePayload !== "object" || responsePayload === null || Array.isArray(responsePayload)) {
-        throw new Error("Form response must be a JSON object");
+      if (typeof responsePayload !== "object" || responsePayload === null
+        || (groups.length === 0 && Array.isArray(responsePayload))
+        || (groups.length > 0 && !Array.isArray(responsePayload))) {
+        throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must be a JSON object");
       }
-      todoContext?.submit(responsePayload as FormPayload);
+      if (!Array.isArray(responsePayload)) todoContext?.submit(responsePayload as FormPayload);
       form.reset();
+      setUUIDNamespace(randomUUID());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -473,11 +539,17 @@ function Form({
   }
 
   return (
-    <form className="dp-form" aria-label={props.ariaLabel} onSubmit={handleSubmit} aria-busy={submitting}>
-      <fieldset className="dp-form-fields" disabled={submitting}>{children}</fieldset>
-      {error ? <div className="dp-error" role="alert">{error}</div> : null}
-    </form>
+    <FormUUIDContext.Provider value={uuidNamespace}>
+      <form className="dp-form" aria-label={props.ariaLabel} onSubmit={handleSubmit} aria-busy={submitting}>
+        <fieldset className="dp-form-fields" disabled={submitting}>{children}</fieldset>
+        {error ? <div className="dp-error" role="alert">{error}</div> : null}
+      </form>
+    </FormUUIDContext.Provider>
   );
+}
+
+function FieldGroup({ children }: PropsWithChildren) {
+  return <div className="dp-field-group" data-datapath-field-group>{children}</div>;
 }
 
 function TextInput({
@@ -501,6 +573,12 @@ function TextInput({
 
 function HiddenInput({ props }: { props: { name: string; value: string } }) {
   return <input type="hidden" name={props.name} value={props.value} />;
+}
+
+function UUIDInput({ props }: { props: { name: string; seed: string } }) {
+  const namespace = useContext(FormUUIDContext);
+  if (!namespace) throw new Error("UUIDInput must be a descendant of Form");
+  return <input type="hidden" name={props.name} value={uuidv5(props.seed, namespace)} />;
 }
 
 function FileInput({
@@ -707,9 +785,11 @@ const { registry } = defineRegistry(catalog, {
     DataTable,
     TodoList,
     Form,
+    FieldGroup,
     TextInput,
     FileInput,
     HiddenInput,
+    UUIDInput,
     SubmitButton,
     TodoSummary,
     TodoItems,

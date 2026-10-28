@@ -114,6 +114,27 @@ function bankImportRegistry(): DataTypeRegistry {
   };
 }
 
+function crossStorageRegistry(): DataTypeRegistry {
+  return {
+    ...registry(),
+    audit_action: {
+      type: "audit_action",
+      table: "audit_log",
+      resourceId: "audit",
+      storage: { driver: "sqlite", path: "audit.sqlite" },
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["type", "message"],
+        properties: {
+          type: { const: "audit_action" },
+          message: { type: "string", minLength: 1 },
+        },
+      },
+    },
+  };
+}
+
 async function xlsxFixture() {
   const workbook = new ExcelJS.Workbook();
   workbook.addWorksheet("Transactions").addRows([
@@ -166,6 +187,159 @@ describe("form API", () => {
       uuid: expect.stringMatching(/^[0-9a-f-]{36}$/),
       title: "Write tests",
     });
+    database.close();
+  });
+
+  test("validates and persists a JSON entity batch in request order", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const server = startServer(0, "127.0.0.1", registry(), storageRoot);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const payload = [
+      { type: "todo_action", field: "title", value: "First" },
+      { type: "todo_action", field: "title", value: "Second" },
+    ];
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    expect(response.status).toBe(200);
+    const persisted = await response.json() as Array<Record<string, unknown>>;
+    expect(persisted).toHaveLength(2);
+    expect(persisted.map(({ value }) => value)).toEqual(["First", "Second"]);
+    for (const [index, entity] of persisted.entries()) {
+      expect(entity).toMatchObject(payload[index]!);
+      expect(entity.uuid).toEqual(expect.stringMatching(/^[0-9a-f-]{36}$/));
+      expect(entity.created_at).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/));
+    }
+    const database = new Database(join(storageRoot, "todos", "todos.sqlite"), { readonly: true });
+    expect(database.prepare("select value from todo_list order by rowid").pluck().all()).toEqual(["First", "Second"]);
+    database.close();
+  });
+
+  test("rejects a batch spanning SQLite storage instances before writing", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const server = startServer(0, "127.0.0.1", crossStorageRegistry(), storageRoot);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([
+        { type: "todo_action", field: "title", value: "Must not persist" },
+        { type: "audit_action", message: "Different storage" },
+      ]),
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "Form batch must use one storage transaction" });
+    const todos = new Database(join(storageRoot, "todos", "todos.sqlite"), { readonly: true });
+    const audit = new Database(join(storageRoot, "audit", "audit.sqlite"), { readonly: true });
+    expect(todos.prepare("select count(*) from todo_list").pluck().get()).toBe(0);
+    expect(audit.prepare("select count(*) from audit_log").pluck().get()).toBe(0);
+    todos.close();
+    audit.close();
+  });
+
+  test("rejects an invalid batch entity with its index and writes nothing", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const server = startServer(0, "127.0.0.1", registry(), storageRoot);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([
+        { type: "todo_action", field: "title", value: "Valid" },
+        { type: "todo_action", field: "title", value: "" },
+      ]),
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ error: "Form validation failed", index: 1 });
+    const database = new Database(join(storageRoot, "todos", "todos.sqlite"), { readonly: true });
+    expect(database.prepare("select count(*) from todo_list").pluck().get()).toBe(0);
+    database.close();
+  });
+
+  test("rolls back every batch insert when storage rejects one entity", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const server = startServer(0, "127.0.0.1", registry(), storageRoot);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    expect((await fetch(`http://127.0.0.1:${port}/healthz`)).status).toBe(200);
+    const databasePath = join(storageRoot, "todos", "todos.sqlite");
+    const setup = new Database(databasePath);
+    setup.exec(`
+      create trigger reject_forced_value
+      before insert on todo_list
+      when new.value = 'Force storage failure'
+      begin
+        select raise(abort, 'forced storage failure');
+      end
+    `);
+    setup.close();
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify([
+        { type: "todo_action", field: "title", value: "Would otherwise persist" },
+        { type: "todo_action", field: "title", value: "Force storage failure" },
+      ]),
+    });
+
+    expect(response.status).toBe(500);
+    const database = new Database(databasePath, { readonly: true });
+    expect(database.prepare("select count(*) from todo_list").pluck().get()).toBe(0);
+    database.close();
+  });
+
+  test("rejects an empty JSON batch", async () => {
+    const server = startServer(0, "127.0.0.1", registry(), mkdtempSync(join(tmpdir(), "datapath-form-api-")));
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "[]",
+    });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: "Form payload array must not be empty" });
+  });
+
+  test("persists long text values without truncation", async () => {
+    const storageRoot = mkdtempSync(join(tmpdir(), "datapath-form-api-"));
+    const server = startServer(0, "127.0.0.1", registry(), storageRoot);
+    servers.push(server);
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const port = (server.address() as AddressInfo).port;
+    const value = Array.from(
+      { length: 1_024 },
+      (_, index) => `Planning paragraph ${index}: preserve the complete task context.`,
+    ).join("\n");
+
+    const response = await fetch(`http://127.0.0.1:${port}/api/forms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "todo_action", field: "title", value }),
+    });
+
+    expect(response.status).toBe(200);
+    const database = new Database(join(storageRoot, "todos", "todos.sqlite"), { readonly: true });
+    expect(database.prepare("select value from todo_list").pluck().get()).toBe(value);
     database.close();
   });
 

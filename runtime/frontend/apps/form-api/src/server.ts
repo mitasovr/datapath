@@ -135,30 +135,76 @@ export function createRequestHandler(registry: DataTypeRegistry, storageRoot: st
       });
       return;
     }
-    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
-      sendJson(response, 422, { error: "Form payload must be a JSON object" });
+    if (typeof payload !== "object" || payload === null) {
+      sendJson(response, 422, { error: "Form payload must be a JSON object or non-empty array" });
       return;
     }
-    const record = payload as Record<string, unknown>;
-    const type = record.type;
-    if (typeof type !== "string" || !type) {
-      sendJson(response, 422, { error: "Form payload requires a string type" });
+    const batchPayload = Array.isArray(payload) ? payload : undefined;
+    const isBatch = batchPayload !== undefined;
+    if (batchPayload && (isMultipart || batchPayload.length === 0)) {
+      sendJson(response, 422, {
+        error: isMultipart ? "Multipart batches are not supported" : "Form payload array must not be empty",
+      });
       return;
     }
-    const dataType = runtime.prepared.get(type);
-    if (!dataType) {
-      sendJson(response, 422, { error: `Unknown form type: ${type}` });
+    const records = batchPayload ?? [payload];
+    const preparedRecords: Array<{
+      record: Record<string, unknown>;
+      dataType: PreparedDataType;
+      values: Record<string, unknown>;
+    }> = [];
+    for (const [index, candidate] of records.entries()) {
+      if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
+        sendJson(response, 422, { error: "Form entity must be a JSON object", index });
+        return;
+      }
+      const record = candidate as Record<string, unknown>;
+      const type = record.type;
+      if (typeof type !== "string" || !type) {
+        sendJson(response, 422, { error: "Form entity requires a string type", index });
+        return;
+      }
+      const dataType = runtime.prepared.get(type);
+      if (!dataType) {
+        sendJson(response, 422, { error: `Unknown form type: ${type}`, index });
+        return;
+      }
+      const uploadsToStore = isMultipart ? replaceUploads(record, parsedUploads) : [];
+      if (!dataType.validate(record)) {
+        sendJson(response, 422, {
+          error: "Form validation failed",
+          index,
+          details: dataType.validate.errors,
+        });
+        return;
+      }
+      await storeUploads(uploadsToStore, storageRoot, dataType.resourceId);
+      preparedRecords.push({
+        record,
+        dataType,
+        values: Object.fromEntries(Object.entries(record).filter(([name]) => name !== "type")),
+      });
+    }
+    const storage = preparedRecords[0]!.dataType.storage;
+    if (preparedRecords.some((entry) => entry.dataType.storage !== storage)) {
+      sendJson(response, 422, { error: "Form batch must use one storage transaction" });
       return;
     }
-    const uploadsToStore = isMultipart ? replaceUploads(record, parsedUploads) : [];
-    if (!dataType.validate(payload)) {
-      sendJson(response, 422, { error: "Form validation failed", details: dataType.validate.errors });
-      return;
+    if (isBatch) {
+      const inserted = await storage.insertMany(preparedRecords.map((entry) => ({
+        table: entry.dataType.table.name,
+        values: entry.values,
+      })));
+      sendJson(response, 200, preparedRecords.map((entry, index) => ({
+        ...entry.record,
+        uuid: inserted[index]!.uuid,
+        created_at: inserted[index]!.created_at,
+      })));
+    } else {
+      const entry = preparedRecords[0]!;
+      await storage.insert(entry.dataType.table.name, entry.values);
+      sendJson(response, 200, entry.record);
     }
-    await storeUploads(uploadsToStore, storageRoot, dataType.resourceId);
-    const values = Object.fromEntries(Object.entries(record).filter(([name]) => name !== "type"));
-    await dataType.storage.insert(dataType.table.name, values);
-    sendJson(response, 200, record);
   };
   return { handler, close: () => runtime.storageManager.destroy() };
 }
