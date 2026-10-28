@@ -57,6 +57,7 @@
         "tooltip": [
           {"field": "task_id", "type": "nominal", "title": "Task ID"},
           {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "description", "type": "nominal", "title": "Description"},
           {"field": "kind", "type": "nominal", "title": "Level"},
           {"field": "status", "type": "nominal", "title": "State on selected date"}
         ]
@@ -102,6 +103,7 @@
         "tooltip": [
           {"field": "task_id", "type": "nominal", "title": "Task ID"},
           {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "description", "type": "nominal", "title": "Description"},
           {"field": "kind", "type": "nominal", "title": "Level"},
           {"field": "status", "type": "nominal", "title": "State on selected date"}
         ]
@@ -157,6 +159,7 @@
         "tooltip": [
           {"field": "task_id", "type": "nominal", "title": "Task ID"},
           {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "description", "type": "nominal", "title": "Description"},
           {"field": "kind", "type": "nominal", "title": "Level"},
           {"field": "status", "type": "nominal", "title": "State on selected date"},
           {"field": "planned_start", "type": "nominal", "title": "Start"},
@@ -167,16 +170,26 @@
     {
       "transform": [
         {
+          "window": [{"op": "lag", "field": "status", "as": "previous_status"}],
+          "sort": [{"field": "effective_date", "order": "ascending"}],
+          "groupby": ["uuid"]
+        },
+        {"filter": "!isValid(datum.previous_status) || datum.previous_status !== datum.status"},
+        {
           "window": [{"op": "lead", "field": "effective_date", "as": "next_effective_date"}],
           "sort": [{"field": "effective_date", "order": "ascending"}],
+          "groupby": ["uuid"]
+        },
+        {
+          "joinaggregate": [{"op": "max", "field": "effective_date", "as": "last_effective_date"}],
           "groupby": ["uuid"]
         },
         {"calculate": "(1793232000000 - 1792972800000) * zoom_percent / 100", "as": "view_span"},
         {"calculate": "max(1792972800000, min(datum.selected_ms + 43200000 - datum.view_span / 2, 1793232000000 - datum.view_span))", "as": "view_start_ms"},
         {"calculate": "datum.view_start_ms + datum.view_span", "as": "view_end_ms"},
-        {"calculate": "isValid(datum.next_effective_date) ? toNumber(datum.next_effective_date) : datum.selected_ms + 86400000", "as": "status_end_ms"},
-        {"calculate": "max(toNumber(datum.start_date), toNumber(datum.effective_date), datum.view_start_ms)", "as": "segment_start_ms"},
-        {"calculate": "min(toNumber(datum.end_date) + 86400000, datum.status_end_ms, datum.selected_ms + 86400000, datum.view_end_ms)", "as": "segment_end_ms"},
+        {"calculate": "isValid(datum.next_effective_date) ? toNumber(datum.next_effective_date) : toNumber(datum.last_effective_date) + 86400000", "as": "status_end_ms"},
+        {"calculate": "max(toNumber(datum.effective_date), datum.view_start_ms)", "as": "segment_start_ms"},
+        {"calculate": "min(datum.status_end_ms, datum.selected_ms + 86400000, datum.view_end_ms)", "as": "segment_end_ms"},
         {"filter": "datum.segment_end_ms > datum.segment_start_ms"},
         {"calculate": "toDate(datum.segment_start_ms)", "as": "segment_start"},
         {"calculate": "toDate(datum.segment_end_ms)", "as": "segment_end"}
@@ -212,6 +225,7 @@
         "tooltip": [
           {"field": "task_id", "type": "nominal", "title": "Task ID"},
           {"field": "title", "type": "nominal", "title": "Task"},
+          {"field": "description", "type": "nominal", "title": "Description"},
           {"field": "status", "type": "nominal", "title": "Status period"},
           {"field": "segment_start", "type": "temporal", "title": "From", "format": "%d %b %Y"},
           {"field": "segment_end", "type": "temporal", "title": "Until", "format": "%d %b %Y"}

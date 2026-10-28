@@ -2,6 +2,9 @@
 
 Status: MVP 1 contract, version 1, updated 2026-10-14.
 
+For the schema-driven write protocol and declarative form grouping contract,
+see [Form API contract](16-form-api.md).
+
 ## Purpose
 
 The runtime is a universal compiler and executor for file-based declarations. It does not distribute specific user databases, Steampipe plugins, Airbyte connectors, GraphQL operations, or dashboards. These entities are described in the user's project and grouped into resources.

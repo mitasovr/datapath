@@ -22,6 +22,13 @@ function configureColumn(builder: ColumnDefinitionBuilder, column: ColumnDefinit
   return configured;
 }
 
+function encodeValues(values: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [
+    key,
+    typeof value === "object" && value !== null ? JSON.stringify(value) : value,
+  ]));
+}
+
 export class SQLiteStorage {
   private readonly db: Kysely<DynamicDatabase>;
 
@@ -62,11 +69,21 @@ export class SQLiteStorage {
   }
 
   async insert(table: string, values: Record<string, unknown>) {
-    const encoded = Object.fromEntries(Object.entries(values).map(([key, value]) => [
-      key,
-      typeof value === "object" && value !== null ? JSON.stringify(value) : value,
-    ]));
-    return this.db.insertInto(table).values(encoded).returningAll().executeTakeFirstOrThrow();
+    return this.db.insertInto(table).values(encodeValues(values)).returningAll().executeTakeFirstOrThrow();
+  }
+
+  async insertMany(entries: Array<{ table: string; values: Record<string, unknown> }>) {
+    return this.db.transaction().execute(async (transaction) => {
+      const inserted: Record<string, unknown>[] = [];
+      for (const entry of entries) {
+        inserted.push(await transaction
+          .insertInto(entry.table)
+          .values(encodeValues(entry.values))
+          .returningAll()
+          .executeTakeFirstOrThrow());
+      }
+      return inserted;
+    });
   }
 
   async replaceView(name: string, query: string) {

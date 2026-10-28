@@ -42,7 +42,11 @@
     },
     {
       "required": ["task_uuid"],
-      "properties": {"field": {"enum": ["description", "source", "order_key"]}, "value": {"type": ["string", "null"], "maxLength": 4000}}
+      "properties": {"field": {"const": "description"}, "value": {"type": ["string", "null"]}}
+    },
+    {
+      "required": ["task_uuid"],
+      "properties": {"field": {"enum": ["source", "order_key"]}, "value": {"type": ["string", "null"], "maxLength": 4000}}
     },
     {
       "required": ["task_uuid"],

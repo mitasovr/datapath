@@ -9,6 +9,7 @@
     "@datapath/contracts": "workspace:*",
     "@json-render/core": "latest",
     "@json-render/react": "latest",
+    "uuid": "13.0.0",
     "vega-embed": "latest",
     "zod": "^4.0.0"
   },

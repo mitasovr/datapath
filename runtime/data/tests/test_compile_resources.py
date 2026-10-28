@@ -69,6 +69,38 @@ class CompileResourcesTest(unittest.TestCase):
             {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
         )
 
+    def create_sqlite_resource(self, project: Path, resource_id: str):
+        resource = project / "resources" / resource_id
+        self.write_json(
+            resource / "index.json",
+            {
+                "version": 1,
+                "id": resource_id,
+                "schemas": [
+                    {"id": f"{resource_id}_event", "file": "schemas/event.json"},
+                ],
+                "storage": {"driver": "sqlite", "path": f"{resource_id}.sqlite"},
+                "dataTypes": ["data-types/event.json"],
+                "hasura": "hasura/subgraph.json",
+            },
+        )
+        self.write_json(
+            resource / "schemas/event.json",
+            {"type": "object", "properties": {"type": {"const": f"{resource_id}_event"}}},
+        )
+        self.write_json(
+            resource / "data-types/event.json",
+            {
+                "type": f"{resource_id}_event",
+                "schema": "schemas/event.json",
+                "table": f"{resource_id}_events",
+            },
+        )
+        self.write_json(
+            resource / "hasura/subgraph.json",
+            {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
+        )
+
     def test_combines_resources_into_one_runtime_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -112,6 +144,33 @@ class CompileResourcesTest(unittest.TestCase):
             data_types = json.loads((output / "form-api/data-types.json").read_text())
             self.assertEqual(sorted(data_types), ["news_event", "trends_event"])
             self.assertEqual(data_types["news_event"]["storage"]["path"], "news.sqlite")
+
+    def test_compiles_a_sqlite_only_project_without_steampipe_plugins(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "tasks")
+            self.write_json(
+                project / "project.json",
+                {
+                    "version": 1,
+                    "id": "sqlite-only",
+                    "resources": [{"path": "resources/tasks"}],
+                },
+            )
+
+            compile_project(project, output)
+
+            self.assertEqual((output / "steampipe/plugins.txt").read_text(), "\n")
+            self.assertEqual(
+                json.loads((output / "steampipe/connections.json").read_text()),
+                [],
+            )
+            self.assertEqual(
+                json.loads((output / "form-api/data-types.json").read_text())["tasks_event"]["storage"]["path"],
+                "tasks.sqlite",
+            )
 
     def test_combines_multiple_projects_and_rejects_resource_collisions(self):
         with tempfile.TemporaryDirectory() as temporary:

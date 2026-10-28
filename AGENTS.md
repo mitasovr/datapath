@@ -7,6 +7,24 @@
 - Select and announce the task before substantive work, and keep its journal
   state current throughout the request.
 
+## Test-driven development
+
+Use TDD for every development task in every session:
+
+1. Add a concrete `Test plan` to the task description before `status = in_progress`.
+   Name the scenarios, observable outcomes, boundary cases, and regression
+   coverage.
+2. Write the tests before production code.
+3. Run the new or changed tests and record the expected failing result. A test
+   may already pass only when it protects existing behavior; record why no red
+   result is possible.
+4. Implement the smallest production change needed to make the tests pass.
+5. Run the focused tests and relevant regression suites before verification.
+
+Documentation, investigation, and operational tasks still require a written
+test plan with executable verification checks. Do not invent unit tests where
+they cannot provide value.
+
 ## Language
 
 - All repository file contents must be written in English.

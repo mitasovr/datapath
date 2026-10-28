@@ -21,7 +21,12 @@ for the hierarchy, allowed states, Form API payload, and write-path rules.
 4. If no existing task fits, create one through `/api/forms` under the nearest
    clear parent at the correct hierarchy level. If the parent or level is
    materially ambiguous, ask the user before creating it.
-5. Resolve the created UUID and short task ID from GraphQL. Never invent an ID
+5. For every development task, append a meaningful `description` event before
+   setting it in progress. Record the intended outcome, scope, important
+   constraints, and an explicit `Test plan` so another session can continue
+   without reconstructing the plan from chat history. Do not use the title as
+   the description.
+6. Resolve the created UUID and short task ID from GraphQL. Never invent an ID
    or edit SQLite directly.
 
 ## Tell the user
@@ -35,11 +40,32 @@ An initial read-only lookup needed to identify the task is allowed before this
 announcement. Do not begin implementation, edits, or runtime mutations until
 the task is selected, announced, and persisted as `in_progress`.
 
+## Enforce test-driven development
+
+For each development task in every session:
+
+1. Write a `Test plan` in the task description before `status = in_progress`.
+   State scenarios, observable expected outcomes, boundaries, and regression
+   coverage.
+2. Write the tests before production code.
+3. Run the new or changed tests and record the expected failing result. If a
+   regression test covers behavior that already exists, record why it cannot
+   produce a red result.
+4. Implement only what is needed to make the tests pass.
+5. Run focused tests and relevant regression suites and persist the evidence.
+
+Documentation, investigation, and operational tasks use executable verification
+checks in their test plan; do not add artificial unit tests.
+
 ## Maintain the journal
 
 - Append `status = in_progress` before substantive work begins.
 - Append title, parent, kind, dates, description, source, and ordering changes
   as events when those facts change; never rewrite history.
+- Treat `description` as the durable long-form planning record. Update it when
+  the agreed scope or verification criteria materially change. The task schema
+  does not impose a description-specific character limit; the complete Form API
+  JSON request remains limited to 1 MiB.
 - Persist a meaningful status change promptly. Use `blocked` when the work
   cannot proceed, and `rejected` when the task is deliberately abandoned or
   found invalid.

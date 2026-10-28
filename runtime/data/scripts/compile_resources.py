@@ -283,8 +283,6 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
                 raise ValueError(f"Duplicate Hasura subgraph name: {name}")
             subgraphs[name] = subgraph
 
-    if not plugins:
-        raise ValueError("The project does not declare any Steampipe plugins")
     if not subgraphs:
         raise ValueError("The project does not declare any Hasura subgraphs")
     validate_composition(subgraphs)
