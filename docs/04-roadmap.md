@@ -2,6 +2,10 @@
 
 Status: tentative sequence without dates.
 
+This document tracks technical delivery milestones. The longer-term backlog of
+user-facing product scenarios is maintained in
+[14-use-case-roadmap.md](./14-use-case-roadmap.md).
+
 Distribution work originally assigned to M8 started during MVP 1 because the
 runtime boundary depends on it. Dockerfiles, release CI, a GitHub release archive,
 and a Homebrew formula template exist, but no public artifacts have been
