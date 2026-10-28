@@ -4,11 +4,11 @@
   "license": "Elastic-2.0",
   "packageManager": "pnpm@9.1.2",
   "scripts": {
-    "build": "pnpm --filter @datapath/form-api build && pnpm --filter @datapath/sqlite-connector build && pnpm --filter @datapath/web build",
+    "build": "pnpm --filter @datapath/sqlite-connector build && pnpm --filter @datapath/web build",
     "dev": "pnpm --filter @datapath/web dev",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "pnpm --filter @datapath/form-api typecheck && pnpm --filter @datapath/sqlite-connector typecheck && pnpm --filter @datapath/web typecheck"
+    "typecheck": "pnpm --filter @datapath/sqlite-connector typecheck && pnpm --filter @datapath/web typecheck"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.0",

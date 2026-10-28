@@ -1,6 +1,6 @@
 use std::fs;
 
-use datapath_form_core::{DataTypeDefinition, FormRuntime};
+use datapath_form_core::{DataTypeDefinition, FormRuntime, StorageViewDefinition};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -218,6 +218,31 @@ fn rejects_a_storage_path_that_escapes_the_resource_root() {
 
     assert_eq!(error.code(), "invalid_resource");
     assert!(!fs::exists(root.path().join("outside.sqlite")).unwrap_or(false));
+}
+
+#[test]
+fn initializes_declared_views_before_the_runtime_is_ready() {
+    let root = TempDir::new().unwrap();
+    let runtime = FormRuntime::new_with_views(
+        root.path(),
+        vec![todo_definition()],
+        vec![StorageViewDefinition {
+            resource_id: "todos".into(),
+            storage_path: "todos.sqlite".into(),
+            name: "current_todos".into(),
+            query: "select value from todo_events where field = 'title'".into(),
+        }],
+    )
+    .expect("runtime and views initialize");
+    runtime
+        .submit(json!({"type": "todo_action", "field": "title", "value": "Visible"}))
+        .unwrap();
+
+    let connection = database(&root, "todos", "todos.sqlite");
+    let value: String = connection
+        .query_row("select value from current_todos", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(value, "Visible");
 }
 
 fn _assert_json_value_is_public(_: Value) {}

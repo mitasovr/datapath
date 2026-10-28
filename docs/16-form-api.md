@@ -6,12 +6,12 @@ location. Clients submit complete entities to `/api/forms`; the API validates
 them and persists the schema properties without assigning domain meaning to
 their names.
 
-This document defines the target portable contract for the Rust Form API and
-the declarative form components that submit to it. The current TypeScript
-implementation supports a single JSON object, transactional JSON entity
-arrays, multipart XLSX uploads, `UUIDInput`, and client-side `FieldGroup`
-composition. Multipart batches remain intentionally unsupported until a
-concrete resource defines their file-to-entity mapping.
+This document defines the portable contract implemented by the shared Rust
+Form API and the declarative form components that submit to it. The runtime
+supports a single JSON object, transactional JSON entity arrays, multipart
+XLSX uploads, `UUIDInput`, and client-side `FieldGroup` composition. Multipart
+batches remain intentionally unsupported until a concrete resource defines
+their file-to-entity mapping.
 
 ## Entity contract
 
@@ -209,6 +209,6 @@ error code and a human-readable message; schema diagnostics remain structured.
 
 ## Implementation ownership
 
-The shared implementation belongs in Rust and is used directly by desktop and
-mobile runtimes. After behavioral parity and cutover, the TypeScript Form API
-implementation is removed completely rather than retained as an adapter.
+The shared implementation belongs in Rust and is used by desktop and mobile
+runtimes. The former TypeScript Form API was removed completely after parity
+verification; there is no compatibility adapter or duplicate implementation.

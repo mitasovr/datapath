@@ -57,7 +57,7 @@ services:
     image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-form-api:${DATAPATH_VERSION:-dev}
     build:
       context: ../..
-      dockerfile: runtime/frontend/apps/form-api/Dockerfile
+      dockerfile: runtime/rust/form-api.Dockerfile
     environment:
       DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
       STORAGE_ROOT: /data

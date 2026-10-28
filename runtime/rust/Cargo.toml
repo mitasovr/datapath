@@ -1,4 +1,4 @@
 [workspace]
 resolver = "2"
-members = ["datapath-form-core", "datapath-processing-core"]
+members = ["datapath-form-api", "datapath-form-core", "datapath-processing-core"]
 
