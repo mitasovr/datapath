@@ -21,6 +21,14 @@ pub struct DataTypeDefinition {
     pub schema: Value,
 }
 
+#[derive(Clone, Debug)]
+pub struct StorageViewDefinition {
+    pub resource_id: String,
+    pub storage_path: String,
+    pub name: String,
+    pub query: String,
+}
+
 #[derive(Debug, Error)]
 #[error("{message}")]
 pub struct FormError {
@@ -91,6 +99,14 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         definitions: Vec<DataTypeDefinition>,
     ) -> Result<Self, FormError> {
+        Self::new_with_views(storage_root, definitions, Vec::new())
+    }
+
+    pub fn new_with_views(
+        storage_root: impl AsRef<Path>,
+        definitions: Vec<DataTypeDefinition>,
+        views: Vec<StorageViewDefinition>,
+    ) -> Result<Self, FormError> {
         let storage_root = storage_root.as_ref();
         fs::create_dir_all(storage_root).map_err(storage_error)?;
         let mut prepared = HashMap::new();
@@ -140,6 +156,29 @@ impl FormRuntime {
                     validator,
                 },
             );
+        }
+
+        for view in views {
+            validate_identifier(&view.resource_id, "resource")?;
+            validate_identifier(&view.name, "view")?;
+            let key = StorageKey {
+                resource_id: view.resource_id,
+                path: view.storage_path,
+            };
+            let connection = storage.get_mut(&key).ok_or_else(|| {
+                FormError::new(
+                    "invalid_resource",
+                    format!("View {} references unknown storage", view.name),
+                )
+            })?;
+            let transaction = connection.transaction().map_err(storage_error)?;
+            transaction
+                .execute_batch(&format!(
+                    "DROP VIEW IF EXISTS \"{}\"; CREATE VIEW \"{}\" AS {}",
+                    view.name, view.name, view.query
+                ))
+                .map_err(storage_error)?;
+            transaction.commit().map_err(storage_error)?;
         }
 
         Ok(Self {
