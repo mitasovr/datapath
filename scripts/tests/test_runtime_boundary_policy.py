@@ -4,6 +4,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 BOUNDARY_DOCUMENT = REPOSITORY_ROOT / "docs/17-cross-platform-runtime-boundary.md"
+MOBILE_RUNTIME_DECISION = REPOSITORY_ROOT / "docs/18-mobile-runtime-benchmark.md"
 
 
 class RuntimeBoundaryPolicyTest(unittest.TestCase):
@@ -57,6 +58,24 @@ class RuntimeBoundaryPolicyTest(unittest.TestCase):
         ):
             with self.subTest(dependency=forbidden_dependency):
                 self.assertNotIn(forbidden_dependency, manifest)
+
+    def test_mobile_runtime_decision_records_measured_gate_and_device_follow_up(self) -> None:
+        self.assertTrue(
+            MOBILE_RUNTIME_DECISION.is_file(),
+            "docs/18-mobile-runtime-benchmark.md must record the benchmark decision",
+        )
+        contents = MOBILE_RUNTIME_DECISION.read_text(encoding="utf-8").lower()
+        for required_text in (
+            "direct rust bindings",
+            "embedded hasura",
+            "39,880,016",
+            "physical device",
+            "not yet measured",
+            "release budgets",
+            "runtime_benchmark",
+        ):
+            with self.subTest(required_text=required_text):
+                self.assertIn(required_text, contents)
 
 
 if __name__ == "__main__":
