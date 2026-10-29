@@ -5,7 +5,8 @@ Status: first-release architecture contract, version 1, updated 2026-10-28.
 This document defines which behavior is portable Rust and which behavior is a
 desktop, iOS, or future Android adapter. It is the canonical boundary for the
 runtime migration. The [Form API contract](16-form-api.md) remains the protocol
-authority; this document assigns implementation ownership.
+authority; this document assigns implementation ownership. The concrete Swift
+and future Android mapping is defined in [the mobile binding contract](19-mobile-bindings.md).
 
 ## Principles
 
