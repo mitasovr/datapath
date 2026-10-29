@@ -7,7 +7,7 @@ description: Track every Datapath repository work item in the project SQLite tas
 
 Keep all repository work attached to a known project task and keep its journal
 state accurate. Read [`docs/15-project-task-tracker.md`](../../../docs/15-project-task-tracker.md)
-for the hierarchy, allowed states, Form API payload, and write-path rules.
+for the relationship graph, allowed states, Form API payload, and write-path rules.
 
 ## Select the task before work
 
@@ -18,9 +18,9 @@ for the hierarchy, allowed states, Form API payload, and write-path rules.
 3. If multiple existing tasks are plausible and choosing between them would
    change scope, history, or ownership, ask the user which task to use. Include
    the short IDs and titles in the question. Do not guess.
-4. If no existing task fits, create one through `/api/forms` under the nearest
-   clear parent at the correct hierarchy level. If the parent or level is
-   materially ambiguous, ask the user before creating it.
+4. If no existing task fits, create one through `/api/forms`. Set
+   `related_uuid` only when a clear existing task should be connected to it.
+   If the relationship is materially ambiguous, ask the user before setting it.
 5. For every development task, append a meaningful `description` event before
    setting it in progress. Record the intended outcome, scope, important
    constraints, and an explicit `Test plan` so another session can continue
@@ -33,8 +33,9 @@ for the hierarchy, allowed states, Form API payload, and write-path rules.
 
 Before substantive project work, state the selected short ID and title in a
 commentary update, for example: `Working under DP-12345 — Task title.` If a new
-task was required, say that it was created and name its parent. Repeat the task
-ID in the final handoff together with its persisted final state.
+task was required, say that it was created and name its related task when one
+was set. Repeat the task ID in the final handoff together with its persisted
+final state.
 
 An initial read-only lookup needed to identify the task is allowed before this
 announcement. Do not begin implementation, edits, or runtime mutations until
@@ -57,10 +58,17 @@ For each development task in every session:
 Documentation, investigation, and operational tasks use executable verification
 checks in their test plan; do not add artificial unit tests.
 
+TDD does not expand the resource declaration vocabulary. Never add executable
+tests, runners, or helpers under `.datapath/resources/**`. Keep executable
+verification in repository-level test infrastructure and prefer supported
+declarative contracts for resource invariants. If no declaration can preserve
+an important invariant, record and discuss the missing runtime capability as a
+separate task before adding infrastructure.
+
 ## Maintain the journal
 
 - Append `status = in_progress` before substantive work begins.
-- Append title, parent, kind, dates, description, source, and ordering changes
+- Append title, relationship, dates, description, and source changes
   as events when those facts change; never rewrite history.
 - Treat `description` as the durable long-form planning record. Update it when
   the agreed scope or verification criteria materially change. The task schema
