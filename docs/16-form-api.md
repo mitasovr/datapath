@@ -179,6 +179,10 @@ component set or protocol.
 
 ## Recommended field-journal convention
 
+For the complete modeling guide, including projections, deletion, ordering,
+and examples, see
+[Append-only field journals](21-append-only-field-journals.md).
+
 Resources that need flexible fields and history may use this coordinate:
 
 ```text
