@@ -4,24 +4,26 @@ The repository owns a file-defined Datapath task-tracking resource in
 `/.datapath/resources/main`. It stores an append-only SQLite event journal and
 renders the current or historical project state as a Gantt chart.
 
-## Task hierarchy
+## Task relationship graph
 
-Use at most four levels:
+Tasks form a relationship graph rather than a fixed hierarchy. A task may set
+one optional `related_uuid` reference. The timeline treats that reference as
+an undirected edge when it expands neighboring tasks, so either endpoint can be
+the starting point for a depth search.
 
-1. `milestone` — roadmap milestone or phase;
-2. `user_story` — user outcome or ordered roadmap item;
-3. `feature` — independently testable product or engineering capability;
-4. `task_bug` — implementation task, verification task, or defect.
-
-Intermediate levels may be absent. A task may omit planned dates.
+Task kind and hierarchy level are not part of the current model. Historical
+`parent_uuid` events remain readable as relationship edges for compatibility,
+but new writes use `related_uuid`. A task may omit both the relationship and
+planned dates.
 
 ## Required agent workflow
 
 For every repository-development task:
 
-1. Find the most specific existing tracker node that covers the requested work.
-2. If no node exists, create one under the nearest valid parent and assign the
-   correct hierarchy level.
+1. Find the most specific existing task that covers the requested work.
+2. If no task exists, create one. Set `related_uuid` only when a clear existing
+   task should be connected to it; ask the user when that relationship is
+   materially ambiguous.
 3. Give every development task a meaningful `description` event before work
    begins. The description must record the intended outcome, scope, important
    constraints, and a concrete `Test plan` in enough detail that a later
@@ -30,7 +32,7 @@ For every repository-development task:
 4. Before implementation, follow the test-driven development workflow below.
 5. Append a `status = in_progress` event with an
    `effective_at` timestamp.
-6. Append changes to title, parent, dates, description, or source as events;
+6. Append changes to title, relationship, dates, description, or source as events;
    never rewrite historical rows.
 7. After verification, append `status = verified` and a `source` event that
    identifies the verification evidence. Use `blocked` or `rejected` when those
@@ -55,6 +57,13 @@ For every development task:
 
 Documentation, investigation, and operational work must use the same sequence
 with executable verification checks, but does not require artificial unit tests.
+
+The TDD requirement does not expand the Datapath resource format. Never place
+an executable test, helper, or test runner under `.datapath/resources/**`.
+Express resource invariants with supported declarations where possible and keep
+executable verification in repository-level test infrastructure. If no
+declarative contract can represent the required invariant, record and discuss
+the missing runtime capability as a separate scope before adding infrastructure.
 
 ## Task descriptions
 
@@ -92,8 +101,7 @@ edit the SQLite database directly. Each write uses the
 
 Creation omits `task_uuid` and writes the initial `title` event. Query
 `main__tasks__task_timeline` through `/graphql` to resolve the generated UUID,
-then append `kind`, `parent_uuid`, `status`, `source`, `order_key`, and optional
-date events.
+then append `related_uuid`, `status`, `source`, and optional date events.
 
 The journal's `effective_at` is the project-history timestamp. The system-owned
 `created_at` remains the ingestion audit timestamp.
@@ -101,9 +109,15 @@ The journal's `effective_at` is the project-history timestamp. The system-owned
 ## Historical view
 
 The Gantt visualization selects the latest snapshot at or before the slider's
-chosen time. The orange vertical rule marks that time on the chart. Status color
-therefore reflects the selected historical moment rather than only the current
-state.
+chosen time with one-second precision. The orange vertical rule marks that time
+on the chart. Rows preserve relationship-tree adjacency. Root tasks and
+siblings are ordered by creation time, while each descendant subtree remains
+immediately after its parent.
+
+The status legend is a client-side multi-select with every state selected by
+default. Status filtering applies only to leaf tasks. A task referenced by any
+other visible task remains visible as structural tree context regardless of its
+own status selection.
 
 ## Runtime limitation
 

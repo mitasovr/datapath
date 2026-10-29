@@ -25,6 +25,13 @@ Documentation, investigation, and operational tasks still require a written
 test plan with executable verification checks. Do not invent unit tests where
 they cannot provide value.
 
+TDD does not permit executable files inside Datapath resources. Keep
+`.datapath/resources/**` strictly declarative: no shell, Python, JavaScript,
+TypeScript, test runners, or helper programs. Put executable verification in
+repository-level test infrastructure. When a resource invariant cannot be
+expressed with the installed declaration vocabulary, discuss the missing
+declarative test capability as separate scope instead of embedding a script.
+
 ## Language
 
 - All repository file contents must be written in English.
