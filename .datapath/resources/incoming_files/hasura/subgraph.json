@@ -45,11 +45,35 @@
                   "field_order": {"type": {"type": "named", "name": "int"}}
                 },
                 "foreign_keys": {}
+              },
+              "file_event_history": {
+                "fields": {
+                  "uuid": {"type": {"type": "named", "name": "text"}},
+                  "created_at": {"type": {"type": "named", "name": "text"}},
+                  "file_uuid": {"type": {"type": "named", "name": "text"}},
+                  "field": {"type": {"type": "named", "name": "text"}},
+                  "value": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}}
+                },
+                "foreign_keys": {}
+              },
+              "file_state": {
+                "fields": {
+                  "file_uuid": {"type": {"type": "named", "name": "text"}},
+                  "original_name": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "media_type": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "status": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "error": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "created_at": {"type": {"type": "named", "name": "text"}},
+                  "updated_at": {"type": {"type": "named", "name": "text"}}
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
               {"name": "extracted_field_history", "arguments": {}, "type": "extracted_field_history", "uniqueness_constraints": {}},
-              {"name": "extracted_fields_current", "arguments": {}, "type": "extracted_fields_current", "uniqueness_constraints": {}}
+              {"name": "extracted_fields_current", "arguments": {}, "type": "extracted_fields_current", "uniqueness_constraints": {}},
+              {"name": "file_event_history", "arguments": {}, "type": "file_event_history", "uniqueness_constraints": {}},
+              {"name": "file_state", "arguments": {}, "type": "file_state", "uniqueness_constraints": {}}
             ],
             "functions": [],
             "procedures": []
@@ -185,6 +209,109 @@
       "kind": "ModelPermissions",
       "version": "v1",
       "definition": {"modelName": "extracted_fields_current", "permissions": [{"role": "reader", "select": {"filter": null}}]}
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "file_event_history",
+        "fields": [
+          {"name": "uuid", "type": "String!"},
+          {"name": "created_at", "type": "String!"},
+          {"name": "file_uuid", "type": "String!"},
+          {"name": "field", "type": "String!"},
+          {"name": "value", "type": "String"}
+        ],
+        "graphql": {"typeName": "IncomingFileEvent"},
+        "dataConnectorTypeMapping": [{
+          "dataConnectorName": "incoming_files_db",
+          "dataConnectorObjectType": "file_event_history",
+          "fieldMapping": {
+            "uuid": {"column": {"name": "uuid"}},
+            "created_at": {"column": {"name": "created_at"}},
+            "file_uuid": {"column": {"name": "file_uuid"}},
+            "field": {"column": {"name": "field"}},
+            "value": {"column": {"name": "value"}}
+          }
+        }]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "file_state",
+        "fields": [
+          {"name": "file_uuid", "type": "String!"},
+          {"name": "original_name", "type": "String"},
+          {"name": "media_type", "type": "String"},
+          {"name": "status", "type": "String"},
+          {"name": "error", "type": "String"},
+          {"name": "created_at", "type": "String!"},
+          {"name": "updated_at", "type": "String!"}
+        ],
+        "graphql": {"typeName": "IncomingFileState"},
+        "dataConnectorTypeMapping": [{
+          "dataConnectorName": "incoming_files_db",
+          "dataConnectorObjectType": "file_state",
+          "fieldMapping": {
+            "file_uuid": {"column": {"name": "file_uuid"}},
+            "original_name": {"column": {"name": "original_name"}},
+            "media_type": {"column": {"name": "media_type"}},
+            "status": {"column": {"name": "status"}},
+            "error": {"column": {"name": "error"}},
+            "created_at": {"column": {"name": "created_at"}},
+            "updated_at": {"column": {"name": "updated_at"}}
+          }
+        }]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "file_event_history",
+        "objectType": "file_event_history",
+        "source": {"dataConnectorName": "incoming_files_db", "collection": "file_event_history"},
+        "orderableFields": [
+          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "file_event_history"}, "orderByExpressionType": "FileEventHistoryOrderBy"}
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "file_state",
+        "objectType": "file_state",
+        "source": {"dataConnectorName": "incoming_files_db", "collection": "file_state"},
+        "orderableFields": [
+          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}},
+          {"fieldName": "updated_at", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "file_state"}, "orderByExpressionType": "FileStateOrderBy"}
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {"typeName": "file_event_history", "permissions": [{"role": "reader", "output": {"allowedFields": ["uuid", "created_at", "file_uuid", "field", "value"]}}]}
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {"typeName": "file_state", "permissions": [{"role": "reader", "output": {"allowedFields": ["file_uuid", "original_name", "media_type", "status", "error", "created_at", "updated_at"]}}]}
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {"modelName": "file_event_history", "permissions": [{"role": "reader", "select": {"filter": null}}]}
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {"modelName": "file_state", "permissions": [{"role": "reader", "select": {"filter": null}}]}
     }
   ]
 }

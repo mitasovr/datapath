@@ -1,0 +1,11 @@
+query FileState {
+  incoming_files__data__file_state(order_by: [{created_at: desc}]) {
+    file_uuid
+    original_name
+    media_type
+    status
+    error
+    created_at
+    updated_at
+  }
+}
