@@ -84,6 +84,32 @@ fn only_one_worker_can_claim_a_job() {
 }
 
 #[test]
+fn coordinates_two_process_connections_with_wal_and_a_bounded_busy_timeout() {
+    let root = TempDir::new().unwrap();
+    let input = source(&root, "source.pdf", b"receipt");
+    let store = root.path().join("store");
+    let first = FileQueue::new(&store).unwrap();
+    let second = FileQueue::new(&store).unwrap();
+    first.adopt(request(&input, "shared-processes")).unwrap();
+
+    let database = Connection::open(store.join("processing.sqlite")).unwrap();
+    let journal_mode: String = database
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .unwrap();
+    let busy_timeout: u64 = database
+        .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(journal_mode, "wal");
+    assert!((1_000..=5_000).contains(&busy_timeout));
+
+    assert!(first.claim_next("app", 2_000, 500).unwrap().is_some());
+    assert!(second
+        .claim_next("extension", 2_000, 500)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
 fn enforces_transitions_and_worker_ownership() {
     let root = TempDir::new().unwrap();
     let input = source(&root, "source.pdf", b"receipt");
