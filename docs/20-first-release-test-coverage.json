@@ -1,0 +1,219 @@
+{
+  "scope": "Completed and in-progress leaf tasks under DP-7AE27 as audited by DP-D9547 on 2026-10-29",
+  "tasks": [
+    {
+      "task_id": "DP-2989E",
+      "title": "Add transactional batch submissions to Form API",
+      "behaviors": [
+        {
+          "id": "form-batch-atomicity",
+          "requirement": "Valid batches commit in request order and any validation or SQLite failure rolls back the complete batch.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/rust/datapath-form-core/tests/form_runtime.rs"},
+            {"repository": "datapath", "path": "runtime/rust/datapath-form-api/tests/http_api.rs"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-30B1F",
+      "title": "Define the extracted field-event resource",
+      "behaviors": [
+        {
+          "id": "extracted-field-addressing",
+          "requirement": "Extracted field events require complete container, record, field, value, and ordering data and expose history and current values.",
+          "evidence": [
+            {"repository": "datapath", "path": "scripts/tests/test_extracted_field_resource.py"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-34032",
+      "title": "Implement the Rust form and SQLite core",
+      "behaviors": [
+        {
+          "id": "rust-form-persistence",
+          "requirement": "The shared Rust core validates declared entities, derives SQLite columns, persists system fields, and initializes declared views safely.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/rust/datapath-form-core/tests/form_runtime.rs"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-39F7C",
+      "title": "Add deterministic UUIDInput",
+      "behaviors": [
+        {
+          "id": "uuid-input-lifecycle",
+          "requirement": "UUID inputs are stable within a form attempt, rotate after success, and remain stable after failure.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-4CA91",
+      "title": "Define the cross-platform runtime boundary",
+      "behaviors": [
+        {
+          "id": "runtime-boundary-policy",
+          "requirement": "Shared business logic remains transport- and platform-independent while platform adapters own lifecycle and native framework integration.",
+          "evidence": [
+            {"repository": "datapath", "path": "scripts/tests/test_runtime_boundary_policy.py"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-7063E",
+      "title": "Add App Group and persistent mobile storage",
+      "behaviors": [
+        {
+          "id": "app-group-storage",
+          "requirement": "The application and Share Extension use the same App Group and the runtime has no local storage fallback.",
+          "evidence": [
+            {"repository": "datapath-ios", "path": "scripts/tests/test_app_group_storage.py"},
+            {"repository": "datapath-ios", "path": "Tests/DirectRuntimeSmoke.swift"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-7A3CD",
+      "title": "Add the iOS Share Extension",
+      "behaviors": [
+        {
+          "id": "share-extension-ingestion",
+          "requirement": "The embedded Share Extension accepts supported release file types, preserves metadata, reports failures, and stops cooperatively on cancellation.",
+          "evidence": [
+            {"repository": "datapath-ios", "path": "scripts/tests/test_app_group_storage.py"},
+            {"repository": "datapath-ios", "path": "Tests/ShareIngestionSmoke.swift"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-8FCDA",
+      "title": "Add schema-agnostic FieldGroup",
+      "behaviors": [
+        {
+          "id": "field-group-entities",
+          "requirement": "FieldGroup submits complete schema-agnostic entities in declaration order and rejects common/grouped name collisions.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-9D09A",
+      "title": "Add iOS and future Android bindings",
+      "behaviors": [
+        {
+          "id": "portable-mobile-abi",
+          "requirement": "The mobile ABI defines ownership, errors, progress, cancellation, and storage-root behavior without moving business logic into Swift.",
+          "evidence": [
+            {"repository": "datapath", "path": "scripts/tests/test_mobile_binding_policy.py"},
+            {"repository": "datapath-ios", "path": "runtime/datapath-mobile-runtime/tests/mobile_abi.rs"},
+            {"repository": "datapath-ios", "path": "runtime/datapath-mobile-runtime/tests/mobile_operation_abi.rs"},
+            {"repository": "datapath-ios", "path": "Tests/DirectRuntimeSmoke.swift"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-A3BDD",
+      "title": "Implement shared file storage and processing queue",
+      "behaviors": [
+        {
+          "id": "durable-file-queue",
+          "requirement": "File adoption is atomic and idempotent, claims are exclusive, transitions enforce ownership, retries and cancellation persist, and expired leases recover.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/rust/datapath-processing-core/tests/file_queue.rs"},
+            {"repository": "datapath-ios", "path": "runtime/datapath-mobile-runtime/tests/mobile_abi.rs"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-C541C",
+      "title": "Implement first-release document extractors",
+      "behaviors": [
+        {
+          "id": "portable-table-extraction",
+          "requirement": "CSV, TSV, and XLSX inputs preserve source order, sparse cells, worksheets, and stable event identities while rejecting malformed or oversized input.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/rust/datapath-processing-core/tests/delimited_extraction.rs"},
+            {"repository": "datapath", "path": "runtime/rust/datapath-processing-core/tests/xlsx_extraction.rs"},
+            {"repository": "datapath-ios", "path": "Tests/DocumentExtractionSmoke.swift"}
+          ]
+        },
+        {
+          "id": "vision-document-extraction",
+          "requirement": "The native extractor accepts images and PDF pages, performs document segmentation and perspective correction, and emits detected table cells with cooperative cancellation.",
+          "evidence": [
+            {"repository": "datapath-ios", "path": "scripts/tests/test_document_extractor_policy.py"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-DB1C1",
+      "title": "Replace the TypeScript Form API with Rust",
+      "behaviors": [
+        {
+          "id": "rust-form-api-cutover",
+          "requirement": "Production runtime wiring uses only the Rust Form API and preserves the public HTTP contract.",
+          "evidence": [
+            {"repository": "datapath", "path": "scripts/tests/test_form_api_cutover.py"},
+            {"repository": "datapath", "path": "runtime/rust/datapath-form-api/tests/http_api.rs"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-DB9B3",
+      "title": "Build table and row projections",
+      "behaviors": [
+        {
+          "id": "table-row-projections",
+          "requirement": "Current table and row projections preserve first-seen order, latest values, deterministic ties, visible counts, and tombstones.",
+          "evidence": [
+            {"repository": "datapath", "path": "scripts/tests/test_extracted_field_resource.py"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-F9539",
+      "title": "Define and document the generic Form API contract",
+      "behaviors": [
+        {
+          "id": "generic-form-contract",
+          "requirement": "The Form API accepts complete typed entities, multipart files, deterministic UUID inputs, and schema-agnostic groups without record-specific semantics.",
+          "evidence": [
+            {"repository": "datapath", "path": "runtime/rust/datapath-form-api/tests/http_api.rs"},
+            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
+          ]
+        }
+      ]
+    },
+    {
+      "task_id": "DP-FD6B5",
+      "title": "Benchmark the embedded mobile runtime",
+      "behaviors": [
+        {
+          "id": "mobile-runtime-benchmark",
+          "requirement": "The embedded runtime benchmark reports repeatable phase and workload measurements and rejects empty dimensions.",
+          "evidence": [
+            {"repository": "datapath-ios", "path": "runtime/datapath-mobile-runtime/tests/runtime_benchmark.rs"},
+            {"repository": "datapath", "path": "scripts/tests/test_runtime_boundary_policy.py"}
+          ]
+        }
+      ]
+    }
+  ]
+}
