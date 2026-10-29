@@ -112,7 +112,10 @@ impl FileQueue {
         let connection = Connection::open(root.join("processing.sqlite")).map_err(storage_error)?;
         connection
             .execute_batch(
-                "PRAGMA foreign_keys = ON;
+                "PRAGMA journal_mode = WAL;
+                 PRAGMA synchronous = NORMAL;
+                 PRAGMA busy_timeout = 2000;
+                 PRAGMA foreign_keys = ON;
                  CREATE TABLE IF NOT EXISTS processing_jobs (
                    id TEXT PRIMARY KEY NOT NULL,
                    resource_id TEXT NOT NULL,
