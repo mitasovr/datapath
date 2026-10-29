@@ -118,6 +118,20 @@ body,
   width: 100%;
 }
 
+.dp-visualization.vega-embed.fit-x {
+  display: flex;
+  flex-direction: column;
+}
+
+.dp-visualization .vega-bindings {
+  display: flex;
+  order: -1;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+
 .dp-visualization-frame {
   min-height: 420px;
 }
