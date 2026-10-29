@@ -11,62 +11,19 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use calamine::{open_workbook_from_rs, Data, Reader, Xlsx};
-use datapath_form_core::{DataTypeDefinition, FormError, FormRuntime, StorageViewDefinition};
+pub use datapath_form_core::{
+    load_registry, DataTypeRegistry, RegistryBuildError as BuildError, RegistryDataType,
+    RegistryLoadError, RegistryStorage, RegistryView,
+};
+use datapath_form_core::{FormError, FormRuntime};
 use futures_util::stream;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use thiserror::Error;
 use uuid::Uuid;
 
 const MAX_JSON_BYTES: usize = 1024 * 1024;
 const MAX_MULTIPART_BYTES: usize = 201 * 1024 * 1024;
 const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
 const MAX_FILES: usize = 10;
-
-pub type DataTypeRegistry = HashMap<String, RegistryDataType>;
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryDataType {
-    #[serde(rename = "type")]
-    pub type_name: String,
-    pub table: String,
-    pub resource_id: String,
-    pub storage: RegistryStorage,
-    pub schema: Value,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct RegistryStorage {
-    pub driver: String,
-    pub path: String,
-    #[serde(default)]
-    pub views: Vec<RegistryView>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct RegistryView {
-    pub name: String,
-    pub query: String,
-}
-
-#[derive(Debug, Error)]
-pub enum BuildError {
-    #[error("registry key {key} does not match type {type_name}")]
-    RegistryKeyMismatch { key: String, type_name: String },
-    #[error("unsupported storage driver: {0}")]
-    UnsupportedDriver(String),
-    #[error(transparent)]
-    Runtime(#[from] FormError),
-}
-
-#[derive(Debug, Error)]
-pub enum RegistryLoadError {
-    #[error("failed to read registry: {0}")]
-    Read(#[from] std::io::Error),
-    #[error("failed to parse registry: {0}")]
-    Parse(#[from] serde_json::Error),
-}
 
 #[derive(Clone)]
 struct ApiState {
@@ -111,41 +68,11 @@ pub fn build_router(
     registry: DataTypeRegistry,
     storage_root: impl AsRef<Path>,
 ) -> Result<Router, BuildError> {
-    let mut definitions = Vec::with_capacity(registry.len());
-    let mut views = Vec::new();
-    let mut resources = HashMap::new();
-    for (key, entry) in registry {
-        if key != entry.type_name {
-            return Err(BuildError::RegistryKeyMismatch {
-                key,
-                type_name: entry.type_name,
-            });
-        }
-        if entry.storage.driver != "sqlite" {
-            return Err(BuildError::UnsupportedDriver(entry.storage.driver));
-        }
-        resources.insert(entry.type_name.clone(), entry.resource_id.clone());
-        views.extend(
-            entry
-                .storage
-                .views
-                .iter()
-                .map(|view| StorageViewDefinition {
-                    resource_id: entry.resource_id.clone(),
-                    storage_path: entry.storage.path.clone(),
-                    name: view.name.clone(),
-                    query: view.query.clone(),
-                }),
-        );
-        definitions.push(DataTypeDefinition {
-            type_name: entry.type_name,
-            table: entry.table,
-            resource_id: entry.resource_id,
-            storage_path: entry.storage.path,
-            schema: entry.schema,
-        });
-    }
-    let runtime = FormRuntime::new_with_views(storage_root.as_ref(), definitions, views)?;
+    let resources = registry
+        .values()
+        .map(|entry| (entry.type_name.clone(), entry.resource_id.clone()))
+        .collect();
+    let runtime = FormRuntime::from_registry(storage_root.as_ref(), registry)?;
     let state = ApiState {
         runtime: Arc::new(runtime),
         storage_root: storage_root.as_ref().to_path_buf(),
@@ -155,10 +82,6 @@ pub fn build_router(
         .route("/healthz", get(health))
         .route("/api/forms", post(forms))
         .with_state(state))
-}
-
-pub fn load_registry(path: impl AsRef<Path>) -> Result<DataTypeRegistry, RegistryLoadError> {
-    Ok(serde_json::from_slice(&fs::read(path)?)?)
 }
 
 async fn health() -> Json<Value> {

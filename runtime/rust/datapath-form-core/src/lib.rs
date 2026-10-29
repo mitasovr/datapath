@@ -8,6 +8,8 @@ use chrono::{SecondsFormat, Utc};
 use jsonschema::Validator;
 use rusqlite::types::Value as SqlValue;
 use rusqlite::{params_from_iter, Connection};
+use serde::de::{Error as DeError, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 use uuid::Uuid;
@@ -27,6 +29,95 @@ pub struct StorageViewDefinition {
     pub storage_path: String,
     pub name: String,
     pub query: String,
+}
+
+pub type DataTypeRegistry = HashMap<String, RegistryDataType>;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegistryDataType {
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub table: String,
+    pub resource_id: String,
+    pub storage: RegistryStorage,
+    pub schema: Value,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RegistryStorage {
+    pub driver: String,
+    pub path: String,
+    #[serde(default)]
+    pub views: Vec<RegistryView>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RegistryView {
+    pub name: String,
+    pub query: String,
+}
+
+#[derive(Debug, Error)]
+pub enum RegistryBuildError {
+    #[error("registry key {key} does not match type {type_name}")]
+    RegistryKeyMismatch { key: String, type_name: String },
+    #[error("unsupported storage driver: {0}")]
+    UnsupportedDriver(String),
+    #[error(transparent)]
+    Runtime(#[from] FormError),
+}
+
+#[derive(Debug, Error)]
+pub enum RegistryLoadError {
+    #[error("failed to read registry: {0}")]
+    Read(#[from] std::io::Error),
+    #[error("failed to parse registry: {0}")]
+    Parse(#[from] serde_json::Error),
+}
+
+struct UniqueRegistry(DataTypeRegistry);
+
+impl<'de> Deserialize<'de> for UniqueRegistry {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct RegistryVisitor;
+
+        impl<'de> Visitor<'de> for RegistryVisitor {
+            type Value = UniqueRegistry;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a compiled data type registry")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut registry = HashMap::new();
+                while let Some((key, value)) = map.next_entry::<String, RegistryDataType>()? {
+                    if registry.insert(key.clone(), value).is_some() {
+                        return Err(A::Error::custom(format!(
+                            "duplicate data type registry key: {key}"
+                        )));
+                    }
+                }
+                Ok(UniqueRegistry(registry))
+            }
+        }
+
+        deserializer.deserialize_map(RegistryVisitor)
+    }
+}
+
+pub fn parse_registry(bytes: &[u8]) -> Result<DataTypeRegistry, RegistryLoadError> {
+    Ok(serde_json::from_slice::<UniqueRegistry>(bytes)?.0)
+}
+
+pub fn load_registry(path: impl AsRef<Path>) -> Result<DataTypeRegistry, RegistryLoadError> {
+    parse_registry(&fs::read(path)?)
 }
 
 #[derive(Debug, Error)]
@@ -95,6 +186,45 @@ impl fmt::Debug for FormRuntime {
 }
 
 impl FormRuntime {
+    pub fn from_registry(
+        storage_root: impl AsRef<Path>,
+        registry: DataTypeRegistry,
+    ) -> Result<Self, RegistryBuildError> {
+        let mut definitions = Vec::with_capacity(registry.len());
+        let mut views = Vec::new();
+        for (key, entry) in registry {
+            if key != entry.type_name {
+                return Err(RegistryBuildError::RegistryKeyMismatch {
+                    key,
+                    type_name: entry.type_name,
+                });
+            }
+            if entry.storage.driver != "sqlite" {
+                return Err(RegistryBuildError::UnsupportedDriver(entry.storage.driver));
+            }
+            views.extend(
+                entry
+                    .storage
+                    .views
+                    .iter()
+                    .map(|view| StorageViewDefinition {
+                        resource_id: entry.resource_id.clone(),
+                        storage_path: entry.storage.path.clone(),
+                        name: view.name.clone(),
+                        query: view.query.clone(),
+                    }),
+            );
+            definitions.push(DataTypeDefinition {
+                type_name: entry.type_name,
+                table: entry.table,
+                resource_id: entry.resource_id,
+                storage_path: entry.storage.path,
+                schema: entry.schema,
+            });
+        }
+        Self::new_with_views(storage_root, definitions, views).map_err(Into::into)
+    }
+
     pub fn new(
         storage_root: impl AsRef<Path>,
         definitions: Vec<DataTypeDefinition>,

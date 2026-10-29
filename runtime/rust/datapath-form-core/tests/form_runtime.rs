@@ -1,6 +1,9 @@
 use std::fs;
 
-use datapath_form_core::{DataTypeDefinition, FormRuntime, StorageViewDefinition};
+use datapath_form_core::{
+    parse_registry, DataTypeDefinition, FormRuntime, RegistryDataType, RegistryStorage,
+    RegistryView, StorageViewDefinition,
+};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use tempfile::TempDir;
@@ -246,3 +249,75 @@ fn initializes_declared_views_before_the_runtime_is_ready() {
 }
 
 fn _assert_json_value_is_public(_: Value) {}
+
+#[test]
+fn builds_the_runtime_from_the_portable_compiled_registry() {
+    let root = TempDir::new().unwrap();
+    let registry = std::collections::HashMap::from([(
+        "audit_event".to_owned(),
+        RegistryDataType {
+            type_name: "audit_event".to_owned(),
+            table: "audit_events".to_owned(),
+            resource_id: "audit".to_owned(),
+            storage: RegistryStorage {
+                driver: "sqlite".to_owned(),
+                path: "audit.sqlite".to_owned(),
+                views: vec![RegistryView {
+                    name: "audit_current".to_owned(),
+                    query: "SELECT value FROM audit_events".to_owned(),
+                }],
+            },
+            schema: json!({
+                "type": "object",
+                "required": ["type", "value"],
+                "properties": {
+                    "type": {"const": "audit_event"},
+                    "value": {"type": "string"}
+                },
+                "additionalProperties": false
+            }),
+        },
+    )]);
+
+    let runtime = FormRuntime::from_registry(root.path(), registry).unwrap();
+    runtime
+        .submit(json!({"type": "audit_event", "value": "ready"}))
+        .unwrap();
+
+    let database = database(&root, "audit", "audit.sqlite");
+    let value: String = database
+        .query_row("SELECT value FROM audit_current", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(value, "ready");
+}
+
+#[test]
+fn portable_registry_rejects_duplicate_types_and_invalid_entries() {
+    let duplicate = br#"{
+        "event": {"type":"event","table":"events","resourceId":"one","storage":{"driver":"sqlite","path":"one.sqlite"},"schema":{}},
+        "event": {"type":"event","table":"events","resourceId":"two","storage":{"driver":"sqlite","path":"two.sqlite"},"schema":{}}
+    }"#;
+    assert!(parse_registry(duplicate)
+        .unwrap_err()
+        .to_string()
+        .contains("duplicate"));
+
+    let root = TempDir::new().unwrap();
+    let mismatched = parse_registry(
+        br#"{"event":{"type":"other","table":"events","resourceId":"one","storage":{"driver":"sqlite","path":"one.sqlite"},"schema":{}}}"#,
+    )
+    .unwrap();
+    assert!(FormRuntime::from_registry(root.path(), mismatched)
+        .unwrap_err()
+        .to_string()
+        .contains("does not match"));
+
+    let unsupported = parse_registry(
+        br#"{"event":{"type":"event","table":"events","resourceId":"one","storage":{"driver":"postgres","path":"one.sqlite"},"schema":{}}}"#,
+    )
+    .unwrap();
+    assert!(FormRuntime::from_registry(root.path(), unsupported)
+        .unwrap_err()
+        .to_string()
+        .contains("unsupported storage driver"));
+}
