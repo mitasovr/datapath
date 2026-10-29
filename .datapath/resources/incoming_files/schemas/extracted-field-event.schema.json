@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/extracted-field-event.schema.json",
+  "title": "Extracted field event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "container_uuid", "record_uuid", "field", "value"],
+  "properties": {
+    "type": {"const": "extracted_field_event"},
+    "container_uuid": {"type": "string", "format": "uuid"},
+    "record_uuid": {"type": "string", "format": "uuid"},
+    "field": {"type": "string", "minLength": 1, "maxLength": 500},
+    "value": {"type": ["string", "null"]}
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "type": "extracted_field_event",
+  "schema": "schemas/extracted-field-event.schema.json",
+  "table": "extracted_field_events"
+}
