@@ -4,6 +4,8 @@ Status: MVP 1 contract, version 1, updated 2026-10-14.
 
 For the schema-driven write protocol and declarative form grouping contract,
 see [Form API contract](16-form-api.md).
+For the optional event-modeling pattern built on that generic contract, see
+[Append-only field journals](21-append-only-field-journals.md).
 For the shared Rust crates and platform adapter contract, see
 [Cross-platform runtime boundary](17-cross-platform-runtime-boundary.md).
 
