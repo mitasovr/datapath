@@ -341,12 +341,14 @@ dependencies = [
 name = "datapath-processing-core"
 version = "0.1.0"
 dependencies = [
+ "calamine",
  "csv",
  "rusqlite",
  "sha2",
  "tempfile",
  "thiserror",
  "uuid",
+ "zip 4.6.1",
 ]
 
 [[package]]

@@ -1,9 +1,11 @@
 use std::fmt;
 use std::fs::{self, File};
+use std::io::Cursor;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
+use calamine::{open_workbook_from_rs, Data, Reader, Xlsx};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -118,6 +120,68 @@ pub fn extract_delimited(
         columns,
         rows: records,
     }])
+}
+
+pub fn extract_xlsx(
+    input: &[u8],
+    max_bytes: usize,
+) -> Result<Vec<ExtractedTable>, ExtractionError> {
+    if input.len() > max_bytes {
+        return Err(ExtractionError::new("XLSX input exceeds the size limit"));
+    }
+    let cursor = Cursor::new(input);
+    let mut workbook: Xlsx<_> = open_workbook_from_rs(cursor)
+        .map_err(|error| ExtractionError::new(format!("Invalid XLSX workbook: {error}")))?;
+    let mut tables = Vec::new();
+    for (name, range) in workbook.worksheets() {
+        let mut rows = range
+            .rows()
+            .map(|row| {
+                row.iter()
+                    .map(xlsx_cell_value)
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if rows.len() < 2 {
+            continue;
+        }
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let mut columns = rows.remove(0);
+        columns.resize(width, String::new());
+        for (index, column) in columns.iter_mut().enumerate() {
+            if column.is_empty() {
+                *column = format!("column_{}", index + 1);
+            }
+        }
+        for row in &mut rows {
+            row.resize(width, String::new());
+        }
+        tables.push(ExtractedTable {
+            name: Some(name),
+            columns,
+            rows,
+        });
+    }
+    Ok(tables)
+}
+
+fn xlsx_cell_value(cell: &Data) -> Result<String, ExtractionError> {
+    match cell {
+        Data::DateTime(value) => {
+            let (year, month, day, hour, minute, second, millisecond) = value.to_ymd_hms_milli();
+            if hour == 0 && minute == 0 && second == 0 && millisecond == 0 {
+                Ok(format!("{year:04}-{month:02}-{day:02}"))
+            } else {
+                Ok(format!(
+                    "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millisecond:03}"
+                ))
+            }
+        }
+        Data::Error(error) => Err(ExtractionError::new(format!(
+            "XLSX cell contains an error: {error}"
+        ))),
+        value => Ok(value.to_string()),
+    }
 }
 
 pub fn normalize_table(
