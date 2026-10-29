@@ -7,8 +7,16 @@
   "required": ["type", "container_uuid", "record_uuid", "field", "value"],
   "properties": {
     "type": {"const": "extracted_field_event"},
-    "container_uuid": {"type": "string", "format": "uuid"},
-    "record_uuid": {"type": "string", "format": "uuid"},
+    "container_uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "record_uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
     "field": {"type": "string", "minLength": 1, "maxLength": 500},
     "value": {"type": ["string", "null"]}
   }

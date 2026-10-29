@@ -43,6 +43,9 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         )
         self.assertEqual(schema["properties"]["container_uuid"]["format"], "uuid")
         self.assertEqual(schema["properties"]["record_uuid"]["format"], "uuid")
+        uuid_pattern = schema["properties"]["container_uuid"]["pattern"]
+        self.assertEqual(schema["properties"]["record_uuid"]["pattern"], uuid_pattern)
+        self.assertIn("[0-9a-fA-F]{8}", uuid_pattern)
         self.assertEqual(schema["properties"]["value"]["type"], ["string", "null"])
         self.assertNotIn("maxLength", schema["properties"]["value"])
 
