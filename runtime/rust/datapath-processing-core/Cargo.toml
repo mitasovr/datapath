@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+csv = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 sha2 = "0.10"
 thiserror = "2"

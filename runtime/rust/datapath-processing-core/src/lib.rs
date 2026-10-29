@@ -9,6 +9,143 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use uuid::Uuid;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Delimiter {
+    Comma,
+    Tab,
+}
+
+impl Delimiter {
+    fn byte(self) -> u8 {
+        match self {
+            Self::Comma => b',',
+            Self::Tab => b'\t',
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExtractedTable {
+    pub name: Option<String>,
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FieldEvent {
+    pub table_uuid: Uuid,
+    pub row_uuid: Uuid,
+    pub field: String,
+    pub value: String,
+}
+
+impl FieldEvent {
+    pub fn new(
+        table_uuid: Uuid,
+        row_uuid: Uuid,
+        field: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        Self {
+            table_uuid,
+            row_uuid,
+            field: field.into(),
+            value: value.into(),
+        }
+    }
+}
+
+#[derive(Debug, Error)]
+#[error("{message}")]
+pub struct ExtractionError {
+    message: String,
+}
+
+impl ExtractionError {
+    fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+pub fn extract_delimited(
+    input: &[u8],
+    delimiter: Delimiter,
+    max_bytes: usize,
+) -> Result<Vec<ExtractedTable>, ExtractionError> {
+    if input.len() > max_bytes {
+        return Err(ExtractionError::new(
+            "Delimited input exceeds the size limit",
+        ));
+    }
+    let text = std::str::from_utf8(input)
+        .map_err(|_| ExtractionError::new("Delimited input must be valid UTF-8"))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    if text.bytes().filter(|byte| *byte == b'"').count() % 2 != 0 {
+        return Err(ExtractionError::new(
+            "Delimited input contains an unterminated quoted field",
+        ));
+    }
+
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(delimiter.byte())
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let mut records = Vec::new();
+    for record in reader.records() {
+        let record = record.map_err(|error| ExtractionError::new(error.to_string()))?;
+        records.push(record.iter().map(str::to_owned).collect::<Vec<_>>());
+    }
+    if records.len() < 2 {
+        return Ok(Vec::new());
+    }
+
+    let width = records.iter().map(Vec::len).max().unwrap_or(0);
+    let mut columns = records.remove(0);
+    for index in columns.len()..width {
+        columns.push(format!("column_{}", index + 1));
+    }
+    for row in &mut records {
+        row.resize(width, String::new());
+    }
+    Ok(vec![ExtractedTable {
+        name: None,
+        columns,
+        rows: records,
+    }])
+}
+
+pub fn normalize_table(
+    table: &ExtractedTable,
+    row_ids: &[Uuid],
+) -> Result<Vec<FieldEvent>, ExtractionError> {
+    if table.rows.len() != row_ids.len() {
+        return Err(ExtractionError::new(
+            "Every extracted row must have exactly one UUID",
+        ));
+    }
+    let Some(table_uuid) = row_ids.first().copied() else {
+        return Ok(Vec::new());
+    };
+    let mut events = Vec::with_capacity(table.rows.len() * table.columns.len());
+    for (row, row_uuid) in table.rows.iter().zip(row_ids.iter().copied()) {
+        if row.len() != table.columns.len() {
+            return Err(ExtractionError::new(
+                "Every extracted row must match the column count",
+            ));
+        }
+        for (field, value) in table.columns.iter().zip(row) {
+            events.push(FieldEvent::new(table_uuid, row_uuid, field, value));
+        }
+    }
+    Ok(events)
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct AdoptRequest<'a> {
     pub resource_id: &'a str,
