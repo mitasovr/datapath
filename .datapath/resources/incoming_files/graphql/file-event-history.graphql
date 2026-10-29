@@ -1,0 +1,9 @@
+query FileEventHistory {
+  incoming_files__data__file_event_history(order_by: [{created_at: asc}]) {
+    uuid
+    created_at
+    file_uuid
+    field
+    value
+  }
+}

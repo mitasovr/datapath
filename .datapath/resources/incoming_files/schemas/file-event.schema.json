@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/file-event.schema.json",
+  "title": "Incoming file event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "file_uuid", "field", "value"],
+  "properties": {
+    "type": {"const": "file_event"},
+    "file_uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "field": {"enum": ["original_name", "media_type", "status", "error"]},
+    "value": {"type": ["string", "null"]}
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "field": {"const": "original_name"},
+        "value": {"type": "string", "minLength": 1, "maxLength": 1000}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "media_type"},
+        "value": {"type": "string", "minLength": 1, "maxLength": 500}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "status"},
+        "value": {"enum": ["queued", "processing", "completed", "failed"]}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "error"},
+        "value": {"type": ["string", "null"]}
+      }
+    }
+  ]
+}

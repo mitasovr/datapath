@@ -1,0 +1,5 @@
+{
+  "type": "file_event",
+  "schema": "schemas/file-event.schema.json",
+  "table": "file_events"
+}

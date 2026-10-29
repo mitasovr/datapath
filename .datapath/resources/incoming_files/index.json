@@ -7,17 +7,24 @@
   ],
   "queries": [
     {"id": "extracted_field_history", "file": "graphql/extracted-field-history.graphql"},
-    {"id": "extracted_fields_current", "file": "graphql/extracted-fields-current.graphql"}
+    {"id": "extracted_fields_current", "file": "graphql/extracted-fields-current.graphql"},
+    {"id": "file_event_history", "file": "graphql/file-event-history.graphql"},
+    {"id": "file_state", "file": "graphql/file-state.graphql"}
   ],
   "storage": {
     "driver": "sqlite",
     "path": "incoming-files.sqlite",
     "views": [
       {"id": "extracted_field_history", "file": "storage/extracted-field-history.sql"},
-      {"id": "extracted_fields_current", "file": "storage/extracted-fields-current.sql"}
+      {"id": "extracted_fields_current", "file": "storage/extracted-fields-current.sql"},
+      {"id": "file_event_history", "file": "storage/file-event-history.sql"},
+      {"id": "file_state", "file": "storage/file-state.sql"}
     ]
   },
-  "dataTypes": ["data-types/extracted_field_event.json"],
+  "dataTypes": [
+    "data-types/extracted_field_event.json",
+    "data-types/file_event.json"
+  ],
   "hasura": "hasura/subgraph.json",
   "visualizations": []
 }

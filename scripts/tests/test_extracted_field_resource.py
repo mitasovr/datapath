@@ -20,15 +20,53 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
     def test_resource_indexes_the_field_event_contract_and_read_models(self):
         index = self.read_json("index.json")
         self.assertEqual(index["id"], "incoming_files")
-        self.assertEqual(index["dataTypes"], ["data-types/extracted_field_event.json"])
-        self.assertEqual(index["storage"]["path"], "incoming-files.sqlite")
         self.assertEqual(
-            {view["id"] for view in index["storage"]["views"]},
-            {"extracted_field_history", "extracted_fields_current"},
+            index["dataTypes"],
+            ["data-types/extracted_field_event.json", "data-types/file_event.json"],
         )
+        self.assertEqual(index["storage"]["path"], "incoming-files.sqlite")
+        self.assertTrue(
+            {"extracted_field_history", "extracted_fields_current"}.issubset(
+                {view["id"] for view in index["storage"]["views"]}
+            )
+        )
+        self.assertTrue(
+            {"extracted_field_history", "extracted_fields_current"}.issubset(
+                {query["id"] for query in index["queries"]}
+            )
+        )
+
+    def test_resource_indexes_file_lifecycle_history_and_current_state(self):
+        index = self.read_json("index.json")
+        view_ids = {view["id"] for view in index["storage"]["views"]}
+        query_ids = {query["id"] for query in index["queries"]}
+        self.assertTrue({"file_event_history", "file_state"}.issubset(view_ids))
+        self.assertTrue({"file_event_history", "file_state"}.issubset(query_ids))
+        declaration = self.read_json("data-types/file_event.json")
+        self.assertEqual(declaration, {
+            "type": "file_event",
+            "schema": "schemas/file-event.schema.json",
+            "table": "file_events",
+        })
+
+    def test_file_event_schema_constrains_lifecycle_fields_and_statuses(self):
+        schema = self.read_json("schemas/file-event.schema.json")
+        self.assertFalse(schema["additionalProperties"])
         self.assertEqual(
-            {query["id"] for query in index["queries"]},
-            {"extracted_field_history", "extracted_fields_current"},
+            set(schema["required"]), {"type", "file_uuid", "field", "value"}
+        )
+        self.assertIn("pattern", schema["properties"]["file_uuid"])
+        self.assertEqual(
+            schema["properties"]["field"]["enum"],
+            ["original_name", "media_type", "status", "error"],
+        )
+        status_variants = [
+            variant for variant in schema["oneOf"]
+            if variant["properties"]["field"].get("const") == "status"
+        ]
+        self.assertEqual(
+            status_variants[0]["properties"]["value"]["enum"],
+            ["queued", "processing", "completed", "failed"],
         )
 
     def test_schema_requires_complete_addressable_field_events(self):
@@ -104,6 +142,35 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
             "ORDER BY row_order, field_order"
         ).fetchall()
         self.assertEqual(current, [("row-a", "product", "Tea"), ("row-a", "price", "4")])
+
+    def test_file_state_uses_latest_events_with_deterministic_ties(self):
+        connection = sqlite3.connect(":memory:")
+        connection.execute(
+            """CREATE TABLE file_events (
+                uuid TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+                file_uuid TEXT NOT NULL, field TEXT NOT NULL, value TEXT
+            )"""
+        )
+        events = [
+            ("e1", "2026-01-01T00:00:00Z", "file-a", "original_name", "receipt.pdf"),
+            ("e2", "2026-01-01T00:00:01Z", "file-a", "status", "queued"),
+            ("e3", "2026-01-01T00:00:02Z", "file-a", "status", "failed"),
+            ("e4", "2026-01-01T00:00:02Z", "file-a", "error", "OCR failed"),
+            ("e5", "2026-01-01T00:00:03Z", "file-a", "status", "processing"),
+            ("e6", "2026-01-01T00:00:03Z", "file-a", "error", None),
+        ]
+        connection.executemany("INSERT INTO file_events VALUES (?, ?, ?, ?, ?)", events)
+        history_sql = (RESOURCE_ROOT / "storage/file-event-history.sql").read_text()
+        state_sql = (RESOURCE_ROOT / "storage/file-state.sql").read_text()
+        connection.execute(f"CREATE VIEW file_event_history AS {history_sql}")
+        connection.execute(f"CREATE VIEW file_state AS {state_sql}")
+        self.assertEqual(
+            connection.execute("SELECT count(*) FROM file_event_history").fetchone()[0], 6
+        )
+        state = connection.execute(
+            "SELECT original_name, status, error FROM file_state WHERE file_uuid = 'file-a'"
+        ).fetchone()
+        self.assertEqual(state, ("receipt.pdf", "processing", None))
 
 
 if __name__ == "__main__":
