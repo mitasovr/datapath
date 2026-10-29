@@ -5,6 +5,22 @@ frontend contract tests, a source-checkout Docker environment, and an installed
 release-archive environment. CI runs all four on every pull request and push to
 `main`.
 
+## Resource verification boundary
+
+Datapath resources are strictly declarative. Executable tests and test helpers
+belong to the repository test suites described below, never under
+`.datapath/resources/**`. Repository-level tests may load resource fixtures,
+validate and compile declarations, start an isolated runtime, execute indexed
+GraphQL operations, and verify rendered output.
+
+Prefer declarative contracts for resource-local invariants: JSON Schema for
+accepted data, SQL views for read models, GraphQL documents for query shape,
+Hasura OpenDD for the API surface, and Vega/json-render declarations for
+presentation. The current declaration model has no general resource-local test
+declaration. Propose such a capability separately when validation and external
+runtime verification cannot preserve an important invariant; do not add a
+script as an implicit extension of the resource format.
+
 ## Python runtime
 
 Install the pinned test dependency and run the complete Python suite:

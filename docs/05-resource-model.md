@@ -60,6 +60,28 @@ Example structure:
 
 Not every directory is required. A resource may contain only a GraphQL operation and a visualization, or only a source declaration.
 
+## Strict declarative boundary
+
+Resource source directories contain declarations only. Supported native formats
+such as SQL, GraphQL, JSON Schema, Hasura OpenDD, and Vega/Vega-Lite remain
+declarative inputs even when the runtime executes the resulting plan. Do not put
+shell scripts, Python, JavaScript, TypeScript, test runners, build helpers, or
+other executable application code under `.datapath/resources/<resource>/`.
+
+Repository tests may validate a resource from outside the resource directory.
+They may invoke `datapath validate`, compile declarations, run an isolated
+runtime, query declared GraphQL operations, and inspect rendered behavior. If a
+resource invariant needs a durable test but the installed declaration
+vocabulary cannot express it, treat declarative test support as a separate
+runtime capability. Discuss and design that capability explicitly; do not
+smuggle an executable test into the resource.
+
+When an existing resource contains executable code, review that case
+individually before moving or deleting it. A repository test, a runtime plugin,
+and a user-supplied connector have different ownership and packaging
+requirements; none becomes a resource declaration merely because it is stored
+under the resource path.
+
 ## Index file
 
 `index.json` lists a resource's contents and relationships. It does not need to inline configuration: large or native specifications remain in separate files.
