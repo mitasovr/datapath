@@ -1,0 +1,10 @@
+query ExtractedTablesCurrent {
+  incoming_files__data__extracted_tables_current(order_by: [{container_order: desc}]) {
+    container_uuid
+    container_order
+    created_at
+    updated_at
+    visible_row_count
+    field_count
+  }
+}

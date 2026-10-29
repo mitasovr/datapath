@@ -1,0 +1,12 @@
+query ExtractedRowsCurrent {
+  incoming_files__data__extracted_rows_current(
+    order_by: [{container_order: desc}, {row_order: asc}]
+  ) {
+    container_uuid
+    record_uuid
+    container_order
+    row_order
+    created_at
+    updated_at
+  }
+}

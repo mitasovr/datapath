@@ -69,6 +69,21 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
             ["queued", "processing", "completed", "failed"],
         )
 
+    def test_resource_indexes_current_table_and_row_projections(self):
+        index = self.read_json("index.json")
+        view_ids = {view["id"] for view in index["storage"]["views"]}
+        query_ids = {query["id"] for query in index["queries"]}
+        self.assertTrue(
+            {"extracted_tables_current", "extracted_rows_current"}.issubset(view_ids)
+        )
+        self.assertTrue(
+            {"extracted_tables_current", "extracted_rows_current"}.issubset(query_ids)
+        )
+        tables_query = (RESOURCE_ROOT / "graphql/extracted-tables-current.graphql").read_text()
+        rows_query = (RESOURCE_ROOT / "graphql/extracted-rows-current.graphql").read_text()
+        self.assertIn("container_order: desc", tables_query)
+        self.assertIn("row_order: asc", rows_query)
+
     def test_schema_requires_complete_addressable_field_events(self):
         declaration = self.read_json("data-types/extracted_field_event.json")
         self.assertEqual(declaration["type"], "extracted_field_event")
@@ -171,6 +186,52 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
             "SELECT original_name, status, error FROM file_state WHERE file_uuid = 'file-a'"
         ).fetchone()
         self.assertEqual(state, ("receipt.pdf", "processing", None))
+
+    def test_table_and_row_views_count_only_visible_current_records(self):
+        connection = sqlite3.connect(":memory:")
+        connection.execute(
+            """CREATE TABLE extracted_field_events (
+                uuid TEXT PRIMARY KEY, created_at TEXT NOT NULL,
+                container_uuid TEXT NOT NULL, record_uuid TEXT NOT NULL,
+                field TEXT NOT NULL, value TEXT
+            )"""
+        )
+        events = [
+            ("e1", "2026-01-01T00:00:00Z", "table-old", "row-a", "product", "Tea"),
+            ("e2", "2026-01-01T00:00:01Z", "table-old", "row-a", "price", "3"),
+            ("e3", "2026-01-02T00:00:00Z", "table-new", "row-b", "product", "Coffee"),
+            ("e4", "2026-01-02T00:00:01Z", "table-new", "row-c", "product", "Cake"),
+            ("e5", "2026-01-02T00:00:02Z", "table-new", "row-c", "deleted", "1"),
+            ("e6", "2026-01-02T00:00:02Z", "table-new", "row-b", "product", None),
+            ("e7", "2026-01-02T00:00:02Z", "table-new", "row-b", "product", "Coffee 2"),
+        ]
+        connection.executemany(
+            "INSERT INTO extracted_field_events VALUES (?, ?, ?, ?, ?, ?)", events
+        )
+        for view_name, file_name in (
+            ("extracted_fields_current", "extracted-fields-current.sql"),
+            ("extracted_rows_current", "extracted-rows-current.sql"),
+            ("extracted_tables_current", "extracted-tables-current.sql"),
+        ):
+            sql = (RESOURCE_ROOT / f"storage/{file_name}").read_text()
+            connection.execute(f"CREATE VIEW {view_name} AS {sql}")
+        tables = connection.execute(
+            "SELECT container_uuid, visible_row_count, field_count "
+            "FROM extracted_tables_current ORDER BY container_order DESC"
+        ).fetchall()
+        self.assertEqual(
+            tables, [("table-new", 1, 1), ("table-old", 1, 2)]
+        )
+        rows = connection.execute(
+            "SELECT container_uuid, record_uuid, row_order "
+            "FROM extracted_rows_current ORDER BY container_order DESC, row_order"
+        ).fetchall()
+        self.assertEqual(rows, [("table-new", "row-b", 3), ("table-old", "row-a", 1)])
+        current = connection.execute(
+            "SELECT value FROM extracted_fields_current "
+            "WHERE container_uuid = 'table-new' AND record_uuid = 'row-b' AND field = 'product'"
+        ).fetchone()
+        self.assertEqual(current, ("Coffee 2",))
 
 
 if __name__ == "__main__":

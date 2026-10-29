@@ -46,6 +46,28 @@
                 },
                 "foreign_keys": {}
               },
+              "extracted_rows_current": {
+                "fields": {
+                  "container_uuid": {"type": {"type": "named", "name": "text"}},
+                  "record_uuid": {"type": {"type": "named", "name": "text"}},
+                  "container_order": {"type": {"type": "named", "name": "int"}},
+                  "row_order": {"type": {"type": "named", "name": "int"}},
+                  "created_at": {"type": {"type": "named", "name": "text"}},
+                  "updated_at": {"type": {"type": "named", "name": "text"}}
+                },
+                "foreign_keys": {}
+              },
+              "extracted_tables_current": {
+                "fields": {
+                  "container_uuid": {"type": {"type": "named", "name": "text"}},
+                  "container_order": {"type": {"type": "named", "name": "int"}},
+                  "created_at": {"type": {"type": "named", "name": "text"}},
+                  "updated_at": {"type": {"type": "named", "name": "text"}},
+                  "visible_row_count": {"type": {"type": "named", "name": "int"}},
+                  "field_count": {"type": {"type": "named", "name": "int"}}
+                },
+                "foreign_keys": {}
+              },
               "file_event_history": {
                 "fields": {
                   "uuid": {"type": {"type": "named", "name": "text"}},
@@ -72,6 +94,8 @@
             "collections": [
               {"name": "extracted_field_history", "arguments": {}, "type": "extracted_field_history", "uniqueness_constraints": {}},
               {"name": "extracted_fields_current", "arguments": {}, "type": "extracted_fields_current", "uniqueness_constraints": {}},
+              {"name": "extracted_rows_current", "arguments": {}, "type": "extracted_rows_current", "uniqueness_constraints": {}},
+              {"name": "extracted_tables_current", "arguments": {}, "type": "extracted_tables_current", "uniqueness_constraints": {}},
               {"name": "file_event_history", "arguments": {}, "type": "file_event_history", "uniqueness_constraints": {}},
               {"name": "file_state", "arguments": {}, "type": "file_state", "uniqueness_constraints": {}}
             ],
@@ -214,6 +238,62 @@
       "kind": "ObjectType",
       "version": "v1",
       "definition": {
+        "name": "extracted_rows_current",
+        "fields": [
+          {"name": "container_uuid", "type": "String!"},
+          {"name": "record_uuid", "type": "String!"},
+          {"name": "container_order", "type": "Int!"},
+          {"name": "row_order", "type": "Int!"},
+          {"name": "created_at", "type": "String!"},
+          {"name": "updated_at", "type": "String!"}
+        ],
+        "graphql": {"typeName": "ExtractedCurrentRow"},
+        "dataConnectorTypeMapping": [{
+          "dataConnectorName": "incoming_files_db",
+          "dataConnectorObjectType": "extracted_rows_current",
+          "fieldMapping": {
+            "container_uuid": {"column": {"name": "container_uuid"}},
+            "record_uuid": {"column": {"name": "record_uuid"}},
+            "container_order": {"column": {"name": "container_order"}},
+            "row_order": {"column": {"name": "row_order"}},
+            "created_at": {"column": {"name": "created_at"}},
+            "updated_at": {"column": {"name": "updated_at"}}
+          }
+        }]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "extracted_tables_current",
+        "fields": [
+          {"name": "container_uuid", "type": "String!"},
+          {"name": "container_order", "type": "Int!"},
+          {"name": "created_at", "type": "String!"},
+          {"name": "updated_at", "type": "String!"},
+          {"name": "visible_row_count", "type": "Int!"},
+          {"name": "field_count", "type": "Int!"}
+        ],
+        "graphql": {"typeName": "ExtractedCurrentTable"},
+        "dataConnectorTypeMapping": [{
+          "dataConnectorName": "incoming_files_db",
+          "dataConnectorObjectType": "extracted_tables_current",
+          "fieldMapping": {
+            "container_uuid": {"column": {"name": "container_uuid"}},
+            "container_order": {"column": {"name": "container_order"}},
+            "created_at": {"column": {"name": "created_at"}},
+            "updated_at": {"column": {"name": "updated_at"}},
+            "visible_row_count": {"column": {"name": "visible_row_count"}},
+            "field_count": {"column": {"name": "field_count"}}
+          }
+        }]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
         "name": "file_event_history",
         "fields": [
           {"name": "uuid", "type": "String!"},
@@ -270,6 +350,33 @@
       "kind": "Model",
       "version": "v1",
       "definition": {
+        "name": "extracted_rows_current",
+        "objectType": "extracted_rows_current",
+        "source": {"dataConnectorName": "incoming_files_db", "collection": "extracted_rows_current"},
+        "orderableFields": [
+          {"fieldName": "container_order", "orderByDirections": {"enableAll": true}},
+          {"fieldName": "row_order", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "extracted_rows_current"}, "orderByExpressionType": "ExtractedRowsCurrentOrderBy"}
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "extracted_tables_current",
+        "objectType": "extracted_tables_current",
+        "source": {"dataConnectorName": "incoming_files_db", "collection": "extracted_tables_current"},
+        "orderableFields": [
+          {"fieldName": "container_order", "orderByDirections": {"enableAll": true}}
+        ],
+        "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "extracted_tables_current"}, "orderByExpressionType": "ExtractedTablesCurrentOrderBy"}
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
         "name": "file_event_history",
         "objectType": "file_event_history",
         "source": {"dataConnectorName": "incoming_files_db", "collection": "file_event_history"},
@@ -301,12 +408,32 @@
     {
       "kind": "TypePermissions",
       "version": "v1",
+      "definition": {"typeName": "extracted_rows_current", "permissions": [{"role": "reader", "output": {"allowedFields": ["container_uuid", "record_uuid", "container_order", "row_order", "created_at", "updated_at"]}}]}
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {"typeName": "extracted_tables_current", "permissions": [{"role": "reader", "output": {"allowedFields": ["container_uuid", "container_order", "created_at", "updated_at", "visible_row_count", "field_count"]}}]}
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
       "definition": {"typeName": "file_state", "permissions": [{"role": "reader", "output": {"allowedFields": ["file_uuid", "original_name", "media_type", "status", "error", "created_at", "updated_at"]}}]}
     },
     {
       "kind": "ModelPermissions",
       "version": "v1",
       "definition": {"modelName": "file_event_history", "permissions": [{"role": "reader", "select": {"filter": null}}]}
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {"modelName": "extracted_rows_current", "permissions": [{"role": "reader", "select": {"filter": null}}]}
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {"modelName": "extracted_tables_current", "permissions": [{"role": "reader", "select": {"filter": null}}]}
     },
     {
       "kind": "ModelPermissions",
