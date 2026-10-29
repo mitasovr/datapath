@@ -4,6 +4,9 @@
   "resources": [
     {
       "path": "resources/main"
+    },
+    {
+      "path": "resources/incoming_files"
     }
   ]
 }

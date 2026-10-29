@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "incoming_files",
+  "entrypoint": {"interface": "incoming_files"},
+  "interfaces": [
+    {"id": "incoming_files", "file": "ui/incoming-files.json"}
+  ],
+  "queries": [
+    {"id": "extracted_field_history", "file": "graphql/extracted-field-history.graphql"},
+    {"id": "extracted_fields_current", "file": "graphql/extracted-fields-current.graphql"}
+  ],
+  "storage": {
+    "driver": "sqlite",
+    "path": "incoming-files.sqlite",
+    "views": [
+      {"id": "extracted_field_history", "file": "storage/extracted-field-history.sql"},
+      {"id": "extracted_fields_current", "file": "storage/extracted-fields-current.sql"}
+    ]
+  },
+  "dataTypes": ["data-types/extracted_field_event.json"],
+  "hasura": "hasura/subgraph.json",
+  "visualizations": []
+}

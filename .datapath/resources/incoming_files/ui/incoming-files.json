@@ -1,0 +1,15 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "Main",
+      "props": {},
+      "children": ["status"]
+    },
+    "status": {
+      "type": "Card",
+      "props": {"title": "Incoming files"},
+      "children": []
+    }
+  }
+}

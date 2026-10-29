@@ -1,0 +1,19 @@
+query ExtractedFieldsCurrent {
+  incoming_files__data__extracted_fields_current(
+    order_by: [
+      {container_order: desc},
+      {row_order: asc},
+      {field_order: asc}
+    ]
+  ) {
+    uuid
+    updated_at
+    container_uuid
+    record_uuid
+    field
+    value
+    container_order
+    row_order
+    field_order
+  }
+}
