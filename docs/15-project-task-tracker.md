@@ -30,8 +30,8 @@ For every repository-development task:
    session can continue the work without reconstructing the plan from chat
    history.
 4. Before implementation, follow the test-driven development workflow below.
-5. Append a `status = in_progress` event with an
-   `effective_at` timestamp.
+5. Append a `status = in_progress` event. The Form API assigns its immutable
+   `created_at` timestamp.
 6. Append changes to title, relationship, dates, description, or source as events;
    never rewrite historical rows.
 7. After verification, append `status = verified` and a `source` event that
@@ -94,8 +94,7 @@ edit the SQLite database directly. Each write uses the
   "type": "project_task_event",
   "task_uuid": "9198ce2f-7ca2-4d59-ba3d-ff385b34f91a",
   "field": "status",
-  "value": "verified",
-  "effective_at": "2026-10-28T12:00:00Z"
+  "value": "verified"
 }
 ```
 
@@ -103,16 +102,16 @@ Creation omits `task_uuid` and writes the initial `title` event. Query
 `main__tasks__task_timeline` through `/graphql` to resolve the generated UUID,
 then append `related_uuid`, `status`, `source`, and optional date events.
 
-The journal's `effective_at` is the project-history timestamp. The system-owned
-`created_at` remains the ingestion audit timestamp.
+The system-owned `created_at` is the journal's sole timestamp. Clients cannot
+backdate or future-date events; delayed and offline source chronology is outside
+the supported task-tracker model.
 
-## Historical view
+## Timeline view
 
-The Gantt visualization selects the latest snapshot at or before the slider's
-chosen time with one-second precision. The orange vertical rule marks that time
-on the chart. Rows preserve relationship-tree adjacency. Root tasks and
-siblings are ordered by creation time, while each descendant subtree remains
-immediately after its parent.
+The Gantt visualization derives task history directly from event `created_at`
+values. Rows preserve relationship-tree adjacency. Root tasks and siblings are
+ordered by creation time, while each descendant subtree remains immediately
+after its parent.
 
 The status legend is a client-side multi-select with every state selected by
 default. Status filtering applies only to leaf tasks. A task referenced by any

@@ -24,8 +24,7 @@ that data type's JSON Schema.
   "type": "project_task_event",
   "task_uuid": "9198ce2f-7ca2-4d59-ba3d-ff385b34f91a",
   "field": "status",
-  "value": "verified",
-  "effective_at": "2026-10-28T12:00:00Z"
+  "value": "verified"
 }
 ```
 
@@ -36,7 +35,7 @@ optional modeling conventions.
 The runtime owns two storage columns:
 
 - `uuid` is the generated identity of the inserted entity;
-- `created_at` is the generated ingestion timestamp.
+- `created_at` is the generated immutable event timestamp.
 
 Resource schemas must not declare those names. `type` is the runtime-wide data
 type discriminator and is not stored as a user column.

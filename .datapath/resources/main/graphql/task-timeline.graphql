@@ -1,8 +1,8 @@
 query ProjectTaskTimeline {
-  main__tasks__task_timeline(order_by: [{hierarchy_sort_key: asc}, {effective_at: asc}]) {
+  main__tasks__task_timeline(order_by: [{hierarchy_sort_key: asc}, {created_at: asc}]) {
     uuid
     task_id
-    effective_at
+    created_at
     task_created_at
     creation_sort_key
     hierarchy_sort_key

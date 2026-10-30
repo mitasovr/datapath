@@ -28,6 +28,23 @@ fn todo_definition() -> DataTypeDefinition {
     }
 }
 
+fn todo_definition_with_legacy_timestamp() -> DataTypeDefinition {
+    let mut definition = todo_definition();
+    definition.schema = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "field", "value", "legacy_timestamp"],
+        "properties": {
+            "type": {"const": "todo_action"},
+            "task_uuid": {"type": ["string", "null"]},
+            "field": {"enum": ["title", "done"]},
+            "value": {"type": ["string", "null"]},
+            "legacy_timestamp": {"type": "string"}
+        }
+    });
+    definition
+}
+
 fn audit_definition() -> DataTypeDefinition {
     DataTypeDefinition {
         type_name: "audit_action".into(),
@@ -75,6 +92,74 @@ fn persists_one_valid_entity_with_system_fields() {
             .unwrap(),
         1
     );
+}
+
+#[test]
+fn removes_columns_no_longer_declared_without_copying_their_values() {
+    let root = TempDir::new().unwrap();
+    let legacy_runtime = FormRuntime::new_with_views(
+        root.path(),
+        vec![todo_definition_with_legacy_timestamp()],
+        vec![StorageViewDefinition {
+            resource_id: "todos".into(),
+            storage_path: "todos.sqlite".into(),
+            name: "current_todos".into(),
+            query: "select value, legacy_timestamp from todo_events".into(),
+        }],
+    )
+    .expect("legacy runtime initializes");
+    let persisted = legacy_runtime
+        .submit(json!({
+            "type": "todo_action",
+            "field": "title",
+            "value": "Preserve me",
+            "legacy_timestamp": "2000-01-01T00:00:00Z"
+        }))
+        .expect("legacy record persists");
+    let created_at = persisted["created_at"].as_str().unwrap().to_owned();
+    drop(legacy_runtime);
+
+    let runtime = FormRuntime::new_with_views(
+        root.path(),
+        vec![todo_definition()],
+        vec![StorageViewDefinition {
+            resource_id: "todos".into(),
+            storage_path: "todos.sqlite".into(),
+            name: "current_todos".into(),
+            query: "select value, created_at from todo_events".into(),
+        }],
+    )
+    .expect("updated runtime replaces dependent views and removes undeclared columns");
+    let connection = database(&root, "todos", "todos.sqlite");
+    let columns = connection
+        .prepare("pragma table_info(todo_events)")
+        .unwrap()
+        .query_map([], |row| row.get::<_, String>(1))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(columns.len(), 5);
+    assert!(!columns.contains(&"legacy_timestamp".to_owned()));
+    for expected in ["uuid", "created_at", "task_uuid", "field", "value"] {
+        assert!(columns.contains(&expected.to_owned()));
+    }
+    let preserved = connection
+        .query_row("select value, created_at from todo_events", [], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .unwrap();
+    assert_eq!(preserved, ("Preserve me".to_owned(), created_at));
+    drop(connection);
+
+    let error = runtime
+        .submit(json!({
+            "type": "todo_action",
+            "field": "title",
+            "value": "Reject legacy input",
+            "legacy_timestamp": "2000-01-01T00:00:00Z"
+        }))
+        .unwrap_err();
+    assert_eq!(error.code(), "invalid_entity");
 }
 
 #[test]

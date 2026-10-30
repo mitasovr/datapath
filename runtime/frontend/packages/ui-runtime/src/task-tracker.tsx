@@ -32,7 +32,7 @@ export type TaskStatus = typeof TASK_STATUSES[number];
 export interface TaskTimelineRecord {
   uuid: string;
   task_id: string;
-  effective_at: string;
+  created_at: string;
   task_created_at: string;
   hierarchy_sort_key: string;
   title: string;
@@ -88,6 +88,7 @@ export interface TaskTrackerRow {
   activityAt: number;
   counts: Partial<Record<TaskStatus, number>>;
   events: TimelineEvent[];
+  ownStatusSpan?: [number, number];
   timeline: LeafTimeline | ParentTimeline;
 }
 
@@ -282,7 +283,7 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
     histories.set(record.uuid, history);
   }
   for (const history of histories.values()) {
-    history.sort((left, right) => timestamp(left.effective_at) - timestamp(right.effective_at));
+    history.sort((left, right) => timestamp(left.created_at) - timestamp(right.created_at));
   }
 
   const latest = [...histories.values()].map((history) => history.at(-1)!);
@@ -303,12 +304,15 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
     const statusChanges = history.filter((record, index) => (
       index === 0 || record.status !== history[index - 1]!.status
     ));
+    const ownStatusSpan: [number, number] | undefined = statusChanges.length >= 2
+      ? [timestamp(statusChanges[0]!.created_at), timestamp(statusChanges.at(-1)!.created_at)]
+      : undefined;
     const taskChildren = children.get(task.uuid) ?? [];
     const segments = taskChildren.length === 0
       ? statusChanges.slice(0, -1).map((record, index) => ({
           status: record.status,
-          start: timestamp(record.effective_at),
-          end: timestamp(statusChanges[index + 1]!.effective_at),
+          start: timestamp(record.created_at),
+          end: timestamp(statusChanges[index + 1]!.created_at),
         }))
       : [];
     rowsById.set(task.uuid, {
@@ -323,13 +327,14 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
       children: taskChildren,
       directChildCount: taskChildren.length,
       totalDescendantCount: 0,
-      activityAt: timestamp(ownChanges.at(-1)!.effective_at),
+      activityAt: timestamp(ownChanges.at(-1)!.created_at),
       counts: {},
       events: ownChanges.map((record) => ({
-        at: timestamp(record.effective_at),
+        at: timestamp(record.created_at),
         status: record.status,
         label: `${record.task_id} · ${record.status.replaceAll("_", " ")}`,
       })),
+      ownStatusSpan,
       timeline: taskChildren.length === 0 ? {
         kind: "leaf",
         start: segments[0]?.start,
@@ -368,6 +373,7 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
       const span = resolveParentSpan(rowsById.get(childId)!, nextVisiting);
       return span ? [span] : [];
     });
+    if (row.ownStatusSpan) spans.push(row.ownStatusSpan);
     if (spans.length === 0) return undefined;
     const start = Math.min(...spans.map((span) => span[0]));
     const end = Math.max(...spans.map((span) => span[1]));
@@ -377,7 +383,7 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
   };
   for (const row of rowsById.values()) resolveParentSpan(row);
 
-  const eventTimes = records.map((record) => timestamp(record.effective_at)).filter(Number.isFinite);
+  const eventTimes = records.map((record) => timestamp(record.created_at)).filter(Number.isFinite);
   const spanTimes = [...rowsById.values()].flatMap((row) => (
     row.timeline.start === undefined || row.timeline.end === undefined
       ? [] : [row.timeline.start, row.timeline.end]
@@ -818,15 +824,6 @@ export function TaskTracker({
                 }}
                 data-row-index={visibleIndex}
                 aria-current={cloudSelection.has(row.uuid) ? "true" : undefined}
-                aria-label={`Open details for ${row.taskId} ${row.title}`}
-                role="button"
-                tabIndex={0}
-                onClick={(event) => openTaskDetails(row.uuid, event.currentTarget)}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter" && event.key !== " ") return;
-                  event.preventDefault();
-                  openTaskDetails(row.uuid, event.currentTarget);
-                }}
                 key={row.uuid}
               >
                 <div className="dp-task-cell" style={{ paddingLeft: 12 + row.depth * 22 }}>
@@ -846,8 +843,24 @@ export function TaskTracker({
                       </svg>
                     </button>
                   ) : <span className="dp-tree-leaf">·</span>}
-                  <strong>{row.taskId}</strong>
-                  <span className="dp-task-title" title={row.title}>{row.title}</span>
+                  <button
+                    type="button"
+                    className="dp-task-id"
+                    aria-label={`Select ${row.taskId} ${row.title}`}
+                    aria-pressed={cloudSelection.has(row.uuid)}
+                    onClick={() => toggleCloudTask(row.uuid)}
+                  >
+                    {row.taskId}
+                  </button>
+                  <button
+                    type="button"
+                    className="dp-task-title"
+                    aria-label={`Open details for ${row.taskId} ${row.title}`}
+                    title={row.title}
+                    onClick={(event) => openTaskDetails(row.uuid, event.currentTarget)}
+                  >
+                    {row.title}
+                  </button>
                 </div>
                 <div className="dp-status-cell" title={STATUS_LABELS[row.status]}><span className={`dp-status-dot status-${row.status}`} /></div>
                 <div className="dp-subtree-cell">
@@ -894,7 +907,7 @@ export function TaskTracker({
                       <span
                         className="dp-parent-bar"
                         tabIndex={0}
-                        data-tooltip={`${row.taskId} · ${row.title}\nChild span · ${formatTimelineDate(row.timeline.start)} – ${formatTimelineDate(row.timeline.end)}`}
+                        data-tooltip={`${row.taskId} · ${row.title}\nTask and child span · ${formatTimelineDate(row.timeline.start)} – ${formatTimelineDate(row.timeline.end)}`}
                         onPointerEnter={(event) => showFloatingTooltip(event.currentTarget, event.currentTarget.dataset.tooltip ?? "")}
                         onPointerLeave={hideFloatingTooltip}
                         onFocus={(event) => {
