@@ -237,8 +237,9 @@ def validate_resource(resource: Path, report: Report):
         reject_unknown(value, {"version", "id", "renderer", "title", "data", "spec"}, path, report, "visualization")
         if value.get("version") != 1 or value.get("id") != visualization_id:
             report.error("DP012", path, "Visualization version or id does not match its manifest entry.")
-        if value.get("renderer") != "vega-lite":
-            report.error("DP013", path, "Only the vega-lite renderer is supported in MVP 1.")
+        renderer = value.get("renderer")
+        if renderer not in {"vega-lite", "task-tracker"}:
+            report.error("DP013", path, "Renderer must be vega-lite or task-tracker.")
         data = value.get("data")
         if not isinstance(data, dict) or data.get("source") != "graphql":
             report.error("DP014", path, "Visualization data must declare the graphql source.")
@@ -248,7 +249,7 @@ def validate_resource(resource: Path, report: Report):
         spec_path = resolve_inside(path.parent, spec.get("$file") if isinstance(spec, dict) else None, report, path)
         if spec_path:
             spec_value = read_json(spec_path, report)
-            if isinstance(spec_value, dict) and "data" in spec_value:
+            if renderer == "vega-lite" and isinstance(spec_value, dict) and "data" in spec_value:
                 report.error(
                     "DP016", spec_path, "Vega-Lite data must be supplied by the runtime, not embedded in the spec.",
                 )

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "project_gantt",
-  "renderer": "vega-lite",
+  "renderer": "task-tracker",
   "title": "Datapath project Gantt",
   "data": {
     "source": "graphql",
@@ -9,5 +9,5 @@
     "endpoint": "/graphql",
     "resultPath": ["data", "main__tasks__task_timeline"]
   },
-  "spec": {"$file": "project-gantt.vl.json"}
+  "spec": {"$file": "project-gantt.task-tracker.json"}
 }
