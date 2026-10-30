@@ -6,7 +6,7 @@ import React, {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
 } from "react";
 
@@ -77,6 +77,7 @@ export interface TaskTrackerRow {
   uuid: string;
   taskId: string;
   title: string;
+  description: string | null;
   parentUuid: string | null;
   depth: number;
   rowIndex: number;
@@ -314,6 +315,7 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
       uuid: task.uuid,
       taskId: task.task_id,
       title: task.title,
+      description: task.description,
       parentUuid: task.related_uuid && histories.has(task.related_uuid) ? task.related_uuid : null,
       depth: Number(task.relationship_depth) || 0,
       rowIndex,
@@ -451,6 +453,7 @@ export function TaskTracker({
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [statuses, setStatuses] = useState<Set<TaskStatus>>(() => new Set(TASK_STATUSES));
   const [cloudSelection, setCloudSelection] = useState<Set<string>>(() => new Set());
+  const [detailTaskUuid, setDetailTaskUuid] = useState<string | null>(null);
   const [cloudPlacements, setCloudPlacements] = useState<TaskCloudPlacement[]>([]);
   const headerScroll = useRef<HTMLDivElement>(null);
   const timelineScroll = useRef<HTMLDivElement>(null);
@@ -459,6 +462,8 @@ export function TaskTracker({
   const cloudElement = useRef<HTMLDivElement>(null);
   const floatingTooltip = useRef<HTMLDivElement>(null);
   const currentTimeLine = useRef<HTMLSpanElement>(null);
+  const detailCloseButton = useRef<HTMLButtonElement>(null);
+  const detailTrigger = useRef<HTMLElement | null>(null);
   const cloudButtons = useRef(new Map<string, HTMLButtonElement>());
   const previousCloudPositions = useRef(new Map<string, { x: number; y: number }>());
   const drag = useRef<{ startX: number; startWidth: number } | undefined>(undefined);
@@ -518,6 +523,9 @@ export function TaskTracker({
   }, [cloudVisible, model.rows, statuses]);
 
   const rows = model.rows.filter((row) => statusVisible.has(row.uuid) && !isDescendantOfCollapsed(row));
+  const detailTask = detailTaskUuid
+    ? model.rows.find((row) => row.uuid === detailTaskUuid) ?? null
+    : null;
   const range = Math.max(1, model.end - model.start);
   const dayCount = Math.max(1, Math.round(range / 86_400_000));
   const effectiveDayWidth = Math.max(timelineDayWidth, 840 / dayCount);
@@ -580,6 +588,21 @@ export function TaskTracker({
     return () => observer.disconnect();
   }, [taskWidth, timelineWidth]);
 
+  useEffect(() => {
+    if (!detailTaskUuid) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    detailCloseButton.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeTaskDetails();
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [detailTaskUuid]);
+
   useLayoutEffect(() => {
     const container = cloudElement.current;
     if (!container) return;
@@ -635,6 +658,17 @@ export function TaskTracker({
     });
   }
 
+  function openTaskDetails(uuid: string, trigger: HTMLElement) {
+    detailTrigger.current = trigger;
+    hideFloatingTooltip();
+    setDetailTaskUuid(uuid);
+  }
+
+  function closeTaskDetails() {
+    setDetailTaskUuid(null);
+    window.requestAnimationFrame(() => detailTrigger.current?.focus());
+  }
+
   function showFloatingTooltip(target: HTMLElement, content: string) {
     const tooltip = floatingTooltip.current;
     if (!tooltip) return;
@@ -678,7 +712,7 @@ export function TaskTracker({
     setTaskWidth(clamp(drag.current.startWidth + event.clientX - drag.current.startX, 180, 620));
   }
 
-  function resizeWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+  function resizeWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     setTaskWidth((current) => clamp(current + (event.key === "ArrowRight" ? 16 : -16), 180, 620));
@@ -784,6 +818,15 @@ export function TaskTracker({
                 }}
                 data-row-index={visibleIndex}
                 aria-current={cloudSelection.has(row.uuid) ? "true" : undefined}
+                aria-label={`Open details for ${row.taskId} ${row.title}`}
+                role="button"
+                tabIndex={0}
+                onClick={(event) => openTaskDetails(row.uuid, event.currentTarget)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  openTaskDetails(row.uuid, event.currentTarget);
+                }}
                 key={row.uuid}
               >
                 <div className="dp-task-cell" style={{ paddingLeft: 12 + row.depth * 22 }}>
@@ -792,7 +835,11 @@ export function TaskTracker({
                       className={`dp-tree-toggle${collapsed.has(row.uuid) ? "" : " is-expanded"}`}
                       type="button"
                       aria-label={`${collapsed.has(row.uuid) ? "Expand" : "Collapse"} ${row.title}`}
-                      onClick={() => toggleCollapsed(row.uuid)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggleCollapsed(row.uuid);
+                      }}
+                      onKeyDown={(event) => event.stopPropagation()}
                     >
                       <svg data-testid="tree-chevron" viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M5 3.5 9.5 8 5 12.5" />
@@ -906,6 +953,45 @@ export function TaskTracker({
           </div>
         </div>
       </div>
+
+      {detailTask ? (
+        <div
+          className="dp-task-detail-backdrop"
+          data-testid="task-detail-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeTaskDetails();
+          }}
+        >
+          <section
+            aria-label={`${detailTask.taskId} ${detailTask.title}`}
+            aria-modal="true"
+            className="dp-task-detail-dialog"
+            role="dialog"
+          >
+            <header>
+              <div>
+                <small>{detailTask.taskId}</small>
+                <h2>{detailTask.title}</h2>
+              </div>
+              <button
+                aria-label="Close task details"
+                onClick={closeTaskDetails}
+                ref={detailCloseButton}
+                type="button"
+              >
+                ×
+              </button>
+            </header>
+            <div className="dp-task-detail-status">
+              <span className={`dp-status-dot status-${detailTask.status}`} />
+              {STATUS_LABELS[detailTask.status]}
+            </div>
+            <div className="dp-task-detail-description">
+              {detailTask.description?.trim() || "No description provided."}
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       <div
         aria-hidden="true"
