@@ -239,7 +239,7 @@ describe("TaskTracker split pane", () => {
   test("renders the recent task cloud, descendant totals, and centered SVG chevrons", () => {
     render(<TaskTracker records={records} />);
     expect(screen.getByTestId("task-cloud")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /DP-LEAF2 Durable state/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "DP-LEAF2 Durable state", exact: true })).toBeTruthy();
 
     const rootRow = screen.getAllByTestId("tree-row")[0]!;
     expect(rootRow.querySelector(".dp-subtree-cell")?.textContent?.replaceAll(" ", "")).toBe("1/1/2/3");
@@ -327,6 +327,37 @@ describe("TaskTracker split pane", () => {
     expect(screen.getAllByTestId("tree-row").map((row) => row.getAttribute("data-task-id"))).toEqual([
       "DP-ROOT1", "DP-LEAF1", "DP-BRAN1", "DP-LEAF2",
     ]);
+  });
+
+  test("opens full task details from a tree row without hijacking the chevron", () => {
+    const describedRecords = records.map((record) => record.uuid === "leaf-a" ? {
+      ...record,
+      description: "Investigate the projection model.\nPreserve every ancestor.",
+    } : record);
+    render(<TaskTracker records={describedRecords} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse Release with a deliberately long title" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Expand Release with a deliberately long title" }));
+
+    const row = document.querySelector('[data-testid="tree-row"][data-task-id="DP-LEAF1"]') as HTMLElement;
+    fireEvent.click(row);
+    const dialog = screen.getByRole("dialog", { name: "DP-LEAF1 Selection model" });
+    expect(dialog.textContent).toContain("Investigate the projection model.");
+    expect(dialog.textContent).toContain("Preserve every ancestor.");
+    expect(dialog.textContent).toContain("Verified");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("shows a fallback when the selected task has no description", () => {
+    render(<TaskTracker records={records} />);
+    const row = document.querySelector('[data-testid="tree-row"][data-task-id="DP-LEAF2"]') as HTMLElement;
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(screen.getByRole("dialog", { name: "DP-LEAF2 Durable state" }).textContent)
+      .toContain("No description provided.");
+    fireEvent.click(screen.getByRole("button", { name: "Close task details" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("provides rich hover content for tree rows, bars, and events", () => {
