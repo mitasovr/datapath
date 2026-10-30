@@ -12,7 +12,21 @@
       "format": "uuid",
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
     },
-    "field": {"enum": ["original_name", "media_type", "status", "error"]},
+    "field": {
+      "enum": [
+        "original_name",
+        "media_type",
+        "stored_path",
+        "byte_size",
+        "content_sha256",
+        "adoption_key",
+        "source_kind",
+        "status",
+        "error_code",
+        "error_message",
+        "retry_count"
+      ]
+    },
     "value": {"type": ["string", "null"]}
   },
   "oneOf": [
@@ -30,14 +44,69 @@
     },
     {
       "properties": {
-        "field": {"const": "status"},
-        "value": {"enum": ["queued", "processing", "completed", "failed"]}
+        "field": {"const": "stored_path"},
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+        }
       }
     },
     {
       "properties": {
-        "field": {"const": "error"},
-        "value": {"type": ["string", "null"]}
+        "field": {"const": "byte_size"},
+        "value": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "content_sha256"},
+        "value": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "adoption_key"},
+        "value": {"type": "string", "minLength": 1, "maxLength": 500}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "source_kind"},
+        "value": {
+          "enum": [
+            "share_extension",
+            "document_picker",
+            "photo_library",
+            "camera",
+            "app_inbox"
+          ]
+        }
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "status"},
+        "value": {"enum": ["received", "queued", "processing", "completed", "failed"]}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "error_code"},
+        "value": {"type": ["string", "null"], "minLength": 1, "maxLength": 200}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "error_message"},
+        "value": {"type": ["string", "null"], "minLength": 1, "maxLength": 10000}
+      }
+    },
+    {
+      "properties": {
+        "field": {"const": "retry_count"},
+        "value": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
       }
     }
   ]

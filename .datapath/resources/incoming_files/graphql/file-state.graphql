@@ -3,8 +3,15 @@ query FileState {
     file_uuid
     original_name
     media_type
+    stored_path
+    byte_size
+    content_sha256
+    adoption_key
+    source_kind
     status
-    error
+    error_code
+    error_message
+    retry_count
     created_at
     updated_at
   }
