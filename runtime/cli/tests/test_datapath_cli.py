@@ -104,6 +104,51 @@ class DatapathCliTest(unittest.TestCase):
                 self.assertIn("4329", command)
                 self.assertIn("restart", output)
 
+    def test_runtime_status_accepts_json_without_invoking_a_mutating_command(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(datapath.subprocess, "run") as run:
+                run.return_value.returncode = 0
+                self.invoke(
+                    "status", "--json", "--instance", "test",
+                    data_home=root / "state",
+                )
+
+            command = run.call_args.args[0]
+            self.assertIn("status", command)
+            self.assertIn("--json", command)
+            self.assertNotIn("start", command)
+            self.assertNotIn("restart", command)
+            self.assertNotIn("stop", command)
+
+    def test_runtime_status_discovers_the_only_running_instance(self):
+        compose = unittest.mock.MagicMock()
+        compose.returncode = 0
+        compose.stdout = json.dumps([
+            {
+                "Name": "datapath-datapath-planning",
+                "Status": "running(6)",
+            }
+        ])
+
+        with patch.object(datapath.subprocess, "run", return_value=compose):
+            instance = datapath.discover_running_instance()
+
+        self.assertEqual(instance, "datapath-planning")
+
+    def test_runtime_status_does_not_guess_between_multiple_running_instances(self):
+        compose = unittest.mock.MagicMock()
+        compose.returncode = 0
+        compose.stdout = json.dumps([
+            {"Name": "datapath-alpha", "Status": "running(6)"},
+            {"Name": "datapath-beta", "Status": "running(6)"},
+        ])
+
+        with patch.object(datapath.subprocess, "run", return_value=compose):
+            instance = datapath.discover_running_instance()
+
+        self.assertIsNone(instance)
+
     def test_init_creates_a_valid_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

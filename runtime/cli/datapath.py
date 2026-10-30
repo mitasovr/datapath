@@ -376,6 +376,36 @@ def configured_port(state: Path):
     return "3281"
 
 
+def discover_running_instance():
+    try:
+        result = subprocess.run(
+            ["docker", "compose", "ls", "--format", "json"],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if result.returncode:
+        return None
+    try:
+        payload = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(payload, list):
+        return None
+    prefix = "datapath-"
+    instances = [
+        item["Name"][len(prefix):]
+        for item in payload
+        if isinstance(item, dict)
+        and isinstance(item.get("Name"), str)
+        and item["Name"].startswith(prefix)
+        and str(item.get("Status", "")).startswith("running")
+    ]
+    return instances[0] if len(instances) == 1 else None
+
+
 def source_status(source):
     project = Path(source["path"])
     report = validate_project(project)
@@ -490,7 +520,9 @@ def main():
     for command in ("start", "restart", "stop", "status"):
         runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
         runtime_parser.add_argument("--project", type=Path)
-        runtime_parser.add_argument("--instance", default="local")
+        runtime_parser.add_argument("--instance", default=None if command == "status" else "local")
+        if command == "status":
+            runtime_parser.add_argument("--json", action="store_true", dest="json_output")
     logs_parser = commands.add_parser("logs", help="Show runtime service logs")
     logs_parser.add_argument("service", nargs="?", choices=["steampipe", "connector", "engine", "gateway"])
     logs_parser.add_argument("--follow", action="store_true")
@@ -518,6 +550,8 @@ def main():
         return
 
     manage = RUNTIME / "data/scripts/manage.py"
+    if args.command == "status" and args.instance is None:
+        args.instance = discover_running_instance() or "local"
     state = instance_state(getattr(args, "instance", "local"))
     if args.command == "config":
         if args.config_command == "get":
@@ -545,14 +579,22 @@ def main():
     if args.command in {"stop", "status"}:
         if args.command == "stop":
             stop_source_watcher(state, args.instance)
-        run_checked([
+        command = [
             sys.executable, str(manage), args.command,
             "--project", str(project), "--state", str(state),
             "--instance", args.instance,
-        ])
+        ]
+        if args.command == "status" and args.json_output:
+            command.append("--json")
         if args.command == "status":
-            status = "running" if watcher_pid(state) else "stopped"
-            print(f"Source watcher: {status}")
+            result = subprocess.run(command)
+            if not args.json_output:
+                status = "running" if watcher_pid(state) else "stopped"
+                print(f"Source watcher: {status}")
+            if result.returncode:
+                raise SystemExit(result.returncode)
+            return
+        run_checked(command)
         return
     if args.command in {"start", "restart"}:
         environment = os.environ.copy()

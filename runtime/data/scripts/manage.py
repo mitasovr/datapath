@@ -11,12 +11,22 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parents[1]
 LOCAL_IMAGE_SERVICES = ["steampipe", "form-api", "sqlite-connector", "gateway"]
+EXPECTED_RUNTIME_SERVICES = [
+    "steampipe",
+    "connector",
+    "engine",
+    "form-api",
+    "sqlite-connector",
+    "gateway",
+]
+STATUS_EXIT_CODES = {"running": 0, "degraded": 1, "unknown": 2, "stopped": 3}
 
 
 def run(command, *, capture=False, environment=None):
@@ -90,6 +100,181 @@ def runtime_context(state, instance):
     environment = os.environ.copy()
     environment["DATAPATH_STATE_DIR"] = str(state)
     return env_file, environment, compose_command(env_file, instance)
+
+
+def observe_compose(compose, environment):
+    try:
+        result = subprocess.run(
+            compose + ["ps", "--format", "json"],
+            cwd=RUNTIME,
+            text=True,
+            capture_output=True,
+            env=environment,
+            check=False,
+        )
+    except OSError as error:
+        return {"available": False, "services": [], "diagnostic": str(error)}
+    if result.returncode:
+        diagnostic = (result.stderr or result.stdout or "Docker Compose status failed").strip()
+        return {"available": False, "services": [], "diagnostic": diagnostic}
+    output = result.stdout.strip()
+    try:
+        if not output:
+            payload = []
+        else:
+            try:
+                payload = json.loads(output)
+            except json.JSONDecodeError:
+                payload = [json.loads(line) for line in output.splitlines() if line.strip()]
+        if isinstance(payload, dict):
+            payload = [payload]
+        if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+            raise ValueError("expected JSON service objects")
+    except (json.JSONDecodeError, ValueError) as error:
+        return {
+            "available": False,
+            "services": [],
+            "diagnostic": f"Docker Compose returned invalid JSON: {error}",
+        }
+    services = [
+        {
+            "service": str(item.get("Service", "")),
+            "state": str(item.get("State", "")).lower(),
+            "health": str(item.get("Health", "")).lower(),
+        }
+        for item in payload
+        if item.get("Service")
+    ]
+    return {"available": True, "services": services, "diagnostic": None}
+
+
+def probe_gateway(endpoint, timeout=2):
+    request = Request(
+        endpoint.rstrip("/") + "/graphql",
+        data=json.dumps({"query": "query { __typename }"}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            body = response.read()
+    except HTTPError as error:
+        return {
+            "reachable": True,
+            "healthy": False,
+            "diagnostic": f"GraphQL health check returned HTTP {error.code}",
+        }
+    except TimeoutError:
+        return {
+            "reachable": None,
+            "healthy": None,
+            "diagnostic": "GraphQL health check timed out",
+        }
+    except URLError as error:
+        if isinstance(error.reason, (TimeoutError, socket.timeout)):
+            return {
+                "reachable": None,
+                "healthy": None,
+                "diagnostic": "GraphQL health check timed out",
+            }
+        return {
+            "reachable": False,
+            "healthy": False,
+            "diagnostic": f"GraphQL endpoint is unreachable: {error.reason}",
+        }
+    except OSError as error:
+        return {
+            "reachable": False,
+            "healthy": False,
+            "diagnostic": f"GraphQL endpoint is unreachable: {error}",
+        }
+    try:
+        payload = json.loads(body)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        return {
+            "reachable": True,
+            "healthy": False,
+            "diagnostic": f"GraphQL health response contains invalid JSON: {error}",
+        }
+    typename = payload.get("data", {}).get("__typename") if isinstance(payload, dict) else None
+    has_errors = payload.get("errors") if isinstance(payload, dict) else True
+    if has_errors:
+        return {"reachable": True, "healthy": False, "diagnostic": "GraphQL health check returned errors"}
+    if not typename:
+        return {
+            "reachable": True,
+            "healthy": False,
+            "diagnostic": "GraphQL health response is missing data.__typename",
+        }
+    return {"reachable": True, "healthy": True, "diagnostic": None}
+
+
+def classify_runtime_status(instance, endpoint, compose, gateway):
+    services = compose["services"]
+    observed = {service["service"]: service for service in services}
+    missing = [service for service in EXPECTED_RUNTIME_SERVICES if service not in observed]
+    unhealthy = [
+        service["service"]
+        for service in services
+        if service["service"] in EXPECTED_RUNTIME_SERVICES
+        and (service["state"] != "running" or service["health"] in {"starting", "unhealthy"})
+    ]
+    diagnostics = []
+    if compose.get("diagnostic"):
+        diagnostics.append(compose["diagnostic"])
+    if gateway.get("diagnostic"):
+        diagnostics.append(gateway["diagnostic"])
+    if compose["available"] and missing:
+        diagnostics.append("Missing runtime services: " + ", ".join(missing))
+    if unhealthy:
+        diagnostics.append("Unhealthy runtime services: " + ", ".join(unhealthy))
+
+    compose_healthy = compose["available"] and not missing and not unhealthy
+    if gateway["healthy"] is True and compose_healthy:
+        state = "running"
+    elif gateway["reachable"] is True:
+        state = "degraded"
+    elif gateway["reachable"] is False and compose["available"] and not services:
+        state = "stopped"
+    elif gateway["reachable"] is None and not compose["available"]:
+        state = "unknown"
+    elif compose_healthy or services:
+        state = "degraded"
+    else:
+        state = "unknown"
+
+    recommended_action = {"running": "none", "stopped": "start"}.get(state, "investigate")
+    return {
+        "instance": instance,
+        "state": state,
+        "endpoint": endpoint,
+        "endpoint_reachable": gateway["reachable"],
+        "endpoint_healthy": gateway["healthy"],
+        "services": services,
+        "docker_available": compose["available"],
+        "diagnostics": diagnostics,
+        "recommended_action": recommended_action,
+    }
+
+
+def status_exit_code(report):
+    return STATUS_EXIT_CODES[report["state"]]
+
+
+def print_runtime_status(report, json_output=False):
+    if json_output:
+        print(json.dumps(report, indent=2))
+        return
+    print(f"Instance: {report['instance']}")
+    print(f"State: {report['state']}")
+    print(f"Endpoint: {report['endpoint']}")
+    reachable = report["endpoint_reachable"]
+    print("Endpoint reachable: " + ("unknown" if reachable is None else str(reachable).lower()))
+    for service in report["services"]:
+        health = f", health={service['health']}" if service["health"] else ""
+        print(f"Service {service['service']}: state={service['state']}{health}")
+    for diagnostic in report["diagnostics"]:
+        print(f"Diagnostic: {diagnostic}")
+    print(f"Recommended action: {report['recommended_action']}")
 
 
 def compile_resources(projects: list[Path], compiled: Path):
@@ -296,9 +481,30 @@ def main():
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)
+    parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
     projects = [project.resolve() for project in (args.project or [REPOSITORY / "examples/ui-vega/.datapath"])]
     state = args.state.resolve()
+
+    if args.action == "status":
+        env_file = state / "runtime.env"
+        if env_file.exists():
+            environment = os.environ.copy()
+            environment["DATAPATH_STATE_DIR"] = str(state)
+            compose = observe_compose(compose_command(env_file, args.instance), environment)
+            port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
+        else:
+            compose = {
+                "available": True,
+                "services": [],
+                "diagnostic": "Instance has no runtime environment",
+            }
+            port = "3281"
+        endpoint = f"http://127.0.0.1:{port}"
+        report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint))
+        print_runtime_status(report, args.json_output)
+        raise SystemExit(status_exit_code(report))
+
     env_file, environment, compose = runtime_context(state, args.instance)
 
     if args.action == "config-port":
@@ -311,11 +517,6 @@ def main():
     if args.action == "stop":
         run(compose + ["stop"], environment=environment)
         print("Datapath data runtime stopped.")
-        return
-    if args.action == "status":
-        run(compose + ["ps"], environment=environment)
-        port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
-        print(f"Endpoint: http://127.0.0.1:{port}")
         return
     if args.action == "logs":
         if args.tail < 0:

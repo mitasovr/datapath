@@ -24,6 +24,15 @@ class RepositoryPolicyTest(unittest.TestCase):
                 self.assertIn("make the tests pass", normalized)
                 self.assertIn("regression", normalized)
 
+    def test_runtime_operations_require_authoritative_cli_status(self) -> None:
+        contents = (REPOSITORY_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+
+        self.assertIn("`datapath status`", contents)
+        self.assertIn("`unknown`", contents)
+        self.assertIn("`degraded`", contents)
+        self.assertIn("Do not run `datapath start`", contents)
+        self.assertIn("already reachable", contents)
+
 
 if __name__ == "__main__":
     unittest.main()
