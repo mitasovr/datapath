@@ -21,9 +21,9 @@ container_uuid -> record_uuid -> field -> value
 
 Each change appends a complete entity. It does not update or remove an earlier
 event. The event's runtime-owned `uuid` identifies that particular change, and
-`created_at` records when the runtime ingested it. A resource may add an
-`effective_at` property when source chronology must be distinct from ingestion
-chronology.
+`created_at` is its immutable journal timestamp. Clients cannot supply an
+alternate chronology; delayed, backfilled, offline, and future-dated events are
+outside this convention.
 
 ## Task tracker example
 

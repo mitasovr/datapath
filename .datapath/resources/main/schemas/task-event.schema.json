@@ -4,13 +4,12 @@
   "title": "Project task event",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "field", "value", "effective_at"],
+  "required": ["type", "field", "value"],
   "properties": {
     "type": {"const": "project_task_event"},
     "task_uuid": {"type": "string", "format": "uuid"},
     "field": {"enum": ["title", "related_uuid", "status", "planned_start", "planned_end", "description", "source", "deleted"]},
-    "value": {"type": ["string", "null"]},
-    "effective_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?Z$"}
+    "value": {"type": ["string", "null"]}
   },
   "oneOf": [
     {

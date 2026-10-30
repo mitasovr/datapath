@@ -19,7 +19,7 @@
                 "fields": {
                   "uuid": {"type": {"type": "named", "name": "text"}},
                   "task_id": {"type": {"type": "named", "name": "text"}},
-                  "effective_at": {"type": {"type": "named", "name": "text"}},
+                  "created_at": {"type": {"type": "named", "name": "text"}},
                   "task_created_at": {"type": {"type": "named", "name": "text"}},
                   "creation_sort_key": {"type": {"type": "named", "name": "text"}},
                   "hierarchy_sort_key": {"type": {"type": "named", "name": "text"}},
@@ -55,7 +55,7 @@
       "definition": {
         "name": "task_timeline",
         "fields": [
-          {"name": "uuid", "type": "String!"}, {"name": "task_id", "type": "String!"}, {"name": "effective_at", "type": "String!"},
+          {"name": "uuid", "type": "String!"}, {"name": "task_id", "type": "String!"}, {"name": "created_at", "type": "String!"},
           {"name": "task_created_at", "type": "String!"}, {"name": "creation_sort_key", "type": "String!"},
           {"name": "hierarchy_sort_key", "type": "String!"},
           {"name": "title", "type": "String!"}, {"name": "display_title", "type": "String!"},
@@ -74,7 +74,7 @@
           "dataConnectorObjectType": "task_timeline",
           "fieldMapping": {
             "uuid": {"column": {"name": "uuid"}}, "task_id": {"column": {"name": "task_id"}},
-            "effective_at": {"column": {"name": "effective_at"}}, "task_created_at": {"column": {"name": "task_created_at"}},
+            "created_at": {"column": {"name": "created_at"}}, "task_created_at": {"column": {"name": "task_created_at"}},
             "creation_sort_key": {"column": {"name": "creation_sort_key"}},
             "hierarchy_sort_key": {"column": {"name": "hierarchy_sort_key"}},
             "title": {"column": {"name": "title"}}, "display_title": {"column": {"name": "display_title"}},
@@ -101,7 +101,7 @@
         "orderableFields": [
           {"fieldName": "creation_sort_key", "orderByDirections": {"enableAll": true}},
           {"fieldName": "hierarchy_sort_key", "orderByDirections": {"enableAll": true}},
-          {"fieldName": "effective_at", "orderByDirections": {"enableAll": true}}
+          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}}
         ],
         "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "task_timeline"}, "orderByExpressionType": "ProjectTaskTimelineOrderBy"}
       }
@@ -112,7 +112,7 @@
       "definition": {
         "typeName": "task_timeline",
         "permissions": [{"role": "reader", "output": {"allowedFields": [
-          "uuid", "task_id", "effective_at", "task_created_at", "creation_sort_key", "hierarchy_sort_key", "title", "display_title", "related_uuid",
+          "uuid", "task_id", "created_at", "task_created_at", "creation_sort_key", "hierarchy_sort_key", "title", "display_title", "related_uuid",
           "relationship_depth", "relationship_path", "has_children", "status",
           "planned_start", "planned_end", "description", "source", "status_first_at", "timeline_start_at", "timeline_end_at"
         ]}}]

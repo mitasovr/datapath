@@ -44,7 +44,7 @@ function event(
     display_title: title,
     related_uuid: relatedUuid,
     status,
-    effective_at: effectiveAt,
+    created_at: effectiveAt,
     task_created_at: "2026-10-23T08:00:00Z",
     hierarchy_sort_key: hierarchySortKey,
     relationship_depth: String(hierarchySortKey.split("/").length - 1),
@@ -70,7 +70,7 @@ describe("task tracker model", () => {
     });
     expect(model.rows.find((row) => row.uuid === "root")?.timeline).toMatchObject({
       kind: "parent",
-      start: Date.parse("2026-10-24T10:00:00Z"),
+      start: Date.parse("2026-10-24T08:00:00Z"),
       end: Date.parse("2026-10-29T10:00:00Z"),
     });
     expect(model.rows.find((row) => row.uuid === "root")).toMatchObject({
@@ -89,6 +89,15 @@ describe("task tracker model", () => {
     });
     expect(model.start % 86_400_000).toBe(0);
     expect(model.end % 86_400_000).toBe(0);
+  });
+
+  test("keeps a parent child-only span when it has fewer than two own status transitions", () => {
+    const branch = buildTaskTrackerModel(records).rows.find((row) => row.uuid === "branch");
+    expect(branch?.timeline).toMatchObject({
+      kind: "parent",
+      start: Date.parse("2026-10-27T12:00:00Z"),
+      end: Date.parse("2026-10-28T12:00:00Z"),
+    });
   });
 
   test("projects selected tasks to their ancestors and complete subtrees", () => {
@@ -329,7 +338,7 @@ describe("TaskTracker split pane", () => {
     ]);
   });
 
-  test("opens full task details from a tree row without hijacking the chevron", () => {
+  test("opens full task details only from the title without changing selection", () => {
     const describedRecords = records.map((record) => record.uuid === "leaf-a" ? {
       ...record,
       description: "Investigate the projection model.\nPreserve every ancestor.",
@@ -340,24 +349,39 @@ describe("TaskTracker split pane", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Expand Release with a deliberately long title" }));
 
-    const row = document.querySelector('[data-testid="tree-row"][data-task-id="DP-LEAF1"]') as HTMLElement;
-    fireEvent.click(row);
+    fireEvent.click(screen.getByRole("button", { name: "Open details for DP-LEAF1 Selection model" }));
     const dialog = screen.getByRole("dialog", { name: "DP-LEAF1 Selection model" });
     expect(dialog.textContent).toContain("Investigate the projection model.");
     expect(dialog.textContent).toContain("Preserve every ancestor.");
     expect(dialog.textContent).toContain("Verified");
+    expect(screen.getByRole("button", { name: "Clear selection" }).hasAttribute("disabled")).toBe(true);
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("shows a fallback when the selected task has no description", () => {
     render(<TaskTracker records={records} />);
-    const row = document.querySelector('[data-testid="tree-row"][data-task-id="DP-LEAF2"]') as HTMLElement;
-    fireEvent.keyDown(row, { key: "Enter" });
+    const title = screen.getByRole("button", { name: "Open details for DP-LEAF2 Durable state" });
+    fireEvent.click(title);
     expect(screen.getByRole("dialog", { name: "DP-LEAF2 Durable state" }).textContent)
       .toContain("No description provided.");
     fireEvent.click(screen.getByRole("button", { name: "Close task details" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("toggles cloud-equivalent selection from a task ID without opening details", () => {
+    render(<TaskTracker records={records} />);
+    const taskId = screen.getByRole("button", { name: "Select DP-BRAN1 Execution engine" });
+
+    fireEvent.click(taskId);
+    expect(taskId.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getAllByTestId("tree-row").map((row) => row.getAttribute("data-task-id"))).toEqual([
+      "DP-ROOT1", "DP-BRAN1", "DP-LEAF2",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Select DP-BRAN1 Execution engine" }));
+    expect(screen.getAllByTestId("tree-row")).toHaveLength(4);
   });
 
   test("provides rich hover content for tree rows, bars, and events", () => {
@@ -373,7 +397,7 @@ describe("TaskTracker split pane", () => {
 
     const rootTimeline = document.querySelector('[data-testid="timeline-row"][data-task-id="DP-ROOT1"]');
     expect(rootTimeline?.querySelector(".dp-parent-bar")?.getAttribute("data-tooltip")).toContain(
-      "DP-ROOT1 · Release with a deliberately long title\nChild span",
+      "DP-ROOT1 · Release with a deliberately long title\nTask and child span",
     );
     const leafTimeline = document.querySelector('[data-testid="timeline-row"][data-task-id="DP-LEAF1"]');
     expect(leafTimeline?.querySelector(".dp-status-segment")?.getAttribute("data-tooltip")).toContain(

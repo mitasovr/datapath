@@ -394,7 +394,7 @@ body,
   box-shadow: inset 3px 0 #2563eb;
 }
 
-.dp-tree-row.is-cloud-selected .dp-task-cell strong,
+.dp-tree-row.is-cloud-selected .dp-task-id,
 .dp-tree-row.is-cloud-selected .dp-task-title {
   color: #1d4ed8;
 }
@@ -405,7 +405,7 @@ body,
   box-shadow: inset 3px 0 #60a5fa;
 }
 
-.dp-tree-row.is-task-hovered .dp-task-cell strong,
+.dp-tree-row.is-task-hovered .dp-task-id,
 .dp-tree-row.is-task-hovered .dp-task-title {
   color: #1d4ed8;
 }
@@ -426,19 +426,30 @@ body,
   white-space: nowrap;
 }
 
-.dp-task-cell strong {
+.dp-task-id {
   flex: 0 0 auto;
+  padding: 0;
   color: #172554;
+  background: transparent;
+  border: 0;
   font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .dp-task-title {
+  display: block;
   min-width: 0;
+  padding: 0;
   overflow: hidden;
   color: #334155;
+  background: transparent;
+  border: 0;
   font-size: 12px;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .dp-tree-toggle {

@@ -242,6 +242,11 @@ impl FormRuntime {
         let mut prepared = HashMap::new();
         let mut storage = HashMap::<StorageKey, Connection>::new();
 
+        for view in &views {
+            validate_identifier(&view.resource_id, "resource")?;
+            validate_identifier(&view.name, "view")?;
+        }
+
         for definition in definitions {
             validate_identifier(&definition.type_name, "data type")?;
             validate_identifier(&definition.table, "table")?;
@@ -266,6 +271,13 @@ impl FormRuntime {
                     fs::create_dir_all(parent).map_err(storage_error)?;
                 }
                 let connection = Connection::open(&database_path).map_err(storage_error)?;
+                for view in views.iter().filter(|view| {
+                    view.resource_id == key.resource_id && view.storage_path == key.path
+                }) {
+                    connection
+                        .execute_batch(&format!("DROP VIEW IF EXISTS \"{}\"", view.name))
+                        .map_err(storage_error)?;
+                }
                 storage.insert(key.clone(), connection);
             }
             let columns = schema_columns(&definition.schema)?;
@@ -289,8 +301,6 @@ impl FormRuntime {
         }
 
         for view in views {
-            validate_identifier(&view.resource_id, "resource")?;
-            validate_identifier(&view.name, "view")?;
             let key = StorageKey {
                 resource_id: view.resource_id,
                 path: view.storage_path,
@@ -506,7 +516,29 @@ fn ensure_table(connection: &Connection, table: &str, columns: &[Column]) -> Res
             "CREATE TABLE IF NOT EXISTS \"{table}\" ({})",
             declarations.join(", ")
         ))
-        .map_err(storage_error)
+        .map_err(storage_error)?;
+
+    let expected = std::iter::once("uuid")
+        .chain(std::iter::once("created_at"))
+        .chain(columns.iter().map(|column| column.name.as_str()))
+        .collect::<HashSet<_>>();
+    let existing = connection
+        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
+        .map_err(storage_error)?
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(storage_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(storage_error)?;
+    for column in existing {
+        if expected.contains(column.as_str()) {
+            continue;
+        }
+        validate_identifier(&column, "stored column")?;
+        connection
+            .execute_batch(&format!("ALTER TABLE \"{table}\" DROP COLUMN \"{column}\""))
+            .map_err(storage_error)?;
+    }
+    Ok(())
 }
 
 fn insert_record(
