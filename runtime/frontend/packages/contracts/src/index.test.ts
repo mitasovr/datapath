@@ -39,4 +39,20 @@ describe("declaration contracts", () => {
       },
     })).toThrow();
   });
+
+  test("accepts the declarative task tracker renderer", () => {
+    const value = visualizationSchema.parse({
+      version: 1,
+      id: "project_gantt",
+      renderer: "task-tracker",
+      spec: { $file: "project-gantt.task-tracker.json" },
+      data: {
+        source: "graphql",
+        queryId: "task_timeline",
+        endpoint: "/graphql",
+        resultPath: ["data", "main__tasks__task_timeline"],
+      },
+    });
+    expect(value.renderer).toBe("task-tracker");
+  });
 });

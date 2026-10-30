@@ -22,7 +22,7 @@
   "properties": {
     "version": {"const": 1},
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-    "renderer": {"const": "vega-lite"},
+    "renderer": {"enum": ["vega-lite", "task-tracker"]},
     "title": {"type": "string"},
     "data": {"$ref": "#/$defs/graphqlData"},
     "spec": {

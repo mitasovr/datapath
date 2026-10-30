@@ -24,6 +24,7 @@ import type {
   CompiledVisualization,
   GraphqlDataSource,
 } from "@datapath/contracts";
+import { TaskTracker, type TaskTimelineRecord } from "./task-tracker.js";
 
 const tablePropsSchema = graphqlDataSourceSchema.extend({
   columns: z.array(
@@ -411,6 +412,32 @@ function VegaVisualization({
   );
 }
 
+function TaskTrackerVisualization({
+  visualization,
+  query,
+}: {
+  visualization: CompiledVisualization;
+  query: CompiledQuery;
+}) {
+  const { rows, error } = useGraphqlRows(visualization.data, query);
+  if (error) return <div className="dp-error" role="alert">{error}</div>;
+  if (!rows) return <div className="dp-status">Loading task tracker…</div>;
+  if (rows.length === 0) return <EmptyState props={{ message: "No tasks to display." }} />;
+  const spec = visualization.spec as {
+    rowHeight?: number;
+    initialTaskWidth?: number;
+    timelineDayWidth?: number;
+  };
+  return (
+    <TaskTracker
+      records={rows as unknown as TaskTimelineRecord[]}
+      rowHeight={spec.rowHeight}
+      initialTaskWidth={spec.initialTaskWidth}
+      timelineDayWidth={spec.timelineDayWidth}
+    />
+  );
+}
+
 function formatCell(value: unknown, format: TableProps["columns"][number]["format"]) {
   if (value === null || value === undefined) return "—";
   if (format === "datetime") return new Date(String(value)).toLocaleString();
@@ -769,7 +796,9 @@ function Visualization({ props }: { props: { visualizationId: string } }) {
       </div>
     );
   }
-  return <VegaVisualization visualization={visualization} query={query} />;
+  return visualization.renderer === "task-tracker"
+    ? <TaskTrackerVisualization visualization={visualization} query={query} />
+    : <VegaVisualization visualization={visualization} query={query} />;
 }
 
 const { registry } = defineRegistry(catalog, {

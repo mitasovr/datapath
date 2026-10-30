@@ -36,7 +36,7 @@ export const graphqlDataSourceSchema = z.object({
 export const visualizationSchema = z.object({
   version: z.literal(1),
   id: z.string().min(1),
-  renderer: z.literal("vega-lite"),
+  renderer: z.enum(["vega-lite", "task-tracker"]),
   title: z.string().optional(),
   spec: z.object({
     $file: z.string().min(1),

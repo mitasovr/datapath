@@ -57,6 +57,37 @@ class ValidationTest(unittest.TestCase):
 
             self.assertIn("DP024", [item.code for item in report.diagnostics])
 
+    def test_accepts_task_tracker_visualization_renderer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
+            index["visualizations"] = [{"id": "tracker", "file": "visualizations/tracker.json"}]
+            self.write_json(resource / "index.json", index)
+            query = resource / "graphql/tasks.graphql"
+            query.parent.mkdir(parents=True, exist_ok=True)
+            query.write_text("query Tasks { tasks { uuid } }")
+            self.write_json(resource / "visualizations/tracker.json", {
+                "version": 1,
+                "id": "tracker",
+                "renderer": "task-tracker",
+                "data": {
+                    "source": "graphql",
+                    "queryId": "tasks",
+                    "endpoint": "/graphql",
+                    "resultPath": ["data", "tasks"],
+                },
+                "spec": {"$file": "tracker.task-tracker.json"},
+            })
+            self.write_json(resource / "visualizations/tracker.task-tracker.json", {
+                "rowHeight": 42,
+            })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
 
 if __name__ == "__main__":
     unittest.main()
