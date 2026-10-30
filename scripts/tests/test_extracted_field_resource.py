@@ -58,15 +58,92 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         self.assertIn("pattern", schema["properties"]["file_uuid"])
         self.assertEqual(
             schema["properties"]["field"]["enum"],
-            ["original_name", "media_type", "status", "error"],
+            [
+                "original_name",
+                "media_type",
+                "stored_path",
+                "byte_size",
+                "content_sha256",
+                "adoption_key",
+                "source_kind",
+                "status",
+                "error_code",
+                "error_message",
+                "retry_count",
+            ],
         )
+        variants = {
+            variant["properties"]["field"]["const"]: variant["properties"]["value"]
+            for variant in schema["oneOf"]
+        }
+        self.assertEqual(set(variants), set(schema["properties"]["field"]["enum"]))
+        self.assertEqual(
+            variants["stored_path"]["pattern"],
+            "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$",
+        )
+        self.assertEqual(variants["byte_size"]["pattern"], "^(0|[1-9][0-9]*)$")
+        self.assertEqual(variants["retry_count"]["pattern"], "^(0|[1-9][0-9]*)$")
+        self.assertEqual(variants["content_sha256"]["pattern"], "^[0-9a-f]{64}$")
+        self.assertEqual(variants["adoption_key"]["minLength"], 1)
+        self.assertEqual(
+            variants["source_kind"]["enum"],
+            [
+                "share_extension",
+                "document_picker",
+                "photo_library",
+                "camera",
+                "app_inbox",
+            ],
+        )
+        self.assertEqual(variants["error_code"]["type"], ["string", "null"])
+        self.assertEqual(variants["error_message"]["type"], ["string", "null"])
         status_variants = [
             variant for variant in schema["oneOf"]
             if variant["properties"]["field"].get("const") == "status"
         ]
         self.assertEqual(
             status_variants[0]["properties"]["value"]["enum"],
-            ["queued", "processing", "completed", "failed"],
+            ["received", "queued", "processing", "completed", "failed"],
+        )
+
+    def test_file_lifecycle_graphql_and_hasura_expose_typed_current_state(self):
+        query = (RESOURCE_ROOT / "graphql/file-state.graphql").read_text()
+        self.assertIn("created_at: desc", query)
+        expected_fields = {
+            "file_uuid",
+            "original_name",
+            "media_type",
+            "stored_path",
+            "byte_size",
+            "content_sha256",
+            "adoption_key",
+            "source_kind",
+            "status",
+            "error_code",
+            "error_message",
+            "retry_count",
+            "created_at",
+            "updated_at",
+        }
+        self.assertTrue(expected_fields.issubset(set(query.split())))
+
+        subgraph = self.read_json("hasura/subgraph.json")
+        definitions = [item["definition"] for item in subgraph["objects"]]
+        object_type = next(
+            item for item in definitions
+            if item.get("name") == "file_state" and "fields" in item
+        )
+        field_types = {field["name"]: field["type"] for field in object_type["fields"]}
+        self.assertEqual(set(field_types), expected_fields)
+        self.assertEqual(field_types["byte_size"], "Int")
+        self.assertEqual(field_types["retry_count"], "Int")
+
+        permissions = next(
+            item for item in definitions if item.get("typeName") == "file_state"
+        )
+        self.assertEqual(
+            set(permissions["permissions"][0]["output"]["allowedFields"]),
+            expected_fields,
         )
 
     def test_resource_indexes_current_table_and_row_projections(self):
@@ -168,11 +245,27 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         )
         events = [
             ("e1", "2026-01-01T00:00:00Z", "file-a", "original_name", "receipt.pdf"),
-            ("e2", "2026-01-01T00:00:01Z", "file-a", "status", "queued"),
-            ("e3", "2026-01-01T00:00:02Z", "file-a", "status", "failed"),
-            ("e4", "2026-01-01T00:00:02Z", "file-a", "error", "OCR failed"),
-            ("e5", "2026-01-01T00:00:03Z", "file-a", "status", "processing"),
-            ("e6", "2026-01-01T00:00:03Z", "file-a", "error", None),
+            ("e2", "2026-01-01T00:00:00Z", "file-a", "media_type", "application/pdf"),
+            ("e3", "2026-01-01T00:00:00Z", "file-a", "stored_path", "incoming/file-a.pdf"),
+            ("e4", "2026-01-01T00:00:00Z", "file-a", "byte_size", "1048576"),
+            ("e5", "2026-01-01T00:00:00Z", "file-a", "content_sha256", "a" * 64),
+            ("e6", "2026-01-01T00:00:00Z", "file-a", "adoption_key", "share:item-1"),
+            ("e7", "2026-01-01T00:00:00Z", "file-a", "source_kind", "share_extension"),
+            ("e8", "2026-01-01T00:00:01Z", "file-a", "status", "received"),
+            ("e9", "2026-01-01T00:00:02Z", "file-a", "status", "queued"),
+            ("e10", "2026-01-01T00:00:03Z", "file-a", "status", "processing"),
+            ("e11", "2026-01-01T00:00:04Z", "file-a", "status", "failed"),
+            ("e12", "2026-01-01T00:00:04Z", "file-a", "error_code", "ocr_failed"),
+            ("e13", "2026-01-01T00:00:04Z", "file-a", "error_message", "OCR failed"),
+            ("e14", "2026-01-01T00:00:04Z", "file-a", "retry_count", "0"),
+            ("e15", "2026-01-01T00:00:05Z", "file-a", "retry_count", "1"),
+            ("e16", "2026-01-01T00:00:05Z", "file-a", "error_code", None),
+            ("e17", "2026-01-01T00:00:05Z", "file-a", "error_message", None),
+            ("e18", "2026-01-01T00:00:05Z", "file-a", "status", "processing"),
+            ("e19", "2026-01-01T00:00:06Z", "file-a", "status", "failed"),
+            ("e20", "2026-01-01T00:00:06Z", "file-a", "status", "completed"),
+            ("e21", "2026-01-02T00:00:00Z", "file-b", "original_name", "photo.jpg"),
+            ("e22", "2026-01-02T00:00:01Z", "file-b", "status", "received"),
         ]
         connection.executemany("INSERT INTO file_events VALUES (?, ?, ?, ?, ?)", events)
         history_sql = (RESOURCE_ROOT / "storage/file-event-history.sql").read_text()
@@ -180,12 +273,23 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         connection.execute(f"CREATE VIEW file_event_history AS {history_sql}")
         connection.execute(f"CREATE VIEW file_state AS {state_sql}")
         self.assertEqual(
-            connection.execute("SELECT count(*) FROM file_event_history").fetchone()[0], 6
+            connection.execute("SELECT count(*) FROM file_event_history").fetchone()[0],
+            len(events),
         )
-        state = connection.execute(
-            "SELECT original_name, status, error FROM file_state WHERE file_uuid = 'file-a'"
-        ).fetchone()
-        self.assertEqual(state, ("receipt.pdf", "processing", None))
+        states = connection.execute(
+            "SELECT file_uuid, original_name, media_type, stored_path, byte_size, "
+            "content_sha256, adoption_key, source_kind, status, error_code, "
+            "error_message, retry_count FROM file_state ORDER BY created_at DESC"
+        ).fetchall()
+        self.assertEqual(states[0], (
+            "file-b", "photo.jpg", None, None, None, None, None, None,
+            "received", None, None, None,
+        ))
+        self.assertEqual(states[1], (
+            "file-a", "receipt.pdf", "application/pdf", "incoming/file-a.pdf",
+            1048576, "a" * 64, "share:item-1", "share_extension", "completed",
+            None, None, 1,
+        ))
 
     def test_table_and_row_views_count_only_visible_current_records(self):
         connection = sqlite3.connect(":memory:")

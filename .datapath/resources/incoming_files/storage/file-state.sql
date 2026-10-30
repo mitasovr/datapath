@@ -26,8 +26,15 @@ SELECT
   timeline.file_uuid,
   max(CASE WHEN current_fields.field = 'original_name' THEN current_fields.value END) AS original_name,
   max(CASE WHEN current_fields.field = 'media_type' THEN current_fields.value END) AS media_type,
+  max(CASE WHEN current_fields.field = 'stored_path' THEN current_fields.value END) AS stored_path,
+  CAST(max(CASE WHEN current_fields.field = 'byte_size' THEN current_fields.value END) AS INTEGER) AS byte_size,
+  max(CASE WHEN current_fields.field = 'content_sha256' THEN current_fields.value END) AS content_sha256,
+  max(CASE WHEN current_fields.field = 'adoption_key' THEN current_fields.value END) AS adoption_key,
+  max(CASE WHEN current_fields.field = 'source_kind' THEN current_fields.value END) AS source_kind,
   max(CASE WHEN current_fields.field = 'status' THEN current_fields.value END) AS status,
-  max(CASE WHEN current_fields.field = 'error' THEN current_fields.value END) AS error,
+  max(CASE WHEN current_fields.field = 'error_code' THEN current_fields.value END) AS error_code,
+  max(CASE WHEN current_fields.field = 'error_message' THEN current_fields.value END) AS error_message,
+  CAST(max(CASE WHEN current_fields.field = 'retry_count' THEN current_fields.value END) AS INTEGER) AS retry_count,
   timeline.created_at,
   timeline.updated_at
 FROM timeline

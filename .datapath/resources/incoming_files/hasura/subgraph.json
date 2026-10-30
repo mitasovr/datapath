@@ -83,8 +83,15 @@
                   "file_uuid": {"type": {"type": "named", "name": "text"}},
                   "original_name": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
                   "media_type": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "stored_path": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "byte_size": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "int"}}},
+                  "content_sha256": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "adoption_key": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "source_kind": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
                   "status": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "error": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "error_code": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "error_message": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
+                  "retry_count": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "int"}}},
                   "created_at": {"type": {"type": "named", "name": "text"}},
                   "updated_at": {"type": {"type": "named", "name": "text"}}
                 },
@@ -325,8 +332,15 @@
           {"name": "file_uuid", "type": "String!"},
           {"name": "original_name", "type": "String"},
           {"name": "media_type", "type": "String"},
+          {"name": "stored_path", "type": "String"},
+          {"name": "byte_size", "type": "Int"},
+          {"name": "content_sha256", "type": "String"},
+          {"name": "adoption_key", "type": "String"},
+          {"name": "source_kind", "type": "String"},
           {"name": "status", "type": "String"},
-          {"name": "error", "type": "String"},
+          {"name": "error_code", "type": "String"},
+          {"name": "error_message", "type": "String"},
+          {"name": "retry_count", "type": "Int"},
           {"name": "created_at", "type": "String!"},
           {"name": "updated_at", "type": "String!"}
         ],
@@ -338,8 +352,15 @@
             "file_uuid": {"column": {"name": "file_uuid"}},
             "original_name": {"column": {"name": "original_name"}},
             "media_type": {"column": {"name": "media_type"}},
+            "stored_path": {"column": {"name": "stored_path"}},
+            "byte_size": {"column": {"name": "byte_size"}},
+            "content_sha256": {"column": {"name": "content_sha256"}},
+            "adoption_key": {"column": {"name": "adoption_key"}},
+            "source_kind": {"column": {"name": "source_kind"}},
             "status": {"column": {"name": "status"}},
-            "error": {"column": {"name": "error"}},
+            "error_code": {"column": {"name": "error_code"}},
+            "error_message": {"column": {"name": "error_message"}},
+            "retry_count": {"column": {"name": "retry_count"}},
             "created_at": {"column": {"name": "created_at"}},
             "updated_at": {"column": {"name": "updated_at"}}
           }
@@ -418,7 +439,7 @@
     {
       "kind": "TypePermissions",
       "version": "v1",
-      "definition": {"typeName": "file_state", "permissions": [{"role": "reader", "output": {"allowedFields": ["file_uuid", "original_name", "media_type", "status", "error", "created_at", "updated_at"]}}]}
+      "definition": {"typeName": "file_state", "permissions": [{"role": "reader", "output": {"allowedFields": ["file_uuid", "original_name", "media_type", "stored_path", "byte_size", "content_sha256", "adoption_key", "source_kind", "status", "error_code", "error_message", "retry_count", "created_at", "updated_at"]}}]}
     },
     {
       "kind": "ModelPermissions",
