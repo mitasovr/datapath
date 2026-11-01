@@ -17,26 +17,13 @@
             "object_types": {
               "task_timeline": {
                 "fields": {
+                  "event_uuid": {"type": {"type": "named", "name": "text"}},
                   "uuid": {"type": {"type": "named", "name": "text"}},
                   "task_id": {"type": {"type": "named", "name": "text"}},
                   "created_at": {"type": {"type": "named", "name": "text"}},
-                  "task_created_at": {"type": {"type": "named", "name": "text"}},
-                  "creation_sort_key": {"type": {"type": "named", "name": "text"}},
-                  "hierarchy_sort_key": {"type": {"type": "named", "name": "text"}},
-                  "title": {"type": {"type": "named", "name": "text"}},
-                  "display_title": {"type": {"type": "named", "name": "text"}},
-                  "related_uuid": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "relationship_depth": {"type": {"type": "named", "name": "text"}},
-                  "relationship_path": {"type": {"type": "named", "name": "text"}},
-                  "has_children": {"type": {"type": "named", "name": "text"}},
-                  "status": {"type": {"type": "named", "name": "text"}},
-                  "planned_start": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "planned_end": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "description": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "source": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "status_first_at": {"type": {"type": "named", "name": "text"}},
-                  "timeline_start_at": {"type": {"type": "named", "name": "text"}},
-                  "timeline_end_at": {"type": {"type": "named", "name": "text"}}
+                  "event_order": {"type": {"type": "named", "name": "text"}},
+                  "field": {"type": {"type": "named", "name": "text"}},
+                  "value": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}}
                 },
                 "foreign_keys": {}
               }
@@ -55,38 +42,26 @@
       "definition": {
         "name": "task_timeline",
         "fields": [
-          {"name": "uuid", "type": "String!"}, {"name": "task_id", "type": "String!"}, {"name": "created_at", "type": "String!"},
-          {"name": "task_created_at", "type": "String!"}, {"name": "creation_sort_key", "type": "String!"},
-          {"name": "hierarchy_sort_key", "type": "String!"},
-          {"name": "title", "type": "String!"}, {"name": "display_title", "type": "String!"},
-          {"name": "related_uuid", "type": "String"}, {"name": "relationship_depth", "type": "String!"},
-          {"name": "relationship_path", "type": "String!"}, {"name": "has_children", "type": "String!"},
-          {"name": "status", "type": "String!"},
-          {"name": "planned_start", "type": "String"}, {"name": "planned_end", "type": "String"},
-          {"name": "description", "type": "String"}, {"name": "source", "type": "String"},
-          {"name": "status_first_at", "type": "String!"},
-          {"name": "timeline_start_at", "type": "String!"},
-          {"name": "timeline_end_at", "type": "String!"}
+          {"name": "event_uuid", "type": "String!"},
+          {"name": "uuid", "type": "String!"},
+          {"name": "task_id", "type": "String!"},
+          {"name": "created_at", "type": "String!"},
+          {"name": "event_order", "type": "String!"},
+          {"name": "field", "type": "String!"},
+          {"name": "value", "type": "String"}
         ],
-        "graphql": {"typeName": "ProjectTaskSnapshot"},
+        "graphql": {"typeName": "ProjectTaskEvent"},
         "dataConnectorTypeMapping": [{
           "dataConnectorName": "main_db",
           "dataConnectorObjectType": "task_timeline",
           "fieldMapping": {
-            "uuid": {"column": {"name": "uuid"}}, "task_id": {"column": {"name": "task_id"}},
-            "created_at": {"column": {"name": "created_at"}}, "task_created_at": {"column": {"name": "task_created_at"}},
-            "creation_sort_key": {"column": {"name": "creation_sort_key"}},
-            "hierarchy_sort_key": {"column": {"name": "hierarchy_sort_key"}},
-            "title": {"column": {"name": "title"}}, "display_title": {"column": {"name": "display_title"}},
-            "related_uuid": {"column": {"name": "related_uuid"}},
-            "relationship_depth": {"column": {"name": "relationship_depth"}},
-            "relationship_path": {"column": {"name": "relationship_path"}},
-            "has_children": {"column": {"name": "has_children"}}, "status": {"column": {"name": "status"}},
-            "planned_start": {"column": {"name": "planned_start"}}, "planned_end": {"column": {"name": "planned_end"}},
-            "description": {"column": {"name": "description"}}, "source": {"column": {"name": "source"}},
-            "status_first_at": {"column": {"name": "status_first_at"}},
-            "timeline_start_at": {"column": {"name": "timeline_start_at"}},
-            "timeline_end_at": {"column": {"name": "timeline_end_at"}}
+            "event_uuid": {"column": {"name": "event_uuid"}},
+            "uuid": {"column": {"name": "uuid"}},
+            "task_id": {"column": {"name": "task_id"}},
+            "created_at": {"column": {"name": "created_at"}},
+            "event_order": {"column": {"name": "event_order"}},
+            "field": {"column": {"name": "field"}},
+            "value": {"column": {"name": "value"}}
           }
         }]
       }
@@ -99,9 +74,8 @@
         "objectType": "task_timeline",
         "source": {"dataConnectorName": "main_db", "collection": "task_timeline"},
         "orderableFields": [
-          {"fieldName": "creation_sort_key", "orderByDirections": {"enableAll": true}},
-          {"fieldName": "hierarchy_sort_key", "orderByDirections": {"enableAll": true}},
-          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}}
+          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}},
+          {"fieldName": "event_order", "orderByDirections": {"enableAll": true}}
         ],
         "graphql": {"selectUniques": [], "selectMany": {"queryRootField": "task_timeline"}, "orderByExpressionType": "ProjectTaskTimelineOrderBy"}
       }
@@ -112,9 +86,7 @@
       "definition": {
         "typeName": "task_timeline",
         "permissions": [{"role": "reader", "output": {"allowedFields": [
-          "uuid", "task_id", "created_at", "task_created_at", "creation_sort_key", "hierarchy_sort_key", "title", "display_title", "related_uuid",
-          "relationship_depth", "relationship_path", "has_children", "status",
-          "planned_start", "planned_end", "description", "source", "status_first_at", "timeline_start_at", "timeline_end_at"
+          "event_uuid", "uuid", "task_id", "created_at", "event_order", "field", "value"
         ]}}]
       }
     },
