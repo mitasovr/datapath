@@ -1,27 +1,14 @@
 query ProjectTaskTimeline($limit: Int) {
   main__tasks__task_timeline(
-    order_by: [{hierarchy_sort_key: asc}, {created_at: asc}]
+    order_by: [{created_at: asc}, {event_order: asc}]
     limit: $limit
   ) {
+    event_uuid
     uuid
     task_id
     created_at
-    task_created_at
-    creation_sort_key
-    hierarchy_sort_key
-    title
-    display_title
-    related_uuid
-    relationship_depth
-    relationship_path
-    has_children
-    status
-    planned_start
-    planned_end
-    description
-    source
-    status_first_at
-    timeline_start_at
-    timeline_end_at
+    event_order
+    field
+    value
   }
 }

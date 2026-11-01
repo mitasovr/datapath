@@ -17,40 +17,39 @@ import {
 } from "./task-tracker.js";
 
 const records: TaskTimelineRecord[] = [
-  event("root", "DP-ROOT1", "Release with a deliberately long title", null, "not_started", "2026-10-24T08:00:00Z", "0001"),
-  event("root", "DP-ROOT1", "Release with a deliberately long title", null, "in_progress", "2026-10-25T08:00:00Z", "0001"),
-  event("root", "DP-ROOT1", "Release with a deliberately long title", null, "in_progress", "2026-10-30T08:00:00Z", "0001"),
-  event("leaf-a", "DP-LEAF1", "Selection model", "root", "not_started", "2026-10-24T10:00:00Z", "0001/0001"),
-  event("leaf-a", "DP-LEAF1", "Selection model", "root", "in_progress", "2026-10-26T10:00:00Z", "0001/0001"),
-  event("leaf-a", "DP-LEAF1", "Selection model", "root", "verified", "2026-10-29T10:00:00Z", "0001/0001"),
-  event("branch", "DP-BRAN1", "Execution engine", "root", "in_progress", "2026-10-25T12:00:00Z", "0001/0002"),
-  event("leaf-b", "DP-LEAF2", "Durable state", "branch", "blocked", "2026-10-27T12:00:00Z", "0001/0002/0001"),
-  event("leaf-b", "DP-LEAF2", "Durable state", "branch", "in_progress", "2026-10-28T12:00:00Z", "0001/0002/0001"),
+  event("root", "title", "Release with a deliberately long title", "2026-10-23T08:00:00Z", 1),
+  event("root", "status", "not_started", "2026-10-24T08:00:00Z", 2),
+  event("root", "status", "in_progress", "2026-10-25T08:00:00Z", 3),
+  event("root", "source", "agent run 42", "2026-10-30T08:00:00Z", 4),
+  event("leaf-a", "title", "Selection model", "2026-10-23T09:00:00Z", 5),
+  event("leaf-a", "related_uuid", "root", "2026-10-23T09:01:00Z", 6),
+  event("leaf-a", "status", "not_started", "2026-10-24T10:00:00Z", 7),
+  event("leaf-a", "status", "in_progress", "2026-10-26T10:00:00Z", 8),
+  event("leaf-a", "status", "verified", "2026-10-29T10:00:00Z", 9),
+  event("branch", "title", "Execution engine", "2026-10-23T10:00:00Z", 10),
+  event("branch", "parent_uuid", "root", "2026-10-23T10:01:00Z", 11),
+  event("branch", "status", "in_progress", "2026-10-25T12:00:00Z", 12),
+  event("leaf-b", "title", "Durable state", "2026-10-23T11:00:00Z", 13),
+  event("leaf-b", "related_uuid", "branch", "2026-10-23T11:01:00Z", 14),
+  event("leaf-b", "status", "blocked", "2026-10-27T12:00:00Z", 15),
+  event("leaf-b", "status", "in_progress", "2026-10-28T12:00:00Z", 16),
 ];
 
 function event(
   uuid: string,
-  taskId: string,
-  title: string,
-  relatedUuid: string | null,
-  status: TaskTimelineRecord["status"],
-  effectiveAt: string,
-  hierarchySortKey: string,
+  field: string,
+  value: string | null,
+  createdAt: string,
+  order: number,
 ): TaskTimelineRecord {
   return {
+    event_uuid: `event-${order}`,
     uuid,
-    task_id: taskId,
-    title,
-    display_title: title,
-    related_uuid: relatedUuid,
-    status,
-    created_at: effectiveAt,
-    task_created_at: "2026-10-23T08:00:00Z",
-    hierarchy_sort_key: hierarchySortKey,
-    relationship_depth: String(hierarchySortKey.split("/").length - 1),
-    has_children: uuid === "root" || uuid === "branch" ? "1" : "0",
-    description: null,
-    source: null,
+    task_id: ({ root: "DP-ROOT1", "leaf-a": "DP-LEAF1", branch: "DP-BRAN1", "leaf-b": "DP-LEAF2" } as Record<string, string>)[uuid] ?? `DP-${uuid.toUpperCase()}`,
+    created_at: createdAt,
+    event_order: order.toString().padStart(20, "0"),
+    field,
+    value,
   };
 }
 
@@ -76,9 +75,9 @@ describe("task tracker model", () => {
     expect(model.rows.find((row) => row.uuid === "root")).toMatchObject({
       directChildCount: 2,
       totalDescendantCount: 3,
-      activityAt: Date.parse("2026-10-25T08:00:00Z"),
+      activityAt: Date.parse("2026-10-30T08:00:00Z"),
     });
-    expect(model.rows.find((row) => row.uuid === "root")?.events).toHaveLength(2);
+    expect(model.rows.find((row) => row.uuid === "root")?.events).toHaveLength(4);
     expect(model.rows.find((row) => row.uuid === "branch")).toMatchObject({
       directChildCount: 1,
       totalDescendantCount: 1,
@@ -111,6 +110,35 @@ describe("task tracker model", () => {
     expect(projectTaskRows(rows, new Set(["leaf-a", "branch"])).map((row) => row.uuid)).toEqual([
       "root", "leaf-a", "branch", "leaf-b",
     ]);
+  });
+
+  test("folds current fields, removes deleted tasks, and handles arbitrary-depth cycles", () => {
+    const deep = Array.from({ length: 8 }, (_, index) => {
+      const uuid = `deep-${index}`;
+      return [
+        event(uuid, "title", `Depth ${index}`, `2026-10-24T00:00:${String(index).padStart(2, "0")}Z`, 100 + index * 2),
+        ...(index === 0 ? [] : [event(uuid, "related_uuid", `deep-${index - 1}`, `2026-10-24T00:01:${String(index).padStart(2, "0")}Z`, 101 + index * 2)]),
+      ];
+    }).flat();
+    const extra = [
+      event("deep-7", "description", "Current description", "2026-10-24T01:00:00Z", 200),
+      event("deep-7", "source", "Current source", "2026-10-24T01:01:00Z", 201),
+      event("deleted", "title", "Deleted", "2026-10-24T02:00:00Z", 202),
+      event("deleted", "deleted", "1", "2026-10-24T02:01:00Z", 203),
+      event("cycle-a", "title", "Cycle A", "2026-10-24T03:00:00Z", 204),
+      event("cycle-b", "title", "Cycle B", "2026-10-24T03:01:00Z", 205),
+      event("cycle-a", "related_uuid", "cycle-b", "2026-10-24T03:02:00Z", 206),
+      event("cycle-b", "related_uuid", "cycle-a", "2026-10-24T03:03:00Z", 207),
+    ];
+    const model = buildTaskTrackerModel([...deep, ...extra]);
+
+    expect(model.rows.find((row) => row.uuid === "deep-7")).toMatchObject({
+      depth: 7,
+      description: "Current description",
+      parentUuid: "deep-6",
+    });
+    expect(model.rows.some((row) => row.uuid === "deleted")).toBe(false);
+    expect(model.rows.filter((row) => row.uuid.startsWith("cycle-"))).toHaveLength(2);
   });
 });
 
@@ -339,10 +367,13 @@ describe("TaskTracker split pane", () => {
   });
 
   test("opens full task details only from the title without changing selection", () => {
-    const describedRecords = records.map((record) => record.uuid === "leaf-a" ? {
-      ...record,
-      description: "Investigate the projection model.\nPreserve every ancestor.",
-    } : record);
+    const describedRecords = [...records, event(
+      "leaf-a",
+      "description",
+      "Investigate the projection model.\nPreserve every ancestor.",
+      "2026-10-30T09:00:00Z",
+      17,
+    )];
     render(<TaskTracker records={describedRecords} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse Release with a deliberately long title" }));
@@ -404,7 +435,7 @@ describe("TaskTracker split pane", () => {
       "DP-LEAF1 · Selection model\nNot started",
     );
     expect(leafTimeline?.querySelector(".dp-event-tick")?.getAttribute("data-tooltip")).toContain(
-      "DP-LEAF1 · Selection model\nNot started",
+      "DP-LEAF1 · Selection model\ntitle · Selection model",
     );
 
     fireEvent.pointerEnter(rootTreeRow!);

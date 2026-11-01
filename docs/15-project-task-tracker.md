@@ -76,9 +76,10 @@ Every development description must contain an explicit `Test plan` before the
 task enters `in_progress`. If scope changes, update both the plan and expected
 results before continuing implementation.
 
-The current description at a historical point is exposed through
-`main__tasks__task_timeline` and appears in the Gantt tooltip. Updating a
-description appends another event; it never rewrites the previous text.
+The compact `main__tasks__task_timeline` event stream exposes description
+changes to the task-tracker client. The client folds them into the current
+description shown in the task detail dialog. Updating a description appends
+another event; it never rewrites the previous text.
 
 Allowed states are `not_started`, `in_progress`, `blocked`, `verified`, and
 `rejected`.
@@ -108,10 +109,17 @@ the supported task-tracker model.
 
 ## Timeline view
 
-The Gantt visualization derives task history directly from event `created_at`
-values. Rows preserve relationship-tree adjacency. Root tasks and siblings are
-ordered by creation time, while each descendant subtree remains immediately
-after its parent.
+The backend timeline view returns exactly one compact row per journal event,
+ordered by `created_at` and a deterministic event-order tie-breaker. It does not
+materialize historical full-tree snapshots. The task-tracker client folds the
+events into current task state, builds the arbitrary-depth relationship tree,
+and recursively aggregates child statuses and Gantt spans. Root tasks and
+siblings are ordered by creation time, while each descendant subtree remains
+immediately after its parent.
+
+Point-in-time reconstruction of an older tree is not supported. Relationship
+history remains in the journal, but the interface intentionally renders only
+the current tree with each task's own event and status history.
 
 The status legend is a client-side multi-select with every state selected by
 default. Status filtering applies only to leaf tasks. A task referenced by any

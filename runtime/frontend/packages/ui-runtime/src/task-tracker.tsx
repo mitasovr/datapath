@@ -30,21 +30,13 @@ const TIMELINE_DATE_FORMATTER = new Intl.DateTimeFormat("en", {
 export type TaskStatus = typeof TASK_STATUSES[number];
 
 export interface TaskTimelineRecord {
+  event_uuid: string;
   uuid: string;
   task_id: string;
   created_at: string;
-  task_created_at: string;
-  hierarchy_sort_key: string;
-  title: string;
-  display_title: string;
-  related_uuid: string | null;
-  relationship_depth: string;
-  has_children: string;
-  status: TaskStatus;
-  description: string | null;
-  source: string | null;
-  planned_start?: string | null;
-  planned_end?: string | null;
+  event_order: string;
+  field: string;
+  value: string | null;
 }
 
 interface StatusSegment {
@@ -102,18 +94,6 @@ export interface TaskCloudPackItem {
   id: string;
   width: number;
   height: number;
-}
-
-function taskSnapshotKey(record: TaskTimelineRecord) {
-  return JSON.stringify([
-    record.title,
-    record.related_uuid,
-    record.status,
-    record.planned_start ?? null,
-    record.planned_end ?? null,
-    record.description,
-    record.source,
-  ]);
 }
 
 export interface TaskCloudPlacement extends TaskCloudPackItem {
@@ -276,64 +256,129 @@ export function buildTaskTrackerModel(records: TaskTimelineRecord[]): TaskTracke
     return { rows: [], start: now - 86_400_000, end: now };
   }
 
-  const histories = new Map<string, TaskTimelineRecord[]>();
-  for (const record of records) {
-    const history = histories.get(record.uuid) ?? [];
-    history.push(record);
-    histories.set(record.uuid, history);
-  }
-  for (const history of histories.values()) {
-    history.sort((left, right) => timestamp(left.created_at) - timestamp(right.created_at));
+  interface TaskState {
+    uuid: string;
+    taskId: string;
+    title: string | null;
+    description: string | null;
+    parentUuid: string | null;
+    status: TaskStatus;
+    deleted: boolean;
+    createdAt: number;
+    activityAt: number;
+    statusChanges: Array<{ at: number; status: TaskStatus }>;
+    events: TimelineEvent[];
   }
 
-  const latest = [...histories.values()].map((history) => history.at(-1)!);
-  latest.sort((left, right) => left.hierarchy_sort_key.localeCompare(right.hierarchy_sort_key));
-  const children = new Map<string, string[]>();
-  for (const task of latest) {
-    if (task.related_uuid && histories.has(task.related_uuid)) {
-      children.set(task.related_uuid, [...(children.get(task.related_uuid) ?? []), task.uuid]);
+  const orderedEvents = [...records].sort((left, right) => (
+    timestamp(left.created_at) - timestamp(right.created_at)
+    || left.event_order.localeCompare(right.event_order)
+  ));
+  const states = new Map<string, TaskState>();
+  for (const record of orderedEvents) {
+    const at = timestamp(record.created_at);
+    const state = states.get(record.uuid) ?? {
+      uuid: record.uuid,
+      taskId: record.task_id,
+      title: null,
+      description: null,
+      parentUuid: null,
+      status: "not_started",
+      deleted: false,
+      createdAt: at,
+      activityAt: at,
+      statusChanges: [],
+      events: [],
+    };
+    if (record.field === "title") state.title = record.value;
+    else if (record.field === "description") state.description = record.value;
+    else if (record.field === "related_uuid" || record.field === "parent_uuid") state.parentUuid = record.value;
+    else if (record.field === "deleted") state.deleted = record.value === "1" || record.value === "true";
+    else if (record.field === "status" && TASK_STATUSES.includes(record.value as TaskStatus)) {
+      state.status = record.value as TaskStatus;
+      state.statusChanges.push({ at, status: state.status });
+    }
+    state.activityAt = at;
+    state.events.push({
+      at,
+      status: state.status,
+      label: `${record.field}${record.value === null ? "" : ` · ${record.value}`}`,
+    });
+    states.set(record.uuid, state);
+  }
+
+  const visibleStates = new Map(
+    [...states].filter(([, state]) => state.title !== null && !state.deleted),
+  );
+  for (const state of visibleStates.values()) {
+    if (!state.parentUuid || !visibleStates.has(state.parentUuid)) {
+      state.parentUuid = null;
+      continue;
+    }
+    const visited = new Set([state.uuid]);
+    let ancestorUuid: string | null = state.parentUuid;
+    while (ancestorUuid) {
+      if (visited.has(ancestorUuid)) {
+        state.parentUuid = null;
+        break;
+      }
+      visited.add(ancestorUuid);
+      ancestorUuid = visibleStates.get(ancestorUuid)?.parentUuid ?? null;
     }
   }
 
+  const children = new Map<string, string[]>();
+  for (const state of visibleStates.values()) {
+    if (state.parentUuid) children.set(state.parentUuid, [...(children.get(state.parentUuid) ?? []), state.uuid]);
+  }
+  const compareStates = (leftUuid: string, rightUuid: string) => {
+    const left = visibleStates.get(leftUuid)!;
+    const right = visibleStates.get(rightUuid)!;
+    return left.createdAt - right.createdAt || left.uuid.localeCompare(right.uuid);
+  };
+  for (const childIds of children.values()) childIds.sort(compareStates);
+  const orderedTaskIds: Array<{ uuid: string; depth: number }> = [];
+  const appendTask = (uuid: string, depth: number, visited = new Set<string>()) => {
+    if (visited.has(uuid)) return;
+    orderedTaskIds.push({ uuid, depth });
+    const nextVisited = new Set(visited).add(uuid);
+    for (const childUuid of children.get(uuid) ?? []) appendTask(childUuid, depth + 1, nextVisited);
+  };
+  const roots = [...visibleStates.values()].filter((state) => !state.parentUuid).map((state) => state.uuid).sort(compareStates);
+  for (const rootUuid of roots) appendTask(rootUuid, 0);
+  for (const uuid of [...visibleStates.keys()].sort(compareStates)) {
+    if (!orderedTaskIds.some((task) => task.uuid === uuid)) appendTask(uuid, 0);
+  }
+
   const rowsById = new Map<string, TaskTrackerRow>();
-  latest.forEach((task, rowIndex) => {
-    const history = histories.get(task.uuid)!;
-    const ownChanges = history.filter((record, index) => (
-      index === 0 || taskSnapshotKey(record) !== taskSnapshotKey(history[index - 1]!)
-    ));
-    const statusChanges = history.filter((record, index) => (
-      index === 0 || record.status !== history[index - 1]!.status
-    ));
-    const ownStatusSpan: [number, number] | undefined = statusChanges.length >= 2
-      ? [timestamp(statusChanges[0]!.created_at), timestamp(statusChanges.at(-1)!.created_at)]
-      : undefined;
-    const taskChildren = children.get(task.uuid) ?? [];
+  orderedTaskIds.forEach(({ uuid, depth }, rowIndex) => {
+    const task = visibleStates.get(uuid)!;
+    const taskChildren = children.get(uuid) ?? [];
     const segments = taskChildren.length === 0
-      ? statusChanges.slice(0, -1).map((record, index) => ({
-          status: record.status,
-          start: timestamp(record.created_at),
-          end: timestamp(statusChanges[index + 1]!.created_at),
+      ? task.statusChanges.slice(0, -1).map((change, index) => ({
+          status: change.status,
+          start: change.at,
+          end: task.statusChanges[index + 1]!.at,
         }))
       : [];
-    rowsById.set(task.uuid, {
-      uuid: task.uuid,
-      taskId: task.task_id,
-      title: task.title,
+    const ownStatusSpan: [number, number] | undefined = task.statusChanges.length >= 2
+      ? [task.statusChanges[0]!.at, task.statusChanges.at(-1)!.at]
+      : undefined;
+    rowsById.set(uuid, {
+      uuid,
+      taskId: task.taskId,
+      title: task.title!,
       description: task.description,
-      parentUuid: task.related_uuid && histories.has(task.related_uuid) ? task.related_uuid : null,
-      depth: Number(task.relationship_depth) || 0,
+      parentUuid: task.parentUuid,
+      depth,
       rowIndex,
       status: task.status,
       children: taskChildren,
       directChildCount: taskChildren.length,
       totalDescendantCount: 0,
-      activityAt: timestamp(ownChanges.at(-1)!.created_at),
+      activityAt: task.activityAt,
       counts: {},
-      events: ownChanges.map((record) => ({
-        at: timestamp(record.created_at),
-        status: record.status,
-        label: `${record.task_id} · ${record.status.replaceAll("_", " ")}`,
-      })),
+      events: task.events,
       ownStatusSpan,
       timeline: taskChildren.length === 0 ? {
         kind: "leaf",
@@ -944,7 +989,7 @@ export function TaskTracker({
                       <span
                         className={`dp-event-tick status-${event.status}`}
                         tabIndex={0}
-                        data-tooltip={`${row.taskId} · ${row.title}\n${STATUS_LABELS[event.status]} · ${formatTimelineDate(event.at)}`}
+                        data-tooltip={`${row.taskId} · ${row.title}\n${event.label} · ${formatTimelineDate(event.at)}`}
                         onPointerEnter={(pointerEvent) => showFloatingTooltip(pointerEvent.currentTarget, pointerEvent.currentTarget.dataset.tooltip ?? "")}
                         onPointerLeave={hideFloatingTooltip}
                         onFocus={(focusEvent) => {
