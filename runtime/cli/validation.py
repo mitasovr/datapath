@@ -5,15 +5,27 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
+
+
+RUNTIME = Path(__file__).resolve().parents[1]
+if str(RUNTIME) not in sys.path:
+    sys.path.insert(0, str(RUNTIME))
+
+from contracts.action_context import validate_interface_action_context
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 PROJECT_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+ROUTE_PATH = re.compile(
+    r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
+)
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList",
+    "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList", "Query", "Text", "ForEach",
     "Form", "TextInput", "FileInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
     "EmptyState",
+    "Outlet",
 }
 
 
@@ -150,6 +162,114 @@ def validate_env_references(value, path, report):
                 validate_env_references(item, path, report)
 
 
+def validate_route_tree(value, interfaces, path, report):
+    if not isinstance(value, dict):
+        report.error("DP061", path, "Routing declaration must be an object.")
+        return
+    reject_unknown(value, {"version", "root"}, path, report, "routing declaration")
+    if value.get("version") != 1:
+        report.error("DP061", path, "Routing declaration must use version 1.")
+    root = value.get("root")
+    if not isinstance(root, dict):
+        report.error("DP061", path, "Routing declaration root must be an object.")
+        return
+
+    route_ids = set()
+
+    def visit(node):
+        if not isinstance(node, dict):
+            report.error("DP061", path, "Route node must be an object.")
+            return
+        for key in sorted(set(node) - {"id", "path", "index", "interface", "mount", "children"}):
+            report.error("DP061", path, f"Unknown route field: {key}")
+
+        route_id = node.get("id")
+        if not isinstance(route_id, str) or not IDENTIFIER.fullmatch(route_id):
+            report.error("DP061", path, f"Invalid route id: {route_id!r}")
+        elif route_id in route_ids:
+            report.error("DP061", path, f"Duplicate route id: {route_id}")
+        else:
+            route_ids.add(route_id)
+
+        route_path = node.get("path")
+        if route_path is not None and (
+            not isinstance(route_path, str) or not ROUTE_PATH.fullmatch(route_path)
+        ):
+            report.error("DP061", path, f"Route {route_id!r} must use a valid relative path.")
+
+        index = node.get("index")
+        if index is not None and index is not True:
+            report.error("DP061", path, f"Route {route_id!r} index must be true.")
+
+        interface_id = node.get("interface")
+        if interface_id is not None and interface_id not in interfaces:
+            report.error(
+                "DP061", path,
+                f"Route {route_id!r} references unknown interface: {interface_id!r}",
+            )
+
+        mount = node.get("mount")
+        if mount is not None:
+            if (
+                not isinstance(mount, dict)
+                or set(mount) != {"dependency"}
+                or not isinstance(mount.get("dependency"), str)
+                or not IDENTIFIER.fullmatch(mount["dependency"])
+            ):
+                report.error("DP063", path, f"Route {route_id!r} has an invalid mount.")
+            if index or interface_id is not None or "children" in node:
+                report.error(
+                    "DP063", path,
+                    f"Mount route {route_id!r} cannot declare index, interface, or children.",
+                )
+
+        children = node.get("children", [])
+        if not isinstance(children, list):
+            report.error("DP061", path, f"Route {route_id!r} children must be an array.")
+            return
+        if index and (route_path is not None or "children" in node):
+            report.error(
+                "DP061", path,
+                f"Index route {route_id!r} cannot declare path or children.",
+            )
+
+        dynamic_parameters = [
+            segment for segment in (route_path or "").split("/")
+            if segment.startswith(":")
+        ]
+        if len(set(dynamic_parameters)) != len(dynamic_parameters):
+            report.error(
+                "DP061", path,
+                f"Route {route_id!r} repeats a dynamic parameter.",
+            )
+
+        index_count = sum(
+            isinstance(child, dict) and child.get("index") is True
+            for child in children
+        )
+        if index_count > 1:
+            report.error("DP061", path, f"Route {route_id!r} has multiple index routes.")
+
+        sibling_paths = {}
+        for child in children:
+            if isinstance(child, dict) and isinstance(child.get("path"), str):
+                normalized = "/".join(
+                    ":" if segment.startswith(":") else segment
+                    for segment in child["path"].split("/")
+                )
+                if normalized in sibling_paths:
+                    report.error(
+                        "DP061", path,
+                        f"Routes {sibling_paths[normalized]!r} and {child.get('id')!r} "
+                        "have a colliding sibling path.",
+                    )
+                else:
+                    sibling_paths[normalized] = child.get("id")
+            visit(child)
+
+    visit(root)
+
+
 def validate_resource(resource: Path, report: Report):
     index_file = resource / "index.json"
     index = read_json(index_file, report)
@@ -159,7 +279,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "schemas", "storage", "dataTypes", "visualizations", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "routeExports", "dependencies", "schemas", "storage", "dataTypes", "visualizations", "steampipe", "sql", "hasura"},
         index_file,
         report,
         "resource manifest",
@@ -169,12 +289,36 @@ def validate_resource(resource: Path, report: Report):
 
     interfaces = validate_file_entries(index.get("interfaces"), "interfaces", resource, index_file, report)
     queries = validate_file_entries(index.get("queries"), "queries", resource, index_file, report)
+    for position, entry in enumerate(index.get("queries", [])):
+        if not isinstance(entry, dict):
+            continue
+        reject_unknown(
+            entry, {"id", "file", "smokeVariables"}, index_file, report,
+            f"queries[{position}]",
+        )
+        if "smokeVariables" in entry and not isinstance(entry["smokeVariables"], dict):
+            report.error(
+                "DP060", index_file,
+                f"queries[{position}].smokeVariables must be an object.",
+            )
     schemas = validate_file_entries(index.get("schemas", []), "schemas", resource, index_file, report)
     visualizations = validate_file_entries(index.get("visualizations"), "visualizations", resource, index_file, report)
     entrypoint = index.get("entrypoint")
     entrypoint_id = entrypoint.get("interface") if isinstance(entrypoint, dict) else None
     if entrypoint_id not in interfaces:
         report.error("DP011", index_file, f"Unknown entrypoint interface: {entrypoint_id!r}")
+
+    routes = None
+    routing = index.get("routing")
+    if routing is not None:
+        if not isinstance(routing, dict):
+            report.error("DP061", index_file, "routing must be an object.")
+        else:
+            reject_unknown(routing, {"file"}, index_file, report, "routing")
+            routing_path = resolve_inside(resource, routing.get("file"), report, index_file)
+            if routing_path:
+                routes = read_json(routing_path, report)
+                validate_route_tree(routes, interfaces, routing_path, report)
 
     for schema_id, path in schemas.items():
         value = read_json(path, report)
@@ -294,6 +438,9 @@ def validate_resource(resource: Path, report: Report):
                 if not isinstance(props.get("columns"), list) or not props["columns"]:
                     report.error("DP029", path, "DataTable columns must be a non-empty array.")
 
+        for issue in validate_interface_action_context(value):
+            report.error("DP062", path, issue.message)
+
     for query_id, path in queries.items():
         text = path.read_text() if path and path.is_file() else ""
         if not re.search(r"\b(query|mutation|subscription)\b", text):
@@ -330,7 +477,57 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP051", path, "Hasura subgraph must declare graphql.scope.")
             if not isinstance(value.get("objects"), list):
                 report.error("DP052", path, "Hasura subgraph objects must be an array.")
-    return resource_id
+    dependencies = {}
+    for position, dependency in enumerate(index.get("dependencies", [])):
+        if not isinstance(dependency, dict) or set(dependency) != {"alias", "resource"}:
+            report.error("DP063", index_file, f"dependencies[{position}] is invalid.")
+            continue
+        alias = dependency.get("alias")
+        target = dependency.get("resource")
+        if not isinstance(alias, str) or not IDENTIFIER.fullmatch(alias):
+            report.error("DP063", index_file, f"Invalid dependency alias: {alias!r}")
+            continue
+        if not isinstance(target, str) or not IDENTIFIER.fullmatch(target):
+            report.error("DP063", index_file, f"Invalid dependency resource: {target!r}")
+            continue
+        if alias in dependencies:
+            report.error("DP063", index_file, f"Duplicate dependency alias: {alias}")
+        dependencies[alias] = target
+
+    route_ids = set()
+    def collect_route_ids(node):
+        if not isinstance(node, dict):
+            return
+        if isinstance(node.get("id"), str):
+            route_ids.add(node["id"])
+        for child in node.get("children", []):
+            collect_route_ids(child)
+    if isinstance(routes, dict):
+        collect_route_ids(routes.get("root"))
+
+    route_exports = {}
+    for position, route_export in enumerate(index.get("routeExports", [])):
+        if not isinstance(route_export, dict) or set(route_export) != {"id", "route"}:
+            report.error("DP063", index_file, f"routeExports[{position}] is invalid.")
+            continue
+        export_id = route_export.get("id")
+        route_id = route_export.get("route")
+        if not isinstance(export_id, str) or not IDENTIFIER.fullmatch(export_id):
+            report.error("DP063", index_file, f"Invalid route export id: {export_id!r}")
+            continue
+        if export_id in route_exports:
+            report.error("DP063", index_file, f"Duplicate route export: {export_id}")
+        if route_id not in route_ids:
+            report.error("DP063", index_file, f"Route export {export_id!r} references unknown route: {route_id!r}")
+        route_exports[export_id] = route_id
+
+    return {
+        "id": resource_id,
+        "dependencies": dependencies,
+        "routeExports": route_exports,
+        "routes": routes,
+        "file": index_file,
+    }
 
 
 def validate_project(project: Path):
@@ -350,13 +547,68 @@ def validate_project(project: Path):
         report.error("DP101", project / "project.json", "Project resources must be a non-empty array.")
         return report
     resource_ids = set()
+    resource_declarations = []
     for entry in resources:
         relative = entry.get("path") if isinstance(entry, dict) else None
         resource = resolve_inside(project, relative, report, project / "project.json")
         if not resource:
             continue
-        resource_id = validate_resource(resource, report)
+        declaration = validate_resource(resource, report)
+        if not declaration:
+            continue
+        resource_id = declaration["id"]
         if resource_id in resource_ids:
             report.error("DP102", resource / "index.json", f"Duplicate resource id: {resource_id}")
         resource_ids.add(resource_id)
+        resource_declarations.append(declaration)
+
+    declarations = {item["id"]: item for item in resource_declarations}
+    mount_graph = {resource_id: set() for resource_id in declarations}
+    for resource_id, declaration in declarations.items():
+        for alias, target in declaration["dependencies"].items():
+            if target not in declarations:
+                report.error(
+                    "DP063", declaration["file"],
+                    f"Dependency {alias!r} references unknown resource: {target!r}",
+                )
+
+        def visit_mounts(node):
+            if not isinstance(node, dict):
+                return
+            mount = node.get("mount")
+            if isinstance(mount, dict) and isinstance(mount.get("dependency"), str):
+                alias = mount["dependency"]
+                target = declaration["dependencies"].get(alias)
+                if target is None:
+                    report.error(
+                        "DP063", declaration["file"],
+                        f"Mount {node.get('id')!r} references unknown dependency: {alias!r}",
+                    )
+                elif target in declarations:
+                    mount_graph[resource_id].add(target)
+            for child in node.get("children", []):
+                visit_mounts(child)
+        routes = declaration["routes"]
+        if isinstance(routes, dict):
+            visit_mounts(routes.get("root"))
+
+    visiting = set()
+    visited = set()
+    def check_mount_cycle(resource_id, path):
+        if resource_id in visiting:
+            report.error(
+                "DP063", declarations[resource_id]["file"],
+                f"Resource mount cycle detected: {' -> '.join([*path, resource_id])}",
+            )
+            return
+        if resource_id in visited:
+            return
+        visiting.add(resource_id)
+        for target in sorted(mount_graph[resource_id]):
+            check_mount_cycle(target, [*path, resource_id])
+        visiting.remove(resource_id)
+        visited.add(resource_id)
+
+    for resource_id in sorted(declarations):
+        check_mount_cycle(resource_id, [])
     return report

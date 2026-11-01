@@ -1,5 +1,8 @@
-query ProjectTaskTimeline {
-  main__tasks__task_timeline(order_by: [{hierarchy_sort_key: asc}, {created_at: asc}]) {
+query ProjectTaskTimeline($limit: Int) {
+  main__tasks__task_timeline(
+    order_by: [{hierarchy_sort_key: asc}, {created_at: asc}]
+    limit: $limit
+  ) {
     uuid
     task_id
     created_at

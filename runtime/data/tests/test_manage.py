@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import sys
 import tempfile
 import unittest
@@ -156,6 +157,75 @@ class RuntimeSmokeTest(unittest.TestCase):
                 queries,
                 ["query { __typename }", "query TodoList { todos }"],
             )
+
+    def test_retries_a_transient_internal_error_for_compiled_queries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env_file = root / "runtime.env"
+            env_file.write_text("DATAPATH_GRAPHQL_PORT=43281\n")
+            resources = root / "compiled/frontend/resources"
+            resources.mkdir(parents=True)
+            (root / "compiled/frontend/index.json").write_text(
+                '{"resources":[{"id":"main","file":"resources/main.json"}]}'
+            )
+            query = "query ProjectTaskTimeline { main__tasks__task_timeline { uuid } }"
+            (resources / "main.json").write_text(json.dumps({
+                "queries": {"task_timeline": {
+                    "document": query,
+                    "smokeVariables": {"limit": 1},
+                }},
+            }))
+            attempts = 0
+            received_variables = []
+
+            def graphql_request(_port, document, variables=None):
+                nonlocal attempts
+                if document == "query { __typename }":
+                    return {"data": {"__typename": "Query"}}
+                attempts += 1
+                received_variables.append(variables)
+                if attempts == 1:
+                    return {
+                        "data": None,
+                        "errors": [{"message": "internal error"}],
+                    }
+                return {"data": {"main__tasks__task_timeline": []}}
+
+            with patch.object(
+                manage, "graphql_request", side_effect=graphql_request
+            ), patch.object(manage.time, "sleep") as sleep:
+                manage.smoke_test(env_file, root / "compiled")
+
+            self.assertEqual(attempts, 2)
+            self.assertEqual(received_variables, [{"limit": 1}, {"limit": 1}])
+            sleep.assert_called_once_with(2)
+
+    def test_does_not_retry_a_non_transient_compiled_query_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env_file = root / "runtime.env"
+            env_file.write_text("DATAPATH_GRAPHQL_PORT=43281\n")
+            resources = root / "compiled/frontend/resources"
+            resources.mkdir(parents=True)
+            (root / "compiled/frontend/index.json").write_text(
+                '{"resources":[{"id":"main","file":"resources/main.json"}]}'
+            )
+            (resources / "main.json").write_text(
+                '{"queries":{"broken":{"document":"query Broken { missing }"}}}'
+            )
+
+            def graphql_request(_port, document):
+                if document == "query { __typename }":
+                    return {"data": {"__typename": "Query"}}
+                return {"errors": [{"message": "field missing not found"}]}
+
+            with patch.object(
+                manage, "graphql_request", side_effect=graphql_request
+            ), patch.object(manage.time, "sleep") as sleep:
+                with self.assertRaisesRegex(RuntimeError, "field missing not found"):
+                    manage.smoke_test(env_file, root / "compiled")
+
+            sleep.assert_not_called()
 
 
 if __name__ == "__main__":

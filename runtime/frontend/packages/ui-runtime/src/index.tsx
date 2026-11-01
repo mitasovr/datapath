@@ -5,8 +5,10 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type PropsWithChildren,
   type ReactNode,
@@ -25,6 +27,54 @@ import type {
   GraphqlDataSource,
 } from "@datapath/contracts";
 import { TaskTracker, type TaskTimelineRecord } from "./task-tracker.js";
+import {
+  ActionDispatcher,
+  resolveValueExpression,
+  type ActionContext,
+  type DeclarativeAction,
+} from "./actions.js";
+import {
+  createNavigateActionHandler,
+  NavigationError,
+} from "./navigate.js";
+import {
+  createBrowserRouterAdapter,
+  composeResourceRoutes,
+  matchRouteTree,
+  type ResourceCatalog,
+  type RouterAdapter,
+  type RouteMatch,
+  type RuntimeRouteNode,
+} from "./router.js";
+
+export { composeResourceRoutes, createBrowserRouterAdapter, matchRouteTree } from "./router.js";
+export type { ResourceCatalog, RouteMatch, RouterAdapter, RuntimeRouteNode } from "./router.js";
+export { createNavigateActionHandler, NavigationError } from "./navigate.js";
+
+export {
+  ActionDispatchError,
+  ActionDispatcher,
+  ActionResolutionError,
+  resolveValueExpression,
+} from "./actions.js";
+export type {
+  ActionContext,
+  ActionHandler,
+  DeclarativeAction,
+  MaterializedAction,
+} from "./actions.js";
+
+const navigateActionSchema = z.object({
+  type: z.literal("navigate"),
+  to: z.object({
+    dependency: z.string().min(1).optional(),
+    route: z.string().min(1),
+    mount: z.string().min(1).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
+    search: z.record(z.string(), z.unknown()).optional(),
+    history: z.enum(["push", "replace"]).optional(),
+  }),
+});
 
 const tablePropsSchema = graphqlDataSourceSchema.extend({
   columns: z.array(
@@ -34,6 +84,7 @@ const tablePropsSchema = graphqlDataSourceSchema.extend({
       format: z.enum(["text", "number", "datetime", "link"]).optional(),
     }),
   ).min(1),
+  rowAction: navigateActionSchema.optional(),
 });
 
 type TableProps = z.infer<typeof tablePropsSchema>;
@@ -41,6 +92,25 @@ type TableProps = z.infer<typeof tablePropsSchema>;
 const todoListPropsSchema = graphqlDataSourceSchema.extend({
   mutationEndpoint: z.string().min(1),
 });
+
+const queryPropsSchema = z.object({
+  queryId: z.string().min(1),
+  endpoint: z.string().min(1),
+  variables: z.record(z.string(), z.unknown()).optional(),
+  resultSelector: z.array(z.string().min(1)).min(1),
+  as: z.string().min(1),
+});
+
+type QueryProps = z.infer<typeof queryPropsSchema>;
+
+const forEachPropsSchema = z.object({
+  items: z.unknown(),
+  as: z.string().min(1),
+  indexAs: z.string().min(1).optional(),
+  itemKey: z.array(z.string().min(1)).min(1).optional(),
+});
+
+type ForEachProps = z.infer<typeof forEachPropsSchema>;
 
 interface TodoItem {
   id: string;
@@ -85,6 +155,7 @@ const catalog = defineCatalog(schema, {
       props: z.object({
         label: z.string(),
         active: z.boolean().optional(),
+        action: navigateActionSchema.optional(),
       }),
       description: "A navigation destination",
     },
@@ -112,10 +183,23 @@ const catalog = defineCatalog(schema, {
       props: todoListPropsSchema,
       description: "A todo list populated by a declared GraphQL operation",
     },
+    Query: {
+      props: queryPropsSchema,
+      description: "A GraphQL value published to descendant component context",
+    },
+    Text: {
+      props: z.object({ value: z.unknown() }),
+      description: "A scalar value rendered as text",
+    },
+    ForEach: {
+      props: forEachPropsSchema,
+      description: "A repeated child template scoped to each array item",
+    },
     Form: {
       props: z.object({
         ariaLabel: z.string(),
         endpoint: z.string().min(1),
+        onSuccess: navigateActionSchema.optional(),
       }),
       description: "A form that submits its named child fields",
     },
@@ -129,6 +213,7 @@ const catalog = defineCatalog(schema, {
         label: z.string(),
         placeholder: z.string().optional(),
         required: z.boolean().optional(),
+        defaultValue: z.unknown().optional(),
       }),
       description: "A labelled text input",
     },
@@ -145,7 +230,7 @@ const catalog = defineCatalog(schema, {
     HiddenInput: {
       props: z.object({
         name: z.string().min(1),
-        value: z.string(),
+        value: z.unknown(),
       }),
       description: "A hidden form value",
     },
@@ -176,6 +261,10 @@ const catalog = defineCatalog(schema, {
       props: z.object({message: z.string()}),
       description: "A clear no-data state",
     },
+    Outlet: {
+      props: z.object({}),
+      description: "The active child route interface",
+    },
   },
   actions: {},
 });
@@ -189,6 +278,15 @@ const RuntimeContext = createContext<RuntimeDeclarations>({
   queries: {},
   visualizations: {},
 });
+
+const RouteOutletContext = createContext<ReactNode>(null);
+
+interface ActionRuntimeValue {
+  context: ActionContext;
+  dispatch(action: DeclarativeAction, context?: ActionContext): Promise<unknown>;
+}
+
+const ActionRuntimeContext = createContext<ActionRuntimeValue | undefined>(undefined);
 
 const FormUUIDContext = createContext<string | undefined>(undefined);
 
@@ -276,14 +374,48 @@ function NavigationGroup({
   );
 }
 
-function NavigationItem({ props }: { props: { label: string; active?: boolean } }) {
+function NavigationItem({
+  props,
+}: {
+  props: { label: string; active?: boolean; action?: DeclarativeAction };
+}) {
+  const runtime = useContext(ActionRuntimeContext);
+  const [error, setError] = useState<string>();
+  const className = `dp-navigation-item${props.active ? " dp-navigation-item-active" : ""}`;
+
+  if (!props.action) {
+    return (
+      <div
+        className={className}
+        aria-current={props.active ? "page" : undefined}
+      >
+        {props.label}
+      </div>
+    );
+  }
+
+  async function activate() {
+    setError(undefined);
+    try {
+      if (!runtime) throw new NavigationError("Action runtime is unavailable");
+      await runtime.dispatch(props.action!);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
   return (
-    <div
-      className={`dp-navigation-item${props.active ? " dp-navigation-item-active" : ""}`}
-      aria-current={props.active ? "page" : undefined}
-    >
-      {props.label}
-    </div>
+    <>
+      <button
+        type="button"
+        className={className}
+        aria-current={props.active ? "page" : undefined}
+        onClick={() => void activate()}
+      >
+        {props.label}
+      </button>
+      {error ? <div className="dp-error" role="alert">{error}</div> : null}
+    </>
   );
 }
 
@@ -306,6 +438,10 @@ function EmptyState({ props }: { props: { message: string } }) {
   return <div className="dp-empty">{props.message}</div>;
 }
 
+function Outlet() {
+  return useContext(RouteOutletContext);
+}
+
 function readResultPath(value: unknown, path: string[]): unknown {
   return path.reduce<unknown>((current, segment) => {
     if (typeof current !== "object" || current === null || Array.isArray(current)) {
@@ -315,7 +451,147 @@ function readResultPath(value: unknown, path: string[]): unknown {
   }, value);
 }
 
+function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
+  const actionRuntime = useContext(ActionRuntimeContext);
+  const [value, setValue] = useState<unknown>();
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    if (!query) return;
+    const abortController = new AbortController();
+    setValue(undefined);
+    setLoaded(false);
+    setError(undefined);
+
+    async function load() {
+      const variables = resolveValueExpression(
+        data.variables ?? {},
+        actionRuntime?.context ?? {},
+      );
+      const response = await fetch(data.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: query!.document, variables }),
+        signal: abortController.signal,
+      });
+      if (!response.ok) {
+        throw new Error(`GraphQL request failed with status ${response.status}`);
+      }
+      const payload: unknown = await response.json();
+      if (
+        typeof payload === "object" &&
+        payload !== null &&
+        Array.isArray((payload as { errors?: unknown }).errors)
+      ) {
+        const firstError = (payload as { errors: Array<{ message?: string }> }).errors[0];
+        throw new Error(firstError?.message ?? "GraphQL returned an error");
+      }
+      const selected = readResultPath(payload, data.resultSelector);
+      if (selected === undefined) {
+        throw new Error(
+          `GraphQL resultSelector did not resolve a value: ${data.resultSelector.join(".")}`,
+        );
+      }
+      setValue(selected);
+      setLoaded(true);
+    }
+
+    load().catch((reason: unknown) => {
+      if (!abortController.signal.aborted) {
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    });
+    return () => abortController.abort();
+  }, [actionRuntime, data, query]);
+
+  return { value, loaded, error };
+}
+
+function Query({ props, children }: PropsWithChildren<{ props: QueryProps }>) {
+  const parentRuntime = useContext(ActionRuntimeContext);
+  const { queries } = useContext(RuntimeContext);
+  const query = queries[props.queryId];
+  const { value, loaded, error } = useGraphqlValue(props, query);
+
+  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
+  if (error) return <div className="dp-error" role="alert">{error}</div>;
+  if (!loaded) return <div className="dp-loading">Loading…</div>;
+  if (value === null) return <div className="dp-empty">Record not found.</div>;
+
+  const context = { ...(parentRuntime?.context ?? {}), [props.as]: value };
+  const runtime: ActionRuntimeValue = {
+    context,
+    dispatch: (action, localContext = {}) => {
+      if (!parentRuntime) {
+        return Promise.reject(new Error("Action runtime is unavailable"));
+      }
+      return parentRuntime.dispatch(action, { [props.as]: value, ...localContext });
+    },
+  };
+  return <ActionRuntimeContext.Provider value={runtime}>{children}</ActionRuntimeContext.Provider>;
+}
+
+function Text({ props }: { props: { value: unknown } }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const value = resolveValueExpression(props.value, runtime?.context ?? {});
+  if (value === null || value === undefined) return null;
+  if (!["string", "number", "boolean"].includes(typeof value)) {
+    return <div className="dp-error" role="alert">Text value must be a scalar</div>;
+  }
+  return <span>{String(value)}</span>;
+}
+
+function ForEach({
+  props,
+  children,
+}: PropsWithChildren<{ props: ForEachProps }>) {
+  const parentRuntime = useContext(ActionRuntimeContext);
+  const items = resolveValueExpression(props.items, parentRuntime?.context ?? {});
+  if (!Array.isArray(items)) {
+    return <div className="dp-error" role="alert">ForEach items must resolve to an array</div>;
+  }
+
+  const usedKeys = new Set<string>();
+  return <>{items.map((item, index) => {
+    let key = `index:${index}`;
+    if (props.itemKey) {
+      const candidate = readResultPath(item, props.itemKey);
+      const trackedKey = ["string", "number", "boolean"].includes(typeof candidate)
+        ? `track:${String(candidate)}`
+        : undefined;
+      if (trackedKey && !usedKeys.has(trackedKey)) {
+        key = trackedKey;
+        usedKeys.add(trackedKey);
+      } else if (trackedKey) {
+        console.warn(
+          `ForEach itemKey ${props.itemKey.join(".")} resolved a duplicate key at index ${index}; falling back to the array index.`,
+        );
+      } else {
+        console.warn(
+          `ForEach itemKey ${props.itemKey.join(".")} did not resolve to a scalar at index ${index}; falling back to the array index.`,
+        );
+      }
+    }
+    const localContext: ActionContext = {
+      [props.as]: item,
+      ...(props.indexAs ? { [props.indexAs]: index } : {}),
+    };
+    const runtime: ActionRuntimeValue = {
+      context: { ...(parentRuntime?.context ?? {}), ...localContext },
+      dispatch(action, actionContext = {}) {
+        if (!parentRuntime) {
+          return Promise.reject(new Error("Action runtime is unavailable"));
+        }
+        return parentRuntime.dispatch(action, { ...localContext, ...actionContext });
+      },
+    };
+    return <ActionRuntimeContext.Provider key={key} value={runtime}>{children}</ActionRuntimeContext.Provider>;
+  })}</>;
+}
+
 function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefined) {
+  const actionRuntime = useContext(ActionRuntimeContext);
   const [rows, setRows] = useState<Array<Record<string, unknown>>>();
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
@@ -328,10 +604,14 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
     setError(undefined);
 
     async function load() {
+      const variables = resolveValueExpression(
+        data.variables ?? {},
+        actionRuntime?.context ?? {},
+      );
       const response = await fetch(data.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query!.document, variables: data.variables ?? {} }),
+        body: JSON.stringify({ query: query!.document, variables }),
         signal: abortController.signal,
       });
       if (!response.ok) {
@@ -361,7 +641,7 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
       }
     });
     return () => abortController.abort();
-  }, [data, query, revision]);
+  }, [actionRuntime, data, query, revision]);
 
   return { rows, error, reload };
 }
@@ -449,27 +729,90 @@ function formatCell(value: unknown, format: TableProps["columns"][number]["forma
   return String(value);
 }
 
+const interactiveDescendantSelector = [
+  "a[href]",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+  "[contenteditable]:not([contenteditable='false'])",
+  "[role='button']",
+  "[role='link']",
+  "[role='checkbox']",
+  "[role='menuitem']",
+  "[role='option']",
+  "[role='radio']",
+  "[role='switch']",
+  "[role='tab']",
+].join(",");
+
+function comesFromInteractiveDescendant(
+  target: EventTarget | null,
+  currentTarget: HTMLElement,
+): boolean {
+  return target instanceof Element
+    && target !== currentTarget
+    && target.closest(interactiveDescendantSelector) !== null;
+}
+
 function DataTable({ props }: { props: TableProps }) {
   const { queries } = useContext(RuntimeContext);
+  const actionRuntime = useContext(ActionRuntimeContext);
+  const [actionError, setActionError] = useState<string>();
   const query = queries[props.queryId];
   const { rows, error } = useGraphqlRows(props, query);
+
+  async function activateRow(row: Record<string, unknown>, rowIndex: number) {
+    setActionError(undefined);
+    try {
+      if (!props.rowAction) return;
+      if (!actionRuntime) throw new Error("Action runtime is unavailable");
+      await actionRuntime.dispatch(props.rowAction, { row, rowIndex });
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+
   if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (!rows) return <div className="dp-status">Loading data…</div>;
   if (rows.length === 0) return <EmptyState props={{ message: "No rows to display." }} />;
   return (
-    <div className="dp-table-scroll">
-      <table className="dp-table">
-        <thead><tr>{props.columns.map((column) => <th key={column.field}>{column.label}</th>)}</tr></thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={String(row.id ?? index)}>
-              {props.columns.map((column) => <td key={column.field}>{formatCell(row[column.field], column.format)}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      {actionError ? <div className="dp-error" role="alert">{actionError}</div> : null}
+      <div className="dp-table-scroll">
+        <table className="dp-table">
+          <thead><tr>{props.columns.map((column) => <th key={column.field}>{column.label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((row, index) => (
+              <tr
+                key={String(row.id ?? index)}
+                className={props.rowAction ? "dp-table-row-action" : undefined}
+                tabIndex={props.rowAction ? 0 : undefined}
+                aria-description={props.rowAction
+                  ? "Press Enter or Space to activate this row"
+                  : undefined}
+                onClick={props.rowAction ? (event) => {
+                  if (!comesFromInteractiveDescendant(event.target, event.currentTarget)) {
+                    void activateRow(row, index);
+                  }
+                } : undefined}
+                onKeyDown={props.rowAction ? (event) => {
+                  if (comesFromInteractiveDescendant(event.target, event.currentTarget)) return;
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void activateRow(row, index);
+                  }
+                } : undefined}
+              >
+                {props.columns.map((column) => <td key={column.field}>{formatCell(row[column.field], column.format)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -492,8 +835,9 @@ function useTodos() {
 function Form({
   props,
   children,
-}: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string } }>) {
+}: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string; onSuccess?: DeclarativeAction } }>) {
   const todoContext = useContext(TodoContext);
+  const actionRuntime = useContext(ActionRuntimeContext);
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [uuidNamespace, setUUIDNamespace] = useState(randomUUID);
@@ -556,6 +900,10 @@ function Form({
         throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must be a JSON object");
       }
       if (!Array.isArray(responsePayload)) todoContext?.submit(responsePayload as FormPayload);
+      if (props.onSuccess) {
+        if (!actionRuntime) throw new Error("Action runtime is unavailable");
+        await actionRuntime.dispatch(props.onSuccess, { response: responsePayload });
+      }
       form.reset();
       setUUIDNamespace(randomUUID());
     } catch (reason) {
@@ -582,8 +930,10 @@ function FieldGroup({ children }: PropsWithChildren) {
 function TextInput({
   props,
 }: {
-  props: { name: string; label: string; placeholder?: string; required?: boolean };
+  props: { name: string; label: string; placeholder?: string; required?: boolean; defaultValue?: unknown };
 }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const defaultValue = resolveValueExpression(props.defaultValue, runtime?.context ?? {});
   return (
     <label className="dp-field">
       <span>{props.label}</span>
@@ -592,14 +942,17 @@ function TextInput({
         name={props.name}
         placeholder={props.placeholder}
         required={props.required}
+        defaultValue={defaultValue === null || defaultValue === undefined ? undefined : String(defaultValue)}
         autoComplete="off"
       />
     </label>
   );
 }
 
-function HiddenInput({ props }: { props: { name: string; value: string } }) {
-  return <input type="hidden" name={props.name} value={props.value} />;
+function HiddenInput({ props }: { props: { name: string; value: unknown } }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const value = resolveValueExpression(props.value, runtime?.context ?? {});
+  return <input type="hidden" name={props.name} value={value === null || value === undefined ? "" : String(value)} />;
 }
 
 function UUIDInput({ props }: { props: { name: string; seed: string } }) {
@@ -813,6 +1166,9 @@ const { registry } = defineRegistry(catalog, {
     Visualization,
     DataTable,
     TodoList,
+    Query,
+    Text,
+    ForEach,
     Form,
     FieldGroup,
     TextInput,
@@ -823,18 +1179,164 @@ const { registry } = defineRegistry(catalog, {
     TodoSummary,
     TodoItems,
     EmptyState,
+    Outlet,
   },
 });
 
-export function ResourceRenderer({ resource }: { resource: CompiledResource }) {
-  const interfaceSpec = resource.interface as unknown as ComponentProps<typeof Renderer>["spec"];
+function InterfaceRenderer({
+  spec,
+  outlet = null,
+  resource,
+  actionRuntime,
+}: {
+  spec: Record<string, unknown>;
+  outlet?: ReactNode;
+  resource: CompiledResource;
+  actionRuntime: ActionRuntimeValue;
+}) {
+  const interfaceSpec = spec as unknown as ComponentProps<typeof Renderer>["spec"];
   return (
-    <RuntimeContext.Provider
-      value={{ queries: resource.queries, visualizations: resource.visualizations }}
-    >
-      <JSONUIProvider registry={registry}>
-        <Renderer spec={interfaceSpec} registry={registry} />
-      </JSONUIProvider>
+    <RuntimeContext.Provider value={{
+      queries: resource.queries,
+      visualizations: resource.visualizations,
+    }}>
+      <ActionRuntimeContext.Provider value={actionRuntime}>
+        <RouteOutletContext.Provider value={outlet}>
+          <Renderer spec={interfaceSpec} registry={registry} />
+        </RouteOutletContext.Provider>
+      </ActionRuntimeContext.Provider>
     </RuntimeContext.Provider>
+  );
+}
+
+function createScopedActionRuntime(
+  resource: CompiledResource,
+  resources: ResourceCatalog,
+  tree: ReturnType<typeof composeResourceRoutes>,
+  router: RouterAdapter,
+  match: RouteMatch,
+  mountPath: string[],
+): ActionRuntimeValue {
+  const dispatcher = new ActionDispatcher({
+    navigate: createNavigateActionHandler(tree, router, {
+      resource,
+      resources,
+      mountPath,
+    }),
+  });
+  const context: ActionContext = {
+    route: {
+      id: match.routes.at(-1)?.id,
+      matches: match.routes.map((route) => route.id),
+    },
+    parameters: match.parameters,
+    resource: { id: resource.id },
+  };
+  return {
+    context,
+    dispatch(action, localContext = {}) {
+      return dispatcher.dispatch(action, { ...context, ...localContext });
+    },
+  };
+}
+
+function renderRouteMatch(
+  rootResource: CompiledResource,
+  resources: ResourceCatalog,
+  tree: ReturnType<typeof composeResourceRoutes>,
+  router: RouterAdapter,
+  match: RouteMatch,
+): ReactNode {
+  let outlet: ReactNode = null;
+  for (const route of [...match.routes].reverse()) {
+    if (!route.interface) continue;
+    const runtimeRoute = route as RuntimeRouteNode;
+    const resource = resources[runtimeRoute.resourceId] ?? rootResource;
+    const spec = resource.interfaces?.[route.interface];
+    if (!spec) {
+      return (
+        <div className="dp-error" role="alert">
+          Unknown route interface: {route.interface}
+        </div>
+      );
+    }
+    const actionRuntime = createScopedActionRuntime(
+      resource,
+      resources,
+      tree,
+      router,
+      match,
+      runtimeRoute.mountPath,
+    );
+    outlet = (
+      <InterfaceRenderer
+        key={`${runtimeRoute.resourceId}:${runtimeRoute.mountPath.join("/")}:${route.id}`}
+        spec={spec}
+        outlet={outlet}
+        resource={resource}
+        actionRuntime={actionRuntime}
+      />
+    );
+  }
+  return outlet;
+}
+
+export function ResourceRenderer({
+  resource,
+  resources: suppliedResources,
+  router,
+}: {
+  resource: CompiledResource;
+  resources?: ResourceCatalog;
+  router?: RouterAdapter;
+}) {
+  const resources = useMemo<ResourceCatalog>(
+    () => suppliedResources ?? { [resource.id]: resource },
+    [resource, suppliedResources],
+  );
+  const activeRouter = useMemo(
+    () => router ?? createBrowserRouterAdapter(window),
+    [router],
+  );
+  const pathname = useSyncExternalStore(
+    activeRouter.subscribe,
+    activeRouter.getPathname,
+    activeRouter.getPathname,
+  );
+  const routeTree = useMemo(
+    () => resource.routes ? composeResourceRoutes(resource, resources) : undefined,
+    [resource, resources],
+  );
+  const match = routeTree ? matchRouteTree(routeTree, pathname) : null;
+  let content: ReactNode;
+  if (routeTree) {
+    content = match
+      ? renderRouteMatch(resource, resources, routeTree, activeRouter, match)
+      : <div className="dp-error" role="alert">Route not found: {pathname}</div>;
+  } else {
+    const legacyTree = { version: 1 as const, root: {
+      id: "root",
+      resourceId: resource.id,
+      mountPath: [],
+    } };
+    const legacyMatch: RouteMatch = { routes: [legacyTree.root], parameters: {} };
+    const actionRuntime = createScopedActionRuntime(
+      resource,
+      resources,
+      legacyTree,
+      activeRouter,
+      legacyMatch,
+      [],
+    );
+    content = <InterfaceRenderer
+      spec={resource.interface}
+      resource={resource}
+      actionRuntime={actionRuntime}
+    />;
+  }
+  return (
+    <JSONUIProvider registry={registry}>
+      {content}
+    </JSONUIProvider>
   );
 }

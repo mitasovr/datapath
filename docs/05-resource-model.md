@@ -48,6 +48,7 @@ Example structure:
         daily-article-count.sql
       ui/
         page.json
+      routes.json
       visualizations/
         articles-by-day.json
         articles-by-day.vl.json
@@ -96,6 +97,7 @@ Version 1 example:
   "id": "news_feed",
   "entrypoint": {"interface": "dashboard"},
   "interfaces": [{"id": "dashboard", "file": "ui/dashboard.json"}],
+  "routing": {"file": "routes.json"},
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
   "visualizations": [{"id": "articles_by_day", "file": "visualizations/articles-by-day.json"}],
   "steampipe": "steampipe/plugins.json",
@@ -103,6 +105,41 @@ Version 1 example:
   "hasura": "hasura/subgraph.json"
 }
 ```
+
+`routing.file` optionally references a versioned, resource-relative route tree.
+Route paths are always relative to the resource mount point; absolute paths and
+`.` or `..` path segments are invalid. Route IDs are stable within the complete
+tree, while each node may select an interface, define an index route, or contain
+ordered child routes:
+
+```json
+{
+  "version": 1,
+  "root": {
+    "id": "root",
+    "interface": "layout",
+    "children": [
+      {"id": "index", "index": true, "interface": "dashboard"},
+      {"id": "article", "path": "articles/:articleId", "interface": "article"}
+    ]
+  }
+}
+```
+
+The compiler rejects unknown interface references, duplicate route IDs,
+colliding sibling paths, multiple index children, malformed dynamic segments,
+and route files that escape their resource directory. Compiled frontend
+resources contain the complete interface map and the validated route tree;
+the legacy entrypoint interface remains available for resources without a route
+tree.
+
+The web runtime matches the browser pathname against the compiled tree. Static
+routes take precedence over dynamic siblings, path parameters are URL-decoded,
+and index children match an exhausted parent path. A routed layout places the
+active child interface at a declarative `Outlet` element. A `popstate` update
+replaces the nested interface without remounting an unchanged parent layout.
+Unknown paths render a controlled not-found state. Resource selection may still
+use the `resource` query parameter; page selection does not.
 
 Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
@@ -165,6 +202,122 @@ The runtime must validate that the variable exists without disclosing its value 
 ## UI and visualization
 
 json-render describes interface structure but must not contain application-specific data-fetching logic. A UI component refers to a visualization by stable identifier.
+
+Built-in component props are defined by
+`runtime/contracts/schemas/component.schema.json`, which is referenced by the
+top-level UI schema. Props are strict: a component declaration cannot contain a
+property that its component contract does not declare. Action-bearing props
+reference the shared action schema and annotate the context they provide with
+the extension keyword `x-datapath-action-context`. Standard JSON Schema
+validators ignore the extension, while Datapath semantic validation uses it to
+check context scopes.
+
+For example, `DataTable.rowAction` provides an open `row` object and a
+non-negative integer `rowIndex`. The row fields remain dynamic and are checked
+when an action is resolved unless a future data-source result schema can refine
+them statically. Components and callbacks that do not exist in the runtime are
+not predeclared by the schema.
+
+`Query` publishes the value selected by `resultSelector` under its `as` alias
+without changing the value's JSON shape. `ForEach` explicitly repeats its child
+template when that value is an array:
+
+```json
+{
+  "type": "ForEach",
+  "props": {
+    "items": {"$context": ["todos"]},
+    "as": "todo",
+    "indexAs": "todoIndex",
+    "itemKey": ["uuid"]
+  },
+  "children": ["todo-title"]
+}
+```
+
+Each iteration adds the item alias and optional zero-based index alias to the
+inherited runtime context. Nested loops retain outer aliases. `itemKey` is a
+plain non-empty string path inside each item, not an expression object; it is
+used only for a stable render key. Empty arrays render no children, while a
+non-array `items` value produces a controlled runtime error.
+
+After structural validation, CLI and compiler semantic validation inspect every
+reference nested in an action and check its first path segment against the
+scopes declared by the action-bearing prop. CLI diagnostics use `DP062` and
+include the element, prop, and complete reference location. Validation stops at
+the scope boundary for open objects such as `row`; missing row fields remain a
+runtime concern.
+
+The `navigate` action addresses a local route by its stable ID. The runtime
+materializes `params` and `search` through the shared action resolver, requires
+an exact set of dynamic path parameters, URL-encodes path values, and performs a
+round-trip match before changing browser history. Search keys and structured
+JSON values are serialized deterministically. `history` defaults to `push` and
+may be set to `replace`.
+
+Resources expose selected routes and name other resources through their
+manifest. Dependency aliases are local to the declaring resource; consumers do
+not address another resource by its global ID:
+
+```json
+{
+  "routeExports": [{"id": "todoDetails", "route": "details"}],
+  "dependencies": [{"alias": "todos", "resource": "todo_resource"}]
+}
+```
+
+A mount is an otherwise empty route node. Its route ID identifies the mount
+occurrence, while `mount.dependency` selects the local dependency alias:
+
+```json
+{
+  "id": "primaryTodos",
+  "path": "todos",
+  "mount": {"dependency": "todos"}
+}
+```
+
+The runtime expands mounted route trees from the resource catalog. Each mounted
+interface keeps the queries, visualizations, and forms of its own resource, and
+inherits dynamic parameters from parent routes. Dependency declarations may be
+cyclic, but the subset of dependencies used by mounts must be acyclic.
+
+Cross-resource navigation names an exported route. If a dependency is mounted
+once beneath the current resource, the mount is inferred. If it is mounted more
+than once, `mount` is required and contains the mount route ID:
+
+```json
+{
+  "type": "navigate",
+  "to": {
+    "dependency": "todos",
+    "route": "todoDetails",
+    "mount": "primaryTodos",
+    "params": {
+      "workspaceId": {"$context": ["route", "params", "workspaceId"]},
+      "todoId": {"$context": ["row", "uuid"]}
+    }
+  }
+}
+```
+
+The compiler rejects unknown resources, aliases, exports, and mount cycles.
+Navigation fails without changing browser history when no mount is reachable or
+when multiple mounts make an omitted `mount` ambiguous.
+
+The reference implementation is the `examples/ui-vega` project. Its dashboard
+resource mounts the todo resource, and the todo route tree uses a layout with an
+`Outlet` around list, create, details, and edit pages. The list declares a
+`DataTable.rowAction` that resolves `row.uuid` into the `todoId` route parameter.
+This example also shows how a host resource navigates through the todo resource's
+public route exports instead of depending on its internal route IDs.
+
+`DataTable.rowAction` adds the selected `row` and zero-based `rowIndex` to the
+common action context. Actionable rows remain native table rows, enter the tab
+order, and respond to Enter or Space as well as pointer activation. Events from
+interactive descendants such as links and buttons do not bubble into a second
+row action. Resolver or handler failures are shown without changing the current
+route.
 
 A visualization is a platform wrapper around a particular renderer. It connects data operations, variables and bindings, result selection, renderer datasets, and the renderer's native specification.
 

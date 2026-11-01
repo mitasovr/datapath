@@ -32,22 +32,32 @@ async function columns(collection: Collection) {
 
 export async function schema(collections: Collection[]) {
   const objectTypes: Record<string, unknown> = {};
+  const collectionSchemas = [];
   for (const collection of collections) {
+    const collectionColumns = await columns(collection);
     objectTypes[collection.name] = {
-      fields: Object.fromEntries((await columns(collection)).map((column) => [
+      fields: Object.fromEntries(collectionColumns.map((column) => [
         column.name,
         { type: column.nullable ? nullable(named(column.scalar)) : named(column.scalar) },
       ])),
       foreign_keys: {},
     };
+    collectionSchemas.push({
+      name: collection.name,
+      arguments: {},
+      type: collection.name,
+      uniqueness_constraints: collectionColumns.some((column) => column.name === "uuid")
+        ? { uuid: { unique_columns: ["uuid"] } }
+        : {},
+    });
   }
   return {
     scalar_types: {
-      text: { representation: { type: "string" }, aggregate_functions: {}, comparison_operators: {}, extraction_functions: {} },
-      int: { representation: { type: "int32" }, aggregate_functions: {}, comparison_operators: {}, extraction_functions: {} },
+      text: { representation: { type: "string" }, aggregate_functions: {}, comparison_operators: { _eq: { type: "equal" } }, extraction_functions: {} },
+      int: { representation: { type: "int32" }, aggregate_functions: {}, comparison_operators: { _eq: { type: "equal" } }, extraction_functions: {} },
     },
     object_types: objectTypes,
-    collections: collections.map(({ name }) => ({ name, arguments: {}, type: name, uniqueness_constraints: {} })),
+    collections: collectionSchemas,
     functions: [],
     procedures: [],
   };
@@ -68,7 +78,7 @@ export async function query(collections: Collection[], body: unknown) {
   if (request.variables) throw new Error("Query variables are not supported");
   const query = request.query as Record<string, unknown> | undefined;
   if (!query || typeof query !== "object" || Array.isArray(query)) throw new Error("NDC query.query must be an object");
-  if (query.aggregates || query.predicate) throw new Error("Aggregates and predicates are not supported");
+  if (query.aggregates) throw new Error("Aggregates are not supported");
 
   const available = new Set((await columns(collection)).map((column) => column.name));
   const fields = query.fields as Record<string, Record<string, unknown>> | undefined;
@@ -79,6 +89,25 @@ export async function query(collections: Collection[], body: unknown) {
     }
     return { alias, column: field.column };
   });
+  const predicate = query.predicate as Record<string, unknown> | undefined;
+  let equality: { column: string; value: string | number } | undefined;
+  if (predicate) {
+    const column = predicate.column as Record<string, unknown> | undefined;
+    const value = predicate.value as Record<string, unknown> | undefined;
+    if (
+      predicate.type !== "binary_comparison_operator"
+      || predicate.operator !== "_eq"
+      || column?.type !== "column"
+      || typeof column.name !== "string"
+      || !available.has(column.name)
+      || (Array.isArray(column.path) && column.path.length > 0)
+      || value?.type !== "scalar"
+      || (typeof value.value !== "string" && typeof value.value !== "number")
+    ) {
+      throw new Error("Only direct scalar equality predicates are supported");
+    }
+    equality = { column: column.name, value: value.value };
+  }
   const orderBy = query.order_by as { elements?: Array<Record<string, unknown>> } | undefined;
   const ordering = (orderBy?.elements ?? []).map((element) => {
     const target = element.target as Record<string, unknown> | undefined;
@@ -91,6 +120,7 @@ export async function query(collections: Collection[], body: unknown) {
   });
 
   let statement = collection.database.selectFrom(collection.name).select([...new Set(selections.map(({ column }) => column))]);
+  if (equality) statement = statement.where(equality.column, "=", equality.value);
   for (const order of ordering) statement = statement.orderBy(order.column, order.direction);
   const limit = naturalNumber(query.limit, "limit");
   const offset = naturalNumber(query.offset, "offset");

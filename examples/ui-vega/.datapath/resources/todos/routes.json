@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "root": {
+    "id": "home",
+    "path": "todos",
+    "interface": "layout",
+    "children": [
+      {
+        "id": "todoList",
+        "index": true,
+        "interface": "list"
+      },
+      {
+        "id": "newTodo",
+        "path": "new",
+        "interface": "create"
+      },
+      {
+        "id": "todoDetails",
+        "path": ":todoId",
+        "interface": "details",
+        "children": [
+          {
+            "id": "editTodo",
+            "path": "edit",
+            "interface": "edit"
+          }
+        ]
+      }
+    ]
+  }
+}

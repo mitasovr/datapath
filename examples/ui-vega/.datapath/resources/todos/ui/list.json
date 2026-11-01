@@ -1,0 +1,18 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Todo list"}, "children": ["todo-table"]},
+    "todo-table": {
+      "type": "DataTable",
+      "props": {
+        "source": "graphql",
+        "queryId": "todo_list",
+        "endpoint": "/graphql",
+        "resultPath": ["data", "todos__list__todo_list"],
+        "columns": [{"field": "title", "label": "Title"}, {"field": "done", "label": "Done"}],
+        "rowAction": {"type": "navigate", "to": {"route": "todoDetails", "params": {"todoId": {"$context": ["row", "uuid"]}}}}
+      },
+      "children": []
+    }
+  }
+}

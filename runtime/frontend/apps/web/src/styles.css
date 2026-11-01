@@ -75,6 +75,20 @@ body,
   border-radius: 8px;
 }
 
+button.dp-navigation-item {
+  width: 100%;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+
+button.dp-navigation-item:hover {
+  color: #ffffff;
+  background: #344054;
+}
+
 .dp-navigation-item-active {
   color: #ffffff;
   background: #344054;
@@ -134,6 +148,20 @@ body,
 
 .dp-visualization-frame {
   min-height: 420px;
+}
+
+.dp-table-row-action {
+  cursor: pointer;
+}
+
+.dp-table-row-action:hover,
+.dp-table-row-action:focus-visible {
+  background: #f2f4f7;
+  outline: none;
+}
+
+.dp-table-row-action:focus-visible {
+  box-shadow: inset 0 0 0 2px #667085;
 }
 
 .dp-task-tracker {

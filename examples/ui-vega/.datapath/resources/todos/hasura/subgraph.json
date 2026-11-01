@@ -14,8 +14,8 @@
           "capabilities": {"version": "0.2.4", "capabilities": {"query": {}, "mutation": {}, "relationships": null}},
           "schema": {
             "scalar_types": {
-              "text": {"representation": {"type": "string"}, "aggregate_functions": {}, "comparison_operators": {}, "extraction_functions": {}},
-              "int": {"representation": {"type": "int32"}, "aggregate_functions": {}, "comparison_operators": {}, "extraction_functions": {}}
+              "text": {"representation": {"type": "string"}, "aggregate_functions": {}, "comparison_operators": {"_eq": {"type": "equal"}}, "extraction_functions": {}},
+              "int": {"representation": {"type": "int32"}, "aggregate_functions": {}, "comparison_operators": {"_eq": {"type": "equal"}}, "extraction_functions": {}}
             },
             "object_types": {
               "todo_list_state": {
@@ -30,7 +30,7 @@
                 "foreign_keys": {}
               }
             },
-            "collections": [{"name": "todo_list_state", "arguments": {}, "type": "todo_list_state", "uniqueness_constraints": {}}],
+            "collections": [{"name": "todo_list_state", "arguments": {}, "type": "todo_list_state", "uniqueness_constraints": {"uuid": {"unique_columns": ["uuid"]}}}],
             "functions": [],
             "procedures": []
           }
@@ -87,7 +87,7 @@
           {"fieldName": "updated_at", "orderByDirections": {"enableAll": true}}
         ],
         "graphql": {
-          "selectUniques": [],
+          "selectUniques": [{"queryRootField": "todo_by_id", "uniqueIdentifier": ["uuid"]}],
           "selectMany": {"queryRootField": "todo_list"},
           "orderByExpressionType": "TodoListOrderBy"
         }

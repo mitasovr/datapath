@@ -8,12 +8,29 @@
     {
       "id": "todos",
       "file": "ui/todos.json"
-    }
+    },
+    {"id": "layout", "file": "ui/layout.json"},
+    {"id": "list", "file": "ui/list.json"},
+    {"id": "create", "file": "ui/create.json"},
+    {"id": "details", "file": "ui/details.json"},
+    {"id": "edit", "file": "ui/edit.json"}
+  ],
+  "routing": {"file": "routes.json"},
+  "routeExports": [
+    {"id": "home", "route": "home"},
+    {"id": "newTodo", "route": "newTodo"},
+    {"id": "todoDetails", "route": "todoDetails"},
+    {"id": "editTodo", "route": "editTodo"}
   ],
   "queries": [
     {
       "id": "todo_list",
       "file": "graphql/todo-list.graphql"
+    },
+    {
+      "id": "todo_by_id",
+      "file": "graphql/todo-by-id.graphql",
+      "smokeVariables": {"todoId": "00000000-0000-0000-0000-000000000000"}
     }
   ],
   "hasura": "hasura/subgraph.json",

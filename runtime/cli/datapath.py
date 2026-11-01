@@ -376,7 +376,7 @@ def configured_port(state: Path):
     return "3281"
 
 
-def discover_running_instance():
+def discover_running_instances():
     try:
         result = subprocess.run(
             ["docker", "compose", "ls", "--format", "json"],
@@ -403,7 +403,33 @@ def discover_running_instance():
         and item["Name"].startswith(prefix)
         and str(item.get("Status", "")).startswith("running")
     ]
-    return instances[0] if len(instances) == 1 else None
+    return instances
+
+
+def discover_running_instance():
+    instances = discover_running_instances()
+    return instances[0] if instances is not None and len(instances) == 1 else None
+
+
+def resolve_restart_instance(explicit_instance):
+    if explicit_instance is not None:
+        return explicit_instance
+    instances = discover_running_instances()
+    if instances is None:
+        raise SystemExit(
+            "Cannot discover running Datapath instances; pass --instance explicitly."
+        )
+    if not instances:
+        raise SystemExit(
+            "No running Datapath instance was found; use datapath start instead."
+        )
+    if len(instances) > 1:
+        names = ", ".join(instances)
+        raise SystemExit(
+            f"Multiple running Datapath instances were found ({names}); "
+            "pass --instance explicitly."
+        )
+    return instances[0]
 
 
 def source_status(source):
@@ -520,7 +546,10 @@ def main():
     for command in ("start", "restart", "stop", "status"):
         runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
         runtime_parser.add_argument("--project", type=Path)
-        runtime_parser.add_argument("--instance", default=None if command == "status" else "local")
+        runtime_parser.add_argument(
+            "--instance",
+            default=None if command in {"restart", "status"} else "local",
+        )
         if command == "status":
             runtime_parser.add_argument("--json", action="store_true", dest="json_output")
     logs_parser = commands.add_parser("logs", help="Show runtime service logs")
@@ -552,6 +581,8 @@ def main():
     manage = RUNTIME / "data/scripts/manage.py"
     if args.command == "status" and args.instance is None:
         args.instance = discover_running_instance() or "local"
+    if args.command == "restart":
+        args.instance = resolve_restart_instance(args.instance)
     state = instance_state(getattr(args, "instance", "local"))
     if args.command == "config":
         if args.config_command == "get":

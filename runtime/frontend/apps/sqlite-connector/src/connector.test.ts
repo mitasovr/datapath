@@ -14,7 +14,7 @@ afterEach(async () => {
 function fixture(): Collection[] {
   const path = join(mkdtempSync(join(tmpdir(), "datapath-sqlite-connector-")), "todos.sqlite");
   const writer = new Database(path);
-  writer.exec("create table todo_list_state (uuid text not null, title text, done integer not null); insert into todo_list_state values ('a', 'Test NDC', 0)");
+  writer.exec("create table todo_list_state (uuid text not null, title text, done integer not null); insert into todo_list_state values ('a', 'Test NDC', 0), ('b', 'Other', 1)");
   writer.close();
   const database = openDatabase(path);
   databases.push(database);
@@ -32,7 +32,14 @@ describe("SQLite NDC connector", () => {
   test("describes and reads an allow-listed collection", async () => {
     const collections = fixture();
     expect(await schema(collections)).toMatchObject({
-      collections: [{ name: "todo_list_state", type: "todo_list_state" }],
+      scalar_types: {
+        text: { comparison_operators: { _eq: { type: "equal" } } },
+      },
+      collections: [{
+        name: "todo_list_state",
+        type: "todo_list_state",
+        uniqueness_constraints: { uuid: { unique_columns: ["uuid"] } },
+      }],
     });
     expect(await query(collections, {
       collection: "todo_list_state",
@@ -44,7 +51,33 @@ describe("SQLite NDC connector", () => {
           title: { type: "column", column: "title", arguments: {} },
         },
       },
-    })).toEqual([{ rows: [{ id: "a", title: "Test NDC" }] }]);
+    })).toEqual([{ rows: [
+      { id: "a", title: "Test NDC" },
+      { id: "b", title: "Other" },
+    ] }]);
+  });
+
+  test("selects one row through a parameterized uuid equality predicate", async () => {
+    const collections = fixture();
+
+    expect(await query(collections, {
+      collection: "todo_list_state",
+      arguments: {},
+      collection_relationships: {},
+      query: {
+        fields: {
+          uuid: { type: "column", column: "uuid", arguments: {} },
+          title: { type: "column", column: "title", arguments: {} },
+        },
+        predicate: {
+          type: "binary_comparison_operator",
+          column: { type: "column", name: "uuid", path: [] },
+          operator: "_eq",
+          value: { type: "scalar", value: "b" },
+        },
+        limit: 1,
+      },
+    })).toEqual([{ rows: [{ uuid: "b", title: "Other" }] }]);
   });
 
   test("rejects undeclared tables and columns", async () => {

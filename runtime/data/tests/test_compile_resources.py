@@ -101,6 +101,234 @@ class CompileResourcesTest(unittest.TestCase):
             {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
         )
 
+    def configure_frontend_resource(
+        self,
+        project: Path,
+        resource_id: str,
+        routes,
+        *,
+        dependencies=None,
+        route_exports=None,
+    ):
+        resource = project / "resources" / resource_id
+        index = json.loads((resource / "index.json").read_text())
+        index.update({
+            "entrypoint": {"interface": "main"},
+            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "queries": [],
+            "visualizations": [],
+            "routing": {"file": "routes.json"},
+        })
+        if dependencies is not None:
+            index["dependencies"] = dependencies
+        if route_exports is not None:
+            index["routeExports"] = route_exports
+        self.write_json(resource / "index.json", index)
+        self.write_json(resource / "ui/main.json", {
+            "root": "main",
+            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
+        })
+        self.write_json(resource / "routes.json", routes)
+
+    def test_compiles_route_exports_dependencies_and_mounts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "shell")
+            self.create_sqlite_resource(project, "todos")
+            self.configure_frontend_resource(project, "todos", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "interface": "main",
+                    "children": [
+                        {"id": "details", "path": ":todoId", "interface": "main"},
+                    ],
+                },
+            }, route_exports=[{"id": "todoDetails", "route": "details"}])
+            self.configure_frontend_resource(project, "shell", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "interface": "main",
+                    "children": [{
+                        "id": "todosMount",
+                        "path": "workspaces/:workspaceId/todos",
+                        "mount": {"dependency": "todos"},
+                    }],
+                },
+            }, dependencies=[{"alias": "todos", "resource": "todos"}])
+            self.write_json(project / "resources/shell/ui/main.json", {
+                "root": "navigation",
+                "elements": {
+                    "navigation": {
+                        "type": "NavigationItem",
+                        "props": {
+                            "label": "Todo",
+                            "action": {
+                                "type": "navigate",
+                                "to": {
+                                    "dependency": "todos",
+                                    "route": "todoDetails",
+                                    "params": {"todoId": "one", "workspaceId": "main"},
+                                },
+                            },
+                        },
+                        "children": [],
+                    },
+                },
+            })
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "composition",
+                "resources": [
+                    {"path": "resources/shell"},
+                    {"path": "resources/todos"},
+                ],
+            })
+
+            compile_project(project, output)
+
+            shell = json.loads((output / "frontend/resources/shell.json").read_text())
+            todos = json.loads((output / "frontend/resources/todos.json").read_text())
+            self.assertEqual(shell["dependencies"], {"todos": "todos"})
+            self.assertEqual(
+                shell["routes"]["root"]["children"][0]["mount"],
+                {"dependency": "todos"},
+            )
+            self.assertEqual(todos["routeExports"], {"todoDetails": "details"})
+
+    def test_rejects_unknown_dependency_exports_in_actions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            for resource_id in ("shell", "todos"):
+                self.create_sqlite_resource(project, resource_id)
+            self.configure_frontend_resource(project, "todos", {
+                "version": 1,
+                "root": {"id": "root", "interface": "main"},
+            }, route_exports=[{"id": "home", "route": "root"}])
+            self.configure_frontend_resource(project, "shell", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "interface": "main",
+                    "children": [{
+                        "id": "todosMount",
+                        "mount": {"dependency": "todos"},
+                    }],
+                },
+            }, dependencies=[{"alias": "todos", "resource": "todos"}])
+            self.write_json(project / "resources/shell/ui/main.json", {
+                "root": "navigation",
+                "elements": {
+                    "navigation": {
+                        "type": "NavigationItem",
+                        "props": {
+                            "label": "Missing",
+                            "action": {
+                                "type": "navigate",
+                                "to": {"dependency": "todos", "route": "missing"},
+                            },
+                        },
+                        "children": [],
+                    },
+                },
+            })
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "exports",
+                "resources": [
+                    {"path": "resources/shell"},
+                    {"path": "resources/todos"},
+                ],
+            })
+
+            with self.assertRaisesRegex(ValueError, "unknown export"):
+                compile_project(project, root / "compiled")
+
+    def test_rejects_invalid_cross_resource_mount_graphs(self):
+        cases = [
+            (
+                "unknown dependency",
+                [{"alias": "known", "resource": "target"}],
+                {"dependency": "missing"},
+                "unknown dependency",
+            ),
+            (
+                "unknown resource",
+                [{"alias": "target", "resource": "missing"}],
+                {"dependency": "target"},
+                "unknown resource",
+            ),
+        ]
+        for name, dependencies, mount, message in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                project = root / ".datapath"
+                self.create_sqlite_resource(project, "shell")
+                self.create_sqlite_resource(project, "target")
+                self.configure_frontend_resource(project, "target", {
+                    "version": 1,
+                    "root": {"id": "root", "interface": "main"},
+                })
+                self.configure_frontend_resource(project, "shell", {
+                    "version": 1,
+                    "root": {
+                        "id": "root",
+                        "interface": "main",
+                        "children": [{"id": "mount", "mount": mount}],
+                    },
+                }, dependencies=dependencies)
+                self.write_json(project / "project.json", {
+                    "version": 1,
+                    "id": "invalid",
+                    "resources": [
+                        {"path": "resources/shell"},
+                        {"path": "resources/target"},
+                    ],
+                })
+
+                with self.assertRaisesRegex(ValueError, message):
+                    compile_project(project, root / "compiled")
+
+    def test_rejects_mount_cycles_but_allows_dependency_only_cycles(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            for resource_id, dependency in (("alpha", "beta"), ("beta", "alpha")):
+                self.create_sqlite_resource(project, resource_id)
+                self.configure_frontend_resource(project, resource_id, {
+                    "version": 1,
+                    "root": {
+                        "id": "root",
+                        "interface": "main",
+                        "children": [{
+                            "id": f"{dependency}Mount",
+                            "mount": {"dependency": dependency},
+                        }],
+                    },
+                }, dependencies=[{"alias": dependency, "resource": dependency}])
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "cycles",
+                "resources": [
+                    {"path": "resources/alpha"},
+                    {"path": "resources/beta"},
+                ],
+            })
+
+            with self.assertRaisesRegex(ValueError, "mount cycle"):
+                compile_project(project, root / "compiled")
+
+            for resource_id in ("alpha", "beta"):
+                routes = project / "resources" / resource_id / "routes.json"
+                value = json.loads(routes.read_text())
+                value["root"].pop("children")
+                self.write_json(routes, value)
+            compile_project(project, root / "compiled")
+
     def test_combines_resources_into_one_runtime_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -171,6 +399,124 @@ class CompileResourcesTest(unittest.TestCase):
                 json.loads((output / "form-api/data-types.json").read_text())["tasks_event"]["storage"]["path"],
                 "tasks.sqlite",
             )
+
+    def test_compiles_all_interfaces_and_resource_routes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "tasks")
+            resource = project / "resources/tasks"
+            index = json.loads((resource / "index.json").read_text())
+            index.update({
+                "entrypoint": {"interface": "main"},
+                "interfaces": [
+                    {"id": "main", "file": "ui/main.json"},
+                    {"id": "details", "file": "ui/details.json"},
+                ],
+                "queries": [],
+                "visualizations": [],
+                "routing": {"file": "routes.json"},
+            })
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "ui/main.json", {"root": "main", "elements": {}})
+            self.write_json(resource / "ui/details.json", {"root": "details", "elements": {}})
+            routes = {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "interface": "main",
+                    "children": [
+                        {"id": "details", "path": ":todoId", "interface": "details"},
+                    ],
+                },
+            }
+            self.write_json(resource / "routes.json", routes)
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "routing",
+                "resources": [{"path": "resources/tasks"}],
+            })
+
+            compile_project(project, output)
+
+            compiled = json.loads((output / "frontend/resources/tasks.json").read_text())
+            self.assertEqual(list(compiled["interfaces"]), ["main", "details"])
+            self.assertEqual(compiled["routes"], routes)
+
+    def test_rejects_action_reference_scope_not_declared_by_component_prop(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "tasks")
+            resource = project / "resources/tasks"
+            index = json.loads((resource / "index.json").read_text())
+            index.update({
+                "entrypoint": {"interface": "main"},
+                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "queries": [],
+                "visualizations": [],
+            })
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "ui/main.json", {
+                "root": "navigation",
+                "elements": {
+                    "navigation": {
+                        "type": "NavigationItem",
+                        "props": {
+                            "label": "Details",
+                            "action": {
+                                "type": "navigate",
+                                "to": {
+                                    "route": "details",
+                                    "params": {
+                                        "todoId": {"$context": ["row", "uuid"]},
+                                    },
+                                },
+                            },
+                        },
+                        "children": [],
+                    },
+                },
+            })
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "action-context",
+                "resources": [{"path": "resources/tasks"}],
+            })
+
+            with self.assertRaisesRegex(
+                ValueError,
+                r"navigation.*props\.action\.to\.params\.todoId\.\$context.*row",
+            ):
+                compile_project(project, output)
+
+    def test_rejects_a_routing_file_that_escapes_the_resource(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "tasks")
+            resource = project / "resources/tasks"
+            index = json.loads((resource / "index.json").read_text())
+            index.update({
+                "entrypoint": {"interface": "main"},
+                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "queries": [],
+                "visualizations": [],
+                "routing": {"file": "../routes.json"},
+            })
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "ui/main.json", {"root": "main", "elements": {}})
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "routing",
+                "resources": [{"path": "resources/tasks"}],
+            })
+
+            with self.assertRaisesRegex(ValueError, "escapes resource directory"):
+                compile_project(project, output)
 
     def test_combines_multiple_projects_and_rejects_resource_collisions(self):
         with tempfile.TemporaryDirectory() as temporary:

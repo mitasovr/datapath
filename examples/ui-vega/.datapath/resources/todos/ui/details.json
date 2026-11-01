@@ -1,0 +1,10 @@
+{
+  "root": "query",
+  "elements": {
+    "query": {"type": "Query", "props": {"queryId": "todo_by_id", "endpoint": "/graphql", "variables": {"todoId": {"$context": ["parameters", "todoId"]}}, "resultSelector": ["data", "todos__list__todo_by_id"], "as": "todo"}, "children": ["card"]},
+    "card": {"type": "Card", "props": {"title": "Todo details"}, "children": ["title", "edit-link", "outlet"]},
+    "title": {"type": "Text", "props": {"value": {"$context": ["todo", "title"]}}, "children": []},
+    "edit-link": {"type": "NavigationItem", "props": {"label": "Edit todo", "action": {"type": "navigate", "to": {"route": "editTodo", "params": {"todoId": {"$context": ["parameters", "todoId"]}}}}}, "children": []},
+    "outlet": {"type": "Outlet", "props": {}, "children": []}
+  }
+}

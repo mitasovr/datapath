@@ -7,11 +7,23 @@ import json
 import re
 import shutil
 from pathlib import Path
+import sys
+
+
+RUNTIME = Path(__file__).resolve().parents[2]
+if str(RUNTIME) not in sys.path:
+    sys.path.insert(0, str(RUNTIME))
+
+from contracts.action_context import iter_interface_actions, validate_interface_action_context
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
+ROUTE_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+ROUTE_PATH = re.compile(
+    r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
+)
 SAFE_RELATIVE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
-CACHE_VERSION = 2
+CACHE_VERSION = 5
 
 
 def read_json(path: Path):
@@ -35,11 +47,102 @@ def require_identifier(value: str, label: str):
         raise ValueError(f"{label} must match {IDENTIFIER.pattern}: {value!r}")
 
 
+def require_route_identifier(value: str, label: str):
+    if not isinstance(value, str) or not ROUTE_IDENTIFIER.fullmatch(value):
+        raise ValueError(f"{label} must match {ROUTE_IDENTIFIER.pattern}: {value!r}")
+
+
 def find_entry(entries, entry_id, kind, resource_id):
     for entry in entries:
         if entry.get("id") == entry_id and isinstance(entry.get("file"), str):
             return entry
     raise ValueError(f"Resource {resource_id} references unknown {kind}: {entry_id}")
+
+
+def validate_route_tree(routes, interface_ids, resource_id):
+    if not isinstance(routes, dict) or set(routes) != {"version", "root"}:
+        raise ValueError(f"Resource {resource_id} routing must contain version and root")
+    if routes.get("version") != 1 or not isinstance(routes.get("root"), dict):
+        raise ValueError(f"Resource {resource_id} routing must use version 1 and an object root")
+
+    route_ids = set()
+
+    def visit(node):
+        if not isinstance(node, dict):
+            raise ValueError(f"Resource {resource_id} route node must be an object")
+        unknown = set(node) - {"id", "path", "index", "interface", "mount", "children"}
+        if unknown:
+            raise ValueError(
+                f"Resource {resource_id} route has unknown fields: {', '.join(sorted(unknown))}"
+            )
+        route_id = node.get("id")
+        if not isinstance(route_id, str) or not ROUTE_IDENTIFIER.fullmatch(route_id):
+            raise ValueError(f"Resource {resource_id} has an invalid route id: {route_id!r}")
+        if route_id in route_ids:
+            raise ValueError(f"Resource {resource_id} has duplicate route id: {route_id}")
+        route_ids.add(route_id)
+
+        path = node.get("path")
+        if path is not None and (not isinstance(path, str) or not ROUTE_PATH.fullmatch(path)):
+            raise ValueError(f"Resource {resource_id} route {route_id} has an invalid relative path")
+        index = node.get("index")
+        if index is not None and index is not True:
+            raise ValueError(f"Resource {resource_id} route {route_id} index must be true")
+        children = node.get("children", [])
+        if not isinstance(children, list):
+            raise ValueError(f"Resource {resource_id} route {route_id} children must be an array")
+        if index and (path is not None or "children" in node):
+            raise ValueError(f"Resource {resource_id} index route {route_id} cannot have path or children")
+
+        interface_id = node.get("interface")
+        if interface_id is not None and interface_id not in interface_ids:
+            raise ValueError(
+                f"Resource {resource_id} route {route_id} references unknown interface {interface_id}"
+            )
+        mount = node.get("mount")
+        if mount is not None:
+            if (
+                not isinstance(mount, dict)
+                or set(mount) != {"dependency"}
+                or not isinstance(mount.get("dependency"), str)
+                or not ROUTE_IDENTIFIER.fullmatch(mount["dependency"])
+            ):
+                raise ValueError(
+                    f"Resource {resource_id} route {route_id} has an invalid mount"
+                )
+            if index or interface_id is not None or "children" in node:
+                raise ValueError(
+                    f"Resource {resource_id} mount route {route_id} cannot declare "
+                    "index, interface, or children"
+                )
+
+        dynamic_parameters = [
+            segment for segment in (path or "").split("/") if segment.startswith(":")
+        ]
+        if len(set(dynamic_parameters)) != len(dynamic_parameters):
+            raise ValueError(
+                f"Resource {resource_id} route {route_id} repeats a dynamic parameter"
+            )
+
+        if sum(child.get("index") is True for child in children if isinstance(child, dict)) > 1:
+            raise ValueError(f"Resource {resource_id} route {route_id} has multiple index routes")
+        sibling_paths = {}
+        for child in children:
+            if isinstance(child, dict) and isinstance(child.get("path"), str):
+                normalized = "/".join(
+                    ":" if segment.startswith(":") else segment
+                    for segment in child["path"].split("/")
+                )
+                if normalized in sibling_paths:
+                    raise ValueError(
+                        f"Resource {resource_id} routes {sibling_paths[normalized]} and "
+                        f"{child.get('id')} have a colliding sibling path"
+                    )
+                sibling_paths[normalized] = child.get("id")
+            visit(child)
+
+    visit(routes["root"])
+    return routes
 
 
 def compile_frontend_resource(resource_directory: Path, index):
@@ -51,6 +154,73 @@ def compile_frontend_resource(resource_directory: Path, index):
     interface_entry = find_entry(
         interfaces, entrypoint.get("interface"), "interface", resource_id
     )
+    compiled_interfaces = {}
+    for entry in interfaces:
+        interface_id = entry.get("id")
+        require_identifier(interface_id, "Interface id")
+        if interface_id in compiled_interfaces:
+            raise ValueError(f"Duplicate interface id in resource {resource_id}: {interface_id}")
+        compiled_interface = read_json(
+            resolve_inside(resource_directory, entry["file"])
+        )
+        issues = validate_interface_action_context(compiled_interface)
+        if issues:
+            raise ValueError(issues[0].message)
+        compiled_interfaces[interface_id] = compiled_interface
+
+    compiled_routes = None
+    routing = index.get("routing")
+    if routing is not None:
+        if not isinstance(routing, dict) or set(routing) != {"file"}:
+            raise ValueError(f"Resource {resource_id} routing must contain only file")
+        routing_file = routing.get("file")
+        if not isinstance(routing_file, str):
+            raise ValueError(f"Resource {resource_id} routing.file must be a string")
+        compiled_routes = validate_route_tree(
+            read_json(resolve_inside(resource_directory, routing_file)),
+            set(compiled_interfaces),
+            resource_id,
+        )
+    dependencies = {}
+    for dependency in index.get("dependencies", []):
+        if (
+            not isinstance(dependency, dict)
+            or set(dependency) != {"alias", "resource"}
+        ):
+            raise ValueError(f"Resource {resource_id} has an invalid dependency")
+        alias = dependency.get("alias")
+        target = dependency.get("resource")
+        require_route_identifier(alias, "Dependency alias")
+        require_identifier(target, "Dependency resource")
+        if alias in dependencies:
+            raise ValueError(f"Resource {resource_id} has duplicate dependency alias {alias}")
+        dependencies[alias] = target
+
+    route_ids = set()
+    if compiled_routes:
+        def collect_route_ids(node):
+            route_ids.add(node["id"])
+            for child in node.get("children", []):
+                collect_route_ids(child)
+        collect_route_ids(compiled_routes["root"])
+    route_exports = {}
+    for route_export in index.get("routeExports", []):
+        if (
+            not isinstance(route_export, dict)
+            or set(route_export) != {"id", "route"}
+        ):
+            raise ValueError(f"Resource {resource_id} has an invalid route export")
+        export_id = route_export.get("id")
+        route_id = route_export.get("route")
+        require_route_identifier(export_id, "Route export id")
+        require_route_identifier(route_id, "Exported route id")
+        if export_id in route_exports:
+            raise ValueError(f"Resource {resource_id} has duplicate route export {export_id}")
+        if route_id not in route_ids:
+            raise ValueError(
+                f"Resource {resource_id} exports unknown route {route_id}"
+            )
+        route_exports[export_id] = route_id
     compiled_queries = {}
     for entry in queries:
         query_id = entry.get("id")
@@ -59,6 +229,12 @@ def compile_frontend_resource(resource_directory: Path, index):
             "id": query_id,
             "document": resolve_inside(resource_directory, entry["file"]).read_text(),
         }
+        if "smokeVariables" in entry:
+            if not isinstance(entry["smokeVariables"], dict):
+                raise ValueError(
+                    f"Query {query_id} smokeVariables must be an object"
+                )
+            compiled_queries[query_id]["smokeVariables"] = entry["smokeVariables"]
 
     compiled_visualizations = {}
     for entry in visualizations:
@@ -82,12 +258,100 @@ def compile_frontend_resource(resource_directory: Path, index):
         compiled["spec"] = read_json(resolve_inside(declaration_path.parent, spec_reference))
         compiled_visualizations[visualization_id] = compiled
 
-    return {
+    compiled = {
         "id": resource_id,
-        "interface": read_json(resolve_inside(resource_directory, interface_entry["file"])),
+        "interface": compiled_interfaces[interface_entry["id"]],
+        "interfaces": compiled_interfaces,
         "queries": compiled_queries,
         "visualizations": compiled_visualizations,
     }
+    if compiled_routes is not None:
+        compiled["routes"] = compiled_routes
+    if dependencies:
+        compiled["dependencies"] = dependencies
+    if route_exports:
+        compiled["routeExports"] = route_exports
+    return compiled
+
+
+def validate_frontend_composition(frontend_resources):
+    resources = {resource["id"]: resource for resource in frontend_resources}
+    mount_graph = {resource_id: set() for resource_id in resources}
+
+    for resource_id, resource in resources.items():
+        dependencies = resource.get("dependencies", {})
+        dependency_mounts = {alias: [] for alias in dependencies}
+        for alias, target in dependencies.items():
+            if target not in resources:
+                raise ValueError(
+                    f"Resource {resource_id} dependency {alias} references unknown resource {target}"
+                )
+
+        def visit(node):
+            mount = node.get("mount")
+            if mount:
+                alias = mount["dependency"]
+                if alias not in dependencies:
+                    raise ValueError(
+                        f"Resource {resource_id} mount {node['id']} references unknown dependency {alias}"
+                    )
+                mount_graph[resource_id].add(dependencies[alias])
+                dependency_mounts[alias].append(node["id"])
+            for child in node.get("children", []):
+                visit(child)
+
+        if resource.get("routes"):
+            visit(resource["routes"]["root"])
+
+        for interface_id, interface in resource.get("interfaces", {}).items():
+            for element_id, _component, prop, action, _context in iter_interface_actions(interface):
+                if not isinstance(action, dict) or action.get("type") != "navigate":
+                    continue
+                target = action.get("to")
+                if not isinstance(target, dict) or "dependency" not in target:
+                    continue
+                alias = target.get("dependency")
+                if alias not in dependencies:
+                    raise ValueError(
+                        f"Resource {resource_id} interface {interface_id} element {element_id} "
+                        f"prop {prop} references unknown dependency {alias}"
+                    )
+                dependency_resource = resources.get(dependencies[alias])
+                export_id = target.get("route")
+                if export_id not in (dependency_resource or {}).get("routeExports", {}):
+                    raise ValueError(
+                        f"Resource {resource_id} action references unknown export {export_id} "
+                        f"on dependency {alias}"
+                    )
+                mounts = dependency_mounts.get(alias, [])
+                selected_mount = target.get("mount")
+                if selected_mount is not None and selected_mount not in mounts:
+                    raise ValueError(
+                        f"Resource {resource_id} action references unknown mount {selected_mount} "
+                        f"for dependency {alias}"
+                    )
+                if selected_mount is None and len(mounts) != 1:
+                    raise ValueError(
+                        f"Resource {resource_id} action dependency {alias} requires an explicit mount"
+                    )
+
+    visiting = set()
+    visited = set()
+
+    def check_cycle(resource_id, path):
+        if resource_id in visiting:
+            cycle = " -> ".join([*path, resource_id])
+            raise ValueError(f"Resource mount cycle detected: {cycle}")
+        if resource_id in visited:
+            return
+        visiting.add(resource_id)
+        for target in sorted(mount_graph[resource_id]):
+            check_cycle(target, [*path, resource_id])
+        visiting.remove(resource_id)
+        visited.add(resource_id)
+
+    for resource_id in sorted(resources):
+        check_cycle(resource_id, [])
 
 
 def resource_fingerprint(resource_directory: Path) -> str:
@@ -286,6 +550,8 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
     if not subgraphs:
         raise ValueError("The project does not declare any Hasura subgraphs")
     validate_composition(subgraphs)
+    sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
+    validate_frontend_composition(sorted_frontend)
 
     if output_directory.exists():
         shutil.rmtree(output_directory)
@@ -315,7 +581,6 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
     (hasura_output / "subgraphs.json").write_text(
         json.dumps([subgraphs[name] for name in sorted(subgraphs)], indent=2) + "\n"
     )
-    sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
     for resource in sorted_frontend:
         (frontend_output / "resources" / f"{resource['id']}.json").write_text(
             json.dumps(resource, indent=2) + "\n"
