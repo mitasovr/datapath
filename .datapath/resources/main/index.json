@@ -11,7 +11,11 @@
     }
   ],
   "queries": [
-    {"id": "task_timeline", "file": "graphql/task-timeline.graphql"}
+    {
+      "id": "task_timeline",
+      "file": "graphql/task-timeline.graphql",
+      "smokeVariables": {"limit": 1}
+    }
   ],
   "storage": {
     "driver": "sqlite",

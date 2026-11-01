@@ -149,6 +149,84 @@ class DatapathCliTest(unittest.TestCase):
 
         self.assertIsNone(instance)
 
+    def test_restart_discovers_and_reuses_the_only_running_instance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.create_project(root)
+            with patch.object(
+                datapath,
+                "discover_running_instances",
+                return_value=["datapath-planning"],
+            ), patch.object(datapath, "run_checked") as run_checked, patch.object(
+                datapath, "stop_source_watcher"
+            ) as stop_watcher, patch.object(
+                datapath, "start_source_watcher"
+            ) as start_watcher, patch.object(
+                datapath, "development_checkout", return_value=False
+            ):
+                self.invoke(
+                    "restart", "--project", str(project), data_home=root / "state"
+                )
+
+            stop_watcher.assert_called_once_with(
+                root / "state/instances/datapath-planning", "datapath-planning"
+            )
+            start_watcher.assert_called_once()
+            command = run_checked.call_args.args[0]
+            self.assertEqual(command[command.index("--instance") + 1], "datapath-planning")
+            self.assertEqual(
+                command[command.index("--state") + 1],
+                str(root / "state/instances/datapath-planning"),
+            )
+
+    def test_restart_keeps_an_explicit_instance(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.create_project(root)
+            with patch.object(
+                datapath, "discover_running_instances"
+            ) as discover, patch.object(
+                datapath, "run_checked"
+            ) as run_checked, patch.object(
+                datapath, "stop_source_watcher"
+            ), patch.object(
+                datapath, "start_source_watcher"
+            ), patch.object(
+                datapath, "development_checkout", return_value=False
+            ):
+                self.invoke(
+                    "restart", "--project", str(project),
+                    "--instance", "chosen", data_home=root / "state",
+                )
+
+            discover.assert_not_called()
+            command = run_checked.call_args.args[0]
+            self.assertEqual(command[command.index("--instance") + 1], "chosen")
+
+    def test_restart_refuses_ambiguous_or_unavailable_instance_discovery(self):
+        cases = [
+            (["alpha", "beta"], "Multiple running Datapath instances"),
+            ([], "No running Datapath instance"),
+            (None, "Cannot discover running Datapath instances"),
+        ]
+        for discovered, message in cases:
+            with self.subTest(discovered=discovered), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                project = self.create_project(root)
+                with patch.object(
+                    datapath, "discover_running_instances", return_value=discovered
+                ), patch.object(datapath, "run_checked") as run_checked, patch.object(
+                    datapath, "stop_source_watcher"
+                ) as stop_watcher:
+                    with self.assertRaisesRegex(SystemExit, message):
+                        self.invoke(
+                            "restart", "--project", str(project),
+                            data_home=root / "state",
+                        )
+
+                run_checked.assert_not_called()
+                stop_watcher.assert_not_called()
+
     def test_init_creates_a_valid_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

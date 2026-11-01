@@ -1,0 +1,116 @@
+{
+  "root": "query",
+  "elements": {
+    "query": {
+      "type": "Query",
+      "props": {
+        "queryId": "todo_by_id",
+        "endpoint": "/graphql",
+        "variables": {
+          "todoId": {
+            "$context": [
+              "parameters",
+              "todoId"
+            ]
+          }
+        },
+        "resultSelector": [
+          "data",
+          "todos__list__todo_by_id"
+        ],
+        "as": "todo"
+      },
+      "children": [
+        "card"
+      ]
+    },
+    "card": {
+      "type": "Card",
+      "props": {
+        "title": "Edit todo"
+      },
+      "children": [
+        "form"
+      ]
+    },
+    "form": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Edit todo",
+        "endpoint": "/api/forms",
+        "onSuccess": {
+          "type": "navigate",
+          "to": {
+            "route": "todoDetails",
+            "params": {
+              "todoId": {
+                "$context": [
+                  "todo",
+                  "uuid"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "children": [
+        "type",
+        "task-uuid",
+        "field",
+        "title",
+        "submit"
+      ]
+    },
+    "type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "todo_action"
+      },
+      "children": []
+    },
+    "task-uuid": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "task_uuid",
+        "value": {
+          "$context": [
+            "todo",
+            "uuid"
+          ]
+        }
+      },
+      "children": []
+    },
+    "field": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "field",
+        "value": "title"
+      },
+      "children": []
+    },
+    "title": {
+      "type": "TextInput",
+      "props": {
+        "name": "value",
+        "label": "Title",
+        "required": true,
+        "defaultValue": {
+          "$context": [
+            "todo",
+            "title"
+          ]
+        }
+      },
+      "children": []
+    },
+    "submit": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Save changes"
+      },
+      "children": []
+    }
+  }
+}

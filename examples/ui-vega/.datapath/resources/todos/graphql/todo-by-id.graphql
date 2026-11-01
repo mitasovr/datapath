@@ -1,0 +1,10 @@
+query TodoById($todoId: String!) {
+  todos__list__todo_by_id(uuid: $todoId) {
+    uuid
+    title
+    done
+    deleted
+    created_at
+    updated_at
+  }
+}

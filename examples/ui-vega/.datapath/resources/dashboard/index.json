@@ -10,6 +10,8 @@
       "file": "ui/dashboard.json"
     }
   ],
+  "routing": {"file": "routes.json"},
+  "dependencies": [{"alias": "todos", "resource": "todos"}],
   "queries": [
     {
       "id": "top_stories",

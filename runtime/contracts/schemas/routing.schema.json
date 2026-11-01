@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/routing.schema.json",
+  "title": "Datapath resource route tree",
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!(?:.*/)?\\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
+    },
+    "routeNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "path": {"$ref": "#/$defs/path"},
+        "index": {"const": true},
+        "interface": {"$ref": "#/$defs/identifier"},
+        "mount": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dependency"],
+          "properties": {
+            "dependency": {"$ref": "#/$defs/identifier"}
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/routeNode"}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["index"],
+            "properties": {"index": {"const": true}}
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {"required": ["path"]},
+                {"required": ["children"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {"required": ["mount"]},
+          "then": {
+            "not": {
+              "anyOf": [
+                {"required": ["index"]},
+                {"required": ["interface"]},
+                {"required": ["children"]}
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "root"],
+  "properties": {
+    "version": {"const": 1},
+    "root": {"$ref": "#/$defs/routeNode"}
+  }
+}

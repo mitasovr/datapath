@@ -11,16 +11,7 @@
       "type": "object",
       "minProperties": 1,
       "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["type", "props", "children"],
-        "properties": {
-          "type": {
-            "enum": ["TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup", "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList", "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems", "EmptyState"]
-          },
-          "props": {"type": "object"},
-          "children": {"type": "array", "items": {"type": "string", "minLength": 1}}
-        }
+        "$ref": "https://datapath.local/schemas/component.schema.json"
       }
     }
   }

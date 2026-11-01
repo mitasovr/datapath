@@ -66,17 +66,19 @@ use the local `dev` images instead of attempting to pull an unpublished release.
 ## Runtime operations
 
 ```sh
-datapath restart --instance local
+datapath restart
 datapath logs --instance local
 datapath logs gateway --tail 100 --instance local
 datapath logs steampipe --follow --instance local
 datapath config get port --instance local
 datapath config set port 4280 --instance local
-datapath restart --instance local
 ```
 
 `restart` validates and compiles every registered source, recreates the runtime,
-checks GraphQL, and restarts the source watcher. `logs` accepts an optional
+checks GraphQL, and restarts the source watcher. Without `--instance`, it reuses
+the only running Datapath instance. If discovery is unavailable, no instance is
+running, or multiple instances are running, it stops before mutation and requires
+an explicit `--instance`. `logs` accepts an optional
 service and supports bounded output or follow mode. Port configuration is stored
 in the protected instance `runtime.env`; changing it requires a start or restart.
 `status` prints both the endpoint and source watcher state.

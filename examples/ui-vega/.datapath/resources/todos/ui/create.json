@@ -1,0 +1,11 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Create todo"}, "children": ["form"]},
+    "form": {"type": "Form", "props": {"ariaLabel": "Create a todo", "endpoint": "/api/forms"}, "children": ["type", "field", "title", "submit"]},
+    "type": {"type": "HiddenInput", "props": {"name": "type", "value": "todo_action"}, "children": []},
+    "field": {"type": "HiddenInput", "props": {"name": "field", "value": "title"}, "children": []},
+    "title": {"type": "TextInput", "props": {"name": "value", "label": "What needs to be done?", "placeholder": "Add a task", "required": true}, "children": []},
+    "submit": {"type": "SubmitButton", "props": {"label": "Add task"}, "children": []}
+  }
+}

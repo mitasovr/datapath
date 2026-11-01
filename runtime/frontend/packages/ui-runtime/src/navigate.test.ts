@@ -1,0 +1,127 @@
+// @vitest-environment happy-dom
+
+import { describe, expect, test, vi } from "vitest";
+import type { RouteTree } from "@datapath/contracts";
+import { ActionDispatcher } from "./actions.js";
+import {
+  createNavigateActionHandler,
+  NavigationError,
+} from "./navigate.js";
+import { createBrowserRouterAdapter, type RouterAdapter } from "./router.js";
+
+const routes: RouteTree = {
+  version: 1,
+  root: {
+    id: "root",
+    interface: "layout",
+    children: [
+      { id: "home", index: true, interface: "home" },
+      { id: "todos", path: "todos", interface: "todos" },
+      { id: "new", path: "todos/new", interface: "newTodo" },
+      { id: "details", path: "todos/:todoId", interface: "details" },
+    ],
+  },
+};
+
+function routerSpy() {
+  const navigate = vi.fn<RouterAdapter["navigate"]>();
+  const router: RouterAdapter = {
+    getPathname: () => "/",
+    subscribe: () => () => undefined,
+    navigate,
+  };
+  return { navigate, router };
+}
+
+describe("createNavigateActionHandler", () => {
+  test.each([
+    ["home", {}, "/"],
+    ["todos", {}, "/todos"],
+    ["details", { todoId: "task 1/2" }, "/todos/task%201%2F2"],
+  ])("builds the URL for route %s", async (route, params, expected) => {
+    const { navigate, router } = routerSpy();
+    const dispatcher = new ActionDispatcher({
+      navigate: createNavigateActionHandler(routes, router),
+    });
+
+    await dispatcher.dispatch({
+      type: "navigate",
+      to: { route, params },
+    }, {});
+
+    expect(navigate).toHaveBeenCalledWith(expected, "push");
+  });
+
+  test("materializes references and serializes search values deterministically", async () => {
+    const { navigate, router } = routerSpy();
+    const dispatcher = new ActionDispatcher({
+      navigate: createNavigateActionHandler(routes, router),
+    });
+
+    await dispatcher.dispatch({
+      type: "navigate",
+      to: {
+        route: "details",
+        params: { todoId: { $context: ["row", "uuid"] } },
+        search: {
+          tags: ["open", "late"],
+          query: "hello world",
+          page: 2,
+          empty: null,
+          filters: { z: true, a: "first" },
+        },
+        history: "replace",
+      },
+    }, { row: { uuid: "task/1" } });
+
+    expect(navigate).toHaveBeenCalledWith(
+      "/todos/task%2F1?empty=&filters=%7B%22a%22%3A%22first%22%2C%22z%22%3Atrue%7D&page=2&query=hello+world&tags=%5B%22open%22%2C%22late%22%5D",
+      "replace",
+    );
+  });
+
+  test.each([
+    [{ type: "navigate", to: { route: "missing" } }, "Unknown route"],
+    [{ type: "navigate", to: { route: "details", params: {} } }, "Missing path parameter"],
+    [{ type: "navigate", to: { route: "home", params: { extra: "1" } } }, "Unexpected path parameter"],
+    [{ type: "navigate", to: { route: "details", params: { todoId: "new" } } }, "does not resolve"],
+  ])("rejects invalid navigation without changing history", async (action, message) => {
+    const { navigate, router } = routerSpy();
+    const dispatcher = new ActionDispatcher({
+      navigate: createNavigateActionHandler(routes, router),
+    });
+
+    await expect(dispatcher.dispatch(action, {})).rejects.toThrow(message);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  test("rejects a malformed materialized navigate action", async () => {
+    const { router } = routerSpy();
+    const handler = createNavigateActionHandler(routes, router);
+
+    await expect(handler({ type: "navigate", to: null }))
+      .rejects.toBeInstanceOf(NavigationError);
+  });
+});
+
+describe("createBrowserRouterAdapter navigation", () => {
+  test("pushes or replaces history and notifies subscribers", () => {
+    window.history.replaceState(null, "", "/");
+    const router = createBrowserRouterAdapter(window);
+    const listener = vi.fn();
+    const unsubscribe = router.subscribe(listener);
+
+    router.navigate("/todos/1?view=full", "push");
+    expect(window.location.pathname).toBe("/todos/1");
+    expect(window.location.search).toBe("?view=full");
+    expect(listener).toHaveBeenCalledOnce();
+
+    router.navigate("/todos/2", "replace");
+    expect(window.location.pathname).toBe("/todos/2");
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    unsubscribe();
+    router.navigate("/", "replace");
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+});

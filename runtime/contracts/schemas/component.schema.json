@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.local/schemas/component.schema.json",
+  "title": "Datapath built-in UI component",
+  "$defs": {
+    "columnSize": {
+      "type": "string",
+      "pattern": "^\\d+(?:\\.\\d+)?(?:px|%)$"
+    },
+    "twoColumnLayoutProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sidebarWidth": {"type": "integer", "minimum": 160, "maximum": 480},
+        "columns": {
+          "type": "array",
+          "prefixItems": [
+            {"$ref": "#/$defs/columnSize"},
+            {"$ref": "#/$defs/columnSize"}
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "anyOf": [
+        {"required": ["sidebarWidth"]},
+        {"required": ["columns"]}
+      ]
+    },
+    "sidebarProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {"label": {"type": "string"}}
+    },
+    "navigationProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {"title": {"type": "string"}}
+    },
+    "navigationGroupProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {"label": {"type": "string"}}
+    },
+    "navigationItemProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": {"type": "string"},
+        "active": {"type": "boolean"},
+        "action": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "route": {"type": "object", "additionalProperties": true},
+              "parameters": {"type": "object", "additionalProperties": true},
+              "resource": {"type": "object", "additionalProperties": true}
+            }
+          }
+        }
+      }
+    },
+    "emptyProps": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "cardProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title"],
+      "properties": {"title": {"type": "string"}}
+    },
+    "visualizationProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["visualizationId"],
+      "properties": {"visualizationId": {"type": "string", "minLength": 1}}
+    },
+    "tableColumn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "label"],
+      "properties": {
+        "field": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "format": {"enum": ["text", "number", "datetime", "link"]}
+      }
+    },
+    "dataTableProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "queryId", "endpoint", "resultPath", "columns"],
+      "properties": {
+        "source": {"const": "graphql"},
+        "queryId": {"type": "string", "minLength": 1},
+        "endpoint": {"type": "string", "minLength": 1},
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+          }
+        },
+        "resultPath": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/tableColumn"}
+        },
+        "rowAction": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["row", "rowIndex"],
+            "properties": {
+              "row": {"type": "object", "additionalProperties": true},
+              "rowIndex": {"type": "integer", "minimum": 0},
+              "route": {"type": "object", "additionalProperties": true},
+              "parameters": {"type": "object", "additionalProperties": true},
+              "resource": {"type": "object", "additionalProperties": true}
+            }
+          }
+        }
+      }
+    },
+    "todoListProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "queryId", "endpoint", "resultPath", "mutationEndpoint"],
+      "properties": {
+        "source": {"const": "graphql"},
+        "queryId": {"type": "string", "minLength": 1},
+        "endpoint": {"type": "string", "minLength": 1},
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+          }
+        },
+        "resultPath": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "mutationEndpoint": {"type": "string", "minLength": 1}
+      }
+    },
+    "queryProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["queryId", "endpoint", "resultSelector", "as"],
+      "properties": {
+        "queryId": {"type": "string", "minLength": 1},
+        "endpoint": {"type": "string", "minLength": 1},
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+          }
+        },
+        "resultSelector": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "as": {"type": "string", "minLength": 1}
+      }
+    },
+    "textProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "value": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        }
+      }
+    },
+    "forEachProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "as"],
+      "properties": {
+        "items": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "as": {"type": "string", "minLength": 1},
+        "indexAs": {"type": "string", "minLength": 1},
+        "itemKey": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "formProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ariaLabel", "endpoint"],
+      "properties": {
+        "ariaLabel": {"type": "string"},
+        "endpoint": {"type": "string", "minLength": 1},
+        "onSuccess": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "response": {},
+              "route": {"type": "object", "additionalProperties": true},
+              "parameters": {"type": "object", "additionalProperties": true},
+              "resource": {"type": "object", "additionalProperties": true}
+            }
+          }
+        }
+      }
+    },
+    "textInputProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "placeholder": {"type": "string"},
+        "required": {"type": "boolean"},
+        "defaultValue": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        }
+      }
+    },
+    "fileInputProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "label"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "accept": {"type": "string"},
+        "required": {"type": "boolean"},
+        "multiple": {"type": "boolean"}
+      }
+    },
+    "hiddenInputProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "value": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        }
+      }
+    },
+    "uuidInputProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "seed"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "seed": {"type": "string", "minLength": 1}
+      }
+    },
+    "submitButtonProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {"label": {"type": "string"}}
+    },
+    "todoItemsProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["emptyMessage"],
+      "properties": {"emptyMessage": {"type": "string"}}
+    },
+    "emptyStateProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message"],
+      "properties": {"message": {"type": "string"}}
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "props", "children"],
+  "properties": {
+    "type": {
+      "enum": [
+        "TwoColumnLayout",
+        "Sidebar",
+        "Navigation",
+        "NavigationGroup",
+        "NavigationItem",
+        "Main",
+        "Card",
+        "Visualization",
+        "DataTable",
+        "TodoList",
+        "Query",
+        "Text",
+        "ForEach",
+        "Form",
+        "FieldGroup",
+        "TextInput",
+        "FileInput",
+        "HiddenInput",
+        "UUIDInput",
+        "SubmitButton",
+        "TodoSummary",
+        "TodoItems",
+        "EmptyState",
+        "Outlet"
+      ]
+    },
+    "props": {"type": "object"},
+    "children": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"type": {"const": "TwoColumnLayout"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/twoColumnLayoutProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Sidebar"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/sidebarProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Navigation"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/navigationProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "NavigationGroup"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/navigationGroupProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "NavigationItem"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/navigationItemProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Main"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Card"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/cardProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Visualization"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/visualizationProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "DataTable"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/dataTableProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "TodoList"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/todoListProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Query"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/queryProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Text"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/textProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "ForEach"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/forEachProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Form"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/formProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "FieldGroup"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "TextInput"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/textInputProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "FileInput"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/fileInputProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "HiddenInput"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/hiddenInputProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "UUIDInput"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/uuidInputProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "SubmitButton"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/submitButtonProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "TodoSummary"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "TodoItems"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/todoItemsProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "EmptyState"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/emptyStateProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "Outlet"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+    }
+  ]
+}

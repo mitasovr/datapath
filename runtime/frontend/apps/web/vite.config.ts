@@ -2,43 +2,64 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
-import { compileResource } from "../../packages/project-loader/src/index.ts";
+import {
+  compileProject,
+  compileResource,
+  type CompiledProject,
+} from "../../packages/project-loader/src/index.ts";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
-const defaultResourceDirectory = path.resolve(
+const defaultProjectDirectory = path.resolve(
   currentDirectory,
-  "../../../../examples/ui-vega/.datapath/resources/dashboard",
+  "../../../../examples/ui-vega/.datapath",
 );
-const resourceDirectory = path.resolve(
-  process.env.DATAPATH_RESOURCE ?? defaultResourceDirectory,
-);
+const explicitResourceDirectory = process.env.DATAPATH_RESOURCE
+  ? path.resolve(process.env.DATAPATH_RESOURCE)
+  : undefined;
+
+async function compileDevelopmentProject(): Promise<CompiledProject> {
+  if (!explicitResourceDirectory) return compileProject(defaultProjectDirectory);
+  const resource = await compileResource(explicitResourceDirectory);
+  return { defaultResource: resource.id, resources: { [resource.id]: resource } };
+}
 
 function datapathResourcePlugin(): Plugin {
   return {
     name: "datapath-resource",
     configureServer(server) {
-      let compiled = compileResource(resourceDirectory);
+      let compiled = compileDevelopmentProject();
       server.middlewares.use(async (request, response, next) => {
         if (request.url === "/runtime/index.json") {
-          const resource = await compiled;
+          const project = await compiled;
           response.setHeader("Content-Type", "application/json");
           response.end(JSON.stringify({
-            defaultResource: resource.id,
-            resources: [{ id: resource.id, file: `resources/${resource.id}.json` }],
+            defaultResource: project.defaultResource,
+            resources: Object.keys(project.resources).map((id) => ({
+              id,
+              file: `resources/${id}.json`,
+            })),
           }));
           return;
         }
         if (request.url?.startsWith("/runtime/resources/")) {
+          const id = path.basename(request.url, ".json");
+          const resource = (await compiled).resources[id];
+          if (!resource) {
+            response.statusCode = 404;
+            response.end("Resource not found");
+            return;
+          }
           response.setHeader("Content-Type", "application/json");
-          response.end(JSON.stringify(await compiled));
+          response.end(JSON.stringify(resource));
           return;
         }
         next();
       });
-      server.watcher.add(path.join(resourceDirectory, "**/*"));
+      const watchedDirectory = explicitResourceDirectory ?? defaultProjectDirectory;
+      server.watcher.add(path.join(watchedDirectory, "**/*"));
       const reloadResource = (file: string) => {
-        if (!file.startsWith(resourceDirectory)) return;
-        compiled = compileResource(resourceDirectory);
+        if (!file.startsWith(watchedDirectory)) return;
+        compiled = compileDevelopmentProject();
         server.ws.send({ type: "full-reload" });
       };
       server.watcher.on("add", reloadResource);

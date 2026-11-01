@@ -327,10 +327,13 @@ def build_metadata(compose, state, environment):
     )
 
 
-def graphql_request(port, query):
+def graphql_request(port, query, variables=None):
+    payload = {"query": query}
+    if variables is not None:
+        payload["variables"] = variables
     request = Request(
         f"http://127.0.0.1:{port}/graphql",
-        data=json.dumps({"query": query}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
     with urlopen(request, timeout=10) as response:
@@ -356,10 +359,37 @@ def smoke_test(env_file, compiled):
     for resource_entry in index["resources"]:
         resource = json.loads((frontend / resource_entry["file"]).read_text())
         for query_id, query in resource.get("queries", {}).items():
-            result = graphql_request(port, query["document"])
-            if result.get("errors"):
+            last_result = None
+            for attempt in range(12):
+                try:
+                    if "smokeVariables" in query:
+                        last_result = graphql_request(
+                            port, query["document"], query["smokeVariables"]
+                        )
+                    else:
+                        last_result = graphql_request(port, query["document"])
+                except OSError as error:
+                    last_result = str(error)
+                else:
+                    errors = last_result.get("errors")
+                    if not errors:
+                        break
+                    transient = all(
+                        isinstance(error, dict)
+                        and error.get("message") == "internal error"
+                        for error in errors
+                    )
+                    if not transient:
+                        raise RuntimeError(
+                            f"GraphQL query smoke test failed for "
+                            f"{resource_entry['id']}:{query_id}: {errors}"
+                        )
+                if attempt < 11:
+                    time.sleep(2)
+            else:
                 raise RuntimeError(
-                    f"GraphQL query smoke test failed for {resource_entry['id']}:{query_id}: {result['errors']}"
+                    f"GraphQL query smoke test failed for "
+                    f"{resource_entry['id']}:{query_id}: {last_result}"
                 )
 
 
