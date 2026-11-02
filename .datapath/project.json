@@ -1,12 +1,18 @@
 {
   "version": 1,
   "id": "datapath",
+  "defaultResource": "main",
+  "data": {
+    "path": "../.datapath-data"
+  },
   "resources": [
     {
-      "path": "resources/main"
+      "path": "resources/main",
+      "prefix": "main"
     },
     {
-      "path": "resources/incoming_files"
+      "path": "resources/incoming_files",
+      "prefix": "incoming-files"
     }
   ]
 }

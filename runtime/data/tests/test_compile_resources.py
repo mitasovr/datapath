@@ -8,7 +8,7 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from compile_resources import compile_project, compile_projects
+from compile_resources import compile_project
 
 
 class CompileResourcesTest(unittest.TestCase):
@@ -182,22 +182,43 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "composition",
+                "defaultResource": "shell",
                 "resources": [
-                    {"path": "resources/shell"},
-                    {"path": "resources/todos"},
+                    {"path": "resources/shell", "prefix": "shell"},
+                    {"path": "resources/todos", "prefix": "todos"},
                 ],
             })
 
-            compile_project(project, output)
+            with self.assertRaisesRegex(ValueError, "unsupported fields"):
+                compile_project(project, output)
 
-            shell = json.loads((output / "frontend/resources/shell.json").read_text())
-            todos = json.loads((output / "frontend/resources/todos.json").read_text())
-            self.assertEqual(shell["dependencies"], {"todos": "todos"})
-            self.assertEqual(
-                shell["routes"]["root"]["children"][0]["mount"],
-                {"dependency": "todos"},
-            )
-            self.assertEqual(todos["routeExports"], {"todoDetails": "details"})
+    def test_rejects_legacy_cross_resource_declarations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            self.create_sqlite_resource(project, "main")
+            self.configure_frontend_resource(project, "main", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "children": [{
+                        "id": "legacyMount",
+                        "mount": {"dependency": "legacy"},
+                    }],
+                },
+            }, dependencies=[{"alias": "legacy", "resource": "main"}])
+            manifest = json.loads((project / "resources/main/index.json").read_text())
+            manifest["routeExports"] = [{"id": "home", "route": "root"}]
+            self.write_json(project / "resources/main/index.json", manifest)
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "legacy",
+                "defaultResource": "main",
+                "resources": [{"path": "resources/main", "prefix": "main"}],
+            })
+
+            with self.assertRaisesRegex(ValueError, "dependencies|routeExports|mount"):
+                compile_project(project, root / "compiled")
 
     def test_rejects_unknown_dependency_exports_in_actions(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -239,13 +260,14 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "exports",
+                "defaultResource": "shell",
                 "resources": [
-                    {"path": "resources/shell"},
-                    {"path": "resources/todos"},
+                    {"path": "resources/shell", "prefix": "shell"},
+                    {"path": "resources/todos", "prefix": "todos"},
                 ],
             })
 
-            with self.assertRaisesRegex(ValueError, "unknown export"):
+            with self.assertRaisesRegex(ValueError, "unsupported fields"):
                 compile_project(project, root / "compiled")
 
     def test_rejects_invalid_cross_resource_mount_graphs(self):
@@ -254,13 +276,13 @@ class CompileResourcesTest(unittest.TestCase):
                 "unknown dependency",
                 [{"alias": "known", "resource": "target"}],
                 {"dependency": "missing"},
-                "unknown dependency",
+                "unsupported fields",
             ),
             (
                 "unknown resource",
                 [{"alias": "target", "resource": "missing"}],
                 {"dependency": "target"},
-                "unknown resource",
+                "unsupported fields",
             ),
         ]
         for name, dependencies, mount, message in cases:
@@ -284,9 +306,10 @@ class CompileResourcesTest(unittest.TestCase):
                 self.write_json(project / "project.json", {
                     "version": 1,
                     "id": "invalid",
+                    "defaultResource": "shell",
                     "resources": [
-                        {"path": "resources/shell"},
-                        {"path": "resources/target"},
+                        {"path": "resources/shell", "prefix": "shell"},
+                        {"path": "resources/target", "prefix": "target"},
                     ],
                 })
 
@@ -313,21 +336,15 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "cycles",
+                "defaultResource": "alpha",
                 "resources": [
-                    {"path": "resources/alpha"},
-                    {"path": "resources/beta"},
+                    {"path": "resources/alpha", "prefix": "alpha"},
+                    {"path": "resources/beta", "prefix": "beta"},
                 ],
             })
 
-            with self.assertRaisesRegex(ValueError, "mount cycle"):
+            with self.assertRaisesRegex(ValueError, "unsupported fields"):
                 compile_project(project, root / "compiled")
-
-            for resource_id in ("alpha", "beta"):
-                routes = project / "resources" / resource_id / "routes.json"
-                value = json.loads(routes.read_text())
-                value["root"].pop("children")
-                self.write_json(routes, value)
-            compile_project(project, root / "compiled")
 
     def test_combines_resources_into_one_runtime_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -341,9 +358,10 @@ class CompileResourcesTest(unittest.TestCase):
                 {
                     "version": 1,
                     "id": "test",
+                    "defaultResource": "news",
                     "resources": [
-                        {"path": "resources/news"},
-                        {"path": "resources/trends"},
+                        {"path": "resources/news", "prefix": "news"},
+                        {"path": "resources/trends", "prefix": "trends"},
                     ],
                 },
             )
@@ -384,7 +402,8 @@ class CompileResourcesTest(unittest.TestCase):
                 {
                     "version": 1,
                     "id": "sqlite-only",
-                    "resources": [{"path": "resources/tasks"}],
+                    "defaultResource": "tasks",
+                    "resources": [{"path": "resources/tasks", "prefix": "tasks"}],
                 },
             )
 
@@ -399,6 +418,82 @@ class CompileResourcesTest(unittest.TestCase):
                 json.loads((output / "form-api/data-types.json").read_text())["tasks_event"]["storage"]["path"],
                 "tasks.sqlite",
             )
+
+    def test_compiles_default_resource_prefixes_and_safe_catalog(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.create_sqlite_resource(project, "alpha")
+            self.create_sqlite_resource(project, "beta")
+            self.configure_frontend_resource(project, "alpha", {
+                "version": 1,
+                "root": {"id": "root", "interface": "main"},
+            })
+            self.configure_frontend_resource(project, "beta", {
+                "version": 1,
+                "root": {"id": "root", "interface": "main"},
+            })
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "catalog",
+                "defaultResource": "beta",
+                "resources": [
+                    {"path": "resources/alpha", "prefix": "reports"},
+                    {"path": "resources/beta", "prefix": "home"},
+                ],
+            })
+
+            compile_project(project, output)
+
+            index = json.loads((output / "frontend/index.json").read_text())
+            self.assertEqual(index["defaultResource"], "beta")
+            self.assertEqual(index["resources"], [
+                {
+                    "id": "alpha",
+                    "label": "alpha",
+                    "file": "resources/alpha.json",
+                    "prefix": "reports",
+                    "isDefault": False,
+                },
+                {
+                    "id": "beta",
+                    "label": "beta",
+                    "file": "resources/beta.json",
+                    "prefix": "home",
+                    "isDefault": True,
+                },
+            ])
+            self.assertNotIn(str(project), json.dumps(index))
+            self.assertEqual(
+                (output / "frontend/root-redirect.conf").read_text(),
+                "location = / { return 307 /home; }\n",
+            )
+
+    def test_compiles_an_absolute_external_resource_without_leaking_its_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            external_project = root / "external"
+            output = root / "compiled"
+            self.create_sqlite_resource(external_project, "external")
+            self.configure_frontend_resource(external_project, "external", {
+                "version": 1,
+                "root": {"id": "root", "interface": "main"},
+            })
+            external = external_project / "resources/external"
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "external-project",
+                "defaultResource": "external",
+                "resources": [{"path": str(external), "prefix": "external"}],
+            })
+
+            compile_project(project, output)
+
+            index = json.loads((output / "frontend/index.json").read_text())
+            self.assertEqual(index["defaultResource"], "external")
+            self.assertNotIn(str(external), json.dumps(index))
 
     def test_compiles_all_interfaces_and_resource_routes(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -435,7 +530,8 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "routing",
-                "resources": [{"path": "resources/tasks"}],
+                "defaultResource": "tasks",
+                "resources": [{"path": "resources/tasks", "prefix": "tasks"}],
             })
 
             compile_project(project, output)
@@ -483,7 +579,8 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "action-context",
-                "resources": [{"path": "resources/tasks"}],
+                "defaultResource": "tasks",
+                "resources": [{"path": "resources/tasks", "prefix": "tasks"}],
             })
 
             with self.assertRaisesRegex(
@@ -512,74 +609,12 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "routing",
-                "resources": [{"path": "resources/tasks"}],
+                "defaultResource": "tasks",
+                "resources": [{"path": "resources/tasks", "prefix": "tasks"}],
             })
 
             with self.assertRaisesRegex(ValueError, "escapes resource directory"):
                 compile_project(project, output)
-
-    def test_combines_multiple_projects_and_rejects_resource_collisions(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            first = root / "first"
-            second = root / "second"
-            self.create_resource(first, "news", "hackernews")
-            self.create_resource(second, "trends", "hackernews_trends")
-            self.write_json(first / "project.json", {
-                "version": 1, "id": "first", "resources": [{"path": "resources/news"}],
-            })
-            self.write_json(second / "project.json", {
-                "version": 1, "id": "second", "resources": [{"path": "resources/trends"}],
-            })
-
-            output = root / "compiled"
-            compile_projects([first, second], output)
-            resources = json.loads((output / "resources.json").read_text())
-            self.assertEqual([item["id"] for item in resources], ["news", "trends"])
-
-            collision = root / "collision"
-            self.create_resource(collision, "news", "other_news")
-            self.write_json(collision / "project.json", {
-                "version": 1, "id": "collision", "resources": [{"path": "resources/news"}],
-            })
-            with self.assertRaisesRegex(ValueError, "Duplicate resource id"):
-                compile_projects([first, collision], output)
-            self.assertEqual(
-                [item["id"] for item in json.loads((output / "resources.json").read_text())],
-                ["news", "trends"],
-            )
-
-    def test_reuses_unchanged_resource_compilation_units(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = root / "project"
-            self.create_resource(project, "news", "hackernews")
-            self.create_resource(project, "trends", "hackernews_trends")
-            self.write_json(project / "project.json", {
-                "version": 1,
-                "id": "incremental",
-                "resources": [
-                    {"path": "resources/news"},
-                    {"path": "resources/trends"},
-                ],
-            })
-            output = root / "compiled"
-            compile_projects([project], output)
-            first_cache = json.loads((output / ".compile-cache.json").read_text())
-
-            sql = project / "resources/news/sql/view.sql"
-            sql.write_text(sql.read_text() + "-- changed\n")
-            compile_projects([project], output)
-            second_cache = json.loads((output / ".compile-cache.json").read_text())
-
-            self.assertNotEqual(
-                first_cache["resources"]["incremental:news"]["fingerprint"],
-                second_cache["resources"]["incremental:news"]["fingerprint"],
-            )
-            self.assertEqual(
-                first_cache["resources"]["incremental:trends"],
-                second_cache["resources"]["incremental:trends"],
-            )
 
     def test_rejects_composed_graphql_name_collisions(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -589,7 +624,8 @@ class CompileResourcesTest(unittest.TestCase):
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "composition",
-                "resources": [{"path": "resources/news"}],
+                "defaultResource": "news",
+                "resources": [{"path": "resources/news", "prefix": "news"}],
             })
             subgraph = project / "resources/news/hasura/subgraph.json"
             value = json.loads(subgraph.read_text())

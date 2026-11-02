@@ -15,6 +15,40 @@ The runtime is a universal compiler and executor for file-based declarations. It
 
 A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. There is no administrative UI or control panel.
 
+## Resource data locations
+
+Durable data belongs to a resource, not to a runtime instance. The project may
+declare a default data root and may override the root for an individual resource:
+
+```json
+{
+  "version": 1,
+  "id": "analytics",
+  "defaultResource": "home",
+  "data": {"path": "../.datapath-data"},
+  "resources": [
+    {"path": "resources/home", "prefix": "home"},
+    {
+      "path": "/other/repository/reports",
+      "prefix": "reports",
+      "data": {"path": "/srv/datapath/reports"}
+    }
+  ]
+}
+```
+
+Resolution order is the resource entry's `data.path`, then the project
+`data.path` plus the resource ID, then the system project-data directory plus
+the resource ID. Relative paths resolve from the project directory. The
+resource-local `storage.path` remains relative to the resolved resource root.
+Changing an instance name therefore does not select a different database.
+
+Instance state still owns compiled artifacts, connector and engine metadata,
+ports, diagnostics, and watcher state. Removing a resource from a project does
+not delete its durable data. Concurrent writers to one resource root are not a
+supported production topology; explicit locking is deferred while multiple
+instances remain a debugging facility.
+
 ## Resource
 
 A resource is a portable package describing a coherent set of related data-application details. Its entry point is an index file. A resource may contain:
@@ -255,62 +289,36 @@ round-trip match before changing browser history. Search keys and structured
 JSON values are serialized deterministically. `history` defaults to `push` and
 may be set to `replace`.
 
-Resources expose selected routes and name other resources through their
-manifest. Dependency aliases are local to the declaring resource; consumers do
-not address another resource by its global ID:
+Resources are independent declarations. They do not import, mount, or assign
+URL prefixes to other resources. The project owns composition, prefixes, and
+the default selection. At runtime, every resource receives a safe catalog:
 
 ```json
-{
-  "routeExports": [{"id": "todoDetails", "route": "details"}],
-  "dependencies": [{"alias": "todos", "resource": "todo_resource"}]
-}
+[
+  {"id": "dashboard", "label": "dashboard", "isDefault": true, "isCurrent": true},
+  {"id": "todos", "label": "todos", "isDefault": false, "isCurrent": false}
+]
 ```
 
-A mount is an otherwise empty route node. Its route ID identifies the mount
-occurrence, while `mount.dependency` selects the local dependency alias:
-
-```json
-{
-  "id": "primaryTodos",
-  "path": "todos",
-  "mount": {"dependency": "todos"}
-}
-```
-
-The runtime expands mounted route trees from the resource catalog. Each mounted
-interface keeps the queries, visualizations, and forms of its own resource, and
-inherits dynamic parameters from parent routes. Dependency declarations may be
-cyclic, but the subset of dependencies used by mounts must be acyclic.
-
-Cross-resource navigation names an exported route. If a dependency is mounted
-once beneath the current resource, the mount is inferred. If it is mounted more
-than once, `mount` is required and contains the mount route ID:
+The catalog is available as `$context.resources`; it intentionally excludes
+filesystem paths and project-owned prefixes. A resource table of contents can
+iterate over it with `ForEach`. Cross-resource navigation addresses the target
+by resource ID and may additionally name one of that resource's internal routes:
 
 ```json
 {
   "type": "navigate",
   "to": {
-    "dependency": "todos",
-    "route": "todoDetails",
-    "mount": "primaryTodos",
-    "params": {
-      "workspaceId": {"$context": ["route", "params", "workspaceId"]},
-      "todoId": {"$context": ["row", "uuid"]}
-    }
+    "resource": {"$context": ["availableResource", "id"]}
   }
 }
 ```
 
-The compiler rejects unknown resources, aliases, exports, and mount cycles.
-Navigation fails without changing browser history when no mount is reachable or
-when multiple mounts make an omitted `mount` ambiguous.
-
-The reference implementation is the `examples/ui-vega` project. Its dashboard
-resource mounts the todo resource, and the todo route tree uses a layout with an
-`Outlet` around list, create, details, and edit pages. The list declares a
-`DataTable.rowAction` that resolves `row.uuid` into the `todoId` route parameter.
-This example also shows how a host resource navigates through the todo resource's
-public route exports instead of depending on its internal route IDs.
+The runtime resolves the target prefix from the compiled project catalog.
+Unknown resource IDs fail without partially changing browser history. The `/`
+URL redirects to the default resource prefix; it is not part of that resource's
+internal route space. Every resource, including the default, remains isolated
+below its prefix, preventing route collisions.
 
 `DataTable.rowAction` adds the selected `row` and zero-based `rowIndex` to the
 common action context. Actionable rows remain native table rows, enter the tab
@@ -352,14 +360,14 @@ CLI and runtime
 user data application
 ```
 
-The CLI provides `init`, `validate`, `dev`, source registration, and named local
+The CLI provides `init`, `validate`, `dev`, project resource editing, and named local
 `start`, `restart`, `stop`, `status`, `logs`, and `config` commands. Validation
 supports human-readable and JSON diagnostic reports with stable diagnostic
 codes. The lower-level data runtime also provides compilation, candidate
 promotion, lifecycle, logs, and configuration operations. Instance state and
-compiled files live outside source repositories. Multiple registered projects,
-automatic watch mode, candidate health checks, promotion, and rollback are
-implemented.
+compiled files live outside source repositories. Each instance binds one
+project; automatic watch mode, candidate health checks, promotion, and rollback
+are implemented.
 
 ## Delivery modes
 
@@ -369,7 +377,7 @@ different transports:
 | Mode | Source | Intended behavior | Status |
 | --- | --- | --- | --- |
 | Development | current project path | temporary watch and fast feedback | partially implemented by `dev` |
-| Persistent local | registered project paths | automatic validated rebuild after file or Git changes | not implemented |
+| Persistent local | one bound project path | automatic validated rebuild after file changes | implemented |
 | CI or remote | immutable resource bundle | authenticated, revisioned, atomic deployment | not implemented |
 
 Following a local path does not mean loading partially written files into live
@@ -384,8 +392,7 @@ supergraph composition before activating the common GraphQL endpoint.
 ## Open questions
 
 - migration rules for future declaration versions;
-- collision-safe project and resource identities across repositories;
-- dependencies and references between resources;
+- collision-safe resource identities inside a project;
 - compilation order and service lifecycle;
 - environment-reference and secret schema;
 - version pinning, acquisition, and trust for external plugins and connectors;

@@ -81,7 +81,6 @@ def main():
         "DATAPATH_DATA_HOME": str(data_home),
         "DATAPATH_IMAGE_NAMESPACE": namespace,
         "DATAPATH_VERSION": version_number,
-        "DATAPATH_IMAGE_PULL": "never",
     })
 
     try:

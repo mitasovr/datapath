@@ -14,7 +14,8 @@ import sys
 import time
 
 from validation import validate_project
-from source_registry import SourceRegistry, git_revision, project_directory
+from project_binding import ProjectBinding, resolve_project
+from project_resources import ProjectResources
 
 
 RUNTIME = Path(__file__).resolve().parents[1]
@@ -271,7 +272,8 @@ def init_project(destination: Path):
     (project / "project.json").write_text(json.dumps({
         "version": 1,
         "id": project_id,
-        "resources": [{"path": "resources/main"}],
+        "defaultResource": "main",
+        "resources": [{"path": "resources/main", "prefix": "main"}],
     }, indent=2) + "\n")
     (resource / "index.json").write_text(json.dumps({
         "version": 1,
@@ -287,21 +289,6 @@ def init_project(destination: Path):
         "elements": {"main": {"type": "Main", "props": {}, "children": []}},
     }, indent=2) + "\n")
     print(f"Initialized Datapath project at {project}")
-
-
-def resource_directory(project: Path, selected: str | None):
-    manifest = json.loads((project / "project.json").read_text())
-    resources = manifest["resources"]
-    if selected:
-        for entry in resources:
-            candidate = (project / entry["path"]).resolve()
-            index = json.loads((candidate / "index.json").read_text())
-            if index["id"] == selected:
-                return candidate
-        raise RuntimeError(f"Unknown resource: {selected}")
-    if len(resources) != 1:
-        raise RuntimeError("Select a UI resource with --resource when the project has multiple resources.")
-    return (project / resources[0]["path"]).resolve()
 
 
 def run_checked(command, **kwargs):
@@ -329,8 +316,8 @@ def watcher_pid(state: Path):
 
 
 def start_source_watcher(state: Path, instance: str, manage: Path):
-    watched = [source for source in SourceRegistry(state).sources() if source.get("watch")]
-    if not watched or watcher_pid(state):
+    binding = ProjectBinding(state).read()
+    if binding is None or not binding["watch"] or watcher_pid(state):
         return
     state.mkdir(parents=True, exist_ok=True)
     log = (state / "source-watcher.log").open("a")
@@ -376,7 +363,7 @@ def configured_port(state: Path):
     return "3281"
 
 
-def discover_running_instances():
+def discover_compose_instances():
     try:
         result = subprocess.run(
             ["docker", "compose", "ls", "--format", "json"],
@@ -395,15 +382,22 @@ def discover_running_instances():
     if not isinstance(payload, list):
         return None
     prefix = "datapath-"
-    instances = [
-        item["Name"][len(prefix):]
+    return {
+        item["Name"][len(prefix):]: str(item.get("Status", ""))
         for item in payload
         if isinstance(item, dict)
         and isinstance(item.get("Name"), str)
         and item["Name"].startswith(prefix)
-        and str(item.get("Status", "")).startswith("running")
-    ]
-    return instances
+    }
+
+
+def discover_running_instances():
+    instances = discover_compose_instances()
+    if instances is None:
+        return None
+    return sorted(
+        name for name, status in instances.items() if status.startswith("running")
+    )
 
 
 def discover_running_instance():
@@ -411,17 +405,28 @@ def discover_running_instance():
     return instances[0] if instances is not None and len(instances) == 1 else None
 
 
-def resolve_restart_instance(explicit_instance):
+def resolve_runtime_instance(explicit_instance, command):
     if explicit_instance is not None:
-        return explicit_instance
+        if command in {"start", "dev"}:
+            return explicit_instance
+        state_exists = (data_home() / "instances" / explicit_instance).is_dir()
+        if state_exists:
+            return explicit_instance
+        instances = discover_running_instances()
+        if instances is None or explicit_instance in instances:
+            return explicit_instance
+        raise SystemExit(f"Unknown Datapath instance: {explicit_instance}")
     instances = discover_running_instances()
     if instances is None:
         raise SystemExit(
             "Cannot discover running Datapath instances; pass --instance explicitly."
         )
+    if not instances and command in {"start", "dev"}:
+        return "local"
     if not instances:
         raise SystemExit(
-            "No running Datapath instance was found; use datapath start instead."
+            f"No running Datapath instance was found for {command}; "
+            "pass --instance explicitly or use datapath start."
         )
     if len(instances) > 1:
         names = ", ".join(instances)
@@ -432,67 +437,103 @@ def resolve_restart_instance(explicit_instance):
     return instances[0]
 
 
-def source_status(source):
-    project = Path(source["path"])
-    report = validate_project(project)
-    return {
-        **source,
-        "exists": project.is_dir(),
-        "valid": report.errors == 0,
-        "revision": git_revision(project),
-        "errors": report.errors,
-        "warnings": report.warnings,
-        "diagnostics": report.as_json()["diagnostics"],
-    }
+def instance_inventory(compose):
+    instances_root = data_home() / "instances"
+    names = set(compose or {})
+    if instances_root.is_dir():
+        names.update(
+            path.name for path in instances_root.iterdir()
+            if path.is_dir() and not path.name.startswith(".")
+        )
+    values = []
+    for name in names:
+        state = instances_root / name
+        status = (compose or {}).get(name, "")
+        if compose is None:
+            runtime_state = "unknown"
+        elif status.startswith("running"):
+            runtime_state = "running"
+        else:
+            runtime_state = "stopped"
+        port = configured_port(state)
+        binding = ProjectBinding(state).read() if (state / "project-binding.json").exists() else None
+        values.append({
+            "name": name,
+            "state": runtime_state,
+            "port": int(port),
+            "project": binding["path"] if binding else None,
+            "composeStatus": status or None,
+        })
+    return sorted(values, key=lambda item: (item["state"] != "running", item["name"]))
 
 
-def manage_sources(args):
-    state = instance_state(args.instance)
-    registry = SourceRegistry(state)
-    if args.source_command == "add":
-        project = project_directory(args.path)
-        report = validate_project(project)
-        print_report(report)
-        if report.errors:
-            raise SystemExit(1)
-        source = registry.add(project, args.watch)
-        print(f"Registered source {source['id']} from {source['path']}")
-        return
-    if args.source_command == "remove":
-        source = registry.remove(args.source_id)
-        print(f"Removed source {source['id']} from instance {args.instance}")
-        return
-    sources = registry.sources()
-    if args.source_command == "status" and args.source_id:
-        sources = [source for source in sources if source.get("id") == args.source_id]
-        if not sources:
-            raise RuntimeError(f"Unknown source: {args.source_id}")
-    values = [source_status(source) for source in sources]
-    watcher_status = state / "diagnostics/source-watcher.json"
-    last_build = None
-    if watcher_status.exists():
-        try:
-            last_build = json.loads(watcher_status.read_text())
-        except (OSError, json.JSONDecodeError):
-            last_build = {"status": "unreadable"}
-    if getattr(args, "json_output", False):
+def manage_instances(args):
+    compose = discover_compose_instances()
+    values = instance_inventory(compose)
+    if args.json_output:
         print(json.dumps({
-            "instance": args.instance,
-            "watcherRunning": watcher_pid(state) is not None,
-            "lastBuild": last_build,
-            "sources": values,
+            "dockerAvailable": compose is not None,
+            "instances": values,
         }, indent=2))
         return
     if not values:
-        print(f"No sources registered for instance {args.instance}.")
+        print("No Datapath instances found.")
         return
     for value in values:
-        if args.source_command == "list":
-            print(f"{value['id']}\t{value['path']}\twatch={'on' if value['watch'] else 'off'}")
+        project = value["project"] or "unbound"
+        print(f"{value['name']}\t{value['state']}\tport={value['port']}\t{project}")
+
+
+def manage_resources(args):
+    project = resolve_project(args.project or default_project())
+    editor = ProjectResources(project)
+    if args.resources_command == "list":
+        resources = editor.resources()
+        manifest = editor.read()
+        if args.json_output:
+            print(json.dumps({
+                "project": str(project),
+                "defaultResource": manifest["defaultResource"],
+                "resources": resources,
+            }, indent=2))
+            return
+        for resource in resources:
+            marker = "default" if resource["isDefault"] else ""
+            print(f"{resource['id']}\t{resource['prefix']}\t{resource['path']}\t{marker}".rstrip())
+        return
+    if args.resources_command == "show":
+        resource = editor.show(args.resource_id)
+        if args.json_output:
+            print(json.dumps(resource, indent=2))
         else:
-            revision = value["revision"] or "not-a-git-checkout"
-            validity = "valid" if value["valid"] else f"invalid ({value['errors']} errors)"
-            print(f"{value['id']}: {validity}, revision={revision}, watch={'on' if value['watch'] else 'off'}")
+            print(f"{resource['id']}\t{resource['prefix']}\t{resource['path']}")
+        return
+    if args.resources_command == "add":
+        resource = editor.add(args.path, args.prefix)
+        if args.json_output:
+            print(json.dumps(resource, indent=2))
+        else:
+            print(f"Added resource {resource['id']} with prefix {resource['prefix']}")
+        return
+    if args.resources_command == "remove":
+        resource = editor.remove(args.resource_id)
+        if args.json_output:
+            print(json.dumps(resource, indent=2))
+        else:
+            print(f"Removed resource {resource['id']} from project manifest")
+        return
+    if args.resources_command == "prefix":
+        resource = editor.set_prefix(args.resource_id, args.prefix)
+        if args.json_output:
+            print(json.dumps(resource, indent=2))
+        else:
+            print(f"Resource {resource['id']} now uses prefix {resource['prefix']}")
+        return
+    resource = editor.set_default(args.resource_id)
+    if args.json_output:
+        print(json.dumps(resource, indent=2))
+    else:
+        print(f"Default resource is now {resource['id']}")
 
 
 def main():
@@ -506,24 +547,32 @@ def main():
     validate_parser.add_argument("--json", action="store_true", dest="json_output")
     dev_parser = commands.add_parser("dev", help="Validate and run data plus frontend runtimes")
     dev_parser.add_argument("--project", type=Path)
-    dev_parser.add_argument("--resource")
-    dev_parser.add_argument("--instance", default="development")
-    source_parser = commands.add_parser("source", help="Manage projects attached to an instance")
-    source_commands = source_parser.add_subparsers(dest="source_command", required=True)
-    source_add = source_commands.add_parser("add", help="Register and validate a project source")
-    source_add.add_argument("path", type=Path)
-    source_add.add_argument("--watch", action="store_true")
-    source_add.add_argument("--instance", default="local")
-    source_list = source_commands.add_parser("list", help="List registered project sources")
-    source_list.add_argument("--instance", default="local")
-    source_list.add_argument("--json", action="store_true", dest="json_output")
-    source_status_parser = source_commands.add_parser("status", help="Validate registered project sources")
-    source_status_parser.add_argument("source_id", nargs="?")
-    source_status_parser.add_argument("--instance", default="local")
-    source_status_parser.add_argument("--json", action="store_true", dest="json_output")
-    source_remove = source_commands.add_parser("remove", help="Remove a registered project source")
-    source_remove.add_argument("source_id")
-    source_remove.add_argument("--instance", default="local")
+    dev_parser.add_argument("--instance")
+    instances_parser = commands.add_parser("instances", help="Inspect Datapath runtime instances")
+    instances_commands = instances_parser.add_subparsers(dest="instances_command", required=True)
+    instances_list = instances_commands.add_parser("list", help="List running and stopped instances")
+    instances_list.add_argument("--json", action="store_true", dest="json_output")
+    resources_parser = commands.add_parser("resources", help="Edit resources in a project manifest")
+    resources_commands = resources_parser.add_subparsers(dest="resources_command", required=True)
+    resources_list = resources_commands.add_parser("list", help="List project resources")
+    resources_show = resources_commands.add_parser("show", help="Show one project resource")
+    resources_show.add_argument("resource_id")
+    resources_add = resources_commands.add_parser("add", help="Add a resource to the project")
+    resources_add.add_argument("path", type=Path)
+    resources_add.add_argument("--prefix", required=True)
+    resources_remove = resources_commands.add_parser("remove", help="Remove a resource from the project")
+    resources_remove.add_argument("resource_id")
+    resources_prefix = resources_commands.add_parser("prefix", help="Change a resource URL prefix")
+    resources_prefix.add_argument("resource_id")
+    resources_prefix.add_argument("prefix")
+    resources_default = resources_commands.add_parser("default", help="Select the default resource")
+    resources_default.add_argument("resource_id")
+    for resources_command in (
+        resources_list, resources_show, resources_add, resources_remove,
+        resources_prefix, resources_default,
+    ):
+        resources_command.add_argument("--project", type=Path)
+        resources_command.add_argument("--json", action="store_true", dest="json_output")
     agent_parser = commands.add_parser("agent", help="Install Datapath guidance for AI assistants")
     agent_commands = agent_parser.add_subparsers(dest="agent_command", required=True)
     agent_choices = [*AGENT_EXECUTABLES, "all"]
@@ -546,44 +595,58 @@ def main():
     for command in ("start", "restart", "stop", "status"):
         runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
         runtime_parser.add_argument("--project", type=Path)
-        runtime_parser.add_argument(
-            "--instance",
-            default=None if command in {"restart", "status"} else "local",
-        )
+        runtime_parser.add_argument("--instance")
+        if command in {"start", "restart"}:
+            image_mode = runtime_parser.add_mutually_exclusive_group()
+            image_mode.add_argument(
+                "--build-images", action="store_true",
+                help="Rebuild Datapath images before starting",
+            )
+            image_mode.add_argument(
+                "--pull-images", action="store_true",
+                help="Pull Datapath images before starting",
+            )
         if command == "status":
             runtime_parser.add_argument("--json", action="store_true", dest="json_output")
     logs_parser = commands.add_parser("logs", help="Show runtime service logs")
     logs_parser.add_argument("service", nargs="?", choices=["steampipe", "connector", "engine", "gateway"])
     logs_parser.add_argument("--follow", action="store_true")
     logs_parser.add_argument("--tail", type=int, default=200)
-    logs_parser.add_argument("--instance", default="local")
+    logs_parser.add_argument("--instance")
     config_parser = commands.add_parser("config", help="Read or update instance configuration")
     config_commands = config_parser.add_subparsers(dest="config_command", required=True)
     config_get = config_commands.add_parser("get")
     config_get.add_argument("key", choices=["port"])
-    config_get.add_argument("--instance", default="local")
+    config_get.add_argument("--instance")
     config_set = config_commands.add_parser("set")
     config_set.add_argument("key", choices=["port"])
     config_set.add_argument("value", type=int)
-    config_set.add_argument("--instance", default="local")
+    config_set.add_argument("--instance")
     args = parser.parse_args()
 
     if args.command == "init":
         init_project(args.directory)
         return
-    if args.command == "source":
-        manage_sources(args)
+    if args.command == "resources":
+        manage_resources(args)
+        return
+    if args.command == "instances":
+        manage_instances(args)
         return
     if args.command == "agent":
         manage_agent_skills(args)
         return
+    if args.command == "validate":
+        project = resolve_project(args.project or default_project())
+        report = validate_project(project)
+        print_report(report, args.json_output)
+        if report.errors:
+            raise SystemExit(1)
+        return
 
     manage = RUNTIME / "data/scripts/manage.py"
-    if args.command == "status" and args.instance is None:
-        args.instance = discover_running_instance() or "local"
-    if args.command == "restart":
-        args.instance = resolve_restart_instance(args.instance)
-    state = instance_state(getattr(args, "instance", "local"))
+    args.instance = resolve_runtime_instance(args.instance, args.command)
+    state = instance_state(args.instance)
     if args.command == "config":
         if args.config_command == "get":
             print(configured_port(state))
@@ -606,7 +669,23 @@ def main():
         run_checked(command)
         return
 
-    project = (getattr(args, "project", None) or default_project()).resolve()
+    binding = ProjectBinding(state)
+    explicit_project = getattr(args, "project", None)
+    bind_project = False
+    if args.command in {"start", "restart"}:
+        if explicit_project is not None:
+            project = resolve_project(explicit_project)
+            current_binding = binding.read()
+            if current_binding is not None and Path(current_binding["path"]) != project:
+                binding.bind(project, watch=True)
+            bind_project = current_binding is None
+        elif binding.read() is not None:
+            project = binding.project()
+        else:
+            project = resolve_project(default_project())
+            bind_project = True
+    else:
+        project = (explicit_project or default_project()).resolve()
     if args.command in {"stop", "status"}:
         if args.command == "stop":
             stop_source_watcher(state, args.instance)
@@ -630,13 +709,12 @@ def main():
     if args.command in {"start", "restart"}:
         environment = os.environ.copy()
         environment.setdefault("DATAPATH_VERSION", "dev" if development_checkout() else VERSION)
-        registered = SourceRegistry(state).sources()
-        projects = [Path(source["path"]) for source in registered] or [project]
-        for registered_project in projects:
-            registered_report = validate_project(registered_project)
-            print_report(registered_report)
-            if registered_report.errors:
-                raise SystemExit(1)
+        report = validate_project(project)
+        print_report(report)
+        if report.errors:
+            raise SystemExit(1)
+        if bind_project:
+            binding.bind(project, watch=True)
         if args.command == "restart":
             stop_source_watcher(state, args.instance)
         command = [
@@ -644,10 +722,11 @@ def main():
             "--state", str(state),
             "--instance", args.instance,
         ]
-        if development_checkout():
+        if args.build_images:
             command.append("--build-images")
-        for registered_project in projects:
-            command.extend(["--project", str(registered_project)])
+        elif args.pull_images:
+            command.append("--pull-images")
+        command.extend(["--project", str(project)])
         try:
             run_checked(command, env=environment)
         except Exception:
@@ -664,13 +743,13 @@ def main():
     if args.command == "validate":
         return
 
-    selected_resource = resource_directory(project, args.resource)
     run_checked([
         sys.executable, str(manage), "start", "--project", str(project),
         "--state", str(state), "--instance", args.instance, "--build-images",
     ])
     environment = os.environ.copy()
-    environment["DATAPATH_RESOURCE"] = str(selected_resource)
+    environment["DATAPATH_PROJECT"] = str(project)
+    environment["DATAPATH_PYTHON"] = sys.executable
     try:
         run_checked(
             ["pnpm", "--dir", str(RUNTIME / "frontend"), "--filter", "@datapath/web", "exec", "vite"],

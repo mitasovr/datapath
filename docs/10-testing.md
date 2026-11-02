@@ -76,17 +76,16 @@ The distribution acceptance test builds the same minimal archive consumed by
 the Homebrew formula, extracts it into a temporary installation prefix, and
 runs that installed CLI without Git metadata or repository-relative Python
 paths. It builds locally tagged images using the final
-`namespace/image:version` convention, disables network pulls for those preloaded
-test images, starts the installed runtime, verifies GraphQL, and cleans up the
-instance and images:
+`namespace/image:version` convention, starts the installed runtime with those
+preloaded images, verifies GraphQL, and cleans up the instance and images:
 
 ```sh
 python3 scripts/test_release_archive.py
 ```
 
-The `DATAPATH_IMAGE_PULL=never` override is intended for hermetic tests and
-air-gapped environments where the correctly versioned images are already loaded.
-Normal installed CLI operation continues to pull its versioned runtime images.
+Normal `start` and `restart` operations reuse locally available images. Docker
+Compose fetches an image when it is missing; explicit `--pull-images` and
+`--build-images` options provide controlled refresh and rebuild behavior.
 
 ## Reports
 

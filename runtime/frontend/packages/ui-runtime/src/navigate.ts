@@ -73,60 +73,32 @@ function buildNavigateUrl(
   routeId: string,
   params: Record<string, unknown>,
   search: Record<string, unknown>,
+  hash = "",
   scope?: NavigationScope,
-  dependency?: string,
-  mount?: string,
 ): string {
-  let targetResourceId = scope?.resource.id;
-  let targetMountPath = scope?.mountPath ?? [];
-  let targetRouteId = routeId;
-
-  if (dependency) {
-    if (!scope) throw new NavigationError("Dependency navigation requires a resource scope");
-    targetResourceId = scope.resource.dependencies?.[dependency];
-    if (!targetResourceId) {
-      throw new NavigationError(`Unknown dependency: ${JSON.stringify(dependency)}`);
-    }
-    const targetResource = scope.resources[targetResourceId];
-    targetRouteId = targetResource?.routeExports?.[routeId] ?? "";
-    if (!targetRouteId) {
-      throw new NavigationError(
-        `Unknown route export ${JSON.stringify(routeId)} on dependency ${JSON.stringify(dependency)}`,
-      );
-    }
-  }
+  const targetResourceId = scope?.resource.id;
+  const targetRouteId = routeId;
 
   let chains = findRouteChains(tree.root, (candidate) => {
     if (candidate.id !== targetRouteId) return false;
     if (!scope) return true;
     const runtime = candidate as RuntimeRouteNode;
     if (runtime.resourceId !== targetResourceId) return false;
-    if (!dependency) {
-      return runtime.mountPath.join("\0") === targetMountPath.join("\0");
-    }
-    if (runtime.mountPath.length !== targetMountPath.length + 1) return false;
-    if (!runtime.mountPath.slice(0, -1).every((value, index) => value === targetMountPath[index])) {
-      return false;
-    }
-    return mount === undefined || runtime.mountPath.at(-1) === mount;
+    return true;
   });
   const occurrences = new Map<string, RouteNode[]>();
   for (const chain of chains) {
-    const runtime = chain.at(-1) as RuntimeRouteNode | undefined;
     occurrences.set(
-      runtime?.mountPath?.join("\0") ?? chain.map((item) => item.id).join("\0"),
+      chain.map((item) => item.id).join("\0"),
       chain,
     );
   }
   chains = [...occurrences.values()];
   if (chains.length === 0) {
-    if (mount) throw new NavigationError(`Unknown mount: ${JSON.stringify(mount)}`);
     throw new NavigationError(`Unknown route: ${JSON.stringify(routeId)}`);
   }
   if (chains.length > 1) {
-    throw new NavigationError(
-      `Dependency ${JSON.stringify(dependency)} has multiple mounts; specify to.mount`,
-    );
+    throw new NavigationError(`Route is ambiguous: ${JSON.stringify(routeId)}`);
   }
   const chain = chains[0]!;
 
@@ -152,8 +124,7 @@ function buildNavigateUrl(
     if (!scope) return true;
     const runtime = route as RuntimeRouteNode;
     const expected = chain.at(-1) as RuntimeRouteNode;
-    return runtime.resourceId === expected.resourceId
-      && runtime.mountPath?.join("\0") === expected.mountPath?.join("\0");
+    return runtime.resourceId === expected.resourceId;
   });
   if (!resolvedTarget) {
     throw new NavigationError(
@@ -166,15 +137,16 @@ function buildNavigateUrl(
     query.set(key, searchValue(search[key]));
   }
   const serializedSearch = query.toString();
-  return serializedSearch ? `${pathname}?${serializedSearch}` : pathname;
+  const suffix = hash ? `#${encodeURIComponent(hash)}` : "";
+  return `${serializedSearch ? `${pathname}?${serializedSearch}` : pathname}${suffix}`;
 }
 
 interface NavigateTarget {
-  dependency?: string;
   history: "push" | "replace";
-  mount?: string;
+  hash: string;
   params: Record<string, unknown>;
-  route: string;
+  resource?: string;
+  route?: string;
   search: Record<string, unknown>;
 }
 
@@ -183,36 +155,40 @@ function readNavigateAction(action: MaterializedAction): NavigateTarget {
     throw new NavigationError("Navigate action must contain an object in to");
   }
   const route = action.to.route;
-  if (typeof route !== "string" || !route) {
+  const resource = action.to.resource;
+  if (route !== undefined && (typeof route !== "string" || !route)) {
     throw new NavigationError("Navigate action to.route must be a non-empty string");
+  }
+  if (resource !== undefined && (typeof resource !== "string" || !resource)) {
+    throw new NavigationError("Navigate action to.resource must be a non-empty string");
+  }
+  if (route === undefined && resource === undefined) {
+    throw new NavigationError("Navigate action must contain to.route or to.resource");
   }
   const params = action.to.params ?? {};
   const search = action.to.search ?? {};
   const historyValue = action.to.history ?? "push";
+  const hash = action.to.hash ?? "";
   if (!isRecord(params) || !isRecord(search)) {
     throw new NavigationError("Navigate action params and search must be objects");
   }
   if (historyValue !== "push" && historyValue !== "replace") {
     throw new NavigationError("Navigate action history must be push or replace");
   }
-  const dependency = action.to.dependency;
-  const mount = action.to.mount;
-  if (dependency !== undefined && (typeof dependency !== "string" || !dependency)) {
-    throw new NavigationError("Navigate action to.dependency must be a non-empty string");
+  if (typeof hash !== "string") {
+    throw new NavigationError("Navigate action hash must be a string");
   }
-  if (mount !== undefined && (typeof mount !== "string" || !mount)) {
-    throw new NavigationError("Navigate action to.mount must be a non-empty string");
-  }
-  if (mount !== undefined && dependency === undefined) {
-    throw new NavigationError("Navigate action to.mount requires to.dependency");
-  }
-  return { dependency, history: historyValue, mount, params, route, search };
+  return { hash, history: historyValue, params, resource, route, search };
 }
 
 export interface NavigationScope {
   resource: CompiledResource;
   resources: ResourceCatalog;
-  mountPath: string[];
+  navigateResource?: (
+    resourceId: string,
+    internalUrl: string,
+    history: "push" | "replace",
+  ) => void;
 }
 
 export function createNavigateActionHandler(
@@ -223,14 +199,42 @@ export function createNavigateActionHandler(
   return async (action) => {
     if (!tree) throw new NavigationError("Current resource does not declare a route tree");
     const target = readNavigateAction(action);
+    if (target.resource !== undefined) {
+      const targetResource = scope?.resources[target.resource];
+      if (!targetResource) {
+        throw new NavigationError(`Unknown resource: ${JSON.stringify(target.resource)}`);
+      }
+      if (!scope?.navigateResource) {
+        throw new NavigationError("Project resource navigation is unavailable");
+      }
+      const url = target.route === undefined
+        ? buildNavigateUrl(
+          { version: 1, root: { id: "root" } },
+          "root",
+          target.params,
+          target.search,
+          target.hash,
+        )
+        : buildNavigateUrl(
+          targetResource.routes ?? { version: 1, root: { id: "root" } },
+          target.route,
+          target.params,
+          target.search,
+          target.hash,
+        );
+      scope.navigateResource(target.resource, url, target.history);
+      return;
+    }
+    if (target.route === undefined) {
+      throw new NavigationError("Navigate action to.route is required for local navigation");
+    }
     const url = buildNavigateUrl(
       tree,
       target.route,
       target.params,
       target.search,
+      target.hash,
       scope,
-      target.dependency,
-      target.mount,
     );
     router.navigate(url, target.history);
   };

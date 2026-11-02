@@ -40,10 +40,13 @@ Diagnostics contain a severity, stable `DP` code, file, message, and optional re
 ## Develop
 
 ```sh
-datapath dev --project /path/to/project/.datapath
+datapath dev --project /path/to/project/.datapath --instance preview
 ```
 
-`dev` validates the project, starts the shared data runtime, selects the only UI resource, and starts Vite. Use `--resource RESOURCE_ID` when a project contains multiple resources. Stopping the command also stops the data runtime.
+`dev` validates and compiles the same project contract used by `start`, starts
+the shared data runtime, and serves the compiled resource catalog through Vite.
+Stopping the command also stops that instance. Development and packaged
+runtimes differ in delivery and image acquisition, not compiler semantics.
 
 ## Runtime instances
 
@@ -51,6 +54,7 @@ datapath dev --project /path/to/project/.datapath
 datapath start --instance local --project /path/to/project/.datapath
 datapath status --instance local
 datapath stop --instance local
+datapath instances list
 ```
 
 Instance state is stored outside the source project. On macOS the default is
@@ -58,10 +62,12 @@ Instance state is stored outside the source project. On macOS the default is
 `${XDG_DATA_HOME:-~/.local/share}/datapath/instances/<name>`. Set
 `DATAPATH_DATA_HOME` to override the root directory.
 
-`start` uses the released Docker images selected by `DATAPATH_VERSION` and
-`DATAPATH_IMAGE_NAMESPACE`. `dev` builds the images from the current checkout.
-When the CLI runs directly from a Git checkout, `start` and `restart` build and
-use the local `dev` images instead of attempting to pull an unpublished release.
+`start` and `restart` reuse the locally available Docker images selected by
+`DATAPATH_VERSION` and `DATAPATH_IMAGE_NAMESPACE`. Docker Compose fetches an
+image only when it is missing. Use `--pull-images` to refresh versioned images
+explicitly or `--build-images` to rebuild images from the current checkout.
+`dev` always rebuilds the local `dev` images before starting the development
+frontend.
 
 ## Runtime operations
 
@@ -74,43 +80,45 @@ datapath config get port --instance local
 datapath config set port 4280 --instance local
 ```
 
-`restart` validates and compiles every registered source, recreates the runtime,
-checks GraphQL, and restarts the source watcher. Without `--instance`, it reuses
-the only running Datapath instance. If discovery is unavailable, no instance is
-running, or multiple instances are running, it stops before mutation and requires
-an explicit `--instance`. `logs` accepts an optional
+`restart` validates and compiles the instance's bound project, recreates the
+runtime, checks GraphQL, and restarts the project watcher. Without `--instance`,
+runtime commands reuse the only running Datapath instance. When multiple
+instances are running, every runtime command requires an explicit name. With no
+running instance, instance-scoped commands require a name; `start` and `dev` may
+create the conventional `local` instance when no name is given. `instances list
+--json` reports names, states, ports, and project bindings. `logs` accepts an optional
 service and supports bounded output or follow mode. Port configuration is stored
 in the protected instance `runtime.env`; changing it requires a start or restart.
-`status` prints both the endpoint and source watcher state.
+New instances select an available host port; an explicitly configured port that
+conflicts with another instance is rejected.
 
-## Project sources
+## Project resources
 
-One instance can compose resources from multiple repositories:
+One runtime instance is bound to one project. The project manifest is the only
+resource registry and may reference resource directories inside or outside its
+repository:
 
 ```sh
-datapath source add /path/to/first-repository --watch --instance local
-datapath source add /path/to/second/.datapath --instance local
-datapath source list --instance local
-datapath source status --instance local
-datapath source remove project-id --instance local
-datapath start --instance local
+datapath resources list --project /path/to/project/.datapath
+datapath resources add /other/repository/resource --prefix reports --project /path/to/project/.datapath
+datapath resources prefix resource_id analytics --project /path/to/project/.datapath
+datapath resources default resource_id --project /path/to/project/.datapath
+datapath resources remove resource_id --project /path/to/project/.datapath
 ```
 
-`source add` accepts either a repository containing `.datapath` or the
-`.datapath` directory itself. It validates the project before atomically updating
-the instance registry. `source status --json` reports validity, Git revision,
-watch mode, and diagnostic counts. When `start` runs, watched sources are
-monitored by a background supervisor. A valid change is built and tested in an
-isolated candidate runtime before a rolling restart promotes it to the active
-instance. Invalid changes preserve the previous runtime and appear in
-`source status --json`. If the promoted runtime fails its final health check, the
-previous state is restored and restarted.
-
-When sources are registered, `start` compiles all of them into one snapshot and
-rejects identity conflicts. With no registered sources, `--project` remains the
-single-project fallback. See
+Every resource has a project-owned URL prefix, while `defaultResource` names
+the resource reached from `/`. The resource itself does not know its prefix,
+default status, or project. Edits are validated before the manifest is replaced
+atomically. See
 [`docs/09-source-lifecycle.md`](../../docs/09-source-lifecycle.md) for the full
 lifecycle contract.
+
+The optional project `data.path` defines the default durable-data root. A
+resource entry may override it with its own `data.path`; relative paths resolve
+from the project directory. Without either declaration, the CLI uses the system
+project-data directory. Instance state and durable resource data are separate,
+so starting the project under another instance name does not create a new
+database.
 
 ## Contracts
 

@@ -7,7 +7,8 @@ Use this order so source errors are separated from runtime errors:
 ```sh
 datapath --version
 datapath validate --project <path> --json
-datapath source status --instance <name> --json
+datapath resources list --project <path> --json
+datapath instances list --json
 datapath status --instance <name>
 datapath logs --instance <name> --tail 200
 ```

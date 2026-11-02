@@ -15,7 +15,10 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
 
     def test_project_registers_the_incoming_files_resource(self):
         project = json.loads((PROJECT_ROOT / "project.json").read_text())
-        self.assertIn({"path": "resources/incoming_files"}, project["resources"])
+        self.assertIn(
+            {"path": "resources/incoming_files", "prefix": "incoming-files"},
+            project["resources"],
+        )
 
     def test_resource_indexes_the_field_event_contract_and_read_models(self):
         index = self.read_json("index.json")

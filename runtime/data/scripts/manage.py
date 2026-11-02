@@ -40,14 +40,43 @@ def run(command, *, capture=False, environment=None):
     return result.stdout if capture else None
 
 
+def assigned_instance_ports(state):
+    ports = set()
+    if not state.parent.is_dir():
+        return ports
+    for sibling_env in state.parent.glob("*/runtime.env"):
+        if sibling_env == state / "runtime.env":
+            continue
+        try:
+            ports.add(int(environment_values(sibling_env)["DATAPATH_GRAPHQL_PORT"]))
+        except (KeyError, OSError, ValueError):
+            continue
+    return ports
+
+
 def ensure_environment(state, env_file):
     state.mkdir(parents=True, exist_ok=True)
     if env_file.exists():
         return
+    requested_port = os.environ.get("DATAPATH_GRAPHQL_PORT")
+    assigned_ports = assigned_instance_ports(state)
+    if requested_port is None:
+        for _ in range(100):
+            port = available_port()
+            if port not in assigned_ports:
+                break
+        else:
+            raise RuntimeError("Cannot allocate a unique Datapath runtime port")
+    else:
+        port = int(requested_port)
+        if not 1 <= port <= 65535:
+            raise ValueError("Port must be between 1 and 65535")
+        if port in assigned_ports or not port_available(port):
+            raise ValueError(f"Port {port} is already in use")
     env_file.write_text(
         "STEAMPIPE_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
         "NDC_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
-        "DATAPATH_GRAPHQL_PORT=" + os.environ.get("DATAPATH_GRAPHQL_PORT", "3281") + "\n"
+        "DATAPATH_GRAPHQL_PORT=" + str(port) + "\n"
         "STEAMPIPE_LOG_LEVEL=error\n"
         "STEAMPIPE_CACHE_MAX_TTL=300\n"
     )
@@ -55,10 +84,70 @@ def ensure_environment(state, env_file):
 
 
 def compose_command(env_file, instance):
-    return [
+    command = [
         "docker", "compose", "--project-name", f"datapath-{instance}",
         "--env-file", str(env_file), "-f", str(RUNTIME / "compose.yaml")
     ]
+    storage_override = env_file.parent / "storage.compose.json"
+    if storage_override.is_file():
+        command.extend(["-f", str(storage_override)])
+    return command
+
+
+def resolve_data_path(project: Path, value: str) -> Path:
+    declared = Path(value).expanduser()
+    return declared.resolve() if declared.is_absolute() else (project / declared).resolve()
+
+
+def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
+    project = project.resolve()
+    manifest = json.loads((project / "project.json").read_text())
+    project_id = manifest.get("id")
+    if not isinstance(project_id, str) or not project_id:
+        raise ValueError("Project manifest requires an id")
+    project_data = manifest.get("data")
+    if isinstance(project_data, dict) and isinstance(project_data.get("path"), str):
+        default_root = resolve_data_path(project, project_data["path"])
+    else:
+        default_root = (state.parent.parent / "projects" / project_id / "data").resolve()
+    roots = {}
+    for entry in manifest.get("resources", []):
+        declared = Path(entry["path"])
+        resource = declared.resolve() if declared.is_absolute() else (project / declared).resolve()
+        resource_manifest = json.loads((resource / "index.json").read_text())
+        resource_id = resource_manifest.get("id")
+        if not isinstance(resource_id, str) or not resource_id:
+            raise ValueError(f"Resource at {resource} requires an id")
+        resource_data = entry.get("data")
+        if isinstance(resource_data, dict) and isinstance(resource_data.get("path"), str):
+            root = resolve_data_path(project, resource_data["path"])
+        else:
+            root = default_root / resource_id
+        roots[resource_id] = root.resolve()
+    return roots
+
+
+def configure_resource_storage(project: Path, state: Path) -> Path:
+    roots = resource_data_roots(project, state)
+    volumes = []
+    for resource_id, root in sorted(roots.items()):
+        root.mkdir(parents=True, exist_ok=True)
+        volumes.append({
+            "type": "bind",
+            "source": str(root),
+            "target": f"/data/{resource_id}",
+        })
+    override = state / "storage.compose.json"
+    override.parent.mkdir(parents=True, exist_ok=True)
+    temporary = override.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps({
+        "services": {
+            "form-api": {"volumes": volumes},
+            "sqlite-connector": {"volumes": volumes},
+        },
+    }, indent=2) + "\n")
+    temporary.replace(override)
+    return override
 
 
 def environment_values(env_file):
@@ -85,11 +174,25 @@ def available_port():
         return listener.getsockname()[1]
 
 
+def port_available(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        try:
+            listener.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
 def configure_port(state, port):
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
     env_file = state / "runtime.env"
     ensure_environment(state, env_file)
+    current = int(environment_values(env_file)["DATAPATH_GRAPHQL_PORT"])
+    if port != current and (
+        port in assigned_instance_ports(state) or not port_available(port)
+    ):
+        raise ValueError(f"Port {port} is already in use")
     set_environment_value(env_file, "DATAPATH_GRAPHQL_PORT", port)
     return env_file
 
@@ -277,15 +380,14 @@ def print_runtime_status(report, json_output=False):
     print(f"Recommended action: {report['recommended_action']}")
 
 
-def compile_resources(projects: list[Path], compiled: Path):
+def compile_resources(project: Path, compiled: Path):
     command = [
         sys.executable,
         str(RUNTIME / "scripts/compile_resources.py"),
         "--output",
         str(compiled),
     ]
-    for project in projects:
-        command.extend(["--project", str(project)])
+    command.extend(["--project", str(project)])
     run(command)
 
 
@@ -393,14 +495,15 @@ def smoke_test(env_file, compiled):
                 )
 
 
-def start_runtime(projects, state, instance, *, compile=True, prepare_images=None):
-    env_file, environment, compose = runtime_context(state, instance)
+def start_runtime(project, state, instance, *, compile=True, prepare_images=None):
     if compile:
-        compile_resources(projects, state / "compiled")
+        compile_resources(project, state / "compiled")
+    configure_resource_storage(project, state)
+    env_file, environment, compose = runtime_context(state, instance)
     print("Building and starting the shared Steampipe service...")
     if prepare_images == "build":
         run(compose + ["build", *LOCAL_IMAGE_SERVICES], environment=environment)
-    elif prepare_images == "pull" and os.environ.get("DATAPATH_IMAGE_PULL") != "never":
+    elif prepare_images == "pull":
         run(compose + ["pull", *LOCAL_IMAGE_SERVICES], environment=environment)
     run(
         compose + [
@@ -434,7 +537,7 @@ def remove_tree(path):
         shutil.rmtree(path)
 
 
-def promote_runtime(projects, state, instance):
+def promote_runtime(project, state, instance):
     candidate = state.parent / f".{state.name}-candidate"
     candidate_instance = f"{instance}-candidate"
     if (candidate / "runtime.env").exists():
@@ -455,7 +558,7 @@ def promote_runtime(projects, state, instance):
 
     try:
         print("Starting isolated candidate runtime...")
-        start_runtime(projects, candidate, candidate_instance)
+        start_runtime(project, candidate, candidate_instance)
         stop_runtime(candidate, candidate_instance, "down")
     except Exception:
         try:
@@ -478,7 +581,7 @@ def promote_runtime(projects, state, instance):
                 active_path.replace(backup / name)
             swapped.append(name)
             (candidate / name).replace(active_path)
-        start_runtime(projects, state, instance, compile=False)
+        start_runtime(project, state, instance, compile=False)
     except Exception as promotion_error:
         print("Active runtime failed after promotion; restoring the previous snapshot...", file=sys.stderr)
         try:
@@ -490,7 +593,7 @@ def promote_runtime(projects, state, instance):
             previous = backup / name
             if previous.exists():
                 previous.replace(state / name)
-        start_runtime(projects, state, instance, compile=False)
+        start_runtime(project, state, instance, compile=False)
         raise RuntimeError("Candidate promotion failed; previous runtime was restored") from promotion_error
     remove_tree(backup)
     remove_tree(candidate)
@@ -503,17 +606,19 @@ def main():
         "action",
         choices=["compile", "start", "promote", "stop", "status", "logs", "config-port"],
     )
-    parser.add_argument("--project", type=Path, action="append")
+    parser.add_argument("--project", type=Path)
     parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
     parser.add_argument("--instance", default="local")
-    parser.add_argument("--build-images", action="store_true")
+    image_mode = parser.add_mutually_exclusive_group()
+    image_mode.add_argument("--build-images", action="store_true")
+    image_mode.add_argument("--pull-images", action="store_true")
     parser.add_argument("--service", choices=["steampipe", "connector", "engine", "form-api", "sqlite-connector", "gateway"])
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)
     parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
-    projects = [project.resolve() for project in (args.project or [REPOSITORY / "examples/ui-vega/.datapath"])]
+    project = (args.project or REPOSITORY / "examples/ui-vega/.datapath").resolve()
     state = args.state.resolve()
 
     if args.action == "status":
@@ -560,18 +665,22 @@ def main():
         return
 
     if args.action == "promote":
-        promote_runtime(projects, state, args.instance)
+        promote_runtime(project, state, args.instance)
         return
 
-    compile_resources(projects, state / "compiled")
+    compile_resources(project, state / "compiled")
     if args.action == "compile":
         return
     start_runtime(
-        projects,
+        project,
         state,
         args.instance,
         compile=False,
-        prepare_images="build" if args.build_images else "pull",
+        prepare_images=(
+            "build" if args.build_images
+            else "pull" if args.pull_images
+            else None
+        ),
     )
 
 

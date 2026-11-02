@@ -5,8 +5,9 @@ Read this reference when creating or changing a Datapath project or resource.
 ## Source boundary
 
 A repository owns `.datapath/project.json` and one or more indexed resource
-directories. The runtime may combine resources from many repositories. Keep
-source declarations portable and do not commit machine-specific instance state.
+directories. One runtime instance binds one project. That project may reference
+resource directories in other repositories with absolute paths. Keep resource
+declarations portable and do not commit machine-specific instance state.
 
 Start an absent project with:
 
@@ -26,12 +27,18 @@ the vocabulary available to the declaration. When that vocabulary is
 insufficient, describe the unsupported capability and keep the runtime change as
 a separate, explicitly authorized task.
 
+Durable storage is resolved by the project. `project.data.path` provides a
+default root and `resources[].data.path` may override one resource. The resource
+keeps only its relative `storage.path`; do not encode an instance name in a
+resource declaration. Treat existing databases as user data and back them up
+before changing either project-level path.
+
 ## Resource index
 
 The resource `index.json` is the inventory. Add a file to the index only when it
 exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection, query, interface, and visualization identities must remain
-collision-safe when several projects share one runtime.
+collision-safe inside the project.
 
 For the currently supported UI path:
 

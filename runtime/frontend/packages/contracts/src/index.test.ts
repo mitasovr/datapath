@@ -16,14 +16,33 @@ describe("declaration contracts", () => {
       interfaces: [{ id: "main", file: "ui/main.json" }],
       queries: [{ id: "stories", file: "graphql/stories.graphql" }],
       routing: { file: "routes.json" },
-      routeExports: [{ id: "details", route: "details" }],
-      dependencies: [{ alias: "users", resource: "users" }],
       visualizations: [{ id: "trend", file: "visualizations/trend.json" }],
     });
     expect(value.id).toBe("dashboard");
     expect(value.routing?.file).toBe("routes.json");
-    expect(value.routeExports?.[0]?.route).toBe("details");
-    expect(value.dependencies?.[0]?.resource).toBe("users");
+  });
+
+  test("rejects legacy cross-resource declarations", () => {
+    expect(() => resourceManifestSchema.parse({
+      version: 1,
+      id: "dashboard",
+      entrypoint: { interface: "main" },
+      interfaces: [{ id: "main", file: "ui/main.json" }],
+      queries: [],
+      visualizations: [],
+      dependencies: [{ alias: "todos", resource: "todos" }],
+      routeExports: [{ id: "home", route: "home" }],
+    })).toThrow();
+  });
+
+  test("rejects legacy route mounts", () => {
+    expect(() => routeTreeSchema.parse({
+      version: 1,
+      root: {
+        id: "root",
+        children: [{ id: "todos", mount: { dependency: "todos" } }],
+      },
+    })).toThrow();
   });
 
   test("accepts a nested relative route tree", () => {
@@ -66,36 +85,6 @@ describe("declaration contracts", () => {
     expect(() => routeTreeSchema.parse({
       version: 1,
       root: { id: "root", path: "../admin", interface: "main" },
-    })).toThrow();
-  });
-
-  test("accepts an isolated dependency mount and rejects mixed mount content", () => {
-    const value = routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        interface: "layout",
-        children: [
-          {
-            id: "usersMount",
-            path: "users",
-            mount: { dependency: "users" },
-          },
-        ],
-      },
-    });
-    expect(value.root.children?.[0]?.mount?.dependency).toBe("users");
-
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        children: [{
-          id: "usersMount",
-          mount: { dependency: "users" },
-          interface: "local",
-        }],
-      },
     })).toThrow();
   });
 

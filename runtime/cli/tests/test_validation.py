@@ -21,7 +21,8 @@ class ValidationTest(unittest.TestCase):
         self.write_json(project / "project.json", {
             "version": 1,
             "id": "test-project",
-            "resources": [{"path": "resources/main"}],
+            "defaultResource": "main",
+            "resources": [{"path": "resources/main", "prefix": "main"}],
         })
         resource = project / "resources/main"
         self.write_json(resource / "index.json", {
@@ -44,6 +45,200 @@ class ValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             report = validate_project(self.create_project(Path(temporary)))
             self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_repository_project_is_ready_for_single_project_routing(self):
+        project = CLI.parents[1] / ".datapath"
+        manifest = json.loads((project / "project.json").read_text())
+        main_ui = json.loads((project / "resources/main/ui/main.json").read_text())
+
+        self.assertEqual(manifest["defaultResource"], "main")
+        self.assertEqual(
+            {
+                Path(entry["path"]).name: entry["prefix"]
+                for entry in manifest["resources"]
+            },
+            {"main": "main", "incoming_files": "incoming-files"},
+        )
+        catalog = next(
+            element for element in main_ui["elements"].values()
+            if element["type"] == "ForEach"
+        )
+        self.assertEqual(catalog["props"]["items"], {"$context": ["resources"]})
+        item = next(
+            main_ui["elements"][child]
+            for child in catalog["children"]
+            if main_ui["elements"][child]["type"] == "NavigationItem"
+        )
+        self.assertEqual(
+            item["props"]["action"]["to"]["resource"],
+            {"$context": [catalog["props"]["as"], "id"]},
+        )
+
+        report = validate_project(project)
+        self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_gateway_keeps_project_redirects_on_the_public_origin(self):
+        nginx = (
+            CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf"
+        ).read_text()
+
+        self.assertIn("absolute_redirect off;", nginx)
+
+    def test_requires_a_known_default_resource(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+
+            manifest.pop("defaultResource")
+            self.write_json(project / "project.json", manifest)
+            report = validate_project(project)
+            self.assertTrue(
+                any("defaultResource" in item.message for item in report.diagnostics),
+                report.diagnostics,
+            )
+
+            manifest["defaultResource"] = "missing"
+            self.write_json(project / "project.json", manifest)
+            report = validate_project(project)
+            self.assertTrue(
+                any("unknown resource" in item.message for item in report.diagnostics),
+                report.diagnostics,
+            )
+
+    def test_requires_unique_resource_prefixes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+
+            manifest["resources"][0].pop("prefix")
+            self.write_json(project / "project.json", manifest)
+            report = validate_project(project)
+            self.assertTrue(
+                any("prefix" in item.message for item in report.diagnostics),
+                report.diagnostics,
+            )
+
+            manifest["resources"] = [
+                {"path": "resources/main", "prefix": "shared"},
+                {"path": "resources/other", "prefix": "shared"},
+            ]
+            other = project / "resources/other"
+            self.write_json(other / "index.json", {
+                "version": 1,
+                "id": "other",
+                "entrypoint": {"interface": "main"},
+                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "queries": [],
+                "visualizations": [],
+            })
+            self.write_json(other / "ui/main.json", {
+                "root": "main",
+                "elements": {
+                    "main": {"type": "Main", "props": {}, "children": []},
+                },
+            })
+            self.write_json(project / "project.json", manifest)
+
+            report = validate_project(project)
+
+            self.assertTrue(
+                any("Duplicate resource prefix" in item.message for item in report.diagnostics),
+                report.diagnostics,
+            )
+
+    def test_rejects_overlapping_and_reserved_resource_prefixes(self):
+        cases = [
+            ("reserved", "api", "Reserved resource prefix"),
+            ("reserved descendant", "runtime/assets", "Reserved resource prefix"),
+            ("overlap", "main/admin", "Overlapping resource prefixes"),
+        ]
+        for name, other_prefix, expected in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                project = self.create_project(Path(temporary))
+                manifest = json.loads((project / "project.json").read_text())
+                manifest["resources"].append({
+                    "path": "resources/other",
+                    "prefix": other_prefix,
+                })
+                other = project / "resources/other"
+                self.write_json(other / "index.json", {
+                    "version": 1,
+                    "id": "other",
+                    "entrypoint": {"interface": "main"},
+                    "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                    "queries": [],
+                    "visualizations": [],
+                })
+                self.write_json(other / "ui/main.json", {
+                    "root": "main",
+                    "elements": {
+                        "main": {"type": "Main", "props": {}, "children": []},
+                    },
+                })
+                self.write_json(project / "project.json", manifest)
+
+                report = validate_project(project)
+
+                self.assertTrue(
+                    any(expected in item.message for item in report.diagnostics),
+                    report.diagnostics,
+                )
+
+    def test_accepts_an_absolute_external_resource_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.create_project(root)
+            external = root / "external-resource"
+            self.write_json(external / "index.json", {
+                "version": 1,
+                "id": "external",
+                "entrypoint": {"interface": "main"},
+                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "queries": [],
+                "visualizations": [],
+            })
+            self.write_json(external / "ui/main.json", {
+                "root": "main",
+                "elements": {
+                    "main": {"type": "Main", "props": {}, "children": []},
+                },
+            })
+            manifest = json.loads((project / "project.json").read_text())
+            manifest["resources"].append({
+                "path": str(external),
+                "prefix": "external",
+            })
+            self.write_json(project / "project.json", manifest)
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_accepts_project_and_resource_data_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+            manifest["data"] = {"path": "../project-data"}
+            manifest["resources"][0]["data"] = {"path": "/var/tmp/main-data"}
+            self.write_json(project / "project.json", manifest)
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_rejects_invalid_project_and_resource_data_declarations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+            manifest["data"] = {"path": ""}
+            manifest["resources"][0]["data"] = {"unexpected": "value"}
+            self.write_json(project / "project.json", manifest)
+
+            report = validate_project(project)
+            messages = "\n".join(item.message for item in report.diagnostics).lower()
+
+            self.assertIn("project data", messages)
+            self.assertIn("resource data", messages)
 
     def test_reports_broken_ui_reference_with_stable_code(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -246,7 +441,10 @@ class ValidationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
             project_manifest = json.loads((project / "project.json").read_text())
-            project_manifest["resources"].append({"path": "resources/todos"})
+            project_manifest["resources"].append({
+                "path": "resources/todos",
+                "prefix": "todos",
+            })
             self.write_json(project / "project.json", project_manifest)
 
             main = project / "resources/main"
@@ -296,13 +494,63 @@ class ValidationTest(unittest.TestCase):
             })
 
             report = validate_project(project)
-            self.assertEqual(report.errors, 0, report.diagnostics)
+            messages = "\n".join(item.message for item in report.diagnostics)
+            self.assertIn("dependencies", messages)
+            self.assertIn("routeExports", messages)
+            self.assertIn("mount", messages)
 
-            main_index["dependencies"][0]["resource"] = "missing"
-            self.write_json(main / "index.json", main_index)
+    def test_rejects_legacy_cross_resource_declarations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["dependencies"] = [{"alias": "other", "resource": "other"}]
+            index["routeExports"] = [{"id": "home", "route": "root"}]
+            index["routing"] = {"file": "routes.json"}
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "routes.json", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "children": [{
+                        "id": "otherMount",
+                        "mount": {"dependency": "other"},
+                    }],
+                },
+            })
+
             report = validate_project(project)
-            errors = [item for item in report.diagnostics if item.code == "DP063"]
-            self.assertTrue(any("unknown resource" in item.message for item in errors))
+
+            messages = "\n".join(item.message for item in report.diagnostics)
+            self.assertIn("dependencies", messages)
+            self.assertIn("routeExports", messages)
+            self.assertIn("mount", messages)
+
+    def test_rejects_legacy_dependency_navigation_action(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            ui = project / "resources/main/ui/main.json"
+            value = json.loads(ui.read_text())
+            value["elements"]["main"]["children"] = ["legacy"]
+            value["elements"]["legacy"] = {
+                "type": "NavigationItem",
+                "props": {
+                    "label": "Legacy",
+                    "action": {
+                        "type": "navigate",
+                        "to": {"dependency": "todos", "route": "home"},
+                    },
+                },
+                "children": [],
+            }
+            self.write_json(ui, value)
+
+            report = validate_project(project)
+
+            self.assertTrue(
+                any("dependency" in item.message for item in report.diagnostics),
+                report.diagnostics,
+            )
 
     def test_accepts_task_tracker_visualization_renderer(self):
         with tempfile.TemporaryDirectory() as temporary:

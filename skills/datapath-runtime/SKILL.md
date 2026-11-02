@@ -34,13 +34,13 @@ the implementation scope.
    anything. Preserve existing project conventions and unrelated changes.
 3. Check `datapath --version`. Check Docker only when the request requires a
    running local instance.
-4. Make the smallest source-declaration change inside the target resource that
-   satisfies the request. Project-index changes are allowed only when needed to
-   register a new resource.
+4. Make the smallest declaration change inside the target resource that
+   satisfies the request. Project-manifest changes are allowed only when needed
+   to register a resource, assign its prefix, or select the default resource.
 5. Run `datapath validate --project <path> --json` and resolve every error.
-6. When a running result is requested, register the project with
-   `datapath source add <repository> --watch --instance <name>` and start or
-   restart that instance.
+6. When a running result is requested, start or restart the named instance with
+   `--project <path>`. One instance binds one project; use `datapath resources`
+   to edit that project's resource list.
 7. Verify `datapath status`, the reported endpoint, and the requested GraphQL or
    UI behavior. Do not treat container startup alone as success.
 8. Report changed source files, validation results, instance name, endpoint, and

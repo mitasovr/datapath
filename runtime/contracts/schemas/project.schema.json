@@ -4,18 +4,37 @@
   "title": "Datapath project manifest",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "id", "resources"],
+  "required": ["version", "id", "defaultResource", "resources"],
   "properties": {
     "version": {"const": 1},
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"},
+    "defaultResource": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "data": {"$ref": "#/$defs/dataLocation"},
     "resources": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path"],
-        "properties": {"path": {"type": "string", "minLength": 1}}
+        "required": ["path", "prefix"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "data": {"$ref": "#/$defs/dataLocation"},
+          "prefix": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._~-]*(/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "dataLocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1}
       }
     }
   }

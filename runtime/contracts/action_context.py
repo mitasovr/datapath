@@ -119,6 +119,22 @@ def validate_interface_action_context(interface: object) -> list[ActionContextIs
             set(context_schema.get("properties", {}))
             | inherited_context_aliases(element_id)
         )
+        target = action.get("to") if isinstance(action, dict) else None
+        if isinstance(action, dict) and action.get("type") == "navigate" and isinstance(target, dict):
+            for legacy_field in ("dependency", "mount"):
+                if legacy_field not in target:
+                    continue
+                issues.append(ActionContextIssue(
+                    element_id=element_id,
+                    component=component,
+                    prop=prop,
+                    reference_path=("props", prop, "to", legacy_field),
+                    reference=target[legacy_field],
+                    reason=(
+                        f"uses unsupported legacy navigation field {legacy_field!r}; "
+                        "use project-level resource navigation instead."
+                    ),
+                ))
         for reference_path, reference in _reference_expressions(
             action, ("props", prop)
         ):

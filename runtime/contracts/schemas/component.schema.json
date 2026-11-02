@@ -60,7 +60,8 @@
             "properties": {
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true}
+              "resource": {"type": "object", "additionalProperties": true},
+              "resources": {"type": "array", "items": {"type": "object"}}
             }
           }
         }
@@ -127,7 +128,8 @@
               "rowIndex": {"type": "integer", "minimum": 0},
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true}
+              "resource": {"type": "object", "additionalProperties": true},
+              "resources": {"type": "array", "items": {"type": "object"}}
             }
           }
         }
@@ -219,7 +221,8 @@
               "response": {},
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true}
+              "resource": {"type": "object", "additionalProperties": true},
+              "resources": {"type": "array", "items": {"type": "object"}}
             }
           }
         }
