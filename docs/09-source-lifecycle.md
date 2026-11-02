@@ -1,95 +1,93 @@
-# Source lifecycle
+# Project and resource lifecycle
 
-Status: registry, multi-project snapshot compilation, automatic watching,
-candidate validation, promotion, and rollback are implemented.
+Status: single-project instance binding, project watching, candidate validation,
+promotion, and rollback are implemented.
 
-## Purpose
+## Ownership model
 
-A Datapath runtime instance is independent from any one source repository. One
-instance can register projects from multiple working directories, while each
-repository keeps its `.datapath` declarations under version control.
+A Datapath runtime instance uses exactly one project at a time. The project file
+is the root of runtime configuration and the only registry of resources:
+
+```json
+{
+  "version": 1,
+  "id": "analytics",
+  "defaultResource": "home",
+  "resources": [
+    {"path": "resources/home", "prefix": "home"},
+    {"path": "/other/repository/reports", "prefix": "reports"}
+  ]
+}
+```
+
+Paths may be relative to `.datapath` or absolute. This permits resources from
+different repositories without composing multiple projects in one runtime.
+The project owns prefixes and default selection. Resource files do not know the
+project path, prefix, default status, or other resources.
+
+Durable data is resolved per resource. `project.data.path` supplies a default
+root, while `resources[].data.path` overrides one resource. Without either, the
+runtime uses its system project-data directory. Runtime instance names affect
+execution state and ports, not the selected resource database.
+
+## CLI lifecycle
+
+`datapath resources` is an atomic editor for `project.json`:
 
 ```sh
-datapath source add /path/to/repository --watch --instance local
-datapath source list --instance local
-datapath source status --instance local
-datapath source remove project-id --instance local
+datapath resources list --project /path/to/project/.datapath
+datapath resources add /path/to/resource --prefix reports --project /path/to/project/.datapath
+datapath resources prefix reports analytics --project /path/to/project/.datapath
+datapath resources default reports --project /path/to/project/.datapath
+datapath resources remove reports --project /path/to/project/.datapath
 ```
 
-The source identity is the project `id` from `.datapath/project.json`. The same
-project path may be re-added to change its watch setting. A different path with
-the same project id is rejected.
+Each edit validates a candidate manifest before replacement. `start`, `restart`,
+and `dev` accept `--project`; the instance persists the canonical path in
+`project-binding.json`. Rebinding an existing instance to another project is
+rejected rather than silently replacing its identity.
 
-## Instance state
+The old `datapath source` commands and `sources.json` registry are not part of
+the current contract. Migrate each instance by moving its resource paths into a
+single project manifest, assigning prefixes and a default resource, binding the
+instance to that project, and archiving the legacy registry only after runtime
+acceptance succeeds.
 
-The registry and derived state live outside source repositories:
+## Compiled routing contract
 
-```text
-instances/<instance>/
-  sources.json
-  runtime.env
-  compiled/
-  connector/
-  engine/
-```
+The compiler produces one resource catalog for both development and packaged
+runtimes. Each entry contains `id`, `label`, `prefix`, and `isDefault`; resource
+declarations never receive filesystem paths or prefixes through UI context.
 
-`sources.json` contains absolute paths because it describes one local machine.
-It is runtime state and must not be committed to a project repository.
+`/` is not part of any resource's route space. It redirects to the default
+resource prefix. Every resource, including the default, is mounted below its
+project prefix, so a resource's internal route cannot shadow another resource.
+Legacy `?resource=<id>` links are canonicalized to the corresponding prefixed
+URL.
 
-## Snapshot build
+Every rendered resource receives a safe `resources` context with `id`, `label`,
+`isDefault`, and `isCurrent`. A `navigate` action may set `to.resource` to a
+resource ID and optionally set a route, params, search, or hash. The runtime
+resolves the project-owned prefix; declarations do not construct raw
+cross-resource URLs.
 
-`datapath start` uses every registered source. If an instance has no registry
-entries, the explicit `--project` argument or current project remains a
-backward-compatible fallback.
+## Instance discovery and ports
 
-The compiler fingerprints each resource directory and stores its compiled unit
-inside the successful snapshot. A subsequent build reuses unchanged units and
-rebuilds only resources whose declarations or referenced files changed. It then
-reassembles the complete Steampipe, frontend, SQL, and Hasura inputs and validates
-the shared composition; caching never bypasses cross-resource checks.
+`datapath instances list [--json]` reports known names, state, port, project
+binding, and Compose status. If exactly one instance is running, instance-scoped
+commands select it automatically. If multiple instances run, `--instance` is
+required. New instances choose an available host port, and explicit collisions
+with ports reserved by another instance are rejected.
 
-Project ids, resource ids, Steampipe connections, Hasura subgraphs, and composed
-GraphQL names must be collision-free across the complete source set. The
-compiled directory is replaced only after candidate compilation succeeds, so a
-compiler error retains the last valid snapshot. Candidate runtimes are seeded
-with the active snapshot cache, allowing watched updates to use the same
-incremental path.
+## Watch and promotion
 
-Hasura subgraphs remain independently declared by resources. The runtime-level
-build performs the final shared metadata and GraphQL composition checks.
-
-## Watch mode
-
-`datapath start` launches one background watcher when an instance has at least
-one source with `watch` enabled. `datapath stop` terminates it, while
-`datapath status` reports whether it is running.
-
-The watcher:
-
-1. observes declaration files below each watched `.datapath` directory;
-2. debounces related filesystem events;
-3. captures one consistent source snapshot;
-4. validates every changed project and all cross-source identities;
-5. starts an isolated candidate runtime on an ephemeral localhost port;
-6. verifies Steampipe, PostgreSQL NDC, Hasura Engine, the gateway, and a GraphQL
-   smoke query;
-7. stops the candidate and active containers only after candidate validation;
-8. promotes the compiled, connector, and engine state and recreates the active
-   runtime;
-9. restores and restarts the previous state if the promoted active runtime fails;
-10. publishes durable diagnostics for both successful and failed attempts.
-
-Promotion is a validated rolling restart, not a zero-downtime network switch.
-The active instance remains available while the candidate is tested, followed by
-a short restart window during promotion.
-
-The watcher does not follow arbitrary files outside registered project roots. A
-deleted, moved, temporarily incomplete, or runtime-invalid change produces a
-diagnostic without replacing the last-known-good active runtime.
+The watcher fingerprints `project.json` and every referenced resource root. A
+valid change is compiled and tested in an isolated candidate runtime before a
+rolling promotion. Invalid or unhealthy candidates preserve the active runtime.
+Promotion is a validated restart, not a zero-downtime network switch.
 
 ## Remote deployment
 
-Local source registration is path-based. Remote deployment will use immutable
-bundles containing source identity, revision, declarations, and checksums. A
-remote runtime will never depend on a path from the CI worker that submitted the
-bundle.
+Remote deployment will use an immutable project bundle containing the project
+manifest, referenced resource declarations, revision, and checksums. A remote
+runtime will never depend on a local path from the CI worker that submitted it.

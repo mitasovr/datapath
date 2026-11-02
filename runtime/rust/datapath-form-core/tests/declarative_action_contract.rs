@@ -44,24 +44,27 @@ fn accepts_navigate_with_literal_and_reference_values() {
 }
 
 #[test]
-fn accepts_dependency_export_navigation_and_requires_dependency_for_mount() {
+fn accepts_resource_navigation_and_rejects_legacy_dependency_mounts() {
     let validator = action_validator();
     let external = json!({
         "type": "navigate",
         "to": {
-            "dependency": "todos",
+            "resource": "todos",
             "route": "todoDetails",
-            "mount": "primaryTodos",
             "params": {"todoId": {"$context": ["row", "uuid"]}}
         }
     });
     assert!(validator.is_valid(&external));
 
-    let missing_dependency = json!({
+    let legacy_dependency = json!({
         "type": "navigate",
-        "to": {"route": "todoDetails", "mount": "primaryTodos"}
+        "to": {
+            "dependency": "todos",
+            "route": "todoDetails",
+            "mount": "primaryTodos"
+        }
     });
-    assert!(!validator.is_valid(&missing_dependency));
+    assert!(!validator.is_valid(&legacy_dependency));
 }
 
 #[test]

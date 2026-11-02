@@ -20,7 +20,6 @@ export interface RouteNode {
   path?: string;
   index?: true;
   interface?: string;
-  mount?: { dependency: string };
   children?: RouteNode[];
 }
 
@@ -29,7 +28,6 @@ export const routeNodeSchema: z.ZodType<RouteNode> = z.lazy(() => z.object({
   path: routePathSchema.optional(),
   index: z.literal(true).optional(),
   interface: identifierSchema.optional(),
-  mount: z.object({ dependency: identifierSchema }).strict().optional(),
   children: z.array(routeNodeSchema).optional(),
 }).strict().superRefine((node, context) => {
   if (node.index && node.path !== undefined) {
@@ -45,17 +43,6 @@ export const routeNodeSchema: z.ZodType<RouteNode> = z.lazy(() => z.object({
       message: "An index route cannot declare children",
       path: ["children"],
     });
-  }
-  if (node.mount) {
-    for (const field of ["index", "interface", "children"] as const) {
-      if (node[field] !== undefined) {
-        context.addIssue({
-          code: "custom",
-          message: `A mount route cannot declare ${field}`,
-          path: [field],
-        });
-      }
-    }
   }
 }));
 
@@ -134,14 +121,6 @@ export const resourceManifestSchema = z.object({
   routing: z.object({
     file: z.string().min(1),
   }).strict().optional(),
-  routeExports: z.array(z.object({
-    id: identifierSchema,
-    route: identifierSchema,
-  }).strict()).optional(),
-  dependencies: z.array(z.object({
-    alias: identifierSchema,
-    resource: identifierSchema,
-  }).strict()).optional(),
   schemas: z.array(fileEntrySchema).optional(),
   storage: z.object({
     driver: z.literal("sqlite"),
@@ -150,7 +129,10 @@ export const resourceManifestSchema = z.object({
   }).optional(),
   dataTypes: z.array(z.string().min(1)).optional(),
   visualizations: z.array(fileEntrySchema),
-});
+  steampipe: z.string().min(1).optional(),
+  sql: z.array(z.string().min(1)).optional(),
+  hasura: z.string().min(1).optional(),
+}).strict();
 
 export const graphqlDataSourceSchema = z.object({
   source: z.literal("graphql"),
@@ -190,8 +172,6 @@ export interface CompiledResource {
   interface: Record<string, unknown>;
   interfaces?: Record<string, Record<string, unknown>>;
   routes?: RouteTree;
-  routeExports?: Record<string, string>;
-  dependencies?: Record<string, string>;
   queries: Record<string, CompiledQuery>;
   visualizations: Record<string, CompiledVisualization>;
 }

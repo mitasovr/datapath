@@ -22,9 +22,10 @@ python3 runtime/data/scripts/manage.py start
 The command creates local passwords on first use, compiles all declared resources,
 starts one shared Steampipe service, creates SQL views, introspects them through
 Hasura NDC PostgreSQL, combines resource subgraphs into one OpenDD document, and
-starts Hasura GraphQL Engine and the production frontend gateway. Pass
-`--build-images` when developing the images locally; released CLI commands pull
-versioned images instead.
+starts Hasura GraphQL Engine and the production frontend gateway. Existing
+images are reused by default, and Docker Compose fetches only missing images.
+Pass `--build-images` to rebuild local images or `--pull-images` to refresh
+versioned images explicitly.
 
 The application is available at `http://127.0.0.1:3281/` and GraphQL at
 `http://127.0.0.1:3281/graphql`.

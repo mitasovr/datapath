@@ -2,7 +2,6 @@
 """Compile project resources into one deterministic runtime input tree."""
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -14,7 +13,7 @@ RUNTIME = Path(__file__).resolve().parents[2]
 if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
-from contracts.action_context import iter_interface_actions, validate_interface_action_context
+from contracts.action_context import validate_interface_action_context
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -23,6 +22,10 @@ ROUTE_PATH = re.compile(
     r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
 )
 SAFE_RELATIVE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
+RESOURCE_PREFIX = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
+)
+RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
 CACHE_VERSION = 5
 
 
@@ -70,7 +73,7 @@ def validate_route_tree(routes, interface_ids, resource_id):
     def visit(node):
         if not isinstance(node, dict):
             raise ValueError(f"Resource {resource_id} route node must be an object")
-        unknown = set(node) - {"id", "path", "index", "interface", "mount", "children"}
+        unknown = set(node) - {"id", "path", "index", "interface", "children"}
         if unknown:
             raise ValueError(
                 f"Resource {resource_id} route has unknown fields: {', '.join(sorted(unknown))}"
@@ -99,23 +102,6 @@ def validate_route_tree(routes, interface_ids, resource_id):
             raise ValueError(
                 f"Resource {resource_id} route {route_id} references unknown interface {interface_id}"
             )
-        mount = node.get("mount")
-        if mount is not None:
-            if (
-                not isinstance(mount, dict)
-                or set(mount) != {"dependency"}
-                or not isinstance(mount.get("dependency"), str)
-                or not ROUTE_IDENTIFIER.fullmatch(mount["dependency"])
-            ):
-                raise ValueError(
-                    f"Resource {resource_id} route {route_id} has an invalid mount"
-                )
-            if index or interface_id is not None or "children" in node:
-                raise ValueError(
-                    f"Resource {resource_id} mount route {route_id} cannot declare "
-                    "index, interface, or children"
-                )
-
         dynamic_parameters = [
             segment for segment in (path or "").split("/") if segment.startswith(":")
         ]
@@ -181,46 +167,6 @@ def compile_frontend_resource(resource_directory: Path, index):
             set(compiled_interfaces),
             resource_id,
         )
-    dependencies = {}
-    for dependency in index.get("dependencies", []):
-        if (
-            not isinstance(dependency, dict)
-            or set(dependency) != {"alias", "resource"}
-        ):
-            raise ValueError(f"Resource {resource_id} has an invalid dependency")
-        alias = dependency.get("alias")
-        target = dependency.get("resource")
-        require_route_identifier(alias, "Dependency alias")
-        require_identifier(target, "Dependency resource")
-        if alias in dependencies:
-            raise ValueError(f"Resource {resource_id} has duplicate dependency alias {alias}")
-        dependencies[alias] = target
-
-    route_ids = set()
-    if compiled_routes:
-        def collect_route_ids(node):
-            route_ids.add(node["id"])
-            for child in node.get("children", []):
-                collect_route_ids(child)
-        collect_route_ids(compiled_routes["root"])
-    route_exports = {}
-    for route_export in index.get("routeExports", []):
-        if (
-            not isinstance(route_export, dict)
-            or set(route_export) != {"id", "route"}
-        ):
-            raise ValueError(f"Resource {resource_id} has an invalid route export")
-        export_id = route_export.get("id")
-        route_id = route_export.get("route")
-        require_route_identifier(export_id, "Route export id")
-        require_route_identifier(route_id, "Exported route id")
-        if export_id in route_exports:
-            raise ValueError(f"Resource {resource_id} has duplicate route export {export_id}")
-        if route_id not in route_ids:
-            raise ValueError(
-                f"Resource {resource_id} exports unknown route {route_id}"
-            )
-        route_exports[export_id] = route_id
     compiled_queries = {}
     for entry in queries:
         query_id = entry.get("id")
@@ -267,103 +213,21 @@ def compile_frontend_resource(resource_directory: Path, index):
     }
     if compiled_routes is not None:
         compiled["routes"] = compiled_routes
-    if dependencies:
-        compiled["dependencies"] = dependencies
-    if route_exports:
-        compiled["routeExports"] = route_exports
     return compiled
-
-
-def validate_frontend_composition(frontend_resources):
-    resources = {resource["id"]: resource for resource in frontend_resources}
-    mount_graph = {resource_id: set() for resource_id in resources}
-
-    for resource_id, resource in resources.items():
-        dependencies = resource.get("dependencies", {})
-        dependency_mounts = {alias: [] for alias in dependencies}
-        for alias, target in dependencies.items():
-            if target not in resources:
-                raise ValueError(
-                    f"Resource {resource_id} dependency {alias} references unknown resource {target}"
-                )
-
-        def visit(node):
-            mount = node.get("mount")
-            if mount:
-                alias = mount["dependency"]
-                if alias not in dependencies:
-                    raise ValueError(
-                        f"Resource {resource_id} mount {node['id']} references unknown dependency {alias}"
-                    )
-                mount_graph[resource_id].add(dependencies[alias])
-                dependency_mounts[alias].append(node["id"])
-            for child in node.get("children", []):
-                visit(child)
-
-        if resource.get("routes"):
-            visit(resource["routes"]["root"])
-
-        for interface_id, interface in resource.get("interfaces", {}).items():
-            for element_id, _component, prop, action, _context in iter_interface_actions(interface):
-                if not isinstance(action, dict) or action.get("type") != "navigate":
-                    continue
-                target = action.get("to")
-                if not isinstance(target, dict) or "dependency" not in target:
-                    continue
-                alias = target.get("dependency")
-                if alias not in dependencies:
-                    raise ValueError(
-                        f"Resource {resource_id} interface {interface_id} element {element_id} "
-                        f"prop {prop} references unknown dependency {alias}"
-                    )
-                dependency_resource = resources.get(dependencies[alias])
-                export_id = target.get("route")
-                if export_id not in (dependency_resource or {}).get("routeExports", {}):
-                    raise ValueError(
-                        f"Resource {resource_id} action references unknown export {export_id} "
-                        f"on dependency {alias}"
-                    )
-                mounts = dependency_mounts.get(alias, [])
-                selected_mount = target.get("mount")
-                if selected_mount is not None and selected_mount not in mounts:
-                    raise ValueError(
-                        f"Resource {resource_id} action references unknown mount {selected_mount} "
-                        f"for dependency {alias}"
-                    )
-                if selected_mount is None and len(mounts) != 1:
-                    raise ValueError(
-                        f"Resource {resource_id} action dependency {alias} requires an explicit mount"
-                    )
-
-    visiting = set()
-    visited = set()
-
-    def check_cycle(resource_id, path):
-        if resource_id in visiting:
-            cycle = " -> ".join([*path, resource_id])
-            raise ValueError(f"Resource mount cycle detected: {cycle}")
-        if resource_id in visited:
-            return
-        visiting.add(resource_id)
-        for target in sorted(mount_graph[resource_id]):
-            check_cycle(target, [*path, resource_id])
-        visiting.remove(resource_id)
-        visited.add(resource_id)
-
-    for resource_id in sorted(resources):
-        check_cycle(resource_id, [])
-
-
-def resource_fingerprint(resource_directory: Path) -> str:
-    digest = hashlib.sha256()
-    for path in sorted(item for item in resource_directory.rglob("*") if item.is_file()):
-        digest.update(str(path.relative_to(resource_directory)).encode())
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
 
 
 def compile_resource(resource_directory: Path, resource_path: str, project_id: str):
     index = read_json(resource_directory / "index.json")
+    allowed = {
+        "version", "id", "entrypoint", "interfaces", "queries", "routing",
+        "schemas", "storage", "dataTypes", "visualizations", "steampipe",
+        "sql", "hasura",
+    }
+    unsupported = sorted(set(index) - allowed)
+    if unsupported:
+        raise ValueError(
+            f"Resource manifest has unsupported fields: {', '.join(unsupported)}"
+        )
     resource_id = index.get("id")
     require_identifier(resource_id, "Resource id")
     contribution = {
@@ -500,7 +364,12 @@ def validate_composition(subgraphs):
                     type_names[projected] = subgraph["name"]
 
 
-def emit_compiled(contributions, output_directory: Path, cache_entries=None):
+def emit_compiled(
+    contributions,
+    output_directory: Path,
+    cache_entries=None,
+    frontend_project=None,
+):
     plugins = {}
     connections = {}
     subgraphs = {}
@@ -551,8 +420,6 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
         raise ValueError("The project does not declare any Hasura subgraphs")
     validate_composition(subgraphs)
     sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
-    validate_frontend_composition(sorted_frontend)
-
     if output_directory.exists():
         shutil.rmtree(output_directory)
     steampipe_output = output_directory / "steampipe"
@@ -585,13 +452,34 @@ def emit_compiled(contributions, output_directory: Path, cache_entries=None):
         (frontend_output / "resources" / f"{resource['id']}.json").write_text(
             json.dumps(resource, indent=2) + "\n"
         )
+    default_resource = (
+        frontend_project["defaultResource"]
+        if frontend_project is not None
+        else (sorted_frontend[0]["id"] if sorted_frontend else None)
+    )
+    resource_prefixes = (
+        frontend_project["prefixes"] if frontend_project is not None else {}
+    )
     (frontend_output / "index.json").write_text(json.dumps({
-        "defaultResource": sorted_frontend[0]["id"] if sorted_frontend else None,
+        "defaultResource": default_resource,
         "resources": [
-            {"id": resource["id"], "file": f"resources/{resource['id']}.json"}
+            {
+                "id": resource["id"],
+                "label": resource["id"],
+                "file": f"resources/{resource['id']}.json",
+                **({
+                    "prefix": resource_prefixes[resource["id"]],
+                    "isDefault": resource["id"] == default_resource,
+                } if frontend_project is not None else {}),
+            }
             for resource in sorted_frontend
         ],
     }, indent=2) + "\n")
+    if frontend_project is not None:
+        default_prefix = resource_prefixes[default_resource]
+        (frontend_output / "root-redirect.conf").write_text(
+            f"location = / {{ return 307 /{default_prefix}; }}\n"
+        )
     (form_api_output / "schemas.json").write_text(
         json.dumps({name: schemas[name] for name in sorted(schemas)}, indent=2) + "\n"
     )
@@ -611,97 +499,62 @@ def compile_project(project_directory: Path, output_directory: Path):
     manifest = read_json(project_directory / "project.json")
     if manifest.get("version") != 1 or not isinstance(manifest.get("resources"), list):
         raise ValueError("project.json must use version 1 and declare a resources array")
+    default_resource = manifest.get("defaultResource")
+    require_identifier(default_resource, "Project defaultResource")
     project_id = manifest.get("id", "project")
     contributions = []
+    prefixes = {}
     for resource_ref in manifest["resources"]:
         if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
             raise ValueError("Each project resource must contain a path")
-        resource_directory = (project_directory / resource_ref["path"]).resolve()
-        if resource_directory != project_directory and project_directory not in resource_directory.parents:
-            raise ValueError(f"Resource path escapes project directory: {resource_ref['path']}")
-        contributions.append(
-            compile_resource(resource_directory, resource_ref["path"], project_id)
+        prefix = resource_ref.get("prefix")
+        if not isinstance(prefix, str) or not RESOURCE_PREFIX.fullmatch(prefix):
+            raise ValueError(f"Invalid resource prefix: {prefix!r}")
+        if prefix.split("/", 1)[0] in RESERVED_RESOURCE_PREFIXES:
+            raise ValueError(f"Reserved resource prefix: {prefix}")
+        if prefix in prefixes.values():
+            raise ValueError(f"Duplicate resource prefix: {prefix}")
+        if any(
+            prefix.startswith(f"{existing}/")
+            or existing.startswith(f"{prefix}/")
+            for existing in prefixes.values()
+        ):
+            raise ValueError(f"Overlapping resource prefix: {prefix}")
+        declared_path = Path(resource_ref["path"])
+        resource_directory = (
+            declared_path.resolve()
+            if declared_path.is_absolute()
+            else (project_directory / declared_path).resolve()
         )
-    emit_compiled(contributions, output_directory)
-
-
-def compile_projects(project_directories: list[Path], output_directory: Path):
-    projects = [path.resolve() for path in project_directories]
-    if not projects:
-        raise ValueError("At least one project is required")
-    previous_cache = {}
-    cache_path = output_directory / ".compile-cache.json"
-    if cache_path.exists():
-        try:
-            cached = read_json(cache_path)
-            if cached.get("version") == CACHE_VERSION:
-                previous_cache = cached.get("resources", {})
-        except ValueError:
-            previous_cache = {}
-
-    contributions = []
-    cache_entries = {}
-    project_ids = set()
-    rebuilt = 0
-    reused = 0
-    for project in projects:
-        manifest = read_json(project / "project.json")
-        project_id = manifest.get("id")
-        if not isinstance(project_id, str) or not project_id:
-            raise ValueError(f"Project has no valid id: {project}")
-        if project_id in project_ids:
-            raise ValueError(f"Duplicate project id across sources: {project_id}")
-        project_ids.add(project_id)
-        for resource_ref in manifest.get("resources", []):
-            if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
-                raise ValueError(f"Invalid resource entry in project {project_id}")
-            resource_directory = (project / resource_ref["path"]).resolve()
-            if resource_directory != project and project not in resource_directory.parents:
-                raise ValueError(f"Resource path escapes project {project_id}: {resource_ref['path']}")
-            fingerprint = resource_fingerprint(resource_directory)
-            index = read_json(resource_directory / "index.json")
-            resource_id = index.get("id")
-            require_identifier(resource_id, "Resource id")
-            key = f"{project_id}:{resource_id}"
-            cached_entry = previous_cache.get(key, {})
-            if cached_entry.get("fingerprint") == fingerprint:
-                contribution = cached_entry["contribution"]
-                reused += 1
-            else:
-                contribution = compile_resource(
-                    resource_directory, resource_ref["path"], project_id
-                )
-                rebuilt += 1
-            contributions.append(contribution)
-            cache_entries[key] = {
-                "fingerprint": fingerprint,
-                "contribution": contribution,
-            }
-
-    candidate = output_directory.parent / f".{output_directory.name}.candidate"
-    backup = output_directory.parent / f".{output_directory.name}.previous"
-    shutil.rmtree(candidate, ignore_errors=True)
-    shutil.rmtree(backup, ignore_errors=True)
-    emit_compiled(contributions, candidate, cache_entries)
-    if output_directory.exists():
-        output_directory.replace(backup)
-    try:
-        candidate.replace(output_directory)
-    except Exception:
-        if backup.exists() and not output_directory.exists():
-            backup.replace(output_directory)
-        raise
-    shutil.rmtree(backup, ignore_errors=True)
-    print(f"Resource compilation: {rebuilt} rebuilt, {reused} reused")
+        contribution = compile_resource(
+            resource_directory, resource_ref["path"], project_id
+        )
+        resource_id = contribution["resource"]["id"]
+        if resource_id in prefixes:
+            raise ValueError(f"Duplicate resource id: {resource_id}")
+        prefixes[resource_id] = prefix
+        contributions.append(contribution)
+    if default_resource not in prefixes:
+        raise ValueError(
+            f"Project defaultResource references unknown resource: {default_resource}"
+        )
+    emit_compiled(
+        contributions,
+        output_directory,
+        frontend_project={
+            "defaultResource": default_resource,
+            "prefixes": prefixes,
+        },
+    )
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--project", required=True, type=Path, action="append")
+    parser.add_argument("--project", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    compile_projects(args.project, args.output)
-    print(f"Compiled {len(args.project)} project source(s) into {args.output}")
+    compile_project(args.project.resolve(), args.output.resolve())
+    print(f"Compiled project {args.project} into {args.output}")
 
 
 if __name__ == "__main__":

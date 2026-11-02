@@ -1,6 +1,6 @@
 # System concept and architecture
 
-Status: working document, updated 2026-10-14.
+Status: working document, updated 2026-11-02.
 
 ## Goal
 
@@ -33,7 +33,8 @@ Users operate the system through a coding agent and project files. There is no s
 - environment-variable resolution without writing secrets into committed configuration;
 - generation of reproducible derived configuration;
 - Docker images, Compose, and lifecycle commands for compile, start, stop, and status;
-- a planned source registry, live-reload supervisor, and remote deployment path.
+- a single-project instance binding, live-reload supervisor, and planned remote
+  deployment path.
 
 The runtime knows how to install and run a declared plugin or connector, but it does not have to distribute a catalog of user-specific Steampipe plugins or Airbyte connectors.
 
@@ -76,7 +77,8 @@ Not every directory is required. The set of supported entities will grow. See [0
 
 ## Platform abstractions
 
-- `ProjectManifest`: project settings and resource registry.
+- `ProjectManifest`: the runtime root, default resource, and resource paths with
+  their URL prefixes.
 - `ResourceManifest`: index of one resource and references to its declarations.
 - `Resource`: GraphQL operation, variables, dependencies, and refresh rules.
 - `View`: visualization specification and mapping from a resource result into a dataset.
@@ -105,24 +107,30 @@ Example files for a simple resource:
 
 The version 1 project root directory is `.datapath`.
 
-## Projects, sources, and runtime instances
+## Projects, resources, and runtime instances
 
 Project repositories contain committed `.datapath` declarations and remain the
 source of truth. Installed runtime code and operational state do not live inside
 those repositories. The CLI stores named local instance state under the user's
 application-data directory.
 
-The intended source model allows one instance to consume resources from many
-repositories. A local source is registered once and then watched for changes.
-Each change is validated and compiled as a consistent candidate snapshot; only a
-successful candidate replaces the last active build. CI and remote instances use
-immutable resource bundles because a remote runtime cannot follow a local path.
+One runtime instance is bound to exactly one project. The project manifest may
+reference resources using relative paths or absolute paths in other
+repositories, so cross-repository reuse does not require multiple project roots.
+The project owns each resource's URL prefix and selects one `defaultResource`.
+A resource remains portable: it does not declare its project, prefix, or default
+status and does not import another resource.
+
+Each project change is validated and compiled as a consistent candidate
+snapshot; only a successful candidate replaces the active build. CI and remote
+instances will use immutable project bundles because a remote runtime cannot
+follow a local path.
 
 Hasura subgraphs are developed and compiled independently. Activation in the
 shared GraphQL endpoint still includes supergraph composition validation so that
 global objects, names, connector schemas, and cross-subgraph relationships remain
-consistent. The persistent source registry and incremental activation workflow
-are architectural decisions but are not implemented yet.
+consistent. Runtime state stores one project binding, not a second resource or
+project registry.
 
 ## Shared filters: architectural direction for MVP 2+
 

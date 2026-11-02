@@ -71,11 +71,12 @@ describe("createNavigateActionHandler", () => {
           filters: { z: true, a: "first" },
         },
         history: "replace",
+        hash: "edit form",
       },
     }, { row: { uuid: "task/1" } });
 
     expect(navigate).toHaveBeenCalledWith(
-      "/todos/task%2F1?empty=&filters=%7B%22a%22%3A%22first%22%2C%22z%22%3Atrue%7D&page=2&query=hello+world&tags=%5B%22open%22%2C%22late%22%5D",
+      "/todos/task%2F1?empty=&filters=%7B%22a%22%3A%22first%22%2C%22z%22%3Atrue%7D&page=2&query=hello+world&tags=%5B%22open%22%2C%22late%22%5D#edit%20form",
       "replace",
     );
   });
@@ -101,6 +102,41 @@ describe("createNavigateActionHandler", () => {
 
     await expect(handler({ type: "navigate", to: null }))
       .rejects.toBeInstanceOf(NavigationError);
+  });
+
+  test("navigates to another project resource without exposing its prefix", async () => {
+    const { router } = routerSpy();
+    const navigateResource = vi.fn();
+    const dashboard = {
+      id: "dashboard", interface: {}, interfaces: {}, queries: {}, visualizations: {}, routes,
+    };
+    const todos = {
+      id: "todos", interface: {}, interfaces: {}, queries: {}, visualizations: {}, routes,
+    };
+    const dispatcher = new ActionDispatcher({
+      navigate: createNavigateActionHandler(routes, router, {
+        resource: dashboard,
+        resources: { dashboard, todos },
+        navigateResource,
+      }),
+    });
+
+    await dispatcher.dispatch({
+      type: "navigate",
+      to: { resource: "todos", route: "details", params: { todoId: "task 1" } },
+    }, {});
+
+    expect(navigateResource).toHaveBeenCalledWith(
+      "todos",
+      "/todos/task%201",
+      "push",
+    );
+
+    await expect(dispatcher.dispatch({
+      type: "navigate",
+      to: { resource: "missing" },
+    }, {})).rejects.toThrow("Unknown resource");
+    expect(navigateResource).toHaveBeenCalledTimes(1);
   });
 });
 

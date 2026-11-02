@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watch registered Datapath projects and compile validated snapshots."""
+"""Watch the single project bound to a Datapath runtime instance."""
 
 from __future__ import annotations
 
@@ -14,13 +14,23 @@ import subprocess
 import sys
 import time
 
-from source_registry import SourceRegistry, git_revision
+from project_binding import ProjectBinding
 from validation import validate_project
 
 
 POLL_INTERVAL_SECONDS = 0.5
 DEBOUNCE_SECONDS = 0.75
 running = True
+
+
+def git_revision(project: Path) -> str | None:
+    result = subprocess.run(
+        ["git", "-C", str(project), "rev-parse", "HEAD"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return result.stdout.strip() if result.returncode == 0 else None
 
 
 def utc_timestamp() -> str:
@@ -36,14 +46,29 @@ def watched_files(project: Path):
     )
 
 
-def source_fingerprint(sources: list[dict]) -> str:
+def watched_roots(project: Path) -> list[Path]:
+    roots = {project.resolve()}
+    try:
+        manifest = json.loads((project / "project.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        return sorted(roots)
+    for entry in manifest.get("resources", []):
+        if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+            continue
+        declared = Path(entry["path"])
+        resource = declared.resolve() if declared.is_absolute() else (project / declared).resolve()
+        roots.add(resource)
+    return sorted(roots)
+
+
+def project_fingerprint(project: Path) -> str:
     digest = hashlib.sha256()
-    for source in sorted(sources, key=lambda item: item["id"]):
-        project = Path(source["path"])
-        digest.update(source["id"].encode())
-        digest.update(str(project).encode())
-        for path in watched_files(project):
-            digest.update(str(path.relative_to(project)).encode())
+    project = project.resolve()
+    digest.update(str(project).encode())
+    for root in watched_roots(project):
+        digest.update(str(root).encode())
+        for path in watched_files(root):
+            digest.update(str(path.relative_to(root)).encode())
             try:
                 digest.update(path.read_bytes())
             except OSError as error:
@@ -58,25 +83,11 @@ def write_json_atomic(path: Path, value: dict):
     temporary.replace(path)
 
 
-def validate_sources(sources: list[dict]):
-    reports = []
-    valid = True
-    for source in sources:
-        project = Path(source["path"])
-        report = validate_project(project)
-        valid = valid and report.errors == 0
-        reports.append({
-            "id": source["id"],
-            "path": source["path"],
-            "revision": git_revision(project),
-            **report.as_json(),
-        })
-    return valid, reports
-
-
-def compile_snapshot(state: Path, instance: str, sources: list[dict], manage: Path) -> dict:
+def compile_snapshot(state: Path, instance: str, project: Path, manage: Path) -> dict:
     attempted_at = utc_timestamp()
-    valid, reports = validate_sources(sources)
+    project = project.resolve()
+    report = validate_project(project)
+    valid = report.errors == 0
     status_path = state / "diagnostics/source-watcher.json"
     previous = {}
     if status_path.exists():
@@ -90,7 +101,11 @@ def compile_snapshot(state: Path, instance: str, sources: list[dict], manage: Pa
         "status": "invalid" if not valid else "validating-runtime",
         "lastAttemptAt": attempted_at,
         "lastSuccessAt": previous.get("lastSuccessAt"),
-        "sources": reports,
+        "project": {
+            "path": str(project),
+            "revision": git_revision(project),
+            **report.as_json(),
+        },
     }
     write_json_atomic(status_path, value)
     if not valid:
@@ -100,8 +115,7 @@ def compile_snapshot(state: Path, instance: str, sources: list[dict], manage: Pa
         sys.executable, str(manage), "promote", "--state", str(state),
         "--instance", instance,
     ]
-    for source in sources:
-        command.extend(["--project", source["path"]])
+    command.extend(["--project", str(project)])
     result = subprocess.run(command, text=True, capture_output=True, check=False)
     if result.returncode:
         value["status"] = "failed"
@@ -110,7 +124,7 @@ def compile_snapshot(state: Path, instance: str, sources: list[dict], manage: Pa
         return value
     value["status"] = "ready"
     value["lastSuccessAt"] = utc_timestamp()
-    value["snapshot"] = source_fingerprint(sources)
+    value["snapshot"] = project_fingerprint(project)
     write_json_atomic(status_path, value)
     return value
 
@@ -122,30 +136,33 @@ def handle_signal(_signum, _frame):
 
 def watch(state: Path, instance: str, manage: Path, once: bool = False):
     global running
-    registry = SourceRegistry(state)
-    sources = [source for source in registry.sources() if source.get("watch")]
-    if not sources:
-        raise RuntimeError(f"No watched sources are registered for instance {instance}")
+    binding = ProjectBinding(state)
+    binding_value = binding.read()
+    if binding_value is None:
+        raise RuntimeError(f"No project is bound to instance {instance}")
+    if not binding_value["watch"]:
+        raise RuntimeError(f"Project watching is disabled for instance {instance}")
+    project = binding.project()
     if once:
-        result = compile_snapshot(state, instance, sources, manage)
+        result = compile_snapshot(state, instance, project, manage)
         print(json.dumps(result, indent=2))
         return 0 if result["status"] == "ready" else 1
 
     signal.signal(signal.SIGTERM, handle_signal)
     signal.signal(signal.SIGINT, handle_signal)
     (state / "source-watcher.pid").write_text(f"{os.getpid()}\n")
-    fingerprint = source_fingerprint(sources)
+    fingerprint = project_fingerprint(project)
     pending_since = None
     try:
         while running:
             time.sleep(POLL_INTERVAL_SECONDS)
-            sources = [source for source in registry.sources() if source.get("watch")]
-            current = source_fingerprint(sources)
+            project = binding.project()
+            current = project_fingerprint(project)
             if current != fingerprint:
                 fingerprint = current
                 pending_since = time.monotonic()
             if pending_since is not None and time.monotonic() - pending_since >= DEBOUNCE_SECONDS:
-                result = compile_snapshot(state, instance, sources, manage)
+                result = compile_snapshot(state, instance, project, manage)
                 print(
                     f"{result['lastAttemptAt']} source snapshot {result['status']}",
                     flush=True,

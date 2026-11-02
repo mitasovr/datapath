@@ -2,7 +2,6 @@ import type { CompiledResource, RouteNode, RouteTree } from "@datapath/contracts
 
 export interface RuntimeRouteNode extends RouteNode {
   resourceId: string;
-  mountPath: string[];
   children?: RuntimeRouteNode[];
 }
 
@@ -30,47 +29,20 @@ export function composeResourceRoutes(
   function composeNode(
     scope: CompiledResource,
     node: RouteNode,
-    mountPath: string[],
-    resourceStack: string[],
   ): RuntimeRouteNode {
     let children = (node.children ?? []).map((child) => (
-      composeNode(scope, child, mountPath, resourceStack)
+      composeNode(scope, child)
     ));
-    if (node.mount) {
-      const targetId = scope.dependencies?.[node.mount.dependency];
-      if (!targetId) {
-        throw new Error(
-          `Resource ${JSON.stringify(scope.id)} mount ${JSON.stringify(node.id)} `
-          + `references unknown dependency ${JSON.stringify(node.mount.dependency)}`,
-        );
-      }
-      const target = resources[targetId];
-      if (!target?.routes) {
-        throw new Error(
-          `Mounted resource ${JSON.stringify(targetId)} is unavailable or has no route tree`,
-        );
-      }
-      if (resourceStack.includes(targetId)) {
-        throw new Error(`Resource mount cycle: ${[...resourceStack, targetId].join(" -> ")}`);
-      }
-      children = [composeNode(
-        target,
-        target.routes.root,
-        [...mountPath, node.id],
-        [...resourceStack, targetId],
-      )];
-    }
     return {
       ...node,
       resourceId: scope.id,
-      mountPath: [...mountPath],
       children,
     };
   }
 
   return {
     version: 1,
-    root: composeNode(resource, resource.routes.root, [], [resource.id]),
+    root: composeNode(resource, resource.routes.root),
   };
 }
 

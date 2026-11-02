@@ -2,7 +2,6 @@
   "version": 1,
   "root": {
     "id": "home",
-    "path": "todos",
     "interface": "layout",
     "children": [
       {

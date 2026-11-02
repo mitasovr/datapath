@@ -17,6 +17,10 @@ from contracts.action_context import validate_interface_action_context
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 PROJECT_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+RESOURCE_PREFIX = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
+)
+RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
 ROUTE_PATH = re.compile(
     r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
 )
@@ -180,7 +184,7 @@ def validate_route_tree(value, interfaces, path, report):
         if not isinstance(node, dict):
             report.error("DP061", path, "Route node must be an object.")
             return
-        for key in sorted(set(node) - {"id", "path", "index", "interface", "mount", "children"}):
+        for key in sorted(set(node) - {"id", "path", "index", "interface", "children"}):
             report.error("DP061", path, f"Unknown route field: {key}")
 
         route_id = node.get("id")
@@ -207,21 +211,6 @@ def validate_route_tree(value, interfaces, path, report):
                 "DP061", path,
                 f"Route {route_id!r} references unknown interface: {interface_id!r}",
             )
-
-        mount = node.get("mount")
-        if mount is not None:
-            if (
-                not isinstance(mount, dict)
-                or set(mount) != {"dependency"}
-                or not isinstance(mount.get("dependency"), str)
-                or not IDENTIFIER.fullmatch(mount["dependency"])
-            ):
-                report.error("DP063", path, f"Route {route_id!r} has an invalid mount.")
-            if index or interface_id is not None or "children" in node:
-                report.error(
-                    "DP063", path,
-                    f"Mount route {route_id!r} cannot declare index, interface, or children.",
-                )
 
         children = node.get("children", [])
         if not isinstance(children, list):
@@ -279,7 +268,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "routeExports", "dependencies", "schemas", "storage", "dataTypes", "visualizations", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "visualizations", "steampipe", "sql", "hasura"},
         index_file,
         report,
         "resource manifest",
@@ -477,54 +466,8 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP051", path, "Hasura subgraph must declare graphql.scope.")
             if not isinstance(value.get("objects"), list):
                 report.error("DP052", path, "Hasura subgraph objects must be an array.")
-    dependencies = {}
-    for position, dependency in enumerate(index.get("dependencies", [])):
-        if not isinstance(dependency, dict) or set(dependency) != {"alias", "resource"}:
-            report.error("DP063", index_file, f"dependencies[{position}] is invalid.")
-            continue
-        alias = dependency.get("alias")
-        target = dependency.get("resource")
-        if not isinstance(alias, str) or not IDENTIFIER.fullmatch(alias):
-            report.error("DP063", index_file, f"Invalid dependency alias: {alias!r}")
-            continue
-        if not isinstance(target, str) or not IDENTIFIER.fullmatch(target):
-            report.error("DP063", index_file, f"Invalid dependency resource: {target!r}")
-            continue
-        if alias in dependencies:
-            report.error("DP063", index_file, f"Duplicate dependency alias: {alias}")
-        dependencies[alias] = target
-
-    route_ids = set()
-    def collect_route_ids(node):
-        if not isinstance(node, dict):
-            return
-        if isinstance(node.get("id"), str):
-            route_ids.add(node["id"])
-        for child in node.get("children", []):
-            collect_route_ids(child)
-    if isinstance(routes, dict):
-        collect_route_ids(routes.get("root"))
-
-    route_exports = {}
-    for position, route_export in enumerate(index.get("routeExports", [])):
-        if not isinstance(route_export, dict) or set(route_export) != {"id", "route"}:
-            report.error("DP063", index_file, f"routeExports[{position}] is invalid.")
-            continue
-        export_id = route_export.get("id")
-        route_id = route_export.get("route")
-        if not isinstance(export_id, str) or not IDENTIFIER.fullmatch(export_id):
-            report.error("DP063", index_file, f"Invalid route export id: {export_id!r}")
-            continue
-        if export_id in route_exports:
-            report.error("DP063", index_file, f"Duplicate route export: {export_id}")
-        if route_id not in route_ids:
-            report.error("DP063", index_file, f"Route export {export_id!r} references unknown route: {route_id!r}")
-        route_exports[export_id] = route_id
-
     return {
         "id": resource_id,
-        "dependencies": dependencies,
-        "routeExports": route_exports,
         "routes": routes,
         "file": index_file,
     }
@@ -538,19 +481,96 @@ def validate_project(project: Path):
         return report
     if manifest.get("version") != 1:
         report.error("DP100", project / "project.json", "Project version must be 1.")
-    reject_unknown(manifest, {"version", "id", "resources"}, project / "project.json", report, "project manifest")
+    reject_unknown(
+        manifest,
+        {"version", "id", "defaultResource", "resources", "data"},
+        project / "project.json",
+        report,
+        "project manifest",
+    )
     project_id = manifest.get("id")
     if not isinstance(project_id, str) or not PROJECT_IDENTIFIER.fullmatch(project_id):
         report.error("DP103", project / "project.json", f"Invalid project id: {project_id!r}")
+    project_data = manifest.get("data")
+    if project_data is not None:
+        if not isinstance(project_data, dict):
+            report.error("DP106", project / "project.json", "Project data must be an object.")
+        else:
+            reject_unknown(
+                project_data, {"path"}, project / "project.json", report, "project data",
+            )
+            if not isinstance(project_data.get("path"), str) or not project_data["path"]:
+                report.error(
+                    "DP106", project / "project.json",
+                    "Project data path must be a non-empty string.",
+                )
     resources = manifest.get("resources")
     if not isinstance(resources, list) or not resources:
         report.error("DP101", project / "project.json", "Project resources must be a non-empty array.")
         return report
     resource_ids = set()
+    resource_prefixes = set()
     resource_declarations = []
-    for entry in resources:
+    for position, entry in enumerate(resources):
+        if not isinstance(entry, dict):
+            report.error(
+                "DP104", project / "project.json",
+                f"Project resource at position {position} must be an object.",
+            )
+            continue
+        reject_unknown(
+            entry, {"path", "prefix", "data"}, project / "project.json", report,
+            f"project resource at position {position}",
+        )
+        resource_data = entry.get("data")
+        if resource_data is not None:
+            if not isinstance(resource_data, dict):
+                report.error(
+                    "DP106", project / "project.json",
+                    f"Resource data at position {position} must be an object.",
+                )
+            else:
+                reject_unknown(
+                    resource_data, {"path"}, project / "project.json", report,
+                    f"resource data at position {position}",
+                )
+                if not isinstance(resource_data.get("path"), str) or not resource_data["path"]:
+                    report.error(
+                        "DP106", project / "project.json",
+                        f"Resource data path at position {position} must be a non-empty string.",
+                    )
+        prefix = entry.get("prefix")
+        if not isinstance(prefix, str) or not RESOURCE_PREFIX.fullmatch(prefix):
+            report.error(
+                "DP104", project / "project.json",
+                f"Invalid resource prefix at position {position}: {prefix!r}",
+            )
+        elif prefix.split("/", 1)[0] in RESERVED_RESOURCE_PREFIXES:
+            report.error(
+                "DP104", project / "project.json",
+                f"Reserved resource prefix: {prefix}",
+            )
+        elif prefix in resource_prefixes:
+            report.error(
+                "DP104", project / "project.json",
+                f"Duplicate resource prefix: {prefix}",
+            )
+        elif any(
+            prefix.startswith(f"{existing}/")
+            or existing.startswith(f"{prefix}/")
+            for existing in resource_prefixes
+        ):
+            report.error(
+                "DP104", project / "project.json",
+                f"Overlapping resource prefixes: {prefix}",
+            )
+        else:
+            resource_prefixes.add(prefix)
         relative = entry.get("path") if isinstance(entry, dict) else None
-        resource = resolve_inside(project, relative, report, project / "project.json")
+        if isinstance(relative, str) and Path(relative).is_absolute():
+            resource = Path(relative).resolve()
+        else:
+            resource = resolve_inside(project, relative, report, project / "project.json")
         if not resource:
             continue
         declaration = validate_resource(resource, report)
@@ -562,53 +582,16 @@ def validate_project(project: Path):
         resource_ids.add(resource_id)
         resource_declarations.append(declaration)
 
-    declarations = {item["id"]: item for item in resource_declarations}
-    mount_graph = {resource_id: set() for resource_id in declarations}
-    for resource_id, declaration in declarations.items():
-        for alias, target in declaration["dependencies"].items():
-            if target not in declarations:
-                report.error(
-                    "DP063", declaration["file"],
-                    f"Dependency {alias!r} references unknown resource: {target!r}",
-                )
+    default_resource = manifest.get("defaultResource")
+    if not isinstance(default_resource, str) or not IDENTIFIER.fullmatch(default_resource):
+        report.error(
+            "DP105", project / "project.json",
+            f"Project defaultResource must be a resource id: {default_resource!r}",
+        )
+    elif default_resource not in resource_ids:
+        report.error(
+            "DP105", project / "project.json",
+            f"Project defaultResource references unknown resource: {default_resource!r}",
+        )
 
-        def visit_mounts(node):
-            if not isinstance(node, dict):
-                return
-            mount = node.get("mount")
-            if isinstance(mount, dict) and isinstance(mount.get("dependency"), str):
-                alias = mount["dependency"]
-                target = declaration["dependencies"].get(alias)
-                if target is None:
-                    report.error(
-                        "DP063", declaration["file"],
-                        f"Mount {node.get('id')!r} references unknown dependency: {alias!r}",
-                    )
-                elif target in declarations:
-                    mount_graph[resource_id].add(target)
-            for child in node.get("children", []):
-                visit_mounts(child)
-        routes = declaration["routes"]
-        if isinstance(routes, dict):
-            visit_mounts(routes.get("root"))
-
-    visiting = set()
-    visited = set()
-    def check_mount_cycle(resource_id, path):
-        if resource_id in visiting:
-            report.error(
-                "DP063", declarations[resource_id]["file"],
-                f"Resource mount cycle detected: {' -> '.join([*path, resource_id])}",
-            )
-            return
-        if resource_id in visited:
-            return
-        visiting.add(resource_id)
-        for target in sorted(mount_graph[resource_id]):
-            check_mount_cycle(target, [*path, resource_id])
-        visiting.remove(resource_id)
-        visited.add(resource_id)
-
-    for resource_id in sorted(declarations):
-        check_mount_cycle(resource_id, [])
     return report

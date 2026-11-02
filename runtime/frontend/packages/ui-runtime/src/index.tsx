@@ -67,14 +67,14 @@ export type {
 const navigateActionSchema = z.object({
   type: z.literal("navigate"),
   to: z.object({
-    dependency: z.string().min(1).optional(),
-    route: z.string().min(1),
-    mount: z.string().min(1).optional(),
+    route: z.string().min(1).optional(),
+    resource: z.string().min(1).optional(),
     params: z.record(z.string(), z.unknown()).optional(),
     search: z.record(z.string(), z.unknown()).optional(),
     history: z.enum(["push", "replace"]).optional(),
-  }),
-});
+    hash: z.unknown().optional(),
+  }).strict().refine((target) => target.route !== undefined || target.resource !== undefined),
+}).strict();
 
 const tablePropsSchema = graphqlDataSourceSchema.extend({
   columns: z.array(
@@ -1209,19 +1209,32 @@ function InterfaceRenderer({
   );
 }
 
+export interface ProjectResourceContext {
+  id: string;
+  isDefault: boolean;
+  label?: string;
+}
+
+export type NavigateResource = (
+  resourceId: string,
+  internalUrl: string,
+  history: "push" | "replace",
+) => void;
+
 function createScopedActionRuntime(
   resource: CompiledResource,
   resources: ResourceCatalog,
+  projectResources: ProjectResourceContext[],
   tree: ReturnType<typeof composeResourceRoutes>,
   router: RouterAdapter,
   match: RouteMatch,
-  mountPath: string[],
+  navigateResource?: NavigateResource,
 ): ActionRuntimeValue {
   const dispatcher = new ActionDispatcher({
     navigate: createNavigateActionHandler(tree, router, {
       resource,
       resources,
-      mountPath,
+      navigateResource,
     }),
   });
   const context: ActionContext = {
@@ -1231,6 +1244,12 @@ function createScopedActionRuntime(
     },
     parameters: match.parameters,
     resource: { id: resource.id },
+    resources: projectResources.map((entry) => ({
+      id: entry.id,
+      isCurrent: entry.id === resource.id,
+      isDefault: entry.isDefault,
+      ...(entry.label ? { label: entry.label } : {}),
+    })),
   };
   return {
     context,
@@ -1243,9 +1262,11 @@ function createScopedActionRuntime(
 function renderRouteMatch(
   rootResource: CompiledResource,
   resources: ResourceCatalog,
+  projectResources: ProjectResourceContext[],
   tree: ReturnType<typeof composeResourceRoutes>,
   router: RouterAdapter,
   match: RouteMatch,
+  navigateResource?: NavigateResource,
 ): ReactNode {
   let outlet: ReactNode = null;
   for (const route of [...match.routes].reverse()) {
@@ -1263,14 +1284,15 @@ function renderRouteMatch(
     const actionRuntime = createScopedActionRuntime(
       resource,
       resources,
+      projectResources,
       tree,
       router,
       match,
-      runtimeRoute.mountPath,
+      navigateResource,
     );
     outlet = (
       <InterfaceRenderer
-        key={`${runtimeRoute.resourceId}:${runtimeRoute.mountPath.join("/")}:${route.id}`}
+        key={`${runtimeRoute.resourceId}:${route.id}`}
         spec={spec}
         outlet={outlet}
         resource={resource}
@@ -1284,10 +1306,14 @@ function renderRouteMatch(
 export function ResourceRenderer({
   resource,
   resources: suppliedResources,
+  projectResources = [],
+  navigateResource,
   router,
 }: {
   resource: CompiledResource;
   resources?: ResourceCatalog;
+  projectResources?: ProjectResourceContext[];
+  navigateResource?: NavigateResource;
   router?: RouterAdapter;
 }) {
   const resources = useMemo<ResourceCatalog>(
@@ -1311,22 +1337,24 @@ export function ResourceRenderer({
   let content: ReactNode;
   if (routeTree) {
     content = match
-      ? renderRouteMatch(resource, resources, routeTree, activeRouter, match)
+      ? renderRouteMatch(
+        resource, resources, projectResources, routeTree, activeRouter, match, navigateResource,
+      )
       : <div className="dp-error" role="alert">Route not found: {pathname}</div>;
   } else {
     const legacyTree = { version: 1 as const, root: {
       id: "root",
       resourceId: resource.id,
-      mountPath: [],
     } };
     const legacyMatch: RouteMatch = { routes: [legacyTree.root], parameters: {} };
     const actionRuntime = createScopedActionRuntime(
       resource,
       resources,
+      projectResources,
       legacyTree,
       activeRouter,
       legacyMatch,
-      [],
+      navigateResource,
     );
     content = <InterfaceRenderer
       spec={resource.interface}

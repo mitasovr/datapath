@@ -1,15 +1,29 @@
 {
   "version": 1,
   "id": "ui-vega-example",
+  "defaultResource": "main",
+  "data": {
+    "path": "../../../.datapath-data/ui-vega-example"
+  },
   "resources": [
     {
-      "path": "resources/dashboard"
+      "path": "resources/dashboard",
+      "prefix": "home"
     },
     {
-      "path": "resources/todos"
+      "path": "resources/todos",
+      "prefix": "todos"
     },
     {
-      "path": "resources/banking"
+      "path": "resources/banking",
+      "prefix": "banking"
+    },
+    {
+      "path": "/Users/roman/projects/datapath/.datapath/resources/main",
+      "prefix": "tasks",
+      "data": {
+        "path": "../../../.datapath-data/main"
+      }
     }
   ]
 }

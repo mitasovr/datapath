@@ -2,7 +2,7 @@
 
 Status: pre-release development, version `0.1.0` is not published.
 
-Last reviewed: 2026-10-14.
+Last reviewed: 2026-11-02.
 
 ## Current working system
 
@@ -32,6 +32,10 @@ GraphQL root fields use the `resource__scope__table` namespace.
   and Hasura wrapper declarations;
 - semantic validation across files with stable `DP` diagnostic codes;
 - compilation of multiple resources into shared Steampipe and Hasura inputs;
+- one project per runtime instance, with project-owned resource prefixes and a
+  required default resource;
+- a compiled safe resource catalog, root redirect, prefixed routing, and
+  cross-resource navigation by resource ID;
 - compilation of every UI resource into runtime JSON loaded by the generic
   frontend at runtime rather than embedded during the image build;
 - native GraphQL, SQL, Vega-Lite, and Hasura OpenDD content where a platform DSL
@@ -57,6 +61,9 @@ GraphQL root fields use the `resource__scope__table` namespace.
   instances;
 - `datapath restart`, service-scoped `datapath logs`, and persistent instance
   port configuration;
+- `datapath instances list` and deterministic automatic selection when exactly
+  one instance is running;
+- `datapath resources` for atomic project-manifest resource edits;
 - version reporting and external instance directories on macOS and Linux.
 
 ### Distribution preparation
@@ -78,25 +85,13 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ## Not implemented yet
 
-### Source registration and live updates
+### Project watching and live updates
 
-The persistent multi-repository registry and its CLI are implemented:
-
-```sh
-datapath source add /path/to/repository --watch
-datapath source list
-datapath source status
-datapath source remove project-id
-```
-
-A local instance compiles resources from all registered projects, rejects
-cross-project identity collisions, and retains its last-known-good runtime when
-an update fails. Resource fingerprints and cached compilation units let watcher
-updates rebuild only changed resources before the complete shared output and
-Hasura composition are validated. A background watcher observes opted-in
-sources, debounces changes, starts an isolated candidate runtime, checks
-GraphQL, and performs a rolling promotion with rollback. Zero-downtime network
-switching is not implemented. The lifecycle is specified in
+Each instance persists one project binding. A background watcher fingerprints
+that project's manifest and every referenced resource, including absolute
+external paths. Valid candidates are compiled and health-checked before
+promotion; invalid candidates retain the last-known-good runtime. Zero-downtime
+network switching is not implemented. The lifecycle is specified in
 [09-source-lifecycle.md](./09-source-lifecycle.md).
 
 ### Remote deployment
@@ -145,9 +140,9 @@ files directly into container volumes.
 
 ## Recommended next engineering sequence
 
-The initial three-part runtime lifecycle plan is complete. The next sequence
-should split richer source exploration and visualization guidance into focused
-skills, then add immutable remote bundles and authenticated deployment.
+The local single-project runtime and top-level resource routing are complete.
+The next sequence should add immutable remote bundles and authenticated
+deployment without reintroducing a second project registry.
 
 Testing commands, coverage scopes, thresholds, and report formats are documented
 in [10-testing.md](./10-testing.md).

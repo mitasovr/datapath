@@ -48,23 +48,14 @@
     "todos-item": {
       "type": "NavigationItem",
       "props": {
-        "label": "Todo list",
-        "action": {"type": "navigate", "to": {"dependency": "todos", "route": "home"}}
+        "label": "Todo list"
       },
       "children": []
     },
     "todo-details-item": {
       "type": "NavigationItem",
       "props": {
-        "label": "Todo details example",
-        "action": {
-          "type": "navigate",
-          "to": {
-            "dependency": "todos",
-            "route": "todoDetails",
-            "params": {"todoId": "example"}
-          }
-        }
+        "label": "Todo details example"
       },
       "children": []
     },
@@ -94,7 +85,43 @@
     "main": {
       "type": "Main",
       "props": {},
-      "children": ["chart-card", "news-card"]
+      "children": ["resources-card", "chart-card", "news-card"]
+    },
+    "resources-card": {
+      "type": "Card",
+      "props": {
+        "title": "Available resources"
+      },
+      "children": ["resource-list"]
+    },
+    "resource-list": {
+      "type": "ForEach",
+      "props": {
+        "items": {"$context": ["resources"]},
+        "as": "availableResource",
+        "itemKey": ["id"]
+      },
+      "children": ["resource-label", "resource-open"]
+    },
+    "resource-label": {
+      "type": "Text",
+      "props": {
+        "value": {"$context": ["availableResource", "label"]}
+      },
+      "children": []
+    },
+    "resource-open": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Open",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "resource": {"$context": ["availableResource", "id"]}
+          }
+        }
+      },
+      "children": []
     },
     "chart-card": {
       "type": "Card",

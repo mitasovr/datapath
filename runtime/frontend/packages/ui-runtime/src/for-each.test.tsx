@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 import type { CompiledResource } from "@datapath/contracts";
 import { ResourceRenderer } from "./index.js";
@@ -97,4 +97,41 @@ test("reports non-array items and warns before falling back from an invalid item
   })} />);
   expect(screen.getByText("First")).toBeTruthy();
   expect(warn).toHaveBeenCalledWith(expect.stringContaining("itemKey uuid"));
+});
+
+test("publishes the safe project resource catalog and navigates by resource id", async () => {
+  const navigateResource = vi.fn();
+  const current = resource({
+    list: {
+      type: "ForEach",
+      props: { items: { $context: ["resources"] }, as: "module", itemKey: ["id"] },
+      children: ["id", "open"],
+    },
+    id: { type: "Text", props: { value: { $context: ["module", "id"] } }, children: [] },
+    open: {
+      type: "NavigationItem",
+      props: {
+        label: "Open",
+        action: { type: "navigate", to: { resource: { $context: ["module", "id"] } } },
+      },
+      children: [],
+    },
+  });
+  const target = { ...resource({}), id: "reports" };
+  render(<ResourceRenderer
+    resource={current}
+    resources={{ foreach: current, reports: target }}
+    projectResources={[
+      { id: "foreach", isDefault: true },
+      { id: "reports", isDefault: false },
+    ]}
+    navigateResource={navigateResource}
+  />);
+
+  expect(screen.getByText("foreach")).toBeTruthy();
+  expect(screen.getByText("reports")).toBeTruthy();
+  fireEvent.click(screen.getAllByRole("button", { name: "Open" })[1]!);
+  await vi.waitFor(() => {
+    expect(navigateResource).toHaveBeenCalledWith("reports", "/", "push");
+  });
 });

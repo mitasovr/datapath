@@ -23,7 +23,10 @@ def distribution_files() -> list[Path]:
         capture_output=True,
         check=True,
     )
-    return [REPOSITORY / line for line in result.stdout.splitlines() if line]
+    return [
+        path for line in result.stdout.splitlines()
+        if line and (path := REPOSITORY / line).exists()
+    ]
 
 
 def build_archive(version: str, output: Path):

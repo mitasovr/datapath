@@ -41,7 +41,7 @@ not depend on Swift, Objective-C, Kotlin, Java, browser, or Node.js packages.
 
 | Capability | Shared Rust | Desktop | iOS | Android |
 | --- | --- | --- | --- | --- |
-| Resource registry and schemas | owns | supplies project paths | supplies bundled or App Group paths | supplies app-private paths |
+| Project manifest, resource discovery, and schemas | owns | supplies one project path | supplies one bundled or App Group project path | supplies one app-private project path |
 | Form API semantics | owns | HTTP adapter | direct binding, optional loopback adapter | direct binding |
 | SQLite schema and transactions | owns | supplies storage root | supplies App Group/application root | supplies application root |
 | UUID derivation | owns portable algorithm; UI may precompute declared inputs | web component | binding when native UI needs it | binding when native UI needs it |

@@ -1,36 +1,48 @@
 import { describe, expect, test } from "vitest";
-import type { CompiledResource } from "@datapath/contracts";
-import { canonicalPathForSelectedResource } from "./resource-selection.js";
+import { resolveProjectLocation } from "./resource-selection.js";
 
-function routedResource(rootPath = "todos"): CompiledResource {
-  return {
-    id: "todos",
-    interface: { root: "page", elements: {} },
-    queries: {},
-    visualizations: {},
-    routes: {
-      version: 1,
-      root: { id: "home", path: rootPath, interface: "layout", children: [] },
-    },
-  };
-}
+const index = {
+  defaultResource: "dashboard",
+  resources: [
+    { id: "dashboard", label: "dashboard", file: "resources/dashboard.json", prefix: "home", isDefault: true },
+    { id: "todos", label: "todos", file: "resources/todos.json", prefix: "todos", isDefault: false },
+  ],
+};
 
-describe("canonicalPathForSelectedResource", () => {
-  test("maps a legacy root URL to the selected resource root route", () => {
-    expect(canonicalPathForSelectedResource("/", "todos", routedResource())).toBe("/todos");
+describe("resolveProjectLocation", () => {
+  test("redirects root to the default resource prefix", () => {
+    expect(resolveProjectLocation(new URL("https://example.test/?view=all#top"), index)).toEqual({
+      canonicalUrl: "/home?view=all#top",
+      entry: index.resources[0],
+      internalPath: "/",
+    });
   });
 
-  test("preserves an explicit deep link", () => {
-    expect(
-      canonicalPathForSelectedResource("/todos/task%201", "todos", routedResource()),
-    ).toBeUndefined();
+  test("selects a resource by prefix and preserves its internal path", () => {
+    expect(resolveProjectLocation(
+      new URL("https://example.test/todos/task%201?view=full#form"),
+      index,
+    )).toEqual({
+      entry: index.resources[1],
+      internalPath: "/task%201",
+    });
   });
 
-  test("does not redirect without an explicit resource selection", () => {
-    expect(canonicalPathForSelectedResource("/", null, routedResource())).toBeUndefined();
+  test("canonicalizes a legacy resource query without retaining the selector", () => {
+    expect(resolveProjectLocation(
+      new URL("https://example.test/?resource=todos&view=all#top"),
+      index,
+    )).toEqual({
+      canonicalUrl: "/todos?view=all#top",
+      entry: index.resources[1],
+      internalPath: "/",
+    });
   });
 
-  test("does not redirect a resource without a rooted route path", () => {
-    expect(canonicalPathForSelectedResource("/", "todos", routedResource(""))).toBeUndefined();
+  test("rejects an unknown top-level prefix", () => {
+    expect(() => resolveProjectLocation(
+      new URL("https://example.test/missing"),
+      index,
+    )).toThrow("Unknown resource prefix");
   });
 });

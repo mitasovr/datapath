@@ -41,11 +41,13 @@
     "routeTarget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["route"],
+      "anyOf": [
+        {"required": ["route"]},
+        {"required": ["resource"]}
+      ],
       "properties": {
-        "dependency": {"type": "string", "minLength": 1},
         "route": {"type": "string", "minLength": 1},
-        "mount": {"type": "string", "minLength": 1},
+        "resource": {"type": "string", "minLength": 1},
         "params": {
           "type": "object",
           "propertyNames": {"minLength": 1},
@@ -56,14 +58,9 @@
           "propertyNames": {"minLength": 1},
           "additionalProperties": {"$ref": "#/$defs/valueExpression"}
         },
-        "history": {"enum": ["push", "replace"]}
-      },
-      "allOf": [
-        {
-          "if": {"required": ["mount"]},
-          "then": {"required": ["dependency"]}
-        }
-      ]
+        "history": {"enum": ["push", "replace"]},
+        "hash": {"$ref": "#/$defs/valueExpression"}
+      }
     },
     "navigateAction": {
       "type": "object",

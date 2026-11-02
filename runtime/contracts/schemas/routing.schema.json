@@ -20,14 +20,6 @@
         "path": {"$ref": "#/$defs/path"},
         "index": {"const": true},
         "interface": {"$ref": "#/$defs/identifier"},
-        "mount": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["dependency"],
-          "properties": {
-            "dependency": {"$ref": "#/$defs/identifier"}
-          }
-        },
         "children": {
           "type": "array",
           "items": {"$ref": "#/$defs/routeNode"}
@@ -43,18 +35,6 @@
             "not": {
               "anyOf": [
                 {"required": ["path"]},
-                {"required": ["children"]}
-              ]
-            }
-          }
-        },
-        {
-          "if": {"required": ["mount"]},
-          "then": {
-            "not": {
-              "anyOf": [
-                {"required": ["index"]},
-                {"required": ["interface"]},
                 {"required": ["children"]}
               ]
             }

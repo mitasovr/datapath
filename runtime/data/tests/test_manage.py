@@ -33,7 +33,7 @@ class PromoteRuntimeTest(unittest.TestCase):
             (state / "compiled/.compile-cache.json").write_text('{"version": 1}')
             cache_was_seeded = False
 
-            def start_runtime(_projects, target, _instance, **_kwargs):
+            def start_runtime(_project, target, _instance, **_kwargs):
                 nonlocal cache_was_seeded
                 if target != state:
                     cache_was_seeded = (
@@ -44,7 +44,7 @@ class PromoteRuntimeTest(unittest.TestCase):
             with patch.object(manage, "start_runtime", side_effect=start_runtime), \
                     patch.object(manage, "stop_runtime"), \
                     patch.object(manage, "available_port", return_value=43281):
-                manage.promote_runtime([Path("project")], state, "test")
+                manage.promote_runtime(Path("project"), state, "test")
 
             for name in ("compiled", "connector", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "candidate")
@@ -56,7 +56,7 @@ class PromoteRuntimeTest(unittest.TestCase):
             state = self.create_active_state(Path(temporary))
             active_starts = 0
 
-            def start_runtime(_projects, target, _instance, **_kwargs):
+            def start_runtime(_project, target, _instance, **_kwargs):
                 nonlocal active_starts
                 if target != state:
                     self.candidate_side_effect(target)
@@ -69,7 +69,7 @@ class PromoteRuntimeTest(unittest.TestCase):
                     patch.object(manage, "stop_runtime"), \
                     patch.object(manage, "available_port", return_value=43281):
                 with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
-                    manage.promote_runtime([Path("project")], state, "test")
+                    manage.promote_runtime(Path("project"), state, "test")
 
             for name in ("compiled", "connector", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "previous")
@@ -77,8 +77,117 @@ class PromoteRuntimeTest(unittest.TestCase):
 
 
 class RuntimeConfigurationTest(unittest.TestCase):
-    def test_configure_port_preserves_secrets(self):
+    def write_resource(self, project: Path, resource_id: str):
+        resource = project / "resources" / resource_id
+        resource.mkdir(parents=True)
+        (resource / "index.json").write_text(json.dumps({
+            "version": 1,
+            "id": resource_id,
+            "entrypoint": {"interface": "main"},
+            "interfaces": [{"id": "main", "file": "ui.json"}],
+            "queries": [],
+            "visualizations": [],
+        }))
+        (resource / "ui.json").write_text(json.dumps({
+            "root": "main",
+            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
+        }))
+
+    def test_resource_data_roots_follow_override_project_and_system_precedence(self):
         with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "repository/.datapath"
+            self.write_resource(project, "main")
+            self.write_resource(project, "reports")
+            (project / "project.json").write_text(json.dumps({
+                "version": 1,
+                "id": "analytics",
+                "defaultResource": "main",
+                "data": {"path": "../shared-data"},
+                "resources": [
+                    {"path": "resources/main", "prefix": "main"},
+                    {
+                        "path": "resources/reports",
+                        "prefix": "reports",
+                        "data": {"path": str(root / "reports-data")},
+                    },
+                ],
+            }))
+            state = root / "app/instances/debug"
+
+            roots = manage.resource_data_roots(project, state)
+
+            self.assertEqual(roots["main"], (project / "../shared-data/main").resolve())
+            self.assertEqual(roots["reports"], (root / "reports-data").resolve())
+
+            manifest = json.loads((project / "project.json").read_text())
+            manifest.pop("data")
+            manifest["resources"][1].pop("data")
+            (project / "project.json").write_text(json.dumps(manifest))
+            roots = manage.resource_data_roots(project, state)
+            self.assertEqual(
+                roots["main"],
+                (root / "app/projects/analytics/data/main").resolve(),
+            )
+
+    def test_writes_resource_bind_mounts_for_both_storage_services(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "repository/.datapath"
+            self.write_resource(project, "main")
+            (project / "project.json").write_text(json.dumps({
+                "version": 1,
+                "id": "analytics",
+                "defaultResource": "main",
+                "resources": [{"path": "resources/main", "prefix": "main"}],
+            }))
+            state = root / "app/instances/debug"
+
+            override = manage.configure_resource_storage(project, state)
+            value = json.loads(override.read_text())
+
+            expected = {
+                "type": "bind",
+                "source": str((root / "app/projects/analytics/data/main").resolve()),
+                "target": "/data/main",
+            }
+            self.assertIn(expected, value["services"]["form-api"]["volumes"])
+            self.assertIn(expected, value["services"]["sqlite-connector"]["volumes"])
+
+    def test_new_runtime_environment_uses_an_available_port(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            manage, "available_port", return_value=43281
+        ):
+            state = Path(temporary) / "state"
+            env_file = state / "runtime.env"
+
+            manage.ensure_environment(state, env_file)
+
+            self.assertEqual(
+                manage.environment_values(env_file)["DATAPATH_GRAPHQL_PORT"],
+                "43281",
+            )
+
+    def test_new_runtime_skips_ports_already_assigned_to_sibling_instances(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            instances = Path(temporary) / "instances"
+            first = instances / "first"
+            first.mkdir(parents=True)
+            (first / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=43281\n")
+            second = instances / "second"
+
+            with patch.object(manage, "available_port", side_effect=[43281, 43282]):
+                manage.ensure_environment(second, second / "runtime.env")
+
+            self.assertEqual(
+                manage.environment_values(second / "runtime.env")["DATAPATH_GRAPHQL_PORT"],
+                "43282",
+            )
+
+    def test_configure_port_preserves_secrets(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            manage, "available_port", return_value=43280
+        ), patch.object(manage, "port_available", return_value=True):
             state = Path(temporary) / "state"
             env_file = state / "runtime.env"
             manage.ensure_environment(state, env_file)
@@ -91,6 +200,22 @@ class RuntimeConfigurationTest(unittest.TestCase):
             self.assertEqual(after["STEAMPIPE_DATABASE_PASSWORD"], before["STEAMPIPE_DATABASE_PASSWORD"])
             self.assertEqual(after["NDC_DATABASE_PASSWORD"], before["NDC_DATABASE_PASSWORD"])
 
+    def test_configure_port_rejects_a_published_port_conflict(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / "state"
+            env_file = state / "runtime.env"
+            with patch.object(manage, "available_port", return_value=43281):
+                manage.ensure_environment(state, env_file)
+
+            with patch.object(manage, "port_available", return_value=False):
+                with self.assertRaisesRegex(ValueError, "already in use"):
+                    manage.configure_port(state, 43282)
+
+            self.assertEqual(
+                manage.environment_values(env_file)["DATAPATH_GRAPHQL_PORT"],
+                "43281",
+            )
+
     def test_rejects_invalid_ports(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = Path(temporary) / "state"
@@ -100,6 +225,26 @@ class RuntimeConfigurationTest(unittest.TestCase):
 
 
 class RuntimeImageTest(unittest.TestCase):
+    def test_default_start_does_not_build_or_pull_images(self):
+        calls = []
+
+        def record_run(arguments, **_kwargs):
+            calls.append(arguments)
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(manage, "run", side_effect=record_run), \
+                patch.object(manage, "configure_resource_storage"), \
+                patch.object(manage, "build_metadata"), \
+                patch.object(manage, "smoke_test"), \
+                patch.object(manage, "available_port", return_value=43281):
+            manage.start_runtime(
+                Path("project"), Path(temporary) / "state", "test",
+                compile=False,
+            )
+
+        self.assertFalse(any("build" in call for call in calls), calls)
+        self.assertFalse(any("pull" in call for call in calls), calls)
+
     def test_local_services_include_sqlite_connector_for_build_and_pull(self):
         self.assertIn("sqlite-connector", manage.LOCAL_IMAGE_SERVICES)
 
@@ -112,11 +257,13 @@ class RuntimeImageTest(unittest.TestCase):
 
                 with tempfile.TemporaryDirectory() as temporary, \
                         patch.object(manage, "run", side_effect=record_run), \
+                        patch.object(manage, "configure_resource_storage"), \
                         patch.object(manage, "build_metadata"), \
-                        patch.object(manage, "smoke_test"):
+                        patch.object(manage, "smoke_test"), \
+                        patch.object(manage, "available_port", return_value=43281):
                     state = Path(temporary) / "state"
                     manage.start_runtime(
-                        [], state, "test", compile=False,
+                        Path("project"), state, "test", compile=False,
                         prepare_images=action,
                     )
 
