@@ -3,36 +3,14 @@
   "elements": {
     "page": {"type": "TwoColumnLayout", "props": {"sidebarWidth": 240}, "children": ["sidebar", "main"]},
     "sidebar": {"type": "Sidebar", "props": {"label": "Project navigation"}, "children": ["navigation"]},
-    "navigation": {"type": "Navigation", "props": {"title": "Datapath"}, "children": ["planning-group"]},
+    "navigation": {"type": "Navigation", "props": {"title": "Datapath"}, "children": ["planning-group", "available-resources-group"]},
     "planning-group": {"type": "NavigationGroup", "props": {"label": "Planning"}, "children": ["timeline-item"]},
     "timeline-item": {"type": "NavigationItem", "props": {"label": "Project timeline", "active": true}, "children": []},
-    "main": {"type": "Main", "props": {}, "children": ["resources-card", "gantt-card"]},
-    "resources-card": {"type": "Card", "props": {"title": "Available resources"}, "children": ["resource-list"]},
-    "resource-list": {
-      "type": "ForEach",
-      "props": {
-        "items": {"$context": ["resources"]},
-        "as": "availableResource",
-        "itemKey": ["id"]
-      },
-      "children": ["resource-label", "resource-open"]
-    },
-    "resource-label": {
-      "type": "Text",
-      "props": {"value": {"$context": ["availableResource", "label"]}},
-      "children": []
-    },
-    "resource-open": {
-      "type": "NavigationItem",
-      "props": {
-        "label": "Open",
-        "action": {
-          "type": "navigate",
-          "to": {"resource": {"$context": ["availableResource", "id"]}}
-        }
-      },
-      "children": []
-    },
+    "available-resources-group": {"type": "NavigationGroup", "props": {"label": "Available resources"}, "children": ["available-resource-list"]},
+    "available-resource-list": {"type": "ForEach", "props": {"items": {"$context": ["resources"]}, "as": "availableResource", "itemKey": ["id"]}, "children": ["available-resource-label", "available-resource-open"]},
+    "available-resource-label": {"type": "Text", "props": {"value": {"$context": ["availableResource", "label"]}}, "children": []},
+    "available-resource-open": {"type": "NavigationItem", "props": {"label": "Open", "action": {"type": "navigate", "to": {"resource": {"$context": ["availableResource", "id"]}}}}, "children": []},
+    "main": {"type": "Main", "props": {}, "children": ["gantt-card"]},
     "gantt-card": {"type": "Card", "props": {"title": "Project state over time"}, "children": ["gantt"]},
     "gantt": {"type": "Visualization", "props": {"visualizationId": "project_gantt"}, "children": []}
   }
