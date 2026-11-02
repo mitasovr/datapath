@@ -1,11 +1,14 @@
 {
   "root": "page",
   "elements": {
-    "page": {
-      "type": "Main",
-      "props": {},
-      "children": ["status"]
-    },
+    "page": {"type": "TwoColumnLayout", "props": {"sidebarWidth": 240}, "children": ["sidebar", "main"]},
+    "sidebar": {"type": "Sidebar", "props": {"label": "Incoming files navigation"}, "children": ["navigation"]},
+    "navigation": {"type": "Navigation", "props": {"title": "Incoming files"}, "children": ["available-resources-group"]},
+    "available-resources-group": {"type": "NavigationGroup", "props": {"label": "Available resources"}, "children": ["available-resource-list"]},
+    "available-resource-list": {"type": "ForEach", "props": {"items": {"$context": ["resources"]}, "as": "availableResource", "itemKey": ["id"]}, "children": ["available-resource-label", "available-resource-open"]},
+    "available-resource-label": {"type": "Text", "props": {"value": {"$context": ["availableResource", "label"]}}, "children": []},
+    "available-resource-open": {"type": "NavigationItem", "props": {"label": "Open", "action": {"type": "navigate", "to": {"resource": {"$context": ["availableResource", "id"]}}}}, "children": []},
+    "main": {"type": "Main", "props": {}, "children": ["status"]},
     "status": {
       "type": "Card",
       "props": {"title": "Incoming files"},

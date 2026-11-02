@@ -3,10 +3,14 @@
   "elements": {
     "page": {"type": "TwoColumnLayout", "props": {"sidebarWidth": 240}, "children": ["sidebar", "main"]},
     "sidebar": {"type": "Sidebar", "props": {"label": "Todo navigation"}, "children": ["navigation"]},
-    "navigation": {"type": "Navigation", "props": {"title": "Todos"}, "children": ["pages"]},
+    "navigation": {"type": "Navigation", "props": {"title": "Todos"}, "children": ["pages", "available-resources-group"]},
     "pages": {"type": "NavigationGroup", "props": {"label": "Pages"}, "children": ["home", "create"]},
     "home": {"type": "NavigationItem", "props": {"label": "Todo list", "action": {"type": "navigate", "to": {"route": "home"}}}, "children": []},
     "create": {"type": "NavigationItem", "props": {"label": "Create todo", "action": {"type": "navigate", "to": {"route": "newTodo"}}}, "children": []},
+    "available-resources-group": {"type": "NavigationGroup", "props": {"label": "Available resources"}, "children": ["available-resource-list"]},
+    "available-resource-list": {"type": "ForEach", "props": {"items": {"$context": ["resources"]}, "as": "availableResource", "itemKey": ["id"]}, "children": ["available-resource-label", "available-resource-open"]},
+    "available-resource-label": {"type": "Text", "props": {"value": {"$context": ["availableResource", "label"]}}, "children": []},
+    "available-resource-open": {"type": "NavigationItem", "props": {"label": "Open", "action": {"type": "navigate", "to": {"resource": {"$context": ["availableResource", "id"]}}}}, "children": []},
     "main": {"type": "Main", "props": {}, "children": ["outlet"]},
     "outlet": {"type": "Outlet", "props": {}, "children": []}
   }

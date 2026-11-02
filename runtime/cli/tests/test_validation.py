@@ -49,7 +49,6 @@ class ValidationTest(unittest.TestCase):
     def test_repository_project_is_ready_for_single_project_routing(self):
         project = CLI.parents[1] / ".datapath"
         manifest = json.loads((project / "project.json").read_text())
-        main_ui = json.loads((project / "resources/main/ui/main.json").read_text())
 
         self.assertEqual(manifest["defaultResource"], "main")
         self.assertEqual(
@@ -59,20 +58,41 @@ class ValidationTest(unittest.TestCase):
             },
             {"main": "main", "incoming_files": "incoming-files"},
         )
-        catalog = next(
-            element for element in main_ui["elements"].values()
-            if element["type"] == "ForEach"
-        )
-        self.assertEqual(catalog["props"]["items"], {"$context": ["resources"]})
-        item = next(
-            main_ui["elements"][child]
-            for child in catalog["children"]
-            if main_ui["elements"][child]["type"] == "NavigationItem"
-        )
-        self.assertEqual(
-            item["props"]["action"]["to"]["resource"],
-            {"$context": [catalog["props"]["as"], "id"]},
-        )
+        declarations = [
+            project / "resources/main/ui/main.json",
+            project / "resources/incoming_files/ui/incoming-files.json",
+            CLI.parents[1] / "examples/ui-vega/.datapath/resources/dashboard/ui/dashboard.json",
+            CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking/ui/banking.json",
+            CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/layout.json",
+            CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/todos.json",
+        ]
+        for declaration in declarations:
+            ui = json.loads(declaration.read_text())
+            elements = ui["elements"]
+            sidebar = next(
+                element for element in elements.values()
+                if element["type"] == "Sidebar"
+            )
+            navigation = elements[sidebar["children"][0]]
+            resources_group = elements[navigation["children"][-1]]
+            self.assertEqual(resources_group["type"], "NavigationGroup", declaration)
+            self.assertEqual(resources_group["props"]["label"], "Available resources", declaration)
+            catalog = elements[resources_group["children"][0]]
+            self.assertEqual(catalog["type"], "ForEach", declaration)
+            self.assertEqual(catalog["props"]["items"], {"$context": ["resources"]}, declaration)
+            item_types = [elements[child]["type"] for child in catalog["children"]]
+            self.assertEqual(item_types, ["Text", "NavigationItem"], declaration)
+            open_item = elements[catalog["children"][1]]
+            self.assertEqual(
+                open_item["props"]["action"]["to"]["resource"],
+                {"$context": [catalog["props"]["as"], "id"]},
+                declaration,
+            )
+
+        runtime_source = (
+            CLI.parents[1] / "runtime/frontend/packages/ui-runtime/src/index.tsx"
+        ).read_text()
+        self.assertNotIn("Available resources", runtime_source)
 
         report = validate_project(project)
         self.assertEqual(report.errors, 0, report.diagnostics)
