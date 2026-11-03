@@ -200,6 +200,15 @@ describe("task cloud activity intensity", () => {
     expect(taskActivityOpacity(now - 24 * hour - 1, now)).toBe(0.2);
     expect(taskActivityOpacity(now + 86_400_000, now)).toBe(1);
   });
+
+  test("keeps the newest task fully bright when every activity date is old", () => {
+    const newestTaskActivity = Date.parse("2020-01-03T12:00:00Z");
+    const hour = 3_600_000;
+
+    expect(taskActivityOpacity(newestTaskActivity, newestTaskActivity)).toBe(1);
+    expect(taskActivityOpacity(newestTaskActivity - 9 * hour, newestTaskActivity)).toBe(0.4);
+    expect(taskActivityOpacity(Number.NaN, newestTaskActivity)).toBe(0.2);
+  });
 });
 
 describe("floating task tooltips", () => {
@@ -245,7 +254,7 @@ describe("TaskTracker split pane", () => {
     expect(screen.getByTestId("timeline-header").parentElement?.scrollLeft).toBe(700);
   });
 
-  test("uses one vertical viewport and one horizontal timeline scroller for header and rows", () => {
+  test("uses the page viewport and only one horizontal timeline scroller", () => {
     render(<TaskTracker records={records} />);
     expect(screen.queryByText("Status history")).toBeNull();
     expect(screen.queryByText("Child span")).toBeNull();
@@ -255,7 +264,7 @@ describe("TaskTracker split pane", () => {
     expect(clearSelection.hasAttribute("disabled")).toBe(true);
     expect(clearSelection.classList.contains("dp-clear-selection")).toBe(true);
     expect(screen.getByTestId("current-time-line")).toBeTruthy();
-    expect(screen.getByTestId("tracker-vertical-scroll")).toBeTruthy();
+    expect(screen.queryByTestId("tracker-vertical-scroll")).toBeNull();
     const timeline = screen.getByTestId("timeline-horizontal-scroll");
     const timelineHeader = screen.getByTestId("timeline-header");
     expect(timeline.querySelector('[data-testid="timeline-rows"]')).toBeTruthy();
@@ -291,6 +300,17 @@ describe("TaskTracker split pane", () => {
     expect(new Set(positions).size).toBe(4);
   });
 
+  test("can hide and restore the recent task cloud", () => {
+    render(<TaskTracker records={records} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide recently changed tasks" }));
+    expect(screen.queryByTestId("task-cloud-layout")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show recently changed tasks" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show recently changed tasks" }));
+    expect(screen.getByTestId("task-cloud-layout")).toBeTruthy();
+  });
+
   test("maps descendants to cloud size and recent activity to intensity", () => {
     render(<TaskTracker records={records} />);
     expect(screen.getByText("Size = descendants · intensity = activity")).toBeTruthy();
@@ -299,9 +319,8 @@ describe("TaskTracker split pane", () => {
     });
     const recentLeaf = screen.getByRole("button", { name: "DP-LEAF1 Selection model" });
     expect(Number.parseFloat(parent.style.fontSize)).toBeGreaterThan(Number.parseFloat(recentLeaf.style.fontSize));
-    expect(Number.parseFloat(recentLeaf.style.opacity)).toBe(
-      taskActivityOpacity(Date.parse("2026-10-29T10:00:00Z")),
-    );
+    expect(Number.parseFloat(parent.style.opacity)).toBe(1);
+    expect(Number.parseFloat(recentLeaf.style.opacity)).toBe(0.4);
     const intensities = [...screen.getByTestId("task-cloud-layout").querySelectorAll("button")]
       .map((button) => Number.parseFloat((button as HTMLButtonElement).style.opacity));
     expect(intensities.every((opacity) => [1, 0.6, 0.4, 0.2].includes(opacity))).toBe(true);

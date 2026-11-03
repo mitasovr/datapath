@@ -111,6 +111,10 @@ button.dp-navigation-item:hover {
   box-shadow: 0 8px 28px rgb(16 24 40 / 7%);
 }
 
+.dp-card:has(.dp-task-tracker) {
+  overflow: visible;
+}
+
 .dp-card-header {
   padding: 22px 24px 0;
 }
@@ -171,7 +175,7 @@ button.dp-navigation-item:hover {
   --tracker-row-height: 42px;
   position: relative;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   color: #172554;
   background: #fff;
   border: 1px solid #dbe3ef;
@@ -186,6 +190,11 @@ button.dp-navigation-item:hover {
     radial-gradient(circle at 50% 45%, rgb(239 246 255 / 80%), transparent 44%),
     #fff;
   border-bottom: 1px solid #dbe3ef;
+}
+
+.dp-task-cloud.is-collapsed {
+  height: auto;
+  padding-bottom: 14px;
 }
 
 .dp-task-cloud header {
@@ -209,6 +218,23 @@ button.dp-navigation-item:hover {
 .dp-task-cloud header span,
 .dp-task-cloud header small {
   font-size: 11px;
+}
+
+.dp-task-cloud-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dp-task-cloud-actions button {
+  padding: 5px 9px;
+  color: #475569;
+  background: #fff;
+  border: 1px solid #d8e0eb;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
 }
 
 .dp-task-cloud-words {
@@ -333,7 +359,8 @@ button.dp-navigation-item:hover {
 }
 
 .dp-tracker-header-row {
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 5;
   height: 50px;
   background: #fff;
@@ -399,14 +426,6 @@ button.dp-navigation-item:hover {
   border-right: 1px solid #e2e8f0;
   font-size: 11px;
   text-align: center;
-}
-
-.dp-tracker-vertical-scroll {
-  max-height: min(58vh, 610px);
-  min-height: 260px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
 }
 
 .dp-tracker-body-grid {
