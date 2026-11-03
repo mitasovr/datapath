@@ -3,6 +3,9 @@
   "root": {
     "id": "home",
     "interface": "layout",
+    "search": {
+      "todo": {"type": "string", "allowEmpty": false}
+    },
     "children": [
       {
         "id": "todoList",

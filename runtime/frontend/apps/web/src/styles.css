@@ -168,6 +168,63 @@ button.dp-navigation-item:hover {
   box-shadow: inset 0 0 0 2px #667085;
 }
 
+.dp-table-row-action.is-selected {
+  background: #eef4ff;
+  box-shadow: inset 3px 0 #4f46e5;
+}
+
+.dp-table-actions {
+  position: relative;
+  width: 1%;
+  white-space: nowrap;
+}
+
+.dp-table-actions > button {
+  padding: 4px 9px;
+  color: #344054;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.dp-table-actions > button:hover,
+.dp-table-actions > button[aria-expanded="true"] {
+  background: #f2f4f7;
+  border-color: #d0d5dd;
+}
+
+.dp-table-actions-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% - 8px);
+  right: 12px;
+  min-width: 120px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(16 24 40 / 14%);
+}
+
+.dp-table-actions-menu button {
+  width: 100%;
+  padding: 8px 10px;
+  color: #344054;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dp-table-actions-menu button:hover,
+.dp-table-actions-menu button:focus-visible {
+  background: #f2f4f7;
+  outline: none;
+}
+
 .dp-task-tracker {
   --task-column-width: 360px;
   --status-column-width: 68px;

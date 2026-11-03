@@ -10,7 +10,13 @@
         "endpoint": "/graphql",
         "resultPath": ["data", "todos__list__todo_list"],
         "columns": [{"field": "title", "label": "Title"}, {"field": "done", "label": "Done"}],
-        "rowAction": {"type": "navigate", "to": {"route": "todoDetails", "params": {"todoId": {"$context": ["row", "uuid"]}}}}
+        "rowSelection": {"parameter": "todo", "valueField": "uuid"},
+        "rowActions": [
+          {
+            "label": "Edit",
+            "action": {"type": "navigate", "to": {"route": "editTodo", "params": {"todoId": {"$context": ["row", "uuid"]}}}}
+          }
+        ]
       },
       "children": []
     }
