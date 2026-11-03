@@ -237,8 +237,9 @@ export function isTimelineAtRightEdge(metrics: TimelineScrollMetrics, threshold 
   return timelineRightEdge(metrics) - metrics.scrollLeft <= threshold;
 }
 
-export function taskActivityOpacity(activityAt: number, now = Date.now()) {
-  const age = Math.max(0, now - activityAt);
+export function taskActivityOpacity(activityAt: number, referenceAt = Date.now()) {
+  if (!Number.isFinite(activityAt) || !Number.isFinite(referenceAt)) return 0.2;
+  const age = Math.max(0, referenceAt - activityAt);
   const hour = 3_600_000;
   if (age <= hour) return 1;
   if (age <= 8 * hour) return 0.6;
@@ -529,6 +530,7 @@ export function TaskTracker({
   const [localStatuses, setLocalStatuses] = useState<Set<TaskStatus>>(() => new Set(TASK_STATUSES));
   const [localCloudSelection, setLocalCloudSelection] = useState<Set<string>>(() => new Set());
   const [localDetailTaskUuid, setLocalDetailTaskUuid] = useState<string | null>(null);
+  const [cloudExpanded, setCloudExpanded] = useState(true);
   const [cloudPlacements, setCloudPlacements] = useState<TaskCloudPlacement[]>([]);
   const headerScroll = useRef<HTMLDivElement>(null);
   const timelineScroll = useRef<HTMLDivElement>(null);
@@ -560,16 +562,18 @@ export function TaskTracker({
     : controlledDetailTaskUuid;
 
   const cloudRows = useMemo(() => {
-    const now = Date.now();
     const recent = [...model.rows]
       .sort((left, right) => right.activityAt - left.activityAt)
       .slice(0, 24);
+    const referenceAt = Math.max(
+      ...recent.map((row) => row.activityAt).filter(Number.isFinite),
+    );
     const maximumDescendants = Math.max(1, ...model.rows.map((row) => row.totalDescendantCount));
     return recent
       .map((row) => ({
         row,
         fontSize: 11 + Math.sqrt(row.totalDescendantCount / maximumDescendants) * 15,
-        opacity: taskActivityOpacity(row.activityAt, now),
+        opacity: taskActivityOpacity(row.activityAt, referenceAt),
       }))
       .sort((left, right) => right.fontSize - left.fontSize || right.opacity - left.opacity);
   }, [model.rows]);
@@ -817,12 +821,22 @@ export function TaskTracker({
 
   return (
     <section className="dp-task-tracker" data-testid="task-tracker" ref={trackerElement} style={rootStyle}>
-      <section className="dp-task-cloud" data-testid="task-cloud" aria-label="Recently changed tasks">
+      <section className={`dp-task-cloud${cloudExpanded ? "" : " is-collapsed"}`} data-testid="task-cloud" aria-label="Recently changed tasks">
         <header>
           <div><strong>Recently changed</strong><span>What agents are working on now</span></div>
-          <small>Size = descendants · intensity = activity</small>
+          <div className="dp-task-cloud-actions">
+            {cloudExpanded ? <small>Size = descendants · intensity = activity</small> : null}
+            <button
+              type="button"
+              aria-expanded={cloudExpanded}
+              aria-label={`${cloudExpanded ? "Hide" : "Show"} recently changed tasks`}
+              onClick={() => setCloudExpanded((current) => !current)}
+            >
+              {cloudExpanded ? "Hide" : "Show"}
+            </button>
+          </div>
         </header>
-        <div className="dp-task-cloud-words" data-testid="task-cloud-layout" data-layout="spiral-pack" data-cloud-gap="4" ref={cloudElement}>
+        {cloudExpanded ? <div className="dp-task-cloud-words" data-testid="task-cloud-layout" data-layout="spiral-pack" data-cloud-gap="4" ref={cloudElement}>
           {cloudRows.map(({ row, fontSize, opacity }) => {
               const placement = cloudPlacementById.get(row.uuid);
               return (
@@ -858,7 +872,7 @@ export function TaskTracker({
                 </button>
               );
             })}
-        </div>
+        </div> : null}
       </section>
 
       <div className="dp-tracker-toolbar" aria-label="Task status filters">
@@ -910,8 +924,7 @@ export function TaskTracker({
         </div>
       </div>
 
-      <div className="dp-tracker-vertical-scroll" data-testid="tracker-vertical-scroll">
-        <div className="dp-tracker-grid dp-tracker-body-grid">
+      <div className="dp-tracker-grid dp-tracker-body-grid">
           <div className="dp-tree-pane" data-testid="tree-pane" data-sticky="left">
             {rows.map((row, visibleIndex) => (
               <div
@@ -1070,7 +1083,6 @@ export function TaskTracker({
               </div>
             </div>
           </div>
-        </div>
       </div>
 
       {detailTask ? (
