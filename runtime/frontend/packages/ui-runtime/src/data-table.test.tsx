@@ -71,6 +71,28 @@ function tableResource(rowAction: boolean): CompiledResource {
   };
 }
 
+function selectableTableResource(): CompiledResource {
+  const resource = tableResource(false);
+  const list = resource.routes!.root.children![0]!;
+  list.search = { task: { type: "string", allowEmpty: false } };
+  const details = resource.routes!.root.children![1]!;
+  details.children = [{ id: "edit", path: "edit", interface: "edit" }];
+  resource.interfaces!.edit = {
+    root: "card",
+    elements: { card: { type: "Card", props: { title: "Edit todo" }, children: [] } },
+  };
+  const props = resource.interfaces!.table!.elements.table!.props;
+  props.rowSelection = { parameter: "task", valueField: "uuid" };
+  props.rowActions = [{
+    label: "Edit",
+    action: {
+      type: "navigate",
+      to: { route: "edit", params: { todoId: { $context: ["row", "uuid"] } } },
+    },
+  }];
+  return resource;
+}
+
 function stubRows(value: Array<Record<string, unknown>> = rows) {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({
     ok: true,
@@ -206,5 +228,56 @@ describe("DataTable rowAction", () => {
     expect(passive.classList.contains("dp-table-row-action")).toBe(false);
     fireEvent.click(passive);
     await waitFor(() => expect(window.location.pathname).toBe("/groups/group%201"));
+  });
+});
+
+describe("DataTable row selection and actions menu", () => {
+  test("selects and highlights a row through URL state", async () => {
+    stubRows();
+    window.history.replaceState(null, "", "/groups/group%201?task=task%2F1&foreign=keep");
+    render(<ResourceRenderer resource={selectableTableResource()} />);
+    await screen.findByText("First");
+
+    const first = screen.getByText("First").closest("tr")!;
+    const second = screen.getByText("Second").closest("tr")!;
+    expect(first.getAttribute("aria-selected")).toBe("true");
+    expect(first.classList.contains("is-selected")).toBe(true);
+
+    fireEvent.click(second);
+
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("task")).toBe("task 2"));
+    expect(new URLSearchParams(window.location.search).get("foreign")).toBe("keep");
+    expect(second.getAttribute("aria-selected")).toBe("true");
+    expect(first.getAttribute("aria-selected")).toBe("false");
+  });
+
+  test.each(["Enter", " "])("selects a focused row with %j", async (key) => {
+    stubRows();
+    await renderTable(selectableTableResource());
+    const row = screen.getByText("First").closest("tr")!;
+
+    fireEvent.keyDown(row, { key });
+
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get("task")).toBe("task/1"));
+  });
+
+  test("opens Edit from the row actions menu without selecting the row", async () => {
+    stubRows();
+    await renderTable(selectableTableResource());
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions for First" })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+
+    expect(window.location.pathname).toBe("/todos/task%2F1/edit");
+    expect(new URLSearchParams(window.location.search).has("task")).toBe(false);
+  });
+
+  test("reacts to external navigation by moving the highlight", async () => {
+    stubRows();
+    await renderTable(selectableTableResource());
+    window.history.pushState(null, "", "/groups/group%201?task=task%202");
+    fireEvent.popState(window);
+
+    await waitFor(() => expect(screen.getByText("Second").closest("tr")!.getAttribute("aria-selected")).toBe("true"));
   });
 });

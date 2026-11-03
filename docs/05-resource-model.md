@@ -482,6 +482,34 @@ interactive descendants such as links and buttons do not bubble into a second
 row action. Resolver or handler failures are shown without changing the current
 route.
 
+For selection-oriented tables, `rowSelection` replaces `rowAction` with a
+controlled selection backed by a declared string search parameter. Its
+`valueField` names the scalar row field written through `updateSearch`; the
+matching row exposes `aria-selected=true` and the `is-selected` visual state.
+Pointer activation, Enter, Space, browser history, and direct URLs therefore
+share the same state transition. `rowActions` adds a per-row accessible actions
+menu. Every item has a label and a declarative action resolved with the same
+open `row` and `rowIndex` context. Menu interaction never triggers row
+selection.
+
+```json
+{
+  "rowSelection": {"parameter": "task", "valueField": "uuid"},
+  "rowActions": [
+    {
+      "label": "Edit",
+      "action": {
+        "type": "navigate",
+        "to": {
+          "route": "editTodo",
+          "params": {"todoId": {"$context": ["row", "uuid"]}}
+        }
+      }
+    }
+  ]
+}
+```
+
 A visualization is a platform wrapper around a particular renderer. It connects data operations, variables and bindings, result selection, renderer datasets, and the renderer's native specification.
 
 ```json

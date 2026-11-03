@@ -129,6 +129,15 @@ const tablePropsSchema = graphqlDataSourceSchema.and(z.object({
     }),
   ).min(1),
   rowAction: declarativeActionSchema.optional(),
+  rowSelection: z.object({
+    parameter: z.string().min(1),
+    valueField: z.string().min(1),
+    history: z.enum(["push", "replace"]).optional(),
+  }).strict().optional(),
+  rowActions: z.array(z.object({
+    label: z.string().min(1),
+    action: declarativeActionSchema,
+  }).strict()).min(1).optional(),
 }));
 
 type TableProps = z.infer<typeof tablePropsSchema>;
@@ -1279,15 +1288,27 @@ function DataTable({ props }: { props: TableProps }) {
   const { queries } = useContext(RuntimeContext);
   const actionRuntime = useContext(ActionRuntimeContext);
   const [actionError, setActionError] = useState<string>();
+  const [openActionsRow, setOpenActionsRow] = useState<number | null>(null);
   const query = queries[props.queryId];
   const { rows, error } = useGraphqlRows(props, query);
 
   async function activateRow(row: Record<string, unknown>, rowIndex: number) {
     setActionError(undefined);
     try {
-      if (!props.rowAction) return;
       if (!actionRuntime) throw new Error("Action runtime is unavailable");
-      await actionRuntime.dispatch(props.rowAction, { row, rowIndex });
+      if (props.rowSelection) {
+        const value = row[props.rowSelection.valueField];
+        if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+          throw new Error(`Row selection field ${JSON.stringify(props.rowSelection.valueField)} must be scalar`);
+        }
+        await actionRuntime.dispatch({
+          type: "updateSearch",
+          set: { [props.rowSelection.parameter]: String(value) },
+          history: props.rowSelection.history ?? "push",
+        }, { row, rowIndex });
+      } else if (props.rowAction) {
+        await actionRuntime.dispatch(props.rowAction, { row, rowIndex });
+      }
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : String(reason));
     }
@@ -1297,27 +1318,37 @@ function DataTable({ props }: { props: TableProps }) {
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (!rows) return <div className="dp-status">Loading data…</div>;
   if (rows.length === 0) return <EmptyState props={{ message: "No rows to display." }} />;
+  const selectedValue = props.rowSelection
+    ? (actionRuntime?.context.search as Record<string, unknown> | undefined)?.[props.rowSelection.parameter]
+    : undefined;
+  const rowIsActionable = Boolean(props.rowSelection || props.rowAction);
   return (
     <>
       {actionError ? <div className="dp-error" role="alert">{actionError}</div> : null}
       <div className="dp-table-scroll">
         <table className="dp-table">
-          <thead><tr>{props.columns.map((column) => <th key={column.field}>{column.label}</th>)}</tr></thead>
+          <thead><tr>{props.columns.map((column) => <th key={column.field}>{column.label}</th>)}{props.rowActions ? <th>Actions</th> : null}</tr></thead>
           <tbody>
-            {rows.map((row, index) => (
+            {rows.map((row, index) => {
+              const isSelected = props.rowSelection
+                ? String(row[props.rowSelection.valueField]) === String(selectedValue ?? "")
+                : false;
+              const rowLabel = String(row[props.columns[0]!.field] ?? index + 1);
+              return (
               <tr
                 key={String(row.id ?? index)}
-                className={props.rowAction ? "dp-table-row-action" : undefined}
-                tabIndex={props.rowAction ? 0 : undefined}
-                aria-description={props.rowAction
-                  ? "Press Enter or Space to activate this row"
+                className={`${rowIsActionable ? "dp-table-row-action" : ""}${isSelected ? " is-selected" : ""}`.trim() || undefined}
+                tabIndex={rowIsActionable ? 0 : undefined}
+                aria-selected={props.rowSelection ? isSelected : undefined}
+                aria-description={rowIsActionable
+                  ? "Press Enter or Space to select this row"
                   : undefined}
-                onClick={props.rowAction ? (event) => {
+                onClick={rowIsActionable ? (event) => {
                   if (!comesFromInteractiveDescendant(event.target, event.currentTarget)) {
                     void activateRow(row, index);
                   }
                 } : undefined}
-                onKeyDown={props.rowAction ? (event) => {
+                onKeyDown={rowIsActionable ? (event) => {
                   if (comesFromInteractiveDescendant(event.target, event.currentTarget)) return;
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
@@ -1326,8 +1357,41 @@ function DataTable({ props }: { props: TableProps }) {
                 } : undefined}
               >
                 {props.columns.map((column) => <td key={column.field}>{formatCell(row[column.field], column.format)}</td>)}
+                {props.rowActions ? (
+                  <td className="dp-table-actions">
+                    <button
+                      type="button"
+                      aria-label={`Actions for ${rowLabel}`}
+                      aria-haspopup="menu"
+                      aria-expanded={openActionsRow === index}
+                      onClick={() => setOpenActionsRow(openActionsRow === index ? null : index)}
+                    >
+                      ⋯
+                    </button>
+                    {openActionsRow === index ? (
+                      <div role="menu" className="dp-table-actions-menu">
+                        {props.rowActions.map((item) => (
+                          <button
+                            key={item.label}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenActionsRow(null);
+                              setActionError(undefined);
+                              void actionRuntime?.dispatch(item.action, { row, rowIndex: index })
+                                .catch((reason: unknown) => setActionError(reason instanceof Error ? reason.message : String(reason)));
+                            }}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </td>
+                ) : null}
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

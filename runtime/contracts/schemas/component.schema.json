@@ -139,6 +139,45 @@
               "resources": {"type": "array", "items": {"type": "object"}}
             }
           }
+        },
+        "rowSelection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["parameter", "valueField"],
+          "properties": {
+            "parameter": {"type": "string", "minLength": 1},
+            "valueField": {"type": "string", "minLength": 1},
+            "history": {"enum": ["push", "replace"]}
+          }
+        },
+        "rowActions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "action"],
+            "properties": {
+              "label": {"type": "string", "minLength": 1},
+              "action": {
+                "$ref": "https://datapath.local/schemas/action.schema.json",
+                "x-datapath-action-context": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["row", "rowIndex"],
+                  "properties": {
+                    "row": {"type": "object", "additionalProperties": true},
+                    "rowIndex": {"type": "integer", "minimum": 0},
+                    "route": {"type": "object", "additionalProperties": true},
+                    "parameters": {"type": "object", "additionalProperties": true},
+                    "search": {"type": "object", "additionalProperties": true},
+                    "resource": {"type": "object", "additionalProperties": true},
+                    "resources": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
