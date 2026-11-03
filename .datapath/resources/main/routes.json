@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "root": {
+    "id": "projectTasks",
+    "interface": "main",
+    "search": {
+      "interval": {
+        "type": "enum",
+        "values": ["all", "24h", "7d", "30d"],
+        "default": "all"
+      },
+      "status": {
+        "type": "array",
+        "items": {
+          "type": "enum",
+          "values": ["not_started", "in_progress", "blocked", "verified", "rejected"]
+        },
+        "default": ["not_started", "in_progress", "blocked", "verified", "rejected"]
+      },
+      "task": {
+        "type": "array",
+        "items": {"type": "string", "allowEmpty": false},
+        "default": []
+      },
+      "detail": {"type": "string", "allowEmpty": false}
+    }
+  }
+}

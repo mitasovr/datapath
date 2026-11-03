@@ -2,10 +2,23 @@
 
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import type { CompiledResource, RouteTree } from "@datapath/contracts";
 import { ResourceRenderer } from "./index.js";
-import { createBrowserRouterAdapter, matchRouteTree } from "./router.js";
+import {
+  createBrowserRouterAdapter,
+  matchRouteTree,
+  type RouterAdapter,
+} from "./router.js";
+
+function LocationProbe({ router }: { router: RouterAdapter }) {
+  const location = useSyncExternalStore(
+    router.subscribe,
+    router.getLocation,
+    router.getLocation,
+  );
+  return <div data-testid="location">{location.pathname}{location.search}{location.hash}</div>;
+}
 
 const routes: RouteTree = {
   version: 1,
@@ -108,6 +121,52 @@ describe("matchRouteTree", () => {
 });
 
 describe("ResourceRenderer routing", () => {
+  test("publishes search-only and hash-only browser location changes", () => {
+    window.history.replaceState(null, "", "/todos/1?view=compact#summary");
+    const router = createBrowserRouterAdapter(window);
+    render(<LocationProbe router={router} />);
+
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/todos/1?view=compact#summary",
+    );
+
+    window.history.pushState(null, "", "/todos/1?view=full#summary");
+    fireEvent.popState(window);
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/todos/1?view=full#summary",
+    );
+
+    window.history.pushState(null, "", "/todos/1?view=full#details");
+    fireEvent(window, new Event("hashchange"));
+    expect(screen.getByTestId("location").textContent).toBe(
+      "/todos/1?view=full#details",
+    );
+  });
+
+  test("returns the same location snapshot while the URL is unchanged", () => {
+    window.history.replaceState(null, "", "/todos/1?view=full#details");
+    const router = createBrowserRouterAdapter(window);
+
+    expect(router.getLocation()).toBe(router.getLocation());
+  });
+
+  test("publishes history changes made by an external location producer", () => {
+    window.history.replaceState(null, "", "/todos/1?view=compact#summary");
+    const router = createBrowserRouterAdapter(window);
+    const listener = vi.fn();
+    router.subscribe(listener);
+
+    window.history.pushState(null, "", "/todos/1?view=full#details");
+    router.notifyLocationChange();
+
+    expect(listener).toHaveBeenCalledOnce();
+    expect(router.getLocation()).toEqual({
+      pathname: "/todos/1",
+      search: "?view=full",
+      hash: "#details",
+    });
+  });
+
   test("keeps the layout mounted while popstate replaces the Outlet interface", () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
@@ -156,6 +215,49 @@ describe("ResourceRenderer routing", () => {
     expect(screen.getByRole("heading", { name: "Profile" })).toBeTruthy();
   });
 
+  test("exposes merged typed search values to parent and leaf interfaces", () => {
+    const routedResource = structuredClone(resource);
+    routedResource.routes!.root.search = {
+      interval: { type: "enum", values: ["1h", "24h"], default: "24h" },
+    };
+    const settings = routedResource.routes!.root.children!.find(
+      (route) => route.id === "settings",
+    )!;
+    settings.search = {
+      tag: { type: "array", items: { type: "string", allowEmpty: false }, default: [] },
+    };
+    const layout = routedResource.interfaces!.layout!;
+    layout.elements.main.children = ["interval", "outlet"];
+    layout.elements.interval = {
+      type: "Text",
+      props: { value: { $context: ["search", "interval"] } },
+      children: [],
+    };
+    const profile = routedResource.interfaces!.profile!;
+    profile.elements.card.children = ["tags"];
+    profile.elements.tags = {
+      type: "ForEach",
+      props: { items: { $context: ["search", "tag"] }, as: "tag" },
+      children: ["tag"],
+    };
+    profile.elements.tag = {
+      type: "Text",
+      props: { value: { $context: ["tag"] } },
+      children: [],
+    };
+    window.history.replaceState(
+      null,
+      "",
+      "/settings/profile?interval=1h&tag=backend&tag=urgent",
+    );
+
+    render(<ResourceRenderer resource={routedResource} />);
+
+    expect(screen.getByText("1h")).toBeTruthy();
+    expect(screen.getByText("backend")).toBeTruthy();
+    expect(screen.getByText("urgent")).toBeTruthy();
+  });
+
   test("keeps rendering a legacy resource without a route tree", () => {
     render(<ResourceRenderer resource={{
       ...resource,
@@ -196,6 +298,38 @@ describe("ResourceRenderer routing", () => {
     window.history.replaceState(null, "", "/");
     fireEvent.popState(window);
     expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
+  });
+
+  test("dispatches updateSearch and rerenders every search context consumer", () => {
+    window.history.replaceState(null, "", "/?interval=1h&foreign=keep#summary");
+    const routedResource = structuredClone(resource);
+    routedResource.routes!.root.search = {
+      interval: { type: "enum", values: ["1h", "24h"], default: "24h" },
+    };
+    const layout = routedResource.interfaces!.layout!;
+    layout.elements.main.children = ["change", "interval", "outlet"];
+    layout.elements.change = {
+      type: "NavigationItem",
+      props: {
+        label: "Use 24 hours",
+        action: { type: "updateSearch", set: { interval: "24h" } },
+      },
+      children: [],
+    };
+    layout.elements.interval = {
+      type: "Text",
+      props: { value: { $context: ["search", "interval"] } },
+      children: [],
+    };
+
+    render(<ResourceRenderer resource={routedResource} />);
+    expect(screen.getByText("1h")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Use 24 hours" }));
+
+    expect(screen.getByText("24h")).toBeTruthy();
+    expect(window.location.search).toBe("?foreign=keep&interval=24h");
+    expect(window.location.hash).toBe("#summary");
   });
 
   test("reports NavigationItem action errors and keeps items without actions passive", async () => {

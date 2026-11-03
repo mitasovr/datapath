@@ -130,7 +130,7 @@ export default defineConfig({
   plugins: [react(), datapathResourcePlugin()],
   server: {
     proxy: {
-      "/graphql": "http://127.0.0.1:3281",
+      "/graphql": process.env.DATAPATH_GRAPHQL ?? "http://127.0.0.1:3281",
     },
   },
 });

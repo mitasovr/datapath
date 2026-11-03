@@ -5,6 +5,7 @@ import type { RouterAdapter } from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
 import {
+  createProjectRouterAdapter,
   projectUrl,
   resolveProjectLocation,
   type ProjectLocation,
@@ -25,6 +26,7 @@ function RuntimeApplication() {
     const controller = new AbortController();
     const locationChanged = () => setLocationVersion((value) => value + 1);
     window.addEventListener("popstate", locationChanged);
+    window.addEventListener("hashchange", locationChanged);
     async function load() {
       const indexResponse = await fetch("/runtime/index.json", {
         cache: "no-store",
@@ -57,6 +59,7 @@ function RuntimeApplication() {
     return () => {
       controller.abort();
       window.removeEventListener("popstate", locationChanged);
+      window.removeEventListener("hashchange", locationChanged);
     };
   }, []);
 
@@ -71,21 +74,7 @@ function RuntimeApplication() {
   }
   const router = useMemo<RouterAdapter | undefined>(() => {
     if (!index || !location) return undefined;
-    const currentEntry = location.entry;
-    return {
-      getPathname: () => resolveProjectLocation(
-        new URL(window.location.href), index,
-      ).internalPath,
-      subscribe(listener) {
-        window.addEventListener("popstate", listener);
-        return () => window.removeEventListener("popstate", listener);
-      },
-      navigate(internalUrl, history) {
-        const method = history === "replace" ? "replaceState" : "pushState";
-        window.history[method](null, "", projectUrl(currentEntry, internalUrl));
-        notifyLocationChange();
-      },
-    };
+    return createProjectRouterAdapter(window, index, location.entry);
   }, [index, location?.entry.id, locationVersion]);
 
   if (error) return <div className="dp-error" role="alert">{error}</div>;

@@ -2,6 +2,115 @@ import { z } from "zod";
 
 const identifierSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 
+const stringSearchParameterSchema = z.object({
+  type: z.literal("string"),
+  allowEmpty: z.boolean().optional(),
+  default: z.string().optional(),
+}).strict().superRefine((value, context) => {
+  if (value.allowEmpty === false && value.default === "") {
+    context.addIssue({ code: "custom", message: "default cannot be empty" });
+  }
+});
+
+const enumSearchParameterSchema = z.object({
+  type: z.literal("enum"),
+  values: z.array(z.string()).min(1).refine((values) => new Set(values).size === values.length),
+  default: z.string().optional(),
+}).strict().superRefine((value, context) => {
+  if (value.default !== undefined && !value.values.includes(value.default)) {
+    context.addIssue({ code: "custom", message: "default must be one of values" });
+  }
+});
+
+const numericSearchParameterFields = {
+  minimum: z.number().finite().optional(),
+  maximum: z.number().finite().optional(),
+};
+
+function validateNumericBounds(
+  value: { minimum?: number; maximum?: number; default?: number },
+  context: z.RefinementCtx,
+) {
+  if (value.minimum !== undefined && value.maximum !== undefined
+    && value.minimum > value.maximum) {
+    context.addIssue({ code: "custom", message: "minimum cannot exceed maximum" });
+  }
+  if (value.default !== undefined && (
+    (value.minimum !== undefined && value.default < value.minimum)
+    || (value.maximum !== undefined && value.default > value.maximum)
+  )) {
+    context.addIssue({ code: "custom", message: "default is outside the allowed range" });
+  }
+}
+
+const integerSearchParameterSchema = z.object({
+  type: z.literal("integer"),
+  ...numericSearchParameterFields,
+  default: z.number().int().optional(),
+}).strict().superRefine(validateNumericBounds);
+
+const numberSearchParameterSchema = z.object({
+  type: z.literal("number"),
+  ...numericSearchParameterFields,
+  default: z.number().finite().optional(),
+}).strict().superRefine(validateNumericBounds);
+
+const booleanSearchParameterSchema = z.object({
+  type: z.literal("boolean"),
+  default: z.boolean().optional(),
+}).strict();
+
+export const searchScalarParameterSchema = z.union([
+  stringSearchParameterSchema,
+  enumSearchParameterSchema,
+  integerSearchParameterSchema,
+  numberSearchParameterSchema,
+  booleanSearchParameterSchema,
+]);
+
+export type SearchScalarParameterDeclaration = z.infer<typeof searchScalarParameterSchema>;
+
+function searchScalarAccepts(
+  declaration: SearchScalarParameterDeclaration,
+  value: unknown,
+): boolean {
+  if (declaration.type === "string") {
+    return typeof value === "string" && (value !== "" || declaration.allowEmpty !== false);
+  }
+  if (declaration.type === "enum") {
+    return typeof value === "string" && declaration.values.includes(value);
+  }
+  if (declaration.type === "boolean") return typeof value === "boolean";
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  if (declaration.type === "integer" && !Number.isInteger(value)) return false;
+  return (declaration.minimum === undefined || value >= declaration.minimum)
+    && (declaration.maximum === undefined || value <= declaration.maximum);
+}
+
+export const searchParameterSchema = z.union([
+  searchScalarParameterSchema,
+  z.object({
+    type: z.literal("array"),
+    items: searchScalarParameterSchema,
+    default: z.array(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  }).strict().superRefine((value, context) => {
+    if (Object.hasOwn(value.items, "default")) {
+      context.addIssue({ code: "custom", path: ["items", "default"], message: "array items cannot declare a default" });
+    }
+    if (value.default?.some((item) => !searchScalarAccepts(value.items, item))) {
+      context.addIssue({ code: "custom", path: ["default"], message: "array default contains an invalid item" });
+    }
+  }),
+]);
+
+export type SearchParameterDeclaration = z.infer<typeof searchParameterSchema>;
+export type SearchParameterDeclarations = Record<string, SearchParameterDeclaration>;
+
+export const searchParameterDeclarationsSchema = z.record(
+  identifierSchema,
+  searchParameterSchema,
+);
+
 const fileEntrySchema = z.object({
   id: z.string().min(1),
   file: z.string().min(1),
@@ -20,6 +129,7 @@ export interface RouteNode {
   path?: string;
   index?: true;
   interface?: string;
+  search?: SearchParameterDeclarations;
   children?: RouteNode[];
 }
 
@@ -28,6 +138,7 @@ export const routeNodeSchema: z.ZodType<RouteNode> = z.lazy(() => z.object({
   path: routePathSchema.optional(),
   index: z.literal(true).optional(),
   interface: identifierSchema.optional(),
+  search: searchParameterDeclarationsSchema.optional(),
   children: z.array(routeNodeSchema).optional(),
 }).strict().superRefine((node, context) => {
   if (node.index && node.path !== undefined) {
@@ -67,11 +178,21 @@ export function validateRouteTree(
   const issues: string[] = [];
   const routeIds = new Set<string>();
 
-  function visit(node: RouteNode) {
+  function visit(node: RouteNode, inheritedSearch = new Set<string>()) {
     if (routeIds.has(node.id)) {
       issues.push(`duplicate route id "${node.id}"`);
     }
     routeIds.add(node.id);
+
+    const effectiveSearch = new Set(inheritedSearch);
+    for (const name of Object.keys(node.search ?? {})) {
+      if (effectiveSearch.has(name)) {
+        issues.push(
+          `route "${node.id}" redeclares search parameter "${name}" from an ancestor`,
+        );
+      }
+      effectiveSearch.add(name);
+    }
 
     if (node.interface !== undefined && !interfaceIds.has(node.interface)) {
       issues.push(`route "${node.id}" references unknown interface "${node.interface}"`);
@@ -102,7 +223,7 @@ export function validateRouteTree(
           siblingPaths.set(normalized, child.id);
         }
       }
-      visit(child);
+      visit(child, effectiveSearch);
     }
   }
 
@@ -134,13 +255,32 @@ export const resourceManifestSchema = z.object({
   hasura: z.string().min(1).optional(),
 }).strict();
 
-export const graphqlDataSourceSchema = z.object({
+const graphqlDataSourceShape = {
   source: z.literal("graphql"),
   queryId: z.string().min(1),
   endpoint: z.string().min(1),
   variables: z.record(z.string(), z.unknown()).optional(),
+  parameterBindings: z.record(z.string().min(1), z.string().min(1)).optional(),
   resultPath: z.array(z.string().min(1)).min(1),
-});
+};
+
+function rejectDuplicateVariableSources(
+  value: { variables?: Record<string, unknown>; parameterBindings?: Record<string, string> },
+  context: z.RefinementCtx,
+) {
+  for (const name of Object.keys(value.parameterBindings ?? {})) {
+    if (Object.hasOwn(value.variables ?? {}, name)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parameterBindings", name],
+        message: `GraphQL variable ${JSON.stringify(name)} cannot be declared in both variables and parameterBindings`,
+      });
+    }
+  }
+}
+
+export const graphqlDataSourceSchema = z.object(graphqlDataSourceShape)
+  .superRefine(rejectDuplicateVariableSources);
 
 export const visualizationSchema = z.object({
   version: z.literal(1),

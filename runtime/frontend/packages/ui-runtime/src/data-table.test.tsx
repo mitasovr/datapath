@@ -103,6 +103,35 @@ describe("DataTable rowAction", () => {
     });
   });
 
+  test("refetches rows only when a bound page parameter changes", async () => {
+    const value = tableResource(false);
+    const listRoute = value.routes!.root.children![0]!;
+    listRoute.search = {
+      interval: { type: "enum", values: ["1h", "24h"] },
+      view: { type: "enum", values: ["list", "compact"] },
+    };
+    value.interfaces!.table!.elements.table!.props.parameterBindings = { interval: "interval" };
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: { tasks: rows } }),
+    } as Response));
+    vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "/groups/group-1?interval=1h&view=list");
+    render(<ResourceRenderer resource={value} />);
+    await screen.findByText("First");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)).variables.interval).toBe("1h");
+
+    window.history.pushState(null, "", "/groups/group-1?interval=1h&view=compact");
+    fireEvent.popState(window);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    window.history.pushState(null, "", "/groups/group-1?interval=24h&view=compact");
+    fireEvent.popState(window);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)).variables.interval).toBe("24h");
+  });
+
   test.each([
     ["First", "/todos/task%2F1", "0"],
     ["Second", "/todos/task%202", "1"],

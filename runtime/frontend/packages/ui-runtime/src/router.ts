@@ -10,10 +10,23 @@ export interface RouteMatch {
   parameters: Record<string, string>;
 }
 
+export interface RouterLocation {
+  pathname: string;
+  search: string;
+  hash: string;
+}
+
 export interface RouterAdapter {
-  getPathname(): string;
+  getLocation(): RouterLocation;
   subscribe(listener: () => void): () => void;
+  notifyLocationChange(): void;
   navigate(url: string, history: "push" | "replace"): void;
+}
+
+export const ROUTER_LOCATION_CHANGE_EVENT = "datapath:locationchange";
+
+export function notifyRouterLocationChange(target: Window): void {
+  target.dispatchEvent(new Event(ROUTER_LOCATION_CHANGE_EVENT));
 }
 
 export type ResourceCatalog = Readonly<Record<string, CompiledResource>>;
@@ -114,16 +127,36 @@ export function matchRouteTree(tree: RouteTree, pathname: string): RouteMatch | 
 }
 
 export function createBrowserRouterAdapter(target: Window): RouterAdapter {
+  let currentKey: string | undefined;
+  let currentLocation: RouterLocation | undefined;
+  const getLocation = () => {
+    const { pathname, search, hash } = target.location;
+    const key = `${pathname}\0${search}\0${hash}`;
+    if (key !== currentKey) {
+      currentKey = key;
+      currentLocation = { pathname, search, hash };
+    }
+    return currentLocation!;
+  };
   return {
-    getPathname: () => target.location.pathname,
+    getLocation,
     subscribe(listener) {
       target.addEventListener("popstate", listener);
-      return () => target.removeEventListener("popstate", listener);
+      target.addEventListener("hashchange", listener);
+      target.addEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
+      return () => {
+        target.removeEventListener("popstate", listener);
+        target.removeEventListener("hashchange", listener);
+        target.removeEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
+      };
+    },
+    notifyLocationChange() {
+      notifyRouterLocationChange(target);
     },
     navigate(url, history) {
       const method = history === "replace" ? "replaceState" : "pushState";
       target.history[method](null, "", url);
-      target.dispatchEvent(new Event("popstate"));
+      notifyRouterLocationChange(target);
     },
   };
 }

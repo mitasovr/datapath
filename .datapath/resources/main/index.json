@@ -4,6 +4,7 @@
   "entrypoint": {
     "interface": "main"
   },
+  "routing": {"file": "routes.json"},
   "interfaces": [
     {
       "id": "main",

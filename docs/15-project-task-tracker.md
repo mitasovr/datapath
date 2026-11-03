@@ -126,6 +126,31 @@ default. Status filtering applies only to leaf tasks. A task referenced by any
 other visible task remains visible as structural tree context regardless of its
 own status selection.
 
+## URL-backed view state
+
+Shareable task-tracker state is owned by the active route search parameters:
+
+- `interval` selects `all`, `24h`, `7d`, or `30d` for the visible timeline;
+- repeated `status` keys select the visible task statuses;
+- repeated `task` keys select short task IDs such as `DP-0D1D7` for the tree,
+  timeline, and task cloud;
+- `detail` identifies the open task by its short task ID.
+
+The tracker reads these values from the typed route context and changes them
+only through `updateSearch`. Direct links, reload, and browser history therefore
+use the same update path as UI interactions. Legacy UUID values remain readable,
+while every subsequent tracker action writes the canonical short task ID.
+Unknown task IDs are preserved in the URL but ignored by the current projection
+until matching data appears.
+Unknown query keys are preserved by every tracker action and by navigation to
+another resource.
+
+Collapse state, column width, scroll position, hover, tooltip placement, and
+measured cloud coordinates remain local because they are temporary presentation
+details rather than shareable page state. The task event model currently has no
+tag field, so arbitrary tag filtering requires a separate domain-model change;
+status filters are not presented as tags.
+
 ## Runtime limitation
 
 The current compiler incorrectly requires at least one Steampipe plugin across

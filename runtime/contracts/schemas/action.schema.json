@@ -71,9 +71,29 @@
         "to": {"$ref": "#/$defs/routeTarget"}
       }
     },
+    "updateSearchAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "updateSearch"},
+        "set": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"$ref": "#/$defs/valueExpression"}
+        },
+        "remove": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "history": {"enum": ["push", "replace"]}
+      }
+    },
     "action": {
       "oneOf": [
-        {"$ref": "#/$defs/navigateAction"}
+        {"$ref": "#/$defs/navigateAction"},
+        {"$ref": "#/$defs/updateSearchAction"}
       ]
     }
   },

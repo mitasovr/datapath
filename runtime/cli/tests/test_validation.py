@@ -58,6 +58,11 @@ class ValidationTest(unittest.TestCase):
             },
             {"main": "main", "incoming_files": "incoming-files"},
         )
+        main_resource = project / "resources/main"
+        main_index = json.loads((main_resource / "index.json").read_text())
+        self.assertEqual(main_index["routing"], {"file": "routes.json"})
+        routes = json.loads((main_resource / "routes.json").read_text())
+        self.assertEqual(set(routes["root"]["search"]), {"interval", "status", "task", "detail"})
         declarations = [
             project / "resources/main/ui/main.json",
             project / "resources/incoming_files/ui/incoming-files.json",
@@ -340,6 +345,68 @@ class ValidationTest(unittest.TestCase):
                     },
                 },
             })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_rejects_graphql_variable_with_static_and_page_parameter_sources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
+            self.write_json(resource / "index.json", index)
+            query = resource / "graphql/tasks.graphql"
+            query.parent.mkdir(parents=True, exist_ok=True)
+            query.write_text("query Tasks($interval: String) { tasks { uuid } }")
+            self.write_json(resource / "ui/main.json", {
+                "root": "table",
+                "elements": {
+                    "table": {
+                        "type": "DataTable",
+                        "props": {
+                            "source": "graphql",
+                            "queryId": "tasks",
+                            "endpoint": "/graphql",
+                            "variables": {"interval": "24h"},
+                            "parameterBindings": {"interval": "interval"},
+                            "resultPath": ["data", "tasks"],
+                            "columns": [{"field": "uuid", "label": "ID"}],
+                        },
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertTrue(
+                any("interval" in item.message and "parameterBindings" in item.message
+                    for item in report.diagnostics),
+                report.diagnostics,
+            )
+
+    def test_accepts_update_search_action_with_search_context(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            ui = project / "resources/main/ui/main.json"
+            value = json.loads(ui.read_text())
+            value["elements"]["main"]["children"] = ["interval"]
+            value["elements"]["interval"] = {
+                "type": "NavigationItem",
+                "props": {
+                    "label": "Keep interval",
+                    "action": {
+                        "type": "updateSearch",
+                        "set": {"interval": {"$context": ["search", "interval"]}},
+                        "remove": ["obsolete"],
+                        "history": "replace",
+                    },
+                },
+                "children": [],
+            }
+            self.write_json(ui, value)
 
             report = validate_project(project)
 
@@ -636,6 +703,69 @@ class ValidationTest(unittest.TestCase):
 
             self.assertEqual(report.errors, 0, report.diagnostics)
 
+    def test_accepts_typed_route_search_parameters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["routing"] = {"file": "routes.json"}
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "routes.json", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "search": {
+                        "interval": {
+                            "type": "enum", "values": ["1h", "24h"], "default": "24h",
+                        },
+                        "tag": {
+                            "type": "array", "items": {"type": "string", "allowEmpty": False},
+                        },
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_reports_invalid_and_redeclared_route_search_parameters(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["routing"] = {"file": "routes.json"}
+            self.write_json(resource / "index.json", index)
+            self.write_json(resource / "routes.json", {
+                "version": 1,
+                "root": {
+                    "id": "root",
+                    "search": {
+                        "interval": {
+                            "type": "enum", "values": ["1h"], "default": "24h",
+                        },
+                        "page": {
+                            "type": "array",
+                            "items": {"type": "integer"},
+                            "default": ["not-an-integer"],
+                        },
+                    },
+                    "children": [{
+                        "id": "index", "index": True,
+                        "search": {"interval": {"type": "string"}},
+                    }],
+                },
+            })
+
+            report = validate_project(project)
+
+            messages = "\n".join(
+                item.message for item in report.diagnostics if item.code == "DP061"
+            )
+            self.assertIn("default must be one of values", messages)
+            self.assertIn("array default contains an invalid item", messages)
+            self.assertIn("redeclares search parameter", messages)
+
     def test_reports_route_tree_semantic_errors(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
@@ -664,6 +794,41 @@ class ValidationTest(unittest.TestCase):
             self.assertIn("Duplicate route id", messages)
             self.assertIn("multiple index routes", messages)
             self.assertIn("relative path", messages)
+
+    def test_reports_unknown_page_filter_option_query(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            self.write_json(resource / "ui/main.json", {
+                "root": "filter",
+                "elements": {
+                    "filter": {
+                        "type": "PageFilter",
+                        "props": {
+                            "control": "select",
+                            "parameter": "tag",
+                            "label": "Tag",
+                            "optionSource": {
+                                "source": "graphql",
+                                "queryId": "missing",
+                                "endpoint": "/graphql",
+                                "parameterBindings": {"category": "category"},
+                                "resultPath": ["data", "tags"],
+                                "valueField": "id",
+                                "labelField": "name",
+                            },
+                        },
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            messages = "\n".join(
+                item.message for item in report.diagnostics if item.code == "DP064"
+            )
+            self.assertIn("Unknown PageFilter option query: 'missing'", messages)
 
 
 if __name__ == "__main__":

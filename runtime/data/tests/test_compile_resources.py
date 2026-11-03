@@ -521,6 +521,13 @@ class CompileResourcesTest(unittest.TestCase):
                 "root": {
                     "id": "root",
                     "interface": "main",
+                    "search": {
+                        "interval": {
+                            "type": "enum",
+                            "values": ["1h", "24h"],
+                            "default": "24h",
+                        },
+                    },
                     "children": [
                         {"id": "details", "path": ":todoId", "interface": "details"},
                     ],
@@ -539,6 +546,40 @@ class CompileResourcesTest(unittest.TestCase):
             compiled = json.loads((output / "frontend/resources/tasks.json").read_text())
             self.assertEqual(list(compiled["interfaces"]), ["main", "details"])
             self.assertEqual(compiled["routes"], routes)
+
+    def test_rejects_incompatible_public_search_parameters_across_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            for resource_id, declaration in (
+                ("tasks", {"type": "string"}),
+                ("reports", {"type": "integer"}),
+            ):
+                self.create_sqlite_resource(project, resource_id)
+                self.configure_frontend_resource(project, resource_id, {
+                    "version": 1,
+                    "root": {
+                        "id": "root",
+                        "interface": "main",
+                        "search": {"filter": declaration},
+                    },
+                })
+            self.write_json(project / "project.json", {
+                "version": 1,
+                "id": "routing",
+                "defaultResource": "tasks",
+                "resources": [
+                    {"path": "resources/tasks", "prefix": "tasks"},
+                    {"path": "resources/reports", "prefix": "reports"},
+                ],
+            })
+
+            with self.assertRaisesRegex(
+                ValueError,
+                "Incompatible public search parameter 'filter'.*reports.*tasks",
+            ):
+                compile_project(project, output)
 
     def test_rejects_action_reference_scope_not_declared_by_component_prop(self):
         with tempfile.TemporaryDirectory() as temporary:

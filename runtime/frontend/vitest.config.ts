@@ -8,6 +8,7 @@ export default defineConfig({
       include: [
         "packages/contracts/src/**/*.ts",
         "packages/project-loader/src/**/*.ts",
+        "packages/ui-runtime/src/**/*.{ts,tsx}",
       ],
       reporter: ["text", "json", "html", "lcov"],
       reportsDirectory: "../../test-results/coverage/frontend",

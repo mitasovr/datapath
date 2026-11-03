@@ -60,6 +60,7 @@
             "properties": {
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
+              "search": {"type": "object", "additionalProperties": true},
               "resource": {"type": "object", "additionalProperties": true},
               "resources": {"type": "array", "items": {"type": "object"}}
             }
@@ -107,6 +108,11 @@
             "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
           }
         },
+        "parameterBindings": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
         "resultPath": {
           "type": "array",
           "minItems": 1,
@@ -128,6 +134,7 @@
               "rowIndex": {"type": "integer", "minimum": 0},
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
+              "search": {"type": "object", "additionalProperties": true},
               "resource": {"type": "object", "additionalProperties": true},
               "resources": {"type": "array", "items": {"type": "object"}}
             }
@@ -149,6 +156,11 @@
             "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
           }
         },
+        "parameterBindings": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
         "resultPath": {
           "type": "array",
           "minItems": 1,
@@ -169,6 +181,11 @@
           "additionalProperties": {
             "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
           }
+        },
+        "parameterBindings": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"type": "string", "minLength": 1}
         },
         "resultSelector": {
           "type": "array",
@@ -205,6 +222,95 @@
         }
       }
     },
+    "pageFilterOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "label"],
+      "properties": {
+        "value": {"type": ["string", "number", "boolean"]},
+        "label": {"type": "string"}
+      }
+    },
+    "pageFilterOptionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "queryId", "endpoint", "resultPath", "valueField", "labelField"],
+      "properties": {
+        "source": {"const": "graphql"},
+        "queryId": {"type": "string", "minLength": 1},
+        "endpoint": {"type": "string", "minLength": 1},
+        "variables": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+          }
+        },
+        "parameterBindings": {
+          "type": "object",
+          "propertyNames": {"minLength": 1},
+          "additionalProperties": {"type": "string", "minLength": 1}
+        },
+        "resultPath": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "valueField": {"type": "string", "minLength": 1},
+        "labelField": {"type": "string", "minLength": 1},
+        "descriptionField": {"type": "string", "minLength": 1},
+        "countField": {"type": "string", "minLength": 1}
+      }
+    },
+    "pageFilterProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "parameter", "label"],
+      "properties": {
+        "control": {"enum": ["text", "select", "multi-select", "boolean", "date"]},
+        "parameter": {"type": "string", "minLength": 1},
+        "label": {"type": "string"},
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/pageFilterOption"}
+        },
+        "optionSource": {"$ref": "#/$defs/pageFilterOptionSource"},
+        "placeholder": {"type": "string"},
+        "clearable": {"type": "boolean"},
+        "disabled": {"type": "boolean"},
+        "history": {"enum": ["push", "replace"]}
+      },
+      "allOf": [{
+        "if": {"properties": {"control": {"enum": ["select", "multi-select"]}}},
+        "then": {
+          "oneOf": [
+            {"required": ["options"], "not": {"required": ["optionSource"]}},
+            {"required": ["optionSource"], "not": {"required": ["options"]}}
+          ]
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {"required": ["options"]},
+              {"required": ["optionSource"]}
+            ]
+          }
+        }
+      }]
+    },
+    "pageDateRangeFilterProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "startParameter", "endParameter"],
+      "properties": {
+        "label": {"type": "string"},
+        "startParameter": {"type": "string", "minLength": 1},
+        "endParameter": {"type": "string", "minLength": 1},
+        "clearable": {"type": "boolean"},
+        "disabled": {"type": "boolean"},
+        "history": {"enum": ["push", "replace"]}
+      }
+    },
     "formProps": {
       "type": "object",
       "additionalProperties": false,
@@ -221,6 +327,7 @@
               "response": {},
               "route": {"type": "object", "additionalProperties": true},
               "parameters": {"type": "object", "additionalProperties": true},
+              "search": {"type": "object", "additionalProperties": true},
               "resource": {"type": "object", "additionalProperties": true},
               "resources": {"type": "array", "items": {"type": "object"}}
             }
@@ -312,6 +419,8 @@
         "Query",
         "Text",
         "ForEach",
+        "PageFilter",
+        "PageDateRangeFilter",
         "Form",
         "FieldGroup",
         "TextInput",
@@ -383,6 +492,14 @@
     {
       "if": {"properties": {"type": {"const": "ForEach"}}},
       "then": {"properties": {"props": {"$ref": "#/$defs/forEachProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "PageFilter"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/pageFilterProps"}}}
+    },
+    {
+      "if": {"properties": {"type": {"const": "PageDateRangeFilter"}}},
+      "then": {"properties": {"props": {"$ref": "#/$defs/pageDateRangeFilterProps"}}}
     },
     {
       "if": {"properties": {"type": {"const": "Form"}}},

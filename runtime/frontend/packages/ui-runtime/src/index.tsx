@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -25,8 +26,15 @@ import type {
   CompiledResource,
   CompiledVisualization,
   GraphqlDataSource,
+  SearchParameterDeclarations,
 } from "@datapath/contracts";
-import { TaskTracker, type TaskTimelineRecord } from "./task-tracker.js";
+import {
+  TASK_STATUSES,
+  TaskTracker,
+  type TaskStatus,
+  type TaskTimelineRecord,
+  type TaskTrackerInterval,
+} from "./task-tracker.js";
 import {
   ActionDispatcher,
   resolveValueExpression,
@@ -46,10 +54,34 @@ import {
   type RouteMatch,
   type RuntimeRouteNode,
 } from "./router.js";
+import {
+  composeSearchParameterDeclarations,
+  parseSearchParameters,
+} from "./search-params.js";
+import { createUpdateSearchActionHandler } from "./update-search.js";
 
-export { composeResourceRoutes, createBrowserRouterAdapter, matchRouteTree } from "./router.js";
-export type { ResourceCatalog, RouteMatch, RouterAdapter, RuntimeRouteNode } from "./router.js";
+export {
+  composeResourceRoutes,
+  createBrowserRouterAdapter,
+  matchRouteTree,
+  notifyRouterLocationChange,
+  ROUTER_LOCATION_CHANGE_EVENT,
+} from "./router.js";
+export type {
+  ResourceCatalog,
+  RouteMatch,
+  RouterAdapter,
+  RouterLocation,
+  RuntimeRouteNode,
+} from "./router.js";
 export { createNavigateActionHandler, NavigationError } from "./navigate.js";
+export {
+  composeSearchParameterDeclarations,
+  parseSearchParameters,
+  writeSearchParameters,
+} from "./search-params.js";
+export type { ParsedSearchParameters } from "./search-params.js";
+export { createUpdateSearchActionHandler } from "./update-search.js";
 
 export {
   ActionDispatchError,
@@ -76,7 +108,19 @@ const navigateActionSchema = z.object({
   }).strict().refine((target) => target.route !== undefined || target.resource !== undefined),
 }).strict();
 
-const tablePropsSchema = graphqlDataSourceSchema.extend({
+const updateSearchActionSchema = z.object({
+  type: z.literal("updateSearch"),
+  set: z.record(z.string(), z.unknown()).optional(),
+  remove: z.array(z.string().min(1)).optional(),
+  history: z.enum(["push", "replace"]).optional(),
+}).strict();
+
+const declarativeActionSchema = z.union([
+  navigateActionSchema,
+  updateSearchActionSchema,
+]);
+
+const tablePropsSchema = graphqlDataSourceSchema.and(z.object({
   columns: z.array(
     z.object({
       field: z.string().min(1),
@@ -84,21 +128,32 @@ const tablePropsSchema = graphqlDataSourceSchema.extend({
       format: z.enum(["text", "number", "datetime", "link"]).optional(),
     }),
   ).min(1),
-  rowAction: navigateActionSchema.optional(),
-});
+  rowAction: declarativeActionSchema.optional(),
+}));
 
 type TableProps = z.infer<typeof tablePropsSchema>;
 
-const todoListPropsSchema = graphqlDataSourceSchema.extend({
+const todoListPropsSchema = graphqlDataSourceSchema.and(z.object({
   mutationEndpoint: z.string().min(1),
-});
+}));
 
 const queryPropsSchema = z.object({
   queryId: z.string().min(1),
   endpoint: z.string().min(1),
   variables: z.record(z.string(), z.unknown()).optional(),
+  parameterBindings: z.record(z.string().min(1), z.string().min(1)).optional(),
   resultSelector: z.array(z.string().min(1)).min(1),
   as: z.string().min(1),
+}).superRefine((value, context) => {
+  for (const name of Object.keys(value.parameterBindings ?? {})) {
+    if (Object.hasOwn(value.variables ?? {}, name)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["parameterBindings", name],
+        message: `GraphQL variable ${JSON.stringify(name)} cannot be declared in both variables and parameterBindings`,
+      });
+    }
+  }
 });
 
 type QueryProps = z.infer<typeof queryPropsSchema>;
@@ -111,6 +166,67 @@ const forEachPropsSchema = z.object({
 });
 
 type ForEachProps = z.infer<typeof forEachPropsSchema>;
+
+const pageFilterOptionSchema = z.object({
+  value: z.union([z.string().min(1), z.number(), z.boolean()]),
+  label: z.string(),
+}).strict();
+
+const pageFilterOptionSourceSchema = graphqlDataSourceSchema.and(z.object({
+  valueField: z.string().min(1),
+  labelField: z.string().min(1),
+  descriptionField: z.string().min(1).optional(),
+  countField: z.string().min(1).optional(),
+}));
+
+const pageFilterPropsSchema = z.object({
+  control: z.enum(["text", "select", "multi-select", "boolean", "date"]),
+  parameter: z.string().min(1),
+  label: z.string(),
+  options: z.array(pageFilterOptionSchema).min(1).optional(),
+  optionSource: pageFilterOptionSourceSchema.optional(),
+  placeholder: z.string().optional(),
+  clearable: z.boolean().optional(),
+  disabled: z.boolean().optional(),
+  history: z.enum(["push", "replace"]).optional(),
+}).strict().superRefine((props, context) => {
+  const usesOptions = props.control === "select" || props.control === "multi-select";
+  if (usesOptions && Boolean(props.options) === Boolean(props.optionSource)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["options"],
+      message: `${props.control} requires exactly one of options or optionSource`,
+    });
+  }
+  if (!usesOptions && (props.options || props.optionSource)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: `${props.control} does not accept options or optionSource` });
+  }
+  const encoded = (props.options ?? []).map((option) => String(option.value));
+  if (new Set(encoded).size !== encoded.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: "option values must have unique URL encodings" });
+  }
+});
+
+type PageFilterProps = z.infer<typeof pageFilterPropsSchema>;
+
+type PageFilterOption = z.infer<typeof pageFilterOptionSchema> & {
+  description?: string;
+  count?: string | number;
+  unavailable?: boolean;
+};
+
+const pageDateRangeFilterPropsSchema = z.object({
+  label: z.string(),
+  startParameter: z.string().min(1),
+  endParameter: z.string().min(1),
+  clearable: z.boolean().optional(),
+  disabled: z.boolean().optional(),
+  history: z.enum(["push", "replace"]).optional(),
+}).strict().refine((props) => props.startParameter !== props.endParameter, {
+  message: "Date range parameters must be different",
+});
+
+type PageDateRangeFilterProps = z.infer<typeof pageDateRangeFilterPropsSchema>;
 
 interface TodoItem {
   id: string;
@@ -155,7 +271,7 @@ const catalog = defineCatalog(schema, {
       props: z.object({
         label: z.string(),
         active: z.boolean().optional(),
-        action: navigateActionSchema.optional(),
+        action: declarativeActionSchema.optional(),
       }),
       description: "A navigation destination",
     },
@@ -195,11 +311,19 @@ const catalog = defineCatalog(schema, {
       props: forEachPropsSchema,
       description: "A repeated child template scoped to each array item",
     },
+    PageFilter: {
+      props: pageFilterPropsSchema,
+      description: "A controlled filter backed by one declared page parameter",
+    },
+    PageDateRangeFilter: {
+      props: pageDateRangeFilterPropsSchema,
+      description: "A controlled date range backed by two declared page parameters",
+    },
     Form: {
       props: z.object({
         ariaLabel: z.string(),
         endpoint: z.string().min(1),
-        onSuccess: navigateActionSchema.optional(),
+        onSuccess: declarativeActionSchema.optional(),
       }),
       description: "A form that submits its named child fields",
     },
@@ -283,6 +407,7 @@ const RouteOutletContext = createContext<ReactNode>(null);
 
 interface ActionRuntimeValue {
   context: ActionContext;
+  searchParameters: SearchParameterDeclarations;
   dispatch(action: DeclarativeAction, context?: ActionContext): Promise<unknown>;
 }
 
@@ -451,8 +576,57 @@ function readResultPath(value: unknown, path: string[]): unknown {
   }, value);
 }
 
+type GraphqlVariableSource = {
+  variables?: Record<string, unknown>;
+  parameterBindings?: Record<string, string>;
+};
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function resolveGraphqlVariables(
+  data: GraphqlVariableSource,
+  runtime: ActionRuntimeValue | undefined,
+): Record<string, unknown> {
+  const variables = resolveValueExpression(data.variables ?? {}, runtime?.context ?? {}) as Record<string, unknown>;
+  for (const [variableName, parameterName] of Object.entries(data.parameterBindings ?? {})) {
+    if (Object.hasOwn(data.variables ?? {}, variableName)) {
+      throw new Error(
+        `GraphQL variable ${JSON.stringify(variableName)} cannot be declared in both variables and parameterBindings`,
+      );
+    }
+    if (!runtime?.searchParameters[parameterName]) {
+      throw new Error(`Unknown page parameter ${JSON.stringify(parameterName)} in parameterBindings`);
+    }
+    variables[variableName] = (runtime.context.search as Record<string, unknown> | undefined)?.[parameterName];
+  }
+  return variables;
+}
+
+function useGraphqlVariables(data: GraphqlVariableSource) {
+  const runtime = useContext(ActionRuntimeContext);
+  return useMemo(() => {
+    try {
+      const variables = resolveGraphqlVariables(data, runtime);
+      return { variables, identity: stableJson(variables), error: undefined };
+    } catch (reason) {
+      const error = reason instanceof Error ? reason.message : String(reason);
+      return { variables: {}, identity: `error:${error}`, error };
+    }
+  }, [data.parameterBindings, data.variables, runtime]);
+}
+
 function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
-  const actionRuntime = useContext(ActionRuntimeContext);
+  const resolved = useGraphqlVariables(data);
   const [value, setValue] = useState<unknown>();
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string>();
@@ -464,15 +638,16 @@ function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
     setLoaded(false);
     setError(undefined);
 
+    if (resolved.error) {
+      setError(resolved.error);
+      return;
+    }
+
     async function load() {
-      const variables = resolveValueExpression(
-        data.variables ?? {},
-        actionRuntime?.context ?? {},
-      );
       const response = await fetch(data.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query!.document, variables }),
+        body: JSON.stringify({ query: query!.document, variables: resolved.variables }),
         signal: abortController.signal,
       });
       if (!response.ok) {
@@ -493,8 +668,10 @@ function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
           `GraphQL resultSelector did not resolve a value: ${data.resultSelector.join(".")}`,
         );
       }
-      setValue(selected);
-      setLoaded(true);
+      if (!abortController.signal.aborted) {
+        setValue(selected);
+        setLoaded(true);
+      }
     }
 
     load().catch((reason: unknown) => {
@@ -503,7 +680,7 @@ function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
       }
     });
     return () => abortController.abort();
-  }, [actionRuntime, data, query]);
+  }, [data.endpoint, data.resultSelector, query, resolved.identity]);
 
   return { value, loaded, error };
 }
@@ -522,6 +699,7 @@ function Query({ props, children }: PropsWithChildren<{ props: QueryProps }>) {
   const context = { ...(parentRuntime?.context ?? {}), [props.as]: value };
   const runtime: ActionRuntimeValue = {
     context,
+    searchParameters: parentRuntime?.searchParameters ?? {},
     dispatch: (action, localContext = {}) => {
       if (!parentRuntime) {
         return Promise.reject(new Error("Action runtime is unavailable"));
@@ -540,6 +718,295 @@ function Text({ props }: { props: { value: unknown } }) {
     return <div className="dp-error" role="alert">Text value must be a scalar</div>;
   }
   return <span>{String(value)}</span>;
+}
+
+function filterCompatibilityError(
+  props: PageFilterProps,
+  declarations: SearchParameterDeclarations,
+): string | undefined {
+  const declaration = declarations[props.parameter];
+  if (!declaration) return `Unknown page parameter ${JSON.stringify(props.parameter)}`;
+  if (props.control === "multi-select" && declaration.type !== "array") {
+    return `Page parameter ${JSON.stringify(props.parameter)} must be an array for multi-select`;
+  }
+  if (props.control !== "multi-select" && declaration.type === "array") {
+    return `Page parameter ${JSON.stringify(props.parameter)} cannot be an array for ${props.control}`;
+  }
+  if (props.control === "boolean" && declaration.type !== "boolean") {
+    return `Page parameter ${JSON.stringify(props.parameter)} must be boolean`;
+  }
+  if ((props.control === "text" || props.control === "date") && declaration.type !== "string") {
+    return `Page parameter ${JSON.stringify(props.parameter)} must be string`;
+  }
+  return undefined;
+}
+
+const emptyPageFilterOptionSource: GraphqlDataSource = {
+  source: "graphql",
+  queryId: "",
+  endpoint: "",
+  resultPath: ["data"],
+};
+
+function optionScalar(value: unknown, field: string, rowIndex: number): string | number | boolean {
+  if (!["string", "number", "boolean"].includes(typeof value)) {
+    throw new Error(`PageFilter option ${field} must resolve to a scalar at row ${rowIndex}`);
+  }
+  return value as string | number | boolean;
+}
+
+function mapPageFilterOptions(
+  rows: Array<Record<string, unknown>>,
+  source: NonNullable<PageFilterProps["optionSource"]>,
+): PageFilterOption[] {
+  const options = rows.map((row, index) => {
+    if (typeof row !== "object" || row === null || Array.isArray(row)) {
+      throw new Error(`PageFilter option row ${index} must be an object`);
+    }
+    const value = optionScalar(row[source.valueField], "valueField", index);
+    const label = String(optionScalar(row[source.labelField], "labelField", index));
+    const descriptionValue = source.descriptionField ? row[source.descriptionField] : undefined;
+    const countValue = source.countField ? row[source.countField] : undefined;
+    const description = descriptionValue === undefined || descriptionValue === null
+      ? undefined
+      : String(optionScalar(descriptionValue, "descriptionField", index));
+    const countScalar = countValue === undefined || countValue === null
+      ? undefined
+      : optionScalar(countValue, "countField", index);
+    const count = typeof countScalar === "boolean" ? String(countScalar) : countScalar;
+    return { value, label, description, count };
+  });
+  const encoded = options.map((option) => String(option.value));
+  if (new Set(encoded).size !== encoded.length) {
+    throw new Error("PageFilter option values must have unique URL encodings");
+  }
+  return options;
+}
+
+function usePageFilterOptions(props: PageFilterProps): {
+  options: PageFilterOption[];
+  loading: boolean;
+  error: string | undefined;
+} {
+  const { queries } = useContext(RuntimeContext);
+  const source = props.optionSource;
+  const query = source ? queries[source.queryId] : undefined;
+  const result = useGraphqlRows(source ?? emptyPageFilterOptionSource, query);
+
+  return useMemo(() => {
+    if (!source) return { options: props.options ?? [], loading: false, error: undefined };
+    if (!query) {
+      return { options: [], loading: false, error: `Unknown query: ${source.queryId}` };
+    }
+    if (result.error) return { options: [], loading: false, error: result.error };
+    if (!result.rows) return { options: [], loading: true, error: undefined };
+    try {
+      return { options: mapPageFilterOptions(result.rows, source), loading: false, error: undefined };
+    } catch (reason) {
+      return {
+        options: [],
+        loading: false,
+        error: reason instanceof Error ? reason.message : String(reason),
+      };
+    }
+  }, [props.options, query, result.error, result.rows, source]);
+}
+
+function PageFilter({ props }: { props: PageFilterProps }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const id = useId();
+  const [operationError, setOperationError] = useState<string>();
+  const optionState = usePageFilterOptions(props);
+  if (!runtime) return <div className="dp-error" role="alert">Action runtime is unavailable</div>;
+  const declarationError = filterCompatibilityError(props, runtime.searchParameters);
+  if (declarationError) return <div className="dp-error" role="alert">{declarationError}</div>;
+  const search = runtime.context.search as Record<string, unknown> | undefined;
+  const current = search?.[props.parameter];
+  const history = props.history ?? (props.control === "text" ? "replace" : "push");
+  const selectedValues = Array.isArray(current)
+    ? current
+    : current === undefined || current === null ? [] : [current];
+  const availableValues = new Set(optionState.options.map((option) => String(option.value)));
+  const unavailableOptions: PageFilterOption[] = selectedValues
+    .filter((value) => !availableValues.has(String(value)))
+    .map((value) => ({ value: value as string | number | boolean, label: `${String(value)} (unavailable)`, unavailable: true }));
+  const options = [...optionState.options, ...unavailableOptions];
+
+  function update(value: unknown, remove = false) {
+    setOperationError(undefined);
+    void runtime!.dispatch({
+      type: "updateSearch",
+      ...(remove ? { remove: [props.parameter] } : { set: { [props.parameter]: value } }),
+      history,
+    }).catch((reason: unknown) => {
+      setOperationError(reason instanceof Error ? reason.message : String(reason));
+    });
+  }
+
+  const clear = props.clearable ? (
+    <button
+      type="button"
+      className="dp-filter-clear"
+      aria-label={`Clear ${props.label}`}
+      disabled={props.disabled}
+      onClick={() => update(undefined, true)}
+    >
+      Clear
+    </button>
+  ) : null;
+
+  let control: ReactNode;
+  if (props.control === "boolean") {
+    control = (
+      <label className="dp-filter-checkbox" htmlFor={id}>
+        <input
+          id={id}
+          type="checkbox"
+          checked={current === true}
+          disabled={props.disabled}
+          onChange={(event) => update(event.currentTarget.checked)}
+        />
+        <span>{props.label}</span>
+      </label>
+    );
+  } else if (props.control === "select" || props.control === "multi-select") {
+    const selected = Array.isArray(current) ? current.map(String) : [];
+    control = (
+      <label className="dp-field" htmlFor={id}>
+        <span>{props.label}</span>
+        <select
+          id={id}
+          multiple={props.control === "multi-select"}
+          value={props.control === "multi-select" ? selected : current === undefined ? "" : String(current)}
+          disabled={props.disabled || optionState.loading}
+          onChange={(event) => {
+            if (props.control === "multi-select") {
+              const encoded = [...event.currentTarget.selectedOptions].map((option) => option.value);
+              const values = encoded.map((value) => options.find((option) => String(option.value) === value)!.value);
+              update(values, values.length === 0);
+              return;
+            }
+            if (event.currentTarget.value === "") {
+              update(undefined, true);
+              return;
+            }
+            update(options.find((option) => String(option.value) === event.currentTarget.value)!.value);
+          }}
+        >
+          {props.control === "select" ? <option value="" disabled={!props.clearable}>—</option> : null}
+          {options.map((option) => (
+            <option
+              key={`${typeof option.value}:${String(option.value)}`}
+              value={String(option.value)}
+              title={option.description}
+            >
+              {option.label}{option.count === undefined ? "" : ` (${String(option.count)})`}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  } else {
+    control = (
+      <label className="dp-field" htmlFor={id}>
+        <span>{props.label}</span>
+        <input
+          id={id}
+          type={props.control === "date" ? "date" : "text"}
+          value={typeof current === "string" ? current : ""}
+          placeholder={props.placeholder}
+          disabled={props.disabled}
+          autoComplete="off"
+          onChange={(event) => update(event.currentTarget.value, event.currentTarget.value === "")}
+        />
+      </label>
+    );
+  }
+
+  return (
+    <div className="dp-page-filter">
+      {control}
+      {clear}
+      {optionState.loading ? <div className="dp-loading">Loading options…</div> : null}
+      {props.optionSource && !optionState.loading && !optionState.error && optionState.options.length === 0
+        ? <div className="dp-empty">No options available.</div>
+        : null}
+      {optionState.error ? <div className="dp-error" role="alert">{optionState.error}</div> : null}
+      {operationError ? <div className="dp-error" role="alert">{operationError}</div> : null}
+    </div>
+  );
+}
+
+function PageDateRangeFilter({ props }: { props: PageDateRangeFilterProps }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const startId = useId();
+  const endId = useId();
+  const [operationError, setOperationError] = useState<string>();
+  if (!runtime) return <div className="dp-error" role="alert">Action runtime is unavailable</div>;
+  for (const parameter of [props.startParameter, props.endParameter]) {
+    const declaration = runtime.searchParameters[parameter];
+    if (!declaration) return <div className="dp-error" role="alert">Unknown page parameter {JSON.stringify(parameter)}</div>;
+    if (declaration.type !== "string") {
+      return <div className="dp-error" role="alert">Page parameter {JSON.stringify(parameter)} must be string</div>;
+    }
+  }
+  const search = runtime.context.search as Record<string, unknown> | undefined;
+  const history = props.history ?? "push";
+
+  function update(parameter: string, value: string) {
+    setOperationError(undefined);
+    void runtime!.dispatch({
+      type: "updateSearch",
+      ...(value === "" ? { remove: [parameter] } : { set: { [parameter]: value } }),
+      history,
+    }).catch((reason: unknown) => {
+      setOperationError(reason instanceof Error ? reason.message : String(reason));
+    });
+  }
+
+  return (
+    <fieldset className="dp-page-filter dp-date-range" disabled={props.disabled}>
+      <legend>{props.label}</legend>
+      <label className="dp-field" htmlFor={startId}>
+        <span>{props.label} from</span>
+        <input
+          id={startId}
+          type="date"
+          value={typeof search?.[props.startParameter] === "string" ? String(search[props.startParameter]) : ""}
+          onChange={(event) => update(props.startParameter, event.currentTarget.value)}
+        />
+      </label>
+      <label className="dp-field" htmlFor={endId}>
+        <span>{props.label} to</span>
+        <input
+          id={endId}
+          type="date"
+          value={typeof search?.[props.endParameter] === "string" ? String(search[props.endParameter]) : ""}
+          onChange={(event) => update(props.endParameter, event.currentTarget.value)}
+        />
+      </label>
+      {props.clearable ? (
+        <button
+          type="button"
+          className="dp-filter-clear"
+          aria-label={`Clear ${props.label}`}
+          onClick={() => {
+            setOperationError(undefined);
+            void runtime.dispatch({
+              type: "updateSearch",
+              remove: [props.startParameter, props.endParameter],
+              history,
+            }).catch((reason: unknown) => {
+              setOperationError(reason instanceof Error ? reason.message : String(reason));
+            });
+          }}
+        >
+          Clear
+        </button>
+      ) : null}
+      {operationError ? <div className="dp-error" role="alert">{operationError}</div> : null}
+    </fieldset>
+  );
 }
 
 function ForEach({
@@ -579,6 +1046,7 @@ function ForEach({
     };
     const runtime: ActionRuntimeValue = {
       context: { ...(parentRuntime?.context ?? {}), ...localContext },
+      searchParameters: parentRuntime?.searchParameters ?? {},
       dispatch(action, actionContext = {}) {
         if (!parentRuntime) {
           return Promise.reject(new Error("Action runtime is unavailable"));
@@ -591,7 +1059,7 @@ function ForEach({
 }
 
 function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefined) {
-  const actionRuntime = useContext(ActionRuntimeContext);
+  const resolved = useGraphqlVariables(data);
   const [rows, setRows] = useState<Array<Record<string, unknown>>>();
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
@@ -603,15 +1071,16 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
     setRows(undefined);
     setError(undefined);
 
+    if (resolved.error) {
+      setError(resolved.error);
+      return;
+    }
+
     async function load() {
-      const variables = resolveValueExpression(
-        data.variables ?? {},
-        actionRuntime?.context ?? {},
-      );
       const response = await fetch(data.endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query!.document, variables }),
+        body: JSON.stringify({ query: query!.document, variables: resolved.variables }),
         signal: abortController.signal,
       });
       if (!response.ok) {
@@ -632,7 +1101,9 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
           `GraphQL resultPath did not resolve to an array: ${data.resultPath.join(".")}`,
         );
       }
-      setRows(result as Array<Record<string, unknown>>);
+      if (!abortController.signal.aborted) {
+        setRows(result as Array<Record<string, unknown>>);
+      }
     }
 
     load().catch((reason: unknown) => {
@@ -641,7 +1112,7 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
       }
     });
     return () => abortController.abort();
-  }, [actionRuntime, data, query, revision]);
+  }, [data.endpoint, data.resultPath, query, resolved.identity, revision]);
 
   return { rows, error, reload };
 }
@@ -699,6 +1170,7 @@ function TaskTrackerVisualization({
   visualization: CompiledVisualization;
   query: CompiledQuery;
 }) {
+  const runtime = useContext(ActionRuntimeContext);
   const { rows, error } = useGraphqlRows(visualization.data, query);
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (!rows) return <div className="dp-status">Loading task tracker…</div>;
@@ -708,12 +1180,59 @@ function TaskTrackerVisualization({
     initialTaskWidth?: number;
     timelineDayWidth?: number;
   };
+  const search = runtime?.context.search as Record<string, unknown> | undefined;
+  const interval = ["all", "24h", "7d", "30d"].includes(String(search?.interval))
+    ? search?.interval as TaskTrackerInterval
+    : "all";
+  const taskRecords = rows as unknown as TaskTimelineRecord[];
+  const taskUuidByIdentifier = new Map<string, string>();
+  const taskIdByUuid = new Map<string, string>();
+  for (const record of taskRecords) {
+    taskUuidByIdentifier.set(record.uuid, record.uuid);
+    taskUuidByIdentifier.set(record.task_id, record.uuid);
+    taskIdByUuid.set(record.uuid, record.task_id);
+  }
+  const selectedTaskIdentifiers = Array.isArray(search?.task)
+    ? search.task.filter((value): value is string => typeof value === "string")
+    : [];
+  const selectedTaskUuids = selectedTaskIdentifiers.map((identifier) => (
+    taskUuidByIdentifier.get(identifier) ?? identifier
+  ));
+  const visibleStatuses = Array.isArray(search?.status)
+    ? search.status.filter((value): value is TaskStatus => TASK_STATUSES.includes(value as TaskStatus))
+    : [...TASK_STATUSES];
+  const detailTaskUuid = typeof search?.detail === "string"
+    ? taskUuidByIdentifier.get(search.detail) ?? search.detail
+    : null;
+
+  function updateTrackerSearch(set: Record<string, unknown>, remove: string[] = []) {
+    if (!runtime) return;
+    void runtime.dispatch({ type: "updateSearch", set, remove, history: "push" });
+  }
+
   return (
     <TaskTracker
-      records={rows as unknown as TaskTimelineRecord[]}
+      records={taskRecords}
       rowHeight={spec.rowHeight}
       initialTaskWidth={spec.initialTaskWidth}
       timelineDayWidth={spec.timelineDayWidth}
+      interval={interval}
+      selectedTaskUuids={selectedTaskUuids}
+      visibleStatuses={visibleStatuses}
+      detailTaskUuid={detailTaskUuid}
+      onIntervalChange={(value) => updateTrackerSearch({ interval: value })}
+      onSelectedTaskUuidsChange={(values) => updateTrackerSearch(
+        values.length > 0 ? { task: values.map((value) => taskIdByUuid.get(value) ?? value) } : {},
+        values.length > 0 ? [] : ["task"],
+      )}
+      onVisibleStatusesChange={(values) => updateTrackerSearch(
+        values.length > 0 ? { status: values } : {},
+        values.length > 0 ? [] : ["status"],
+      )}
+      onDetailTaskUuidChange={(value) => updateTrackerSearch(
+        value ? { detail: taskIdByUuid.get(value) ?? value } : {},
+        value ? [] : ["detail"],
+      )}
     />
   );
 }
@@ -1169,6 +1688,8 @@ const { registry } = defineRegistry(catalog, {
     Query,
     Text,
     ForEach,
+    PageFilter,
+    PageDateRangeFilter,
     Form,
     FieldGroup,
     TextInput,
@@ -1228,6 +1749,7 @@ function createScopedActionRuntime(
   tree: ReturnType<typeof composeResourceRoutes>,
   router: RouterAdapter,
   match: RouteMatch,
+  search: Readonly<Record<string, unknown>>,
   navigateResource?: NavigateResource,
 ): ActionRuntimeValue {
   const dispatcher = new ActionDispatcher({
@@ -1236,13 +1758,19 @@ function createScopedActionRuntime(
       resources,
       navigateResource,
     }),
+    updateSearch: createUpdateSearchActionHandler(
+      router,
+      composeSearchParameterDeclarations(match.routes),
+    ),
   });
+  const searchDeclarations = composeSearchParameterDeclarations(match.routes);
   const context: ActionContext = {
     route: {
       id: match.routes.at(-1)?.id,
       matches: match.routes.map((route) => route.id),
     },
     parameters: match.parameters,
+    search,
     resource: { id: resource.id },
     resources: projectResources.map((entry) => ({
       id: entry.id,
@@ -1253,6 +1781,7 @@ function createScopedActionRuntime(
   };
   return {
     context,
+    searchParameters: searchDeclarations,
     dispatch(action, localContext = {}) {
       return dispatcher.dispatch(action, { ...context, ...localContext });
     },
@@ -1266,6 +1795,7 @@ function renderRouteMatch(
   tree: ReturnType<typeof composeResourceRoutes>,
   router: RouterAdapter,
   match: RouteMatch,
+  search: Readonly<Record<string, unknown>>,
   navigateResource?: NavigateResource,
 ): ReactNode {
   let outlet: ReactNode = null;
@@ -1288,6 +1818,7 @@ function renderRouteMatch(
       tree,
       router,
       match,
+      search,
       navigateResource,
     );
     outlet = (
@@ -1306,7 +1837,7 @@ function renderRouteMatch(
 export function ResourceRenderer({
   resource,
   resources: suppliedResources,
-  projectResources = [],
+  projectResources,
   navigateResource,
   router,
 }: {
@@ -1320,28 +1851,50 @@ export function ResourceRenderer({
     () => suppliedResources ?? { [resource.id]: resource },
     [resource, suppliedResources],
   );
+  const activeProjectResources = useMemo(
+    () => projectResources ?? [],
+    [projectResources],
+  );
   const activeRouter = useMemo(
     () => router ?? createBrowserRouterAdapter(window),
     [router],
   );
-  const pathname = useSyncExternalStore(
+  const location = useSyncExternalStore(
     activeRouter.subscribe,
-    activeRouter.getPathname,
-    activeRouter.getPathname,
+    activeRouter.getLocation,
+    activeRouter.getLocation,
   );
   const routeTree = useMemo(
     () => resource.routes ? composeResourceRoutes(resource, resources) : undefined,
     [resource, resources],
   );
-  const match = routeTree ? matchRouteTree(routeTree, pathname) : null;
-  let content: ReactNode;
-  if (routeTree) {
-    content = match
-      ? renderRouteMatch(
-        resource, resources, projectResources, routeTree, activeRouter, match, navigateResource,
-      )
-      : <div className="dp-error" role="alert">Route not found: {pathname}</div>;
-  } else {
+  const match = useMemo(
+    () => routeTree ? matchRouteTree(routeTree, location.pathname) : null,
+    [routeTree, location.pathname],
+  );
+  const search = useMemo(() => {
+    if (!match) return {};
+    const declarations = composeSearchParameterDeclarations(match.routes);
+    return parseSearchParameters(
+      declarations,
+      new URLSearchParams(location.search),
+    ).values;
+  }, [match, location.search]);
+  const content = useMemo<ReactNode>(() => {
+    if (routeTree) {
+      return match
+        ? renderRouteMatch(
+          resource,
+          resources,
+          activeProjectResources,
+          routeTree,
+          activeRouter,
+          match,
+          search,
+          navigateResource,
+        )
+        : <div className="dp-error" role="alert">Route not found: {location.pathname}</div>;
+    }
     const legacyTree = { version: 1 as const, root: {
       id: "root",
       resourceId: resource.id,
@@ -1350,18 +1903,29 @@ export function ResourceRenderer({
     const actionRuntime = createScopedActionRuntime(
       resource,
       resources,
-      projectResources,
+      activeProjectResources,
       legacyTree,
       activeRouter,
       legacyMatch,
+      {},
       navigateResource,
     );
-    content = <InterfaceRenderer
+    return <InterfaceRenderer
       spec={resource.interface}
       resource={resource}
       actionRuntime={actionRuntime}
     />;
-  }
+  }, [
+    activeProjectResources,
+    activeRouter,
+    location.pathname,
+    match,
+    navigateResource,
+    resource,
+    resources,
+    routeTree,
+    search,
+  ]);
   return (
     <JSONUIProvider registry={registry}>
       {content}
