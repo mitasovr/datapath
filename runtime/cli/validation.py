@@ -27,6 +27,7 @@ ROUTE_PATH = re.compile(
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
     "NavigationItem", "Main", "Card", "Visualization", "DataTable", "TodoList", "Query", "Text", "ForEach",
+    "PageFilter", "PageDateRangeFilter",
     "Form", "TextInput", "FileInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
     "EmptyState",
     "Outlet",
@@ -122,6 +123,31 @@ def reject_unknown(value, allowed, path, report, label):
         report.error("DP060", path, f"Unknown {label} field: {key}")
 
 
+def validate_parameter_bindings(value, path, report, label):
+    if not isinstance(value, dict):
+        return
+    variables = value.get("variables")
+    bindings = value.get("parameterBindings")
+    if bindings is None:
+        return
+    if not isinstance(bindings, dict) or any(
+        not isinstance(name, str) or not name
+        or not isinstance(parameter, str) or not parameter
+        for name, parameter in bindings.items()
+    ):
+        report.error(
+            "DP063", path,
+            f"{label} parameterBindings must map non-empty GraphQL variable names to non-empty page parameter names.",
+        )
+        return
+    if isinstance(variables, dict):
+        for name in sorted(set(variables) & set(bindings)):
+            report.error(
+                "DP063", path,
+                f"{label} GraphQL variable {name!r} cannot be declared in both variables and parameterBindings.",
+            )
+
+
 def validate_file_entries(value, label, resource, index_file, report):
     entries = {}
     if not isinstance(value, list):
@@ -180,11 +206,116 @@ def validate_route_tree(value, interfaces, path, report):
 
     route_ids = set()
 
-    def visit(node):
+    def search_scalar_accepts(declaration, value):
+        kind = declaration.get("type") if isinstance(declaration, dict) else None
+        if kind == "string":
+            return isinstance(value, str) and (value != "" or declaration.get("allowEmpty") is not False)
+        if kind == "enum":
+            return isinstance(value, str) and value in declaration.get("values", [])
+        if kind == "boolean":
+            return isinstance(value, bool)
+        if kind not in {"integer", "number"} or isinstance(value, bool):
+            return False
+        if not isinstance(value, (int, float)) or (kind == "integer" and not isinstance(value, int)):
+            return False
+        return (
+            (declaration.get("minimum") is None or value >= declaration["minimum"])
+            and (declaration.get("maximum") is None or value <= declaration["maximum"])
+        )
+
+    def validate_search_scalar(name, declaration, route_id, *, allow_default=True):
+        if not isinstance(declaration, dict):
+            report.error("DP061", path, f"Search parameter {name!r} on route {route_id!r} must be an object.")
+            return
+        kind = declaration.get("type")
+        allowed = {
+            "string": {"type", "allowEmpty", "default"},
+            "enum": {"type", "values", "default"},
+            "integer": {"type", "minimum", "maximum", "default"},
+            "number": {"type", "minimum", "maximum", "default"},
+            "boolean": {"type", "default"},
+        }.get(kind)
+        if allowed is None:
+            report.error("DP061", path, f"Search parameter {name!r} has unsupported type: {kind!r}")
+            return
+        if not allow_default:
+            allowed = allowed - {"default"}
+        for key in sorted(set(declaration) - allowed):
+            report.error("DP061", path, f"Unknown field {key!r} in search parameter {name!r}.")
+
+        default = declaration.get("default")
+        if kind == "string":
+            if "allowEmpty" in declaration and not isinstance(declaration["allowEmpty"], bool):
+                report.error("DP061", path, f"Search parameter {name!r} allowEmpty must be boolean.")
+            if default is not None and not isinstance(default, str):
+                report.error("DP061", path, f"Search parameter {name!r} default must be a string.")
+            if default == "" and declaration.get("allowEmpty") is False:
+                report.error("DP061", path, f"Search parameter {name!r} default cannot be empty.")
+        elif kind == "enum":
+            values = declaration.get("values")
+            if not isinstance(values, list) or not values or not all(isinstance(item, str) for item in values):
+                report.error("DP061", path, f"Search parameter {name!r} values must be a non-empty string array.")
+            elif len(set(values)) != len(values):
+                report.error("DP061", path, f"Search parameter {name!r} values must be unique.")
+            elif default is not None and default not in values:
+                report.error("DP061", path, f"Search parameter {name!r} default must be one of values.")
+        elif kind in {"integer", "number"}:
+            numeric = lambda item: isinstance(item, (int, float)) and not isinstance(item, bool)
+            for field in ("minimum", "maximum"):
+                if field in declaration and not numeric(declaration[field]):
+                    report.error("DP061", path, f"Search parameter {name!r} {field} must be numeric.")
+            if default is not None and (not numeric(default) or (kind == "integer" and not isinstance(default, int))):
+                report.error("DP061", path, f"Search parameter {name!r} has an invalid default.")
+            minimum = declaration.get("minimum")
+            maximum = declaration.get("maximum")
+            if numeric(minimum) and numeric(maximum) and minimum > maximum:
+                report.error("DP061", path, f"Search parameter {name!r} minimum cannot exceed maximum.")
+            if numeric(default) and (
+                (numeric(minimum) and default < minimum) or (numeric(maximum) and default > maximum)
+            ):
+                report.error("DP061", path, f"Search parameter {name!r} default is outside the allowed range.")
+        elif kind == "boolean" and default is not None and not isinstance(default, bool):
+            report.error("DP061", path, f"Search parameter {name!r} default must be boolean.")
+
+    def validate_search(search, route_id, inherited_search):
+        effective = set(inherited_search)
+        if search is None:
+            return effective
+        if not isinstance(search, dict):
+            report.error("DP061", path, f"Route {route_id!r} search must be an object.")
+            return effective
+        for name, declaration in search.items():
+            if not isinstance(name, str) or not IDENTIFIER.fullmatch(name):
+                report.error("DP061", path, f"Invalid search parameter name: {name!r}")
+                continue
+            if name in effective:
+                report.error("DP061", path, f"Route {route_id!r} redeclares search parameter {name!r} from an ancestor.")
+            effective.add(name)
+            if isinstance(declaration, dict) and declaration.get("type") == "array":
+                for key in sorted(set(declaration) - {"type", "items", "default"}):
+                    report.error("DP061", path, f"Unknown field {key!r} in search parameter {name!r}.")
+                validate_search_scalar(name, declaration.get("items"), route_id, allow_default=False)
+                if "default" in declaration:
+                    if not isinstance(declaration["default"], list):
+                        report.error("DP061", path, f"Search parameter {name!r} default must be an array.")
+                    elif any(
+                        not search_scalar_accepts(declaration.get("items"), item)
+                        for item in declaration["default"]
+                    ):
+                        report.error(
+                            "DP061", path,
+                            f"Search parameter {name!r} array default contains an invalid item.",
+                        )
+            else:
+                validate_search_scalar(name, declaration, route_id)
+        return effective
+
+    def visit(node, inherited_search=None):
+        inherited_search = inherited_search or set()
         if not isinstance(node, dict):
             report.error("DP061", path, "Route node must be an object.")
             return
-        for key in sorted(set(node) - {"id", "path", "index", "interface", "children"}):
+        for key in sorted(set(node) - {"id", "path", "index", "interface", "search", "children"}):
             report.error("DP061", path, f"Unknown route field: {key}")
 
         route_id = node.get("id")
@@ -194,6 +325,8 @@ def validate_route_tree(value, interfaces, path, report):
             report.error("DP061", path, f"Duplicate route id: {route_id}")
         else:
             route_ids.add(route_id)
+
+        effective_search = validate_search(node.get("search"), route_id, inherited_search)
 
         route_path = node.get("path")
         if route_path is not None and (
@@ -254,7 +387,7 @@ def validate_route_tree(value, interfaces, path, report):
                     )
                 else:
                     sibling_paths[normalized] = child.get("id")
-            visit(child)
+            visit(child, effective_search)
 
     visit(root)
 
@@ -376,8 +509,10 @@ def validate_resource(resource: Path, report: Report):
         data = value.get("data")
         if not isinstance(data, dict) or data.get("source") != "graphql":
             report.error("DP014", path, "Visualization data must declare the graphql source.")
-        elif data.get("queryId") not in queries:
-            report.error("DP015", path, f"Unknown visualization query: {data.get('queryId')!r}")
+        else:
+            validate_parameter_bindings(data, path, report, "Visualization")
+            if data.get("queryId") not in queries:
+                report.error("DP015", path, f"Unknown visualization query: {data.get('queryId')!r}")
         spec = value.get("spec")
         spec_path = resolve_inside(path.parent, spec.get("$file") if isinstance(spec, dict) else None, report, path)
         if spec_path:
@@ -426,6 +561,16 @@ def validate_resource(resource: Path, report: Report):
                     report.error("DP028", path, "DataTable resultPath must be a non-empty array.")
                 if not isinstance(props.get("columns"), list) or not props["columns"]:
                     report.error("DP029", path, "DataTable columns must be a non-empty array.")
+            if component in {"DataTable", "TodoList", "Query"}:
+                validate_parameter_bindings(props, path, report, component)
+            if component == "PageFilter" and isinstance(props.get("optionSource"), dict):
+                option_source = props["optionSource"]
+                if option_source.get("queryId") not in queries:
+                    report.error(
+                        "DP064", path,
+                        f"Unknown PageFilter option query: {option_source.get('queryId')!r}",
+                    )
+                validate_parameter_bindings(option_source, path, report, "PageFilter optionSource")
 
         for issue in validate_interface_action_context(value):
             report.error("DP062", path, issue.message)

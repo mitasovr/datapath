@@ -456,7 +456,23 @@ interface TaskTrackerProps {
   rowHeight?: number;
   initialTaskWidth?: number;
   timelineDayWidth?: number;
+  interval?: TaskTrackerInterval;
+  selectedTaskUuids?: readonly string[];
+  visibleStatuses?: readonly TaskStatus[];
+  detailTaskUuid?: string | null;
+  onIntervalChange?: (interval: TaskTrackerInterval) => void;
+  onSelectedTaskUuidsChange?: (uuids: string[]) => void;
+  onVisibleStatusesChange?: (statuses: TaskStatus[]) => void;
+  onDetailTaskUuidChange?: (uuid: string | null) => void;
 }
+
+export type TaskTrackerInterval = "all" | "24h" | "7d" | "30d";
+
+const INTERVAL_DURATIONS: Record<Exclude<TaskTrackerInterval, "all">, number> = {
+  "24h": 86_400_000,
+  "7d": 7 * 86_400_000,
+  "30d": 30 * 86_400_000,
+};
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -498,13 +514,21 @@ export function TaskTracker({
   rowHeight = 42,
   initialTaskWidth = 360,
   timelineDayWidth = 112,
+  interval = "all",
+  selectedTaskUuids,
+  visibleStatuses,
+  detailTaskUuid: controlledDetailTaskUuid,
+  onIntervalChange,
+  onSelectedTaskUuidsChange,
+  onVisibleStatusesChange,
+  onDetailTaskUuidChange,
 }: TaskTrackerProps) {
   const model = useMemo(() => buildTaskTrackerModel(records), [records]);
   const [taskWidth, setTaskWidth] = useState(initialTaskWidth);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [statuses, setStatuses] = useState<Set<TaskStatus>>(() => new Set(TASK_STATUSES));
-  const [cloudSelection, setCloudSelection] = useState<Set<string>>(() => new Set());
-  const [detailTaskUuid, setDetailTaskUuid] = useState<string | null>(null);
+  const [localStatuses, setLocalStatuses] = useState<Set<TaskStatus>>(() => new Set(TASK_STATUSES));
+  const [localCloudSelection, setLocalCloudSelection] = useState<Set<string>>(() => new Set());
+  const [localDetailTaskUuid, setLocalDetailTaskUuid] = useState<string | null>(null);
   const [cloudPlacements, setCloudPlacements] = useState<TaskCloudPlacement[]>([]);
   const headerScroll = useRef<HTMLDivElement>(null);
   const timelineScroll = useRef<HTMLDivElement>(null);
@@ -518,6 +542,22 @@ export function TaskTracker({
   const cloudButtons = useRef(new Map<string, HTMLButtonElement>());
   const previousCloudPositions = useRef(new Map<string, { x: number; y: number }>());
   const drag = useRef<{ startX: number; startWidth: number } | undefined>(undefined);
+  const statuses = useMemo(
+    () => visibleStatuses ? new Set(visibleStatuses) : localStatuses,
+    [localStatuses, visibleStatuses],
+  );
+  const cloudSelection = useMemo(
+    () => selectedTaskUuids ? new Set(selectedTaskUuids) : localCloudSelection,
+    [localCloudSelection, selectedTaskUuids],
+  );
+  const knownTaskUuids = useMemo(() => new Set(model.rows.map((row) => row.uuid)), [model.rows]);
+  const effectiveCloudSelection = useMemo(
+    () => new Set([...cloudSelection].filter((uuid) => knownTaskUuids.has(uuid))),
+    [cloudSelection, knownTaskUuids],
+  );
+  const detailTaskUuid = controlledDetailTaskUuid === undefined
+    ? localDetailTaskUuid
+    : controlledDetailTaskUuid;
 
   const cloudRows = useMemo(() => {
     const now = Date.now();
@@ -557,8 +597,8 @@ export function TaskTracker({
   }, [collapsed, model.rows]);
 
   const cloudVisible = useMemo(() => (
-    new Set(projectTaskRows(model.rows, cloudSelection).map((row) => row.uuid))
-  ), [cloudSelection, model.rows]);
+    new Set(projectTaskRows(model.rows, effectiveCloudSelection).map((row) => row.uuid))
+  ), [effectiveCloudSelection, model.rows]);
 
   const statusVisible = useMemo(() => {
     const visible = new Set(model.rows.filter((row) => statuses.has(row.status)).map((row) => row.uuid));
@@ -577,12 +617,18 @@ export function TaskTracker({
   const detailTask = detailTaskUuid
     ? model.rows.find((row) => row.uuid === detailTaskUuid) ?? null
     : null;
-  const range = Math.max(1, model.end - model.start);
+  const viewStart = interval === "all"
+    ? model.start
+    : Math.max(model.start, model.end - INTERVAL_DURATIONS[interval]);
+  const viewEnd = model.end;
+  const range = Math.max(1, viewEnd - viewStart);
   const dayCount = Math.max(1, Math.round(range / 86_400_000));
   const effectiveDayWidth = Math.max(timelineDayWidth, 840 / dayCount);
   const timelineWidth = dayCount * effectiveDayWidth;
-  const days = Array.from({ length: dayCount }, (_, index) => model.start + index * 86_400_000);
-  const position = (value: number) => `${((value - model.start) / range) * 100}%`;
+  const days = Array.from({ length: dayCount }, (_, index) => viewStart + index * 86_400_000);
+  const positionNumber = (value: number) => clamp((value - viewStart) / range, 0, 1) * 100;
+  const position = (value: number) => `${positionNumber(value)}%`;
+  const spanWidth = (start: number, end: number) => `${Math.max(0, positionNumber(end) - positionNumber(start))}%`;
   const rootStyle = {
     "--task-column-width": `${taskWidth}px`,
     "--status-column-width": "68px",
@@ -609,7 +655,7 @@ export function TaskTracker({
     if (!line) return;
     const updateCurrentTime = () => {
       const now = Date.now();
-      const isVisible = now >= model.start && now <= model.end;
+      const isVisible = now >= viewStart && now <= viewEnd;
       line.hidden = !isVisible;
       if (isVisible) line.style.left = position(now);
       const timeline = timelineScroll.current;
@@ -621,7 +667,7 @@ export function TaskTracker({
     updateCurrentTime();
     const interval = window.setInterval(updateCurrentTime, 60_000);
     return () => window.clearInterval(interval);
-  }, [model.end, model.start, range]);
+  }, [range, viewEnd, viewStart]);
 
   useLayoutEffect(() => {
     const timeline = timelineScroll.current;
@@ -640,7 +686,7 @@ export function TaskTracker({
   }, [taskWidth, timelineWidth]);
 
   useEffect(() => {
-    if (!detailTaskUuid) return;
+    if (!detailTask) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     detailCloseButton.current?.focus();
@@ -652,7 +698,7 @@ export function TaskTracker({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [detailTaskUuid]);
+  }, [detailTask]);
 
   useLayoutEffect(() => {
     const container = cloudElement.current;
@@ -692,31 +738,31 @@ export function TaskTracker({
   }
 
   function toggleStatus(status: TaskStatus) {
-    setStatuses((current) => {
-      const next = new Set(current);
-      if (next.has(status)) next.delete(status);
-      else next.add(status);
-      return next;
-    });
+    const next = new Set(statuses);
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    if (onVisibleStatusesChange) onVisibleStatusesChange(TASK_STATUSES.filter((item) => next.has(item)));
+    else setLocalStatuses(next);
   }
 
   function toggleCloudTask(uuid: string) {
-    setCloudSelection((current) => {
-      const next = new Set(current);
-      if (next.has(uuid)) next.delete(uuid);
-      else next.add(uuid);
-      return next;
-    });
+    const next = new Set(cloudSelection);
+    if (next.has(uuid)) next.delete(uuid);
+    else next.add(uuid);
+    if (onSelectedTaskUuidsChange) onSelectedTaskUuidsChange([...next]);
+    else setLocalCloudSelection(next);
   }
 
   function openTaskDetails(uuid: string, trigger: HTMLElement) {
     detailTrigger.current = trigger;
     hideFloatingTooltip();
-    setDetailTaskUuid(uuid);
+    if (onDetailTaskUuidChange) onDetailTaskUuidChange(uuid);
+    else setLocalDetailTaskUuid(uuid);
   }
 
   function closeTaskDetails() {
-    setDetailTaskUuid(null);
+    if (onDetailTaskUuidChange) onDetailTaskUuidChange(null);
+    else setLocalDetailTaskUuid(null);
     window.requestAnimationFrame(() => detailTrigger.current?.focus());
   }
 
@@ -783,9 +829,9 @@ export function TaskTracker({
                 <button
                   type="button"
                   key={row.uuid}
-                  className={`status-text-${row.status}${cloudSelection.has(row.uuid) ? " is-selected" : ""}`}
+                  className={`status-text-${row.status}${effectiveCloudSelection.has(row.uuid) ? " is-selected" : ""}`}
                   aria-label={`${row.taskId} ${row.title}`}
-                  aria-pressed={cloudSelection.has(row.uuid)}
+                  aria-pressed={effectiveCloudSelection.has(row.uuid)}
                   data-task-uuid={row.uuid}
                   data-cloud-x={placement ? Math.round(placement.x) : undefined}
                   data-cloud-y={placement ? Math.round(placement.y) : undefined}
@@ -816,6 +862,18 @@ export function TaskTracker({
       </section>
 
       <div className="dp-tracker-toolbar" aria-label="Task status filters">
+        <label className="dp-tracker-interval">
+          <span>Timeline interval</span>
+          <select
+            value={interval}
+            onChange={(event) => onIntervalChange?.(event.currentTarget.value as TaskTrackerInterval)}
+          >
+            <option value="all">All time</option>
+            <option value="24h">Last 24 hours</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+          </select>
+        </label>
         <strong>Status</strong>
         {TASK_STATUSES.map((status) => (
           <button
@@ -832,7 +890,10 @@ export function TaskTracker({
           className="dp-clear-selection"
           type="button"
           disabled={cloudSelection.size === 0}
-          onClick={() => setCloudSelection(new Set())}
+          onClick={() => {
+            if (onSelectedTaskUuidsChange) onSelectedTaskUuidsChange([]);
+            else setLocalCloudSelection(new Set());
+          }}
         >
           Clear selection
         </button>
@@ -854,7 +915,7 @@ export function TaskTracker({
           <div className="dp-tree-pane" data-testid="tree-pane" data-sticky="left">
             {rows.map((row, visibleIndex) => (
               <div
-                className={`dp-tree-row${cloudSelection.has(row.uuid) ? " is-cloud-selected" : ""}`}
+                className={`dp-tree-row${effectiveCloudSelection.has(row.uuid) ? " is-cloud-selected" : ""}`}
                 data-testid="tree-row"
                 data-task-id={row.taskId}
                 data-task-uuid={row.uuid}
@@ -868,7 +929,7 @@ export function TaskTracker({
                   hideFloatingTooltip();
                 }}
                 data-row-index={visibleIndex}
-                aria-current={cloudSelection.has(row.uuid) ? "true" : undefined}
+                aria-current={effectiveCloudSelection.has(row.uuid) ? "true" : undefined}
                 key={row.uuid}
               >
                 <div className="dp-task-cell" style={{ paddingLeft: 12 + row.depth * 22 }}>
@@ -892,7 +953,7 @@ export function TaskTracker({
                     type="button"
                     className="dp-task-id"
                     aria-label={`Select ${row.taskId} ${row.title}`}
-                    aria-pressed={cloudSelection.has(row.uuid)}
+                    aria-pressed={effectiveCloudSelection.has(row.uuid)}
                     onClick={() => toggleCloudTask(row.uuid)}
                   >
                     {row.taskId}
@@ -937,12 +998,12 @@ export function TaskTracker({
               <div className="dp-timeline-rows" data-testid="timeline-rows">
                 {rows.map((row, visibleIndex) => (
                   <div
-                    className={`dp-timeline-row${cloudSelection.has(row.uuid) ? " is-cloud-selected" : ""}`}
+                    className={`dp-timeline-row${effectiveCloudSelection.has(row.uuid) ? " is-cloud-selected" : ""}`}
                     data-testid="timeline-row"
                     data-task-id={row.taskId}
                     data-task-uuid={row.uuid}
                     data-row-index={visibleIndex}
-                    aria-current={cloudSelection.has(row.uuid) ? "true" : undefined}
+                    aria-current={effectiveCloudSelection.has(row.uuid) ? "true" : undefined}
                     key={row.uuid}
                     onPointerEnter={() => setTaskHover(row.uuid, true)}
                     onPointerLeave={() => setTaskHover(row.uuid, false)}
@@ -963,7 +1024,7 @@ export function TaskTracker({
                           setTaskHover(row.uuid, false);
                           hideFloatingTooltip();
                         }}
-                        style={{ left: position(row.timeline.start), width: `${((row.timeline.end - row.timeline.start) / range) * 100}%` }}
+                        style={{ left: position(row.timeline.start), width: spanWidth(row.timeline.start, row.timeline.end) }}
                       />
                     ) : null}
                     {row.timeline.segments.map((segment) => (
@@ -982,7 +1043,7 @@ export function TaskTracker({
                           hideFloatingTooltip();
                         }}
                         key={`${segment.start}-${segment.status}`}
-                        style={{ left: position(segment.start), width: `${((segment.end - segment.start) / range) * 100}%` }}
+                        style={{ left: position(segment.start), width: spanWidth(segment.start, segment.end) }}
                       />
                     ))}
                     {row.events.map((event) => (

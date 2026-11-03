@@ -70,10 +70,125 @@ def validate_route_tree(routes, interface_ids, resource_id):
 
     route_ids = set()
 
-    def visit(node):
+    def search_scalar_accepts(declaration, value):
+        kind = declaration.get("type") if isinstance(declaration, dict) else None
+        if kind == "string":
+            return isinstance(value, str) and (value != "" or declaration.get("allowEmpty") is not False)
+        if kind == "enum":
+            return isinstance(value, str) and value in declaration.get("values", [])
+        if kind == "boolean":
+            return isinstance(value, bool)
+        if kind not in {"integer", "number"} or isinstance(value, bool):
+            return False
+        if not isinstance(value, (int, float)) or (kind == "integer" and not isinstance(value, int)):
+            return False
+        return (
+            (declaration.get("minimum") is None or value >= declaration["minimum"])
+            and (declaration.get("maximum") is None or value <= declaration["maximum"])
+        )
+
+    def validate_search_parameter(name, declaration, *, allow_default=True):
+        if not isinstance(declaration, dict):
+            raise ValueError(
+                f"Resource {resource_id} search parameter {name} must be an object"
+            )
+        kind = declaration.get("type")
+        allowed = {
+            "string": {"type", "allowEmpty", "default"},
+            "enum": {"type", "values", "default"},
+            "integer": {"type", "minimum", "maximum", "default"},
+            "number": {"type", "minimum", "maximum", "default"},
+            "boolean": {"type", "default"},
+        }.get(kind)
+        if allowed is None:
+            raise ValueError(
+                f"Resource {resource_id} search parameter {name} has unsupported type {kind!r}"
+            )
+        if not allow_default:
+            allowed -= {"default"}
+        unknown = set(declaration) - allowed
+        if unknown:
+            raise ValueError(
+                f"Resource {resource_id} search parameter {name} has unknown fields: "
+                f"{', '.join(sorted(unknown))}"
+            )
+        default = declaration.get("default")
+        if kind == "string":
+            if "allowEmpty" in declaration and not isinstance(declaration["allowEmpty"], bool):
+                raise ValueError(f"Resource {resource_id} search parameter {name} allowEmpty must be boolean")
+            if default is not None and not isinstance(default, str):
+                raise ValueError(f"Resource {resource_id} search parameter {name} default must be a string")
+            if default == "" and declaration.get("allowEmpty") is False:
+                raise ValueError(f"Resource {resource_id} search parameter {name} default cannot be empty")
+        elif kind == "enum":
+            values = declaration.get("values")
+            if not isinstance(values, list) or not values or not all(isinstance(item, str) for item in values):
+                raise ValueError(f"Resource {resource_id} search parameter {name} values must be strings")
+            if len(set(values)) != len(values):
+                raise ValueError(f"Resource {resource_id} search parameter {name} values must be unique")
+            if default is not None and default not in values:
+                raise ValueError(f"Resource {resource_id} search parameter {name} default must be one of values")
+        elif kind in {"integer", "number"}:
+            numeric = lambda item: isinstance(item, (int, float)) and not isinstance(item, bool)
+            minimum = declaration.get("minimum")
+            maximum = declaration.get("maximum")
+            if any(value is not None and not numeric(value) for value in (minimum, maximum)):
+                raise ValueError(f"Resource {resource_id} search parameter {name} bounds must be numeric")
+            if default is not None and (
+                not numeric(default) or (kind == "integer" and not isinstance(default, int))
+            ):
+                raise ValueError(f"Resource {resource_id} search parameter {name} has an invalid default")
+            if minimum is not None and maximum is not None and minimum > maximum:
+                raise ValueError(f"Resource {resource_id} search parameter {name} minimum exceeds maximum")
+            if default is not None and (
+                (minimum is not None and default < minimum)
+                or (maximum is not None and default > maximum)
+            ):
+                raise ValueError(f"Resource {resource_id} search parameter {name} default is outside its range")
+        elif kind == "boolean" and default is not None and not isinstance(default, bool):
+            raise ValueError(f"Resource {resource_id} search parameter {name} default must be boolean")
+
+    def validate_search(search, route_id, inherited):
+        effective = set(inherited)
+        if search is None:
+            return effective
+        if not isinstance(search, dict):
+            raise ValueError(f"Resource {resource_id} route {route_id} search must be an object")
+        for name, declaration in search.items():
+            if not isinstance(name, str) or not ROUTE_IDENTIFIER.fullmatch(name):
+                raise ValueError(f"Resource {resource_id} has invalid search parameter {name!r}")
+            if name in effective:
+                raise ValueError(
+                    f"Resource {resource_id} route {route_id} redeclares search parameter {name}"
+                )
+            effective.add(name)
+            if isinstance(declaration, dict) and declaration.get("type") == "array":
+                unknown = set(declaration) - {"type", "items", "default"}
+                if unknown:
+                    raise ValueError(
+                        f"Resource {resource_id} search parameter {name} has unknown fields: "
+                        f"{', '.join(sorted(unknown))}"
+                    )
+                validate_search_parameter(name, declaration.get("items"), allow_default=False)
+                if "default" in declaration:
+                    if not isinstance(declaration["default"], list):
+                        raise ValueError(f"Resource {resource_id} search parameter {name} default must be an array")
+                    if any(
+                        not search_scalar_accepts(declaration.get("items"), item)
+                        for item in declaration["default"]
+                    ):
+                        raise ValueError(
+                            f"Resource {resource_id} search parameter {name} array default contains an invalid item"
+                        )
+            else:
+                validate_search_parameter(name, declaration)
+        return effective
+
+    def visit(node, inherited_search=None):
+        inherited_search = inherited_search or set()
         if not isinstance(node, dict):
             raise ValueError(f"Resource {resource_id} route node must be an object")
-        unknown = set(node) - {"id", "path", "index", "interface", "children"}
+        unknown = set(node) - {"id", "path", "index", "interface", "search", "children"}
         if unknown:
             raise ValueError(
                 f"Resource {resource_id} route has unknown fields: {', '.join(sorted(unknown))}"
@@ -84,6 +199,7 @@ def validate_route_tree(routes, interface_ids, resource_id):
         if route_id in route_ids:
             raise ValueError(f"Resource {resource_id} has duplicate route id: {route_id}")
         route_ids.add(route_id)
+        effective_search = validate_search(node.get("search"), route_id, inherited_search)
 
         path = node.get("path")
         if path is not None and (not isinstance(path, str) or not ROUTE_PATH.fullmatch(path)):
@@ -125,7 +241,7 @@ def validate_route_tree(routes, interface_ids, resource_id):
                         f"{child.get('id')} have a colliding sibling path"
                     )
                 sibling_paths[normalized] = child.get("id")
-            visit(child)
+            visit(child, effective_search)
 
     visit(routes["root"])
     return routes
@@ -534,6 +650,27 @@ def compile_project(project_directory: Path, output_directory: Path):
             raise ValueError(f"Duplicate resource id: {resource_id}")
         prefixes[resource_id] = prefix
         contributions.append(contribution)
+    public_search = {}
+    for contribution in contributions:
+        frontend = contribution.get("frontend")
+        routes = frontend.get("routes") if isinstance(frontend, dict) else None
+        if not isinstance(routes, dict):
+            continue
+        resource_id = frontend["id"]
+        pending = [routes["root"]]
+        while pending:
+            node = pending.pop()
+            for name, declaration in (node.get("search") or {}).items():
+                canonical = json.dumps(declaration, sort_keys=True, separators=(",", ":"))
+                previous = public_search.get(name)
+                if previous is not None and previous[1] != canonical:
+                    resources = sorted([previous[0], resource_id])
+                    raise ValueError(
+                        f"Incompatible public search parameter {name!r} between resources "
+                        f"{resources[0]} and {resources[1]}"
+                    )
+                public_search[name] = (resource_id, canonical)
+            pending.extend(node.get("children") or [])
     if default_resource not in prefixes:
         raise ValueError(
             f"Project defaultResource references unknown resource: {default_resource}"

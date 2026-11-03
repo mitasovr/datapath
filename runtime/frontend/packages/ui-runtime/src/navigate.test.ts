@@ -26,11 +26,18 @@ const routes: RouteTree = {
 function routerSpy() {
   const navigate = vi.fn<RouterAdapter["navigate"]>();
   const router: RouterAdapter = {
-    getPathname: () => "/",
+    getLocation: () => ({ pathname: "/", search: "", hash: "" }),
     subscribe: () => () => undefined,
+    notifyLocationChange: vi.fn(),
     navigate,
   };
   return { navigate, router };
+}
+
+function routerSpyAt(search: string, hash = "") {
+  const result = routerSpy();
+  result.router.getLocation = () => ({ pathname: "/", search, hash });
+  return result;
 }
 
 describe("createNavigateActionHandler", () => {
@@ -105,7 +112,7 @@ describe("createNavigateActionHandler", () => {
   });
 
   test("navigates to another project resource without exposing its prefix", async () => {
-    const { router } = routerSpy();
+    const { router } = routerSpyAt("?foreign=one&foreign=two&interval=1h", "#summary");
     const navigateResource = vi.fn();
     const dashboard = {
       id: "dashboard", interface: {}, interfaces: {}, queries: {}, visualizations: {}, routes,
@@ -128,7 +135,7 @@ describe("createNavigateActionHandler", () => {
 
     expect(navigateResource).toHaveBeenCalledWith(
       "todos",
-      "/todos/task%201",
+      "/todos/task%201?foreign=one&foreign=two&interval=1h#summary",
       "push",
     );
 
@@ -150,6 +157,11 @@ describe("createBrowserRouterAdapter navigation", () => {
     router.navigate("/todos/1?view=full", "push");
     expect(window.location.pathname).toBe("/todos/1");
     expect(window.location.search).toBe("?view=full");
+    expect(router.getLocation()).toEqual({
+      pathname: "/todos/1",
+      search: "?view=full",
+      hash: "",
+    });
     expect(listener).toHaveBeenCalledOnce();
 
     router.navigate("/todos/2", "replace");

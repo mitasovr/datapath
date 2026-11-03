@@ -175,6 +175,161 @@ replaces the nested interface without remounting an unchanged parent layout.
 Unknown paths render a controlled not-found state. Resource selection may still
 use the `resource` query parameter; page selection does not.
 
+Route nodes may also declare typed page state stored in URL query parameters:
+
+```json
+{
+  "id": "analytics",
+  "path": "analytics",
+  "interface": "analytics",
+  "search": {
+    "interval": {
+      "type": "enum",
+      "values": ["1h", "24h", "7d"],
+      "default": "24h"
+    },
+    "tag": {
+      "type": "array",
+      "items": {"type": "string", "allowEmpty": false},
+      "default": []
+    }
+  }
+}
+```
+
+Supported scalar types are `string`, `enum`, `integer`, `number`, and
+`boolean`. Arrays use repeated query keys, for example
+`?tag=backend&tag=urgent`. Declarations are inherited along the active route
+chain; a descendant cannot redeclare a name owned by an ancestor. Resources
+that use the same public query key must declare compatible URL contracts so
+that cross-resource navigation cannot reinterpret a preserved value.
+
+### URL codec rules
+
+Scalar parameters accept exactly one query value. A duplicate scalar key makes
+the complete parameter invalid. Array parameters consume repeated keys in URL
+order; if any item is invalid, the complete array is invalid. An invalid or
+missing parameter resolves to its declared `default`, or remains absent when no
+default exists. Parsing never rewrites browser history.
+
+Strings preserve their decoded value, except that an empty value is invalid
+when `allowEmpty` is `false`. Enum matching is exact and case-sensitive.
+Booleans accept only `true` and `false`. Integers and numbers use plain decimal
+grammar: an optional `+` or `-`, decimal digits, and an optional fractional part
+with digits after the dot; a leading dot is also accepted. Whitespace,
+exponents, hexadecimal notation, `NaN`, and infinities are invalid. Integer
+parameters additionally reject fractional values. Minimum and maximum bounds
+are inclusive.
+
+Writing uses the canonical scalar representation produced from the typed
+value: booleans become `true` or `false`, and JavaScript numbers use their
+normalized decimal string. Explicit values are serialized even when equal to a
+declared default. A key is omitted only when it is absent, `undefined`, or
+explicitly removed by an action. Parsing an alternative accepted decimal such
+as `+1` does not itself canonicalize the address; the next write of that typed
+value emits `1`. Known keys are written once for scalars or as repeated keys for
+arrays. Unknown keys, including repeated unknown keys, retain their existing
+values and order.
+
+### External location producers
+
+`RouterAdapter` is the public notification boundary for URL state. Browser
+`popstate` and `hashchange` are subscribed automatically. Code that changes
+history outside the adapter must publish the change explicitly because
+`history.pushState` and `history.replaceState` do not emit `popstate`:
+
+```ts
+window.history.replaceState(null, "", nextUrl);
+router.notifyLocationChange();
+```
+
+`notifyLocationChange()` emits the same adapter notification used by
+`navigate()`, so every subscriber reads a fresh `RouterLocation` snapshot
+through `getLocation()`. External code must not synthesize `popstate`.
+
+Declarative components change page parameters through `updateSearch`:
+
+```json
+{
+  "type": "updateSearch",
+  "set": {"interval": "24h", "tag": ["backend", "urgent"]},
+  "remove": ["obsolete"],
+  "history": "push"
+}
+```
+
+The action updates the current URL atomically. Keys not mentioned by the action,
+including unknown repeated keys, are preserved. `push` creates a browser-history
+step; `replace` updates the current step. Route navigation follows the same
+preservation rule and overlays its explicitly supplied search values.
+
+`PageFilter` provides controlled text, select, multi-select, boolean, and date
+inputs for declared parameters. Its canonical value always comes from the
+typed `search` context; a user interaction dispatches `updateSearch` and the
+control changes only when the router publishes the resulting location.
+
+```json
+{
+  "type": "PageFilter",
+  "props": {
+    "control": "select",
+    "parameter": "interval",
+    "label": "Interval",
+    "options": [
+      {"value": "1h", "label": "Last hour"},
+      {"value": "24h", "label": "Last day"}
+    ],
+    "history": "push",
+    "clearable": true
+  },
+  "children": []
+}
+```
+
+`multi-select` writes arrays as repeated query keys. Static option values may
+be strings, numbers, or booleans and retain that type when dispatched.
+`PageDateRangeFilter` binds its two native date inputs to separate string
+parameters through `startParameter` and `endParameter`. Both components support
+labels, disabled state, explicit `push` or `replace`, and removal through clear.
+Text filters default to `replace`; discrete choices and dates default to
+`push`. Temporary browser interaction state is local, but selected values are
+never duplicated in component state.
+
+For a finite list supplied by GraphQL, `select` and `multi-select` accept
+`optionSource` instead of `options`:
+
+```json
+{
+  "type": "PageFilter",
+  "props": {
+    "control": "multi-select",
+    "parameter": "tag",
+    "label": "Tags",
+    "optionSource": {
+      "source": "graphql",
+      "queryId": "tags",
+      "endpoint": "/graphql",
+      "parameterBindings": {"category": "category"},
+      "resultPath": ["data", "tags"],
+      "valueField": "id",
+      "labelField": "name",
+      "descriptionField": "description",
+      "countField": "count"
+    }
+  },
+  "children": []
+}
+```
+
+The runtime loads the complete option list eagerly and reloads it only when a
+resolved GraphQL variable changes. `valueField` and `labelField` are required;
+`descriptionField` becomes the native option tooltip and `countField` is shown
+after the label. Loading, empty data, GraphQL failures, and malformed rows are
+rendered explicitly. A selected URL value that is absent from the response is
+kept as an `unavailable` option instead of being removed from the URL. This is
+important for shared links, browser history, and dependent filters: the URL
+remains the only source of truth even while the available option set changes.
+
 Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
 ## Source and derived files
@@ -338,11 +493,28 @@ A visualization is a platform wrapper around a particular renderer. It connects 
     "source": "graphql",
     "queryId": "article_count",
     "endpoint": "/graphql",
+    "parameterBindings": {
+      "interval": "interval",
+      "tags": "tags"
+    },
     "resultPath": ["data", "news__feed__articles_by_day"]
   },
   "spec": {"$file": "articles-by-day.vl.json"}
 }
 ```
+
+`parameterBindings` связывает имя GraphQL variable (слева) с объявленным
+параметром страницы (справа). Runtime передаёт типизированное значение без
+повторного строкового кодирования: number и boolean остаются скалярами, а
+повторяющийся query-параметр остаётся массивом. Один GraphQL variable нельзя
+одновременно задавать через `variables` и `parameterBindings`; неизвестный
+параметр страницы также считается ошибкой декларации.
+
+Идентичность запроса определяется итоговыми GraphQL variables. Поэтому
+изменение связанного параметра повторно загружает соответствующий `Query`,
+`DataTable` или visualization, а изменение несвязанного параметра не вызывает
+лишний запрос. При быстрой последовательности изменений предыдущий запрос
+отменяется, и его запоздавший ответ не может заменить более новое состояние.
 
 Vega-Lite is the first visualization adapter, but the model must not assume it will remain the only one.
 

@@ -73,8 +73,10 @@ function buildNavigateUrl(
   routeId: string,
   params: Record<string, unknown>,
   search: Record<string, unknown>,
-  hash = "",
+  hash: string | undefined,
   scope?: NavigationScope,
+  baseSearch = new URLSearchParams(),
+  baseHash = "",
 ): string {
   const targetResourceId = scope?.resource.id;
   const targetRouteId = routeId;
@@ -132,18 +134,21 @@ function buildNavigateUrl(
     );
   }
 
-  const query = new URLSearchParams();
+  const query = new URLSearchParams(baseSearch);
   for (const key of Object.keys(search).sort()) {
+    query.delete(key);
     query.set(key, searchValue(search[key]));
   }
   const serializedSearch = query.toString();
-  const suffix = hash ? `#${encodeURIComponent(hash)}` : "";
+  const suffix = hash === undefined
+    ? baseHash
+    : (hash ? `#${encodeURIComponent(hash)}` : "");
   return `${serializedSearch ? `${pathname}?${serializedSearch}` : pathname}${suffix}`;
 }
 
 interface NavigateTarget {
   history: "push" | "replace";
-  hash: string;
+  hash?: string;
   params: Record<string, unknown>;
   resource?: string;
   route?: string;
@@ -168,14 +173,14 @@ function readNavigateAction(action: MaterializedAction): NavigateTarget {
   const params = action.to.params ?? {};
   const search = action.to.search ?? {};
   const historyValue = action.to.history ?? "push";
-  const hash = action.to.hash ?? "";
+  const hash = action.to.hash;
   if (!isRecord(params) || !isRecord(search)) {
     throw new NavigationError("Navigate action params and search must be objects");
   }
   if (historyValue !== "push" && historyValue !== "replace") {
     throw new NavigationError("Navigate action history must be push or replace");
   }
-  if (typeof hash !== "string") {
+  if (hash !== undefined && typeof hash !== "string") {
     throw new NavigationError("Navigate action hash must be a string");
   }
   return { hash, history: historyValue, params, resource, route, search };
@@ -199,6 +204,8 @@ export function createNavigateActionHandler(
   return async (action) => {
     if (!tree) throw new NavigationError("Current resource does not declare a route tree");
     const target = readNavigateAction(action);
+    const location = router.getLocation();
+    const baseSearch = new URLSearchParams(location.search);
     if (target.resource !== undefined) {
       const targetResource = scope?.resources[target.resource];
       if (!targetResource) {
@@ -214,6 +221,9 @@ export function createNavigateActionHandler(
           target.params,
           target.search,
           target.hash,
+          undefined,
+          baseSearch,
+          location.hash,
         )
         : buildNavigateUrl(
           targetResource.routes ?? { version: 1, root: { id: "root" } },
@@ -221,6 +231,9 @@ export function createNavigateActionHandler(
           target.params,
           target.search,
           target.hash,
+          undefined,
+          baseSearch,
+          location.hash,
         );
       scope.navigateResource(target.resource, url, target.history);
       return;
@@ -235,6 +248,8 @@ export function createNavigateActionHandler(
       target.search,
       target.hash,
       scope,
+      baseSearch,
+      location.hash,
     );
     router.navigate(url, target.history);
   };

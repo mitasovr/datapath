@@ -277,6 +277,24 @@ button.dp-navigation-item:hover {
   font-size: 13px;
 }
 
+.dp-tracker-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #172554;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dp-tracker-interval select {
+  padding: 7px 28px 7px 9px;
+  color: #334155;
+  background: #fff;
+  border: 1px solid #d8e0eb;
+  border-radius: 6px;
+  font: inherit;
+}
+
 .dp-tracker-toolbar button {
   display: inline-flex;
   align-items: center;
@@ -839,7 +857,8 @@ button.dp-navigation-item:hover {
   font-weight: 600;
 }
 
-.dp-field input {
+.dp-field input,
+.dp-field select {
   width: 100%;
   padding: 10px 12px;
   color: #101828;
@@ -849,9 +868,50 @@ button.dp-navigation-item:hover {
   font: inherit;
 }
 
-.dp-field input:focus {
+.dp-field input:focus,
+.dp-field select:focus {
   border-color: #6366f1;
   outline: 3px solid rgb(99 102 241 / 15%);
+}
+
+.dp-page-filter {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dp-filter-checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #344054;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dp-filter-clear {
+  justify-self: start;
+  padding: 4px 8px;
+  color: #475467;
+  background: transparent;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dp-filter-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.dp-date-range legend {
+  margin-bottom: 8px;
+  color: #344054;
+  font-size: 14px;
+  font-weight: 650;
 }
 
 .dp-submit-button {

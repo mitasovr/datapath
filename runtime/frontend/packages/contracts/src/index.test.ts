@@ -3,6 +3,7 @@ import {
   graphqlDataSourceSchema,
   resourceManifestSchema,
   routeTreeSchema,
+  validateRouteTree,
   visualizationSchema,
 } from "./index.ts";
 
@@ -68,6 +69,68 @@ describe("declaration contracts", () => {
     expect(value.root.children?.[1]?.path).toBe(":todoId");
   });
 
+  test("accepts typed search parameter declarations", () => {
+    const value = routeTreeSchema.parse({
+      version: 1,
+      root: {
+        id: "root",
+        search: {
+          interval: { type: "enum", values: ["1h", "24h"], default: "24h" },
+          archived: { type: "boolean", default: false },
+          limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
+          score: { type: "number", minimum: 0 },
+          query: { type: "string", allowEmpty: false },
+          tag: {
+            type: "array",
+            items: { type: "string", allowEmpty: false },
+            default: [],
+          },
+        },
+      },
+    });
+
+    expect(value.root.search?.interval.default).toBe("24h");
+  });
+
+  test("rejects invalid search defaults and duplicate active-chain names", () => {
+    expect(() => routeTreeSchema.parse({
+      version: 1,
+      root: {
+        id: "root",
+        search: { interval: { type: "enum", values: ["1h"], default: "24h" } },
+      },
+    })).toThrow();
+    expect(() => routeTreeSchema.parse({
+      version: 1,
+      root: {
+        id: "root",
+        search: {
+          page: {
+            type: "array",
+            items: { type: "integer", default: 1 },
+            default: ["not-an-integer"],
+          },
+        },
+      },
+    })).toThrow();
+
+    const tree = routeTreeSchema.parse({
+      version: 1,
+      root: {
+        id: "root",
+        search: { interval: { type: "string" } },
+        children: [{
+          id: "dashboard",
+          index: true,
+          search: { interval: { type: "string" } },
+        }],
+      },
+    });
+    expect(validateRouteTree(tree, new Set())).toContain(
+      'route "dashboard" redeclares search parameter "interval" from an ancestor',
+    );
+  });
+
   test("rejects structurally invalid route nodes", () => {
     expect(() => routeTreeSchema.parse({
       version: 1,
@@ -107,6 +170,25 @@ describe("declaration contracts", () => {
         resultPath: ["data", "stories"],
       },
     })).toThrow();
+  });
+
+  test("accepts page-parameter bindings and rejects a variable with two sources", () => {
+    expect(graphqlDataSourceSchema.parse({
+      source: "graphql",
+      queryId: "stories",
+      endpoint: "/graphql",
+      parameterBindings: { interval: "interval", tags: "tags" },
+      resultPath: ["data", "stories"],
+    }).parameterBindings).toEqual({ interval: "interval", tags: "tags" });
+
+    expect(() => graphqlDataSourceSchema.parse({
+      source: "graphql",
+      queryId: "stories",
+      endpoint: "/graphql",
+      variables: { interval: "24h" },
+      parameterBindings: { interval: "interval" },
+      resultPath: ["data", "stories"],
+    })).toThrow(/interval.*variables.*parameterBindings/i);
   });
 
   test("accepts the declarative task tracker renderer", () => {

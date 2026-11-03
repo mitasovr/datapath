@@ -1,3 +1,10 @@
+import {
+  notifyRouterLocationChange,
+  ROUTER_LOCATION_CHANGE_EVENT,
+  type RouterAdapter,
+  type RouterLocation,
+} from "@datapath/ui-runtime";
+
 export interface RuntimeResourceEntry {
   id: string;
   label: string;
@@ -62,4 +69,46 @@ export function projectUrl(
 ): string {
   const url = new URL(internalUrl, "https://datapath.invalid");
   return `${prefixedPath(entry.prefix, url.pathname)}${url.search}${url.hash}`;
+}
+
+export function createProjectRouterAdapter(
+  target: Window,
+  index: RuntimeIndex,
+  currentEntry: RuntimeResourceEntry,
+): RouterAdapter {
+  let currentKey: string | undefined;
+  let currentLocation: RouterLocation | undefined;
+  const getLocation = () => {
+    const pathname = resolveProjectLocation(
+      new URL(target.location.href), index,
+    ).internalPath;
+    const { search, hash } = target.location;
+    const key = `${pathname}\0${search}\0${hash}`;
+    if (key !== currentKey) {
+      currentKey = key;
+      currentLocation = { pathname, search, hash };
+    }
+    return currentLocation!;
+  };
+  return {
+    getLocation,
+    subscribe(listener) {
+      target.addEventListener("popstate", listener);
+      target.addEventListener("hashchange", listener);
+      target.addEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
+      return () => {
+        target.removeEventListener("popstate", listener);
+        target.removeEventListener("hashchange", listener);
+        target.removeEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
+      };
+    },
+    notifyLocationChange() {
+      notifyRouterLocationChange(target);
+    },
+    navigate(internalUrl, history) {
+      const method = history === "replace" ? "replaceState" : "pushState";
+      target.history[method](null, "", projectUrl(currentEntry, internalUrl));
+      notifyRouterLocationChange(target);
+    },
+  };
 }
