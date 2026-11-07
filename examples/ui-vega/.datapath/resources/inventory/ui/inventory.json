@@ -1,0 +1,32 @@
+{
+  "root": "items",
+  "elements": {
+    "items": {
+      "type": "DataTable",
+      "props": {
+        "source": "graphql",
+        "queryId": "inventory_items",
+        "endpoint": "/graphql",
+        "resultPath": [
+          "data",
+          "inventory__stock__inventory_items"
+        ],
+        "columns": [
+          {
+            "field": "sku",
+            "label": "Sku"
+          },
+          {
+            "field": "label",
+            "label": "Label"
+          },
+          {
+            "field": "quantity",
+            "label": "Quantity"
+          }
+        ]
+      },
+      "children": []
+    }
+  }
+}

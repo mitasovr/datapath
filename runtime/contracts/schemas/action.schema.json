@@ -6,95 +6,262 @@
     "referenceExpression": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["$context"],
+      "required": [
+        "$context"
+      ],
       "properties": {
         "$context": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
     "jsonLiteral": {
       "oneOf": [
-        {"type": "null"},
-        {"type": "boolean"},
-        {"type": "number"},
-        {"type": "string"},
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "string"
+        },
         {
           "type": "array",
-          "items": {"$ref": "#/$defs/valueExpression"}
+          "items": {
+            "$ref": "#/$defs/valueExpression"
+          }
         },
         {
           "type": "object",
-          "propertyNames": {"not": {"pattern": "^\\$"}},
-          "additionalProperties": {"$ref": "#/$defs/valueExpression"}
+          "propertyNames": {
+            "not": {
+              "pattern": "^\\$"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueExpression"
+          }
         }
       ]
     },
     "valueExpression": {
       "oneOf": [
-        {"$ref": "#/$defs/referenceExpression"},
-        {"$ref": "#/$defs/jsonLiteral"}
+        {
+          "$ref": "#/$defs/referenceExpression"
+        },
+        {
+          "$ref": "#/$defs/jsonLiteral"
+        },
+        {
+          "$ref": "#/$defs/conditionalExpression"
+        },
+        {
+          "$ref": "#/$defs/equalityExpression"
+        },
+        {
+          "$ref": "#/$defs/objectExpression"
+        }
       ]
     },
     "routeTarget": {
       "type": "object",
       "additionalProperties": false,
       "anyOf": [
-        {"required": ["route"]},
-        {"required": ["resource"]}
+        {
+          "required": [
+            "route"
+          ]
+        },
+        {
+          "required": [
+            "resource"
+          ]
+        }
       ],
       "properties": {
-        "route": {"type": "string", "minLength": 1},
-        "resource": {"type": "string", "minLength": 1},
+        "route": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resource": {
+          "type": "string",
+          "minLength": 1
+        },
         "params": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"$ref": "#/$defs/valueExpression"}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueExpression"
+          }
         },
         "search": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"$ref": "#/$defs/valueExpression"}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueExpression"
+          }
         },
-        "history": {"enum": ["push", "replace"]},
-        "hash": {"$ref": "#/$defs/valueExpression"}
+        "history": {
+          "enum": [
+            "push",
+            "replace"
+          ]
+        },
+        "hash": {
+          "$ref": "#/$defs/valueExpression"
+        }
       }
     },
     "navigateAction": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "to"],
+      "required": [
+        "type",
+        "to"
+      ],
       "properties": {
-        "type": {"const": "navigate"},
-        "to": {"$ref": "#/$defs/routeTarget"}
+        "type": {
+          "const": "navigate"
+        },
+        "to": {
+          "$ref": "#/$defs/routeTarget"
+        }
       }
     },
     "updateSearchAction": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["type"],
+      "required": [
+        "type"
+      ],
       "properties": {
-        "type": {"const": "updateSearch"},
+        "type": {
+          "const": "updateSearch"
+        },
         "set": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"$ref": "#/$defs/valueExpression"}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/valueExpression"
+          }
         },
         "remove": {
           "type": "array",
           "uniqueItems": true,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "history": {"enum": ["push", "replace"]}
+        "history": {
+          "enum": [
+            "push",
+            "replace"
+          ]
+        }
       }
     },
     "action": {
       "oneOf": [
-        {"$ref": "#/$defs/navigateAction"},
-        {"$ref": "#/$defs/updateSearchAction"}
+        {
+          "$ref": "#/$defs/navigateAction"
+        },
+        {
+          "$ref": "#/$defs/updateSearchAction"
+        },
+        {
+          "$ref": "#/$defs/refreshQueriesAction"
+        }
       ]
+    },
+    "conditionalExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$if"
+      ],
+      "properties": {
+        "$if": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "$ref": "#/$defs/valueExpression"
+          }
+        }
+      }
+    },
+    "equalityExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$eq"
+      ],
+      "properties": {
+        "$eq": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/valueExpression"
+          }
+        }
+      }
+    },
+    "objectExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$object"
+      ],
+      "properties": {
+        "$object": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/$defs/valueExpression"
+            }
+          }
+        }
+      }
+    },
+    "refreshQueriesAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "const": "refreshQueries"
+        },
+        "queryIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
     }
   },
   "$ref": "#/$defs/action"

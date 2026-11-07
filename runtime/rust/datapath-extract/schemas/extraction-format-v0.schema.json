@@ -1,0 +1,583 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.datapath.dev/extract/extraction-format-v0.schema.json",
+  "title": "Datapath Extract format",
+  "description": "A deterministic mapping from observable layout elements to typed logical records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "formatVersion", "input", "records", "output"],
+  "properties": {
+    "version": {"const": 0},
+    "id": {"$ref": "#/$defs/identifier"},
+    "formatVersion": {"$ref": "#/$defs/semanticVersion"},
+    "input": {"$ref": "#/$defs/input"},
+    "match": {"$ref": "#/$defs/formatMatch"},
+    "layout": {"$ref": "#/$defs/layout"},
+    "records": {"$ref": "#/$defs/records"},
+    "output": {"$ref": "#/$defs/output"},
+    "validate": {"$ref": "#/$defs/validation"},
+    "accept": {"$ref": "#/$defs/acceptance"}
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][A-Za-z0-9]*(?:-[a-z0-9]+)*$",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "semanticVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "relativePath": {
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "anyOf": [
+          {"pattern": "^(?:/|[A-Za-z]:[\\\\/])"},
+          {"pattern": "(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)"}
+        ]
+      }
+    },
+    "inputKind": {
+      "enum": ["pdf", "image", "html", "xlsx", "csv", "table-ir"]
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepts"],
+      "properties": {
+        "accepts": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/inputKind"},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "providers": {"$ref": "#/$defs/providers"},
+        "fusion": {"$ref": "#/$defs/fusion"}
+      }
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "native": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"enabled": {"type": "boolean"}}
+        },
+        "render": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "dpi": {"type": "integer", "minimum": 72, "maximum": 1200}
+          }
+        },
+        "ocr": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider", "version"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "provider": {"$ref": "#/$defs/identifier"},
+            "version": {"$ref": "#/$defs/nonEmptyString"},
+            "languages": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/nonEmptyString"},
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    },
+    "fusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prefer": {
+          "type": "array",
+          "items": {"enum": ["native", "ocr", "render"]},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "matchBy": {
+          "type": "array",
+          "items": {"enum": ["bbox-overlap", "normalized-text", "baseline"]},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "conflicts": {"enum": ["preserve", "prefer-first", "highest-confidence"]}
+      }
+    },
+    "textMatcher": {
+      "oneOf": [
+        {"$ref": "#/$defs/nonEmptyString"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["anyOf"],
+          "properties": {
+            "anyOf": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/nonEmptyString"},
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        }
+      ]
+    },
+    "weightedTextMatcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text"],
+      "properties": {
+        "text": {"$ref": "#/$defs/textMatcher"},
+        "weight": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "formatMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/weightedTextMatcher"},
+          "minItems": 1
+        },
+        "optional": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/weightedTextMatcher"},
+          "minItems": 1
+        },
+        "prohibited": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/weightedTextMatcher"},
+          "minItems": 1
+        },
+        "minimumScore": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "index"],
+      "properties": {
+        "id": {"$ref": "#/$defs/identifier"},
+        "index": {"type": "integer", "minimum": 0},
+        "header": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {"text": {"$ref": "#/$defs/textMatcher"}}
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["find"],
+      "properties": {
+        "find": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {"text": {"$ref": "#/$defs/textMatcher"}}
+        }
+      }
+    },
+    "regionBoundary": {
+      "oneOf": [
+        {"$ref": "#/$defs/identifier"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["text"],
+          "properties": {"text": {"$ref": "#/$defs/textMatcher"}}
+        }
+      ]
+    },
+    "region": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "below": {"$ref": "#/$defs/regionBoundary"},
+        "above": {"$ref": "#/$defs/regionBoundary"},
+        "leftOf": {"$ref": "#/$defs/regionBoundary"},
+        "rightOf": {"$ref": "#/$defs/regionBoundary"},
+        "until": {"$ref": "#/$defs/regionBoundary"},
+        "coordinateSystem": {"enum": ["page-normalized", "local-normalized"]}
+      },
+      "minProperties": 1
+    },
+    "physicalRows": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "strategy"],
+      "properties": {
+        "source": {"$ref": "#/$defs/identifier"},
+        "strategy": {"enum": ["native-rows", "baseline-clusters", "ruled-grid", "anchor-blocks"]},
+        "tolerance": {
+          "oneOf": [
+            {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            {"$ref": "#/$defs/nonEmptyString"}
+          ]
+        },
+        "maxLineHeight": {
+          "oneOf": [
+            {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            {"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]+)?medianLineHeight$"}
+          ]
+        },
+        "excludeHeader": {"type": "boolean"}
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/column"},
+          "minItems": 1
+        },
+        "anchors": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/anchor"}
+        },
+        "regions": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/region"}
+        },
+        "physicalRows": {"$ref": "#/$defs/physicalRows"}
+      }
+    },
+    "valueMatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "type": {"enum": ["text", "integer", "decimal", "money", "date", "datetime", "boolean"]},
+        "regex": {"$ref": "#/$defs/nonEmptyString"}
+      }
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["item"],
+          "properties": {"item": {"enum": ["primary", "continuation", "all"]}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["column", "matches"],
+          "properties": {
+            "column": {"$ref": "#/$defs/identifier"},
+            "matches": {"$ref": "#/$defs/valueMatch"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["column", "empty"],
+          "properties": {
+            "column": {"$ref": "#/$defs/identifier"},
+            "empty": {"const": true}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["column", "notEmpty"],
+          "properties": {
+            "column": {"$ref": "#/$defs/identifier"},
+            "notEmpty": {"const": true}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["all"],
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/condition"},
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["any"],
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {"$ref": "#/$defs/condition"},
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startWhen", "continueWhile"],
+      "properties": {
+        "ignoreWhen": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/condition"},
+          "minItems": 1
+        },
+        "startWhen": {"$ref": "#/$defs/condition"},
+        "continueWhile": {"$ref": "#/$defs/condition"}
+      }
+    },
+    "classification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["when"],
+      "properties": {"when": {"$ref": "#/$defs/condition"}}
+    },
+    "selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "item": {"enum": ["primary", "continuation", "all"]},
+        "class": {"$ref": "#/$defs/identifier"},
+        "column": {"$ref": "#/$defs/identifier"},
+        "capture": {"$ref": "#/$defs/identifier"}
+      },
+      "allOf": [
+        {
+          "not": {
+            "properties": {
+              "item": true,
+              "class": true
+            },
+            "required": ["item", "class"]
+          }
+        }
+      ]
+    },
+    "simpleParser": {
+      "enum": ["text", "integer", "decimal", "money", "date", "datetime", "boolean"]
+    },
+    "parser": {
+      "oneOf": [
+        {"$ref": "#/$defs/simpleParser"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["money"],
+          "properties": {
+            "money": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "decimalSeparator": {"enum": [".", ","]},
+                "thousandsSeparator": {"enum": [".", ",", " "]},
+                "currencyFrom": {"$ref": "#/$defs/identifier"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["date"],
+          "properties": {
+            "date": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["format", "output"],
+              "properties": {
+                "format": {"const": "DD-MM-YYYY"},
+                "output": {"const": "YYYY-MM-DD"}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["regex"],
+          "properties": {
+            "regex": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pattern"],
+              "properties": {
+                "pattern": {"$ref": "#/$defs/nonEmptyString"},
+                "group": {
+                  "oneOf": [
+                    {"type": "integer", "minimum": 0},
+                    {"$ref": "#/$defs/identifier"}
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["select", "parse"],
+      "properties": {
+        "cardinality": {"enum": ["one", "optional", "many"]},
+        "select": {"$ref": "#/$defs/selection"},
+        "parse": {"$ref": "#/$defs/parser"},
+        "required": {"type": "boolean"}
+      }
+    },
+    "records": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "group", "fields"],
+      "properties": {
+        "source": {"$ref": "#/$defs/identifier"},
+        "group": {"$ref": "#/$defs/group"},
+        "classify": {
+          "type": "object",
+          "additionalProperties": {"$ref": "#/$defs/classification"}
+        },
+        "fields": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/identifier"},
+          "additionalProperties": {"$ref": "#/$defs/field"},
+          "minProperties": 1
+        },
+        "unconsumed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["behavior"],
+          "properties": {
+            "behavior": {"enum": ["error", "warning", "preserve"]},
+            "field": {"$ref": "#/$defs/identifier"}
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {"behavior": {"const": "preserve"}},
+                "required": ["behavior"]
+              },
+              "then": {
+                "properties": {"field": true},
+                "required": ["field"]
+              },
+              "else": {
+                "not": {
+                  "properties": {"field": true},
+                  "required": ["field"]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "schemaReference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "properties": {"file": {"$ref": "#/$defs/relativePath"}}
+        },
+        {
+          "type": "object",
+          "required": ["inline"],
+          "properties": {"inline": {"type": "object"}},
+          "additionalProperties": false
+        }
+      ]
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "schema"],
+      "properties": {
+        "mode": {"const": "records"},
+        "schema": {"$ref": "#/$defs/schemaReference"},
+        "includeEvidence": {"type": "boolean"}
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assert", "code"],
+      "properties": {
+        "assert": {"$ref": "#/$defs/expression"},
+        "code": {"type": "string", "pattern": "^[A-Z][A-Z0-9_]*$"},
+        "severity": {"enum": ["warning", "error"]}
+      }
+    },
+    "operand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field"],
+          "properties": {"field": {"$ref": "#/$defs/identifier"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value"],
+          "properties": {"value": {}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["aggregate"],
+          "properties": {"aggregate": {"const": "count"}}
+        }
+      ]
+    },
+    "expression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "left", "right"],
+      "properties": {
+        "op": {"enum": ["eq", "gt", "gte", "lt", "lte"]},
+        "left": {"$ref": "#/$defs/operand"},
+        "right": {"$ref": "#/$defs/operand"}
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "record": {"type": "array", "items": {"$ref": "#/$defs/assertion"}, "minItems": 1},
+        "dataset": {"type": "array", "items": {"$ref": "#/$defs/assertion"}, "minItems": 1}
+      },
+      "minProperties": 1
+    },
+    "acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rejectOn": {
+          "type": "array",
+          "items": {"enum": ["warning", "error"]},
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "minimumQuality": {"type": "number", "minimum": 0, "maximum": 1},
+        "requireEvidenceForEveryValue": {"type": "boolean"}
+      }
+    }
+  }
+}

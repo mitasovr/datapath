@@ -1,0 +1,99 @@
+{
+  "id": "bank_delimited_transactions",
+  "version": "1",
+  "status": "needs_confirmation",
+  "sourceFormat": {
+    "id": "bank_delimited_transactions",
+    "version": "1.0.0"
+  },
+  "targetContract": {
+    "id": "transactions",
+    "version": "v1"
+  },
+  "view": "bank_delimited_transactions_v1",
+  "confidence": 0.9,
+  "reconciliationAnchor": "transaction_type",
+  "fields": [
+    {
+      "target": "source_unique_key",
+      "sources": [
+        "details"
+      ],
+      "expression": "For icard, take the trimmed first comma-delimited details token when it is an uppercase alphanumeric bank reference in a recognized family",
+      "conversion": "CAPOS/CACNP/CAATM/CARFD/MTIPS/MTIPR/MTBTR/MTSPPS/MTSPUS: 16 characters; MTBTS: 15 characters. Preserve case/content; absent, monetary and unrecognized tokens return null. References are scoped by provider and subject."
+    },
+    {
+      "target": "transaction_type",
+      "sources": [
+        "transactionType"
+      ],
+      "expression": "transactionType",
+      "conversion": "verbatim bank operation type"
+    },
+    {
+      "target": "occurred_at",
+      "sources": [
+        "occurredAt"
+      ],
+      "expression": "Bulgarian local timestamp converted to RFC 3339",
+      "conversion": "Europe/Sofia to RFC 3339, reject ambiguous and nonexistent local times"
+    },
+    {
+      "target": "value",
+      "sources": [
+        "debit",
+        "credit"
+      ],
+      "expression": "CASE WHEN debit IS NOT NULL THEN -debit ELSE credit END",
+      "conversion": "debit negative, credit positive"
+    },
+    {
+      "target": "currency",
+      "sources": [
+        "debitCurrency",
+        "creditCurrency"
+      ],
+      "expression": "COALESCE(debitCurrency, creditCurrency)",
+      "conversion": "already ISO 4217 uppercase"
+    },
+    {
+      "target": "description",
+      "sources": [
+        "description"
+      ],
+      "expression": "description",
+      "conversion": "verbatim source text"
+    },
+    {
+      "target": "details",
+      "sources": [
+        "details"
+      ],
+      "expression": "details",
+      "conversion": "verbatim source text"
+    },
+    {
+      "target": "merchant",
+      "sources": [
+        "transactionType",
+        "description"
+      ],
+      "expression": "For non-transfer operations, remove only a leading *dddd, card mask and the last comma-delimited segment",
+      "conversion": "Preserve the remaining name, location, branch and reference text for user exact/prefix rules in a separate enrichment view. Do not split on repeated spaces."
+    }
+  ],
+  "assumptions": [
+    "The statement timestamps use the Europe/Sofia timezone.",
+    "Debit is an expense and credit is income."
+  ],
+  "diagnostics": [
+    {
+      "code": "SUBJECT_REQUIRED",
+      "message": "Choose the family member who owns this statement before activation."
+    },
+    {
+      "code": "PROVIDER_REQUIRED",
+      "message": "Confirm the bank/provider identity before activation."
+    }
+  ]
+}

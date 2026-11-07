@@ -11,58 +11,115 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "sidebarWidth": {"type": "integer", "minimum": 160, "maximum": 480},
+        "sidebarWidth": {
+          "type": "integer",
+          "minimum": 160,
+          "maximum": 480
+        },
         "columns": {
           "type": "array",
           "prefixItems": [
-            {"$ref": "#/$defs/columnSize"},
-            {"$ref": "#/$defs/columnSize"}
+            {
+              "$ref": "#/$defs/columnSize"
+            },
+            {
+              "$ref": "#/$defs/columnSize"
+            }
           ],
           "minItems": 2,
           "maxItems": 2
         }
       },
       "anyOf": [
-        {"required": ["sidebarWidth"]},
-        {"required": ["columns"]}
+        {
+          "required": [
+            "sidebarWidth"
+          ]
+        },
+        {
+          "required": [
+            "columns"
+          ]
+        }
       ]
     },
     "sidebarProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label"],
-      "properties": {"label": {"type": "string"}}
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      }
     },
     "navigationProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title"],
-      "properties": {"title": {"type": "string"}}
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        }
+      }
     },
     "navigationGroupProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label"],
-      "properties": {"label": {"type": "string"}}
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      }
     },
     "navigationItemProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label"],
+      "required": [
+        "label"
+      ],
       "properties": {
-        "label": {"type": "string"},
-        "active": {"type": "boolean"},
+        "label": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        },
         "action": {
           "$ref": "https://datapath.local/schemas/action.schema.json",
           "x-datapath-action-context": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
-              "route": {"type": "object", "additionalProperties": true},
-              "parameters": {"type": "object", "additionalProperties": true},
-              "search": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true},
-              "resources": {"type": "array", "items": {"type": "object"}}
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             }
           }
         }
@@ -75,33 +132,76 @@
     "cardProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title"],
-      "properties": {"title": {"type": "string"}}
+      "required": [
+        "title"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        }
+      }
     },
     "visualizationProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["visualizationId"],
-      "properties": {"visualizationId": {"type": "string", "minLength": 1}}
+      "required": [
+        "visualizationId"
+      ],
+      "properties": {
+        "visualizationId": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
     "tableColumn": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["field", "label"],
+      "required": [
+        "field",
+        "label"
+      ],
       "properties": {
-        "field": {"type": "string", "minLength": 1},
-        "label": {"type": "string", "minLength": 1},
-        "format": {"enum": ["text", "number", "datetime", "link"]}
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "format": {
+          "enum": [
+            "text",
+            "number",
+            "datetime",
+            "link"
+          ]
+        }
       }
     },
     "dataTableProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "queryId", "endpoint", "resultPath", "columns"],
+      "required": [
+        "source",
+        "queryId",
+        "endpoint",
+        "resultPath",
+        "columns"
+      ],
       "properties": {
-        "source": {"const": "graphql"},
-        "queryId": {"type": "string", "minLength": 1},
-        "endpoint": {"type": "string", "minLength": 1},
+        "source": {
+          "const": "graphql"
+        },
+        "queryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
         "variables": {
           "type": "object",
           "additionalProperties": {
@@ -110,44 +210,94 @@
         },
         "parameterBindings": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"type": "string", "minLength": 1}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "resultPath": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "columns": {
           "type": "array",
           "minItems": 1,
-          "items": {"$ref": "#/$defs/tableColumn"}
+          "items": {
+            "$ref": "#/$defs/tableColumn"
+          }
         },
         "rowAction": {
           "$ref": "https://datapath.local/schemas/action.schema.json",
           "x-datapath-action-context": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["row", "rowIndex"],
+            "required": [
+              "row",
+              "rowIndex"
+            ],
             "properties": {
-              "row": {"type": "object", "additionalProperties": true},
-              "rowIndex": {"type": "integer", "minimum": 0},
-              "route": {"type": "object", "additionalProperties": true},
-              "parameters": {"type": "object", "additionalProperties": true},
-              "search": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true},
-              "resources": {"type": "array", "items": {"type": "object"}}
+              "row": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "rowIndex": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             }
           }
         },
         "rowSelection": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["parameter", "valueField"],
+          "required": [
+            "parameter",
+            "valueField"
+          ],
           "properties": {
-            "parameter": {"type": "string", "minLength": 1},
-            "valueField": {"type": "string", "minLength": 1},
-            "history": {"enum": ["push", "replace"]}
+            "parameter": {
+              "type": "string",
+              "minLength": 1
+            },
+            "valueField": {
+              "type": "string",
+              "minLength": 1
+            },
+            "history": {
+              "enum": [
+                "push",
+                "replace"
+              ]
+            }
           }
         },
         "rowActions": {
@@ -156,23 +306,55 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["label", "action"],
+            "required": [
+              "label",
+              "action"
+            ],
             "properties": {
-              "label": {"type": "string", "minLength": 1},
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
               "action": {
                 "$ref": "https://datapath.local/schemas/action.schema.json",
                 "x-datapath-action-context": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["row", "rowIndex"],
+                  "required": [
+                    "row",
+                    "rowIndex"
+                  ],
                   "properties": {
-                    "row": {"type": "object", "additionalProperties": true},
-                    "rowIndex": {"type": "integer", "minimum": 0},
-                    "route": {"type": "object", "additionalProperties": true},
-                    "parameters": {"type": "object", "additionalProperties": true},
-                    "search": {"type": "object", "additionalProperties": true},
-                    "resource": {"type": "object", "additionalProperties": true},
-                    "resources": {"type": "array", "items": {"type": "object"}}
+                    "row": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "rowIndex": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "route": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "parameters": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "search": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "resource": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
                   }
                 }
               }
@@ -184,11 +366,25 @@
     "todoListProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "queryId", "endpoint", "resultPath", "mutationEndpoint"],
+      "required": [
+        "source",
+        "queryId",
+        "endpoint",
+        "resultPath",
+        "mutationEndpoint"
+      ],
       "properties": {
-        "source": {"const": "graphql"},
-        "queryId": {"type": "string", "minLength": 1},
-        "endpoint": {"type": "string", "minLength": 1},
+        "source": {
+          "const": "graphql"
+        },
+        "queryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
         "variables": {
           "type": "object",
           "additionalProperties": {
@@ -197,24 +393,46 @@
         },
         "parameterBindings": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"type": "string", "minLength": 1}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "resultPath": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "mutationEndpoint": {"type": "string", "minLength": 1}
+        "mutationEndpoint": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "queryProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["queryId", "endpoint", "resultSelector", "as"],
+      "required": [
+        "queryId",
+        "endpoint",
+        "resultSelector",
+        "as"
+      ],
       "properties": {
-        "queryId": {"type": "string", "minLength": 1},
-        "endpoint": {"type": "string", "minLength": 1},
+        "queryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
         "variables": {
           "type": "object",
           "additionalProperties": {
@@ -223,21 +441,34 @@
         },
         "parameterBindings": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"type": "string", "minLength": 1}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "resultSelector": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "as": {"type": "string", "minLength": 1}
+        "as": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "textProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["value"],
+      "required": [
+        "value"
+      ],
       "properties": {
         "value": {
           "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
@@ -247,37 +478,75 @@
     "forEachProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["items", "as"],
+      "required": [
+        "items",
+        "as"
+      ],
       "properties": {
         "items": {
           "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
         },
-        "as": {"type": "string", "minLength": 1},
-        "indexAs": {"type": "string", "minLength": 1},
+        "as": {
+          "type": "string",
+          "minLength": 1
+        },
+        "indexAs": {
+          "type": "string",
+          "minLength": 1
+        },
         "itemKey": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
     "pageFilterOption": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["value", "label"],
+      "required": [
+        "value",
+        "label"
+      ],
       "properties": {
-        "value": {"type": ["string", "number", "boolean"]},
-        "label": {"type": "string"}
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
       }
     },
     "pageFilterOptionSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["source", "queryId", "endpoint", "resultPath", "valueField", "labelField"],
+      "required": [
+        "source",
+        "queryId",
+        "endpoint",
+        "resultPath",
+        "valueField",
+        "labelField"
+      ],
       "properties": {
-        "source": {"const": "graphql"},
-        "queryId": {"type": "string", "minLength": 1},
-        "endpoint": {"type": "string", "minLength": 1},
+        "source": {
+          "const": "graphql"
+        },
+        "queryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
         "variables": {
           "type": "object",
           "additionalProperties": {
@@ -286,77 +555,195 @@
         },
         "parameterBindings": {
           "type": "object",
-          "propertyNames": {"minLength": 1},
-          "additionalProperties": {"type": "string", "minLength": 1}
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "resultPath": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "valueField": {"type": "string", "minLength": 1},
-        "labelField": {"type": "string", "minLength": 1},
-        "descriptionField": {"type": "string", "minLength": 1},
-        "countField": {"type": "string", "minLength": 1}
+        "valueField": {
+          "type": "string",
+          "minLength": 1
+        },
+        "labelField": {
+          "type": "string",
+          "minLength": 1
+        },
+        "descriptionField": {
+          "type": "string",
+          "minLength": 1
+        },
+        "countField": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "pageFilterProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["control", "parameter", "label"],
+      "required": [
+        "control",
+        "parameter",
+        "label"
+      ],
       "properties": {
-        "control": {"enum": ["text", "select", "multi-select", "boolean", "date"]},
-        "parameter": {"type": "string", "minLength": 1},
-        "label": {"type": "string"},
+        "control": {
+          "enum": [
+            "text",
+            "select",
+            "multi-select",
+            "boolean",
+            "date"
+          ]
+        },
+        "parameter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
         "options": {
           "type": "array",
           "minItems": 1,
-          "items": {"$ref": "#/$defs/pageFilterOption"}
+          "items": {
+            "$ref": "#/$defs/pageFilterOption"
+          }
         },
-        "optionSource": {"$ref": "#/$defs/pageFilterOptionSource"},
-        "placeholder": {"type": "string"},
-        "clearable": {"type": "boolean"},
-        "disabled": {"type": "boolean"},
-        "history": {"enum": ["push", "replace"]}
-      },
-      "allOf": [{
-        "if": {"properties": {"control": {"enum": ["select", "multi-select"]}}},
-        "then": {
-          "oneOf": [
-            {"required": ["options"], "not": {"required": ["optionSource"]}},
-            {"required": ["optionSource"], "not": {"required": ["options"]}}
+        "optionSource": {
+          "$ref": "#/$defs/pageFilterOptionSource"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "clearable": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "history": {
+          "enum": [
+            "push",
+            "replace"
           ]
-        },
-        "else": {
-          "not": {
-            "anyOf": [
-              {"required": ["options"]},
-              {"required": ["optionSource"]}
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "enum": [
+                  "select",
+                  "multi-select"
+                ]
+              }
+            }
+          },
+          "then": {
+            "oneOf": [
+              {
+                "required": [
+                  "options"
+                ],
+                "not": {
+                  "required": [
+                    "optionSource"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "optionSource"
+                ],
+                "not": {
+                  "required": [
+                    "options"
+                  ]
+                }
+              }
             ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "options"
+                  ]
+                },
+                {
+                  "required": [
+                    "optionSource"
+                  ]
+                }
+              ]
+            }
           }
         }
-      }]
+      ]
     },
     "pageDateRangeFilterProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label", "startParameter", "endParameter"],
+      "required": [
+        "label",
+        "startParameter",
+        "endParameter"
+      ],
       "properties": {
-        "label": {"type": "string"},
-        "startParameter": {"type": "string", "minLength": 1},
-        "endParameter": {"type": "string", "minLength": 1},
-        "clearable": {"type": "boolean"},
-        "disabled": {"type": "boolean"},
-        "history": {"enum": ["push", "replace"]}
+        "label": {
+          "type": "string"
+        },
+        "startParameter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endParameter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "clearable": {
+          "type": "boolean"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "history": {
+          "enum": [
+            "push",
+            "replace"
+          ]
+        }
       }
     },
     "formProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ariaLabel", "endpoint"],
+      "required": [
+        "ariaLabel",
+        "endpoint"
+      ],
       "properties": {
-        "ariaLabel": {"type": "string"},
-        "endpoint": {"type": "string", "minLength": 1},
+        "ariaLabel": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
         "onSuccess": {
           "$ref": "https://datapath.local/schemas/action.schema.json",
           "x-datapath-action-context": {
@@ -364,12 +751,35 @@
             "additionalProperties": true,
             "properties": {
               "response": {},
-              "route": {"type": "object", "additionalProperties": true},
-              "parameters": {"type": "object", "additionalProperties": true},
-              "search": {"type": "object", "additionalProperties": true},
-              "resource": {"type": "object", "additionalProperties": true},
-              "resources": {"type": "array", "items": {"type": "object"}}
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
             }
+          }
+        },
+        "initialValues": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
           }
         }
       }
@@ -377,12 +787,24 @@
     "textInputProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "label"],
+      "required": [
+        "name",
+        "label"
+      ],
       "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "label": {"type": "string"},
-        "placeholder": {"type": "string"},
-        "required": {"type": "boolean"},
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "placeholder": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
         "defaultValue": {
           "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
         }
@@ -391,21 +813,41 @@
     "fileInputProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "label"],
+      "required": [
+        "name",
+        "label"
+      ],
       "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "label": {"type": "string"},
-        "accept": {"type": "string"},
-        "required": {"type": "boolean"},
-        "multiple": {"type": "boolean"}
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "accept": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "multiple": {
+          "type": "boolean"
+        }
       }
     },
     "hiddenInputProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "value"],
+      "required": [
+        "name",
+        "value"
+      ],
       "properties": {
-        "name": {"type": "string", "minLength": 1},
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
         "value": {
           "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
         }
@@ -414,34 +856,252 @@
     "uuidInputProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "seed"],
+      "required": [
+        "name",
+        "seed"
+      ],
       "properties": {
-        "name": {"type": "string", "minLength": 1},
-        "seed": {"type": "string", "minLength": 1}
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "submitButtonProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label"],
-      "properties": {"label": {"type": "string"}}
+      "required": [
+        "label"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      }
     },
     "todoItemsProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["emptyMessage"],
-      "properties": {"emptyMessage": {"type": "string"}}
+      "required": [
+        "emptyMessage"
+      ],
+      "properties": {
+        "emptyMessage": {
+          "type": "string"
+        }
+      }
     },
     "emptyStateProps": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["message"],
-      "properties": {"message": {"type": "string"}}
+      "required": [
+        "message"
+      ],
+      "properties": {
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "tableProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "tableHeadProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "tableBodyProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "tableRowProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {},
+      "required": []
+    },
+    "tableHeaderProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sort": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        }
+      },
+      "required": []
+    },
+    "tableCellProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "format": {
+          "enum": [
+            "text",
+            "number",
+            "datetime",
+            "link"
+          ]
+        }
+      },
+      "required": []
+    },
+    "actionButtonProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "action"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "form": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "detailsProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ]
+    },
+    "selectInputProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "defaultValue": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "value": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "value",
+              "label"
+            ]
+          }
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "options"
+      ]
+    },
+    "matchPreviewProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        },
+        "matchType": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "pattern": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+          }
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "items",
+        "field",
+        "matchType",
+        "pattern"
+      ]
     }
   },
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "props", "children"],
+  "required": [
+    "type",
+    "props",
+    "children"
+  ],
   "properties": {
     "type": {
       "enum": [
@@ -470,119 +1130,633 @@
         "TodoSummary",
         "TodoItems",
         "EmptyState",
-        "Outlet"
+        "Outlet",
+        "Table",
+        "TableHead",
+        "TableBody",
+        "TableRow",
+        "TableHeader",
+        "TableCell",
+        "ActionButton",
+        "Details",
+        "SelectInput",
+        "MatchPreview",
+        "UploadQueue"
       ]
     },
-    "props": {"type": "object"},
+    "props": {
+      "type": "object"
+    },
     "children": {
       "type": "array",
-      "items": {"type": "string", "minLength": 1}
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     }
   },
   "allOf": [
     {
-      "if": {"properties": {"type": {"const": "TwoColumnLayout"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/twoColumnLayoutProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TwoColumnLayout"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/twoColumnLayoutProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Sidebar"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/sidebarProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Sidebar"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/sidebarProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Navigation"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/navigationProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Navigation"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/navigationProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "NavigationGroup"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/navigationGroupProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "NavigationGroup"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/navigationGroupProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "NavigationItem"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/navigationItemProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "NavigationItem"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/navigationItemProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Main"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Main"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/emptyProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Card"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/cardProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Card"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/cardProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Visualization"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/visualizationProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Visualization"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/visualizationProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "DataTable"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/dataTableProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "DataTable"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/dataTableProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "TodoList"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/todoListProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TodoList"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/todoListProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Query"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/queryProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Query"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/queryProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Text"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/textProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/textProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "ForEach"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/forEachProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ForEach"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/forEachProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "PageFilter"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/pageFilterProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "PageFilter"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/pageFilterProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "PageDateRangeFilter"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/pageDateRangeFilterProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "PageDateRangeFilter"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/pageDateRangeFilterProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Form"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/formProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Form"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/formProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "FieldGroup"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FieldGroup"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/emptyProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "TextInput"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/textInputProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TextInput"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/textInputProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "FileInput"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/fileInputProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "FileInput"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/fileInputProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "HiddenInput"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/hiddenInputProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "HiddenInput"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/hiddenInputProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "UUIDInput"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/uuidInputProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "UUIDInput"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/uuidInputProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "SubmitButton"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/submitButtonProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "SubmitButton"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/submitButtonProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "TodoSummary"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TodoSummary"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/emptyProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "TodoItems"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/todoItemsProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TodoItems"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/todoItemsProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "EmptyState"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/emptyStateProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "EmptyState"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/emptyStateProps"
+          }
+        }
+      }
     },
     {
-      "if": {"properties": {"type": {"const": "Outlet"}}},
-      "then": {"properties": {"props": {"$ref": "#/$defs/emptyProps"}}}
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Outlet"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/emptyProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Table"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableHead"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableHeadProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableBody"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableBodyProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableRow"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableRowProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableHeader"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableHeaderProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableCell"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableCellProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ActionButton"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/actionButtonProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Details"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/detailsProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "SelectInput"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/selectInputProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "MatchPreview"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/matchPreviewProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "UploadQueue"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "resourceId"
+            ],
+            "properties": {
+              "resourceId": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

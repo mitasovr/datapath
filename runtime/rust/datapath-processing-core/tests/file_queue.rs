@@ -3,6 +3,7 @@ use std::path::Path;
 
 use datapath_processing_core::{AdoptRequest, FileQueue, JobState};
 use rusqlite::Connection;
+use serde_json::json;
 use tempfile::TempDir;
 
 fn source(root: &TempDir, name: &str, contents: &[u8]) -> std::path::PathBuf {
@@ -45,6 +46,46 @@ fn atomically_adopts_a_file_and_creates_a_queued_job() {
             .unwrap()
             .count(),
         1
+    );
+}
+
+#[test]
+fn adopts_uploaded_bytes_idempotently_by_content_hash() {
+    let root = TempDir::new().unwrap();
+    let queue = FileQueue::new(root.path().join("store")).unwrap();
+
+    let first = queue
+        .adopt_bytes(
+            "incoming_files",
+            "statement.pdf",
+            "application/pdf",
+            b"pdf",
+            1_000,
+        )
+        .unwrap();
+    let repeated = queue
+        .adopt_bytes(
+            "incoming_files",
+            "renamed.pdf",
+            "application/pdf",
+            b"pdf",
+            1_100,
+        )
+        .unwrap();
+
+    assert_eq!(first.id, repeated.id);
+    assert_eq!(first.sha256, repeated.sha256);
+    assert_eq!(queue.job_count().unwrap(), 1);
+    assert_eq!(
+        std::fs::read(queue.root().join(first.relative_path)).unwrap(),
+        b"pdf"
+    );
+    let analyzed = queue
+        .record_analysis(&first.id, &json!({"resolution": "unknown_format"}), 1_200)
+        .unwrap();
+    assert_eq!(
+        analyzed.analysis,
+        Some(json!({"resolution": "unknown_format"}))
     );
 }
 

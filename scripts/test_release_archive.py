@@ -15,6 +15,8 @@ import sys
 import tarfile
 import tempfile
 from urllib.request import Request, urlopen
+from uuid import uuid4
+from test_docker_acceptance import banking_smoke_test, inventory_smoke_test, require_stopped
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -30,10 +32,10 @@ def cli_version():
     raise RuntimeError("VERSION was not found in runtime/cli/datapath.py")
 
 
-def run(command, *, environment=None, check=True, capture=False):
+def run(command, *, environment=None, check=True, capture=False, cwd=REPOSITORY):
     return subprocess.run(
         command,
-        cwd=REPOSITORY,
+        cwd=cwd,
         env=environment,
         text=True,
         check=check,
@@ -68,14 +70,17 @@ def main():
     archive = temporary / f"datapath-{version_number}.tar.gz"
     install_root = temporary / f"datapath-{version_number}"
     data_home = temporary / "data"
-    project = temporary / "project"
-    namespace = "datapath-release-acceptance"
-    instance = "release"
+    project = temporary / "work/examples/ui-vega"
+    instance = "release-" + uuid4().hex[:12]
+    namespace = "datapath-" + instance
     port = free_port()
-    images = [
-        f"{namespace}/datapath-steampipe:{version_number}",
-        f"{namespace}/datapath-frontend:{version_number}",
-    ]
+    dockerfiles = {
+        "datapath-steampipe": "runtime/data/steampipe/Dockerfile",
+        "datapath-frontend": "runtime/frontend/Dockerfile",
+        "datapath-form-api": "runtime/rust/form-api.Dockerfile",
+        "datapath-sqlite-connector": "runtime/frontend/apps/sqlite-connector/Dockerfile",
+    }
+    images = {f"{namespace}/{name}:{version_number}": path for name, path in dockerfiles.items()}
     environment = os.environ.copy()
     environment.update({
         "DATAPATH_DATA_HOME": str(data_home),
@@ -96,14 +101,8 @@ def main():
             raise RuntimeError("Release installation unexpectedly contains Git metadata")
         shutil.copytree(install_root / "examples/ui-vega", project)
 
-        run([
-            "docker", "build", "-f", "runtime/data/steampipe/Dockerfile",
-            "-t", images[0], ".",
-        ])
-        run([
-            "docker", "build", "-f", "runtime/frontend/Dockerfile",
-            "-t", images[1], ".",
-        ])
+        for image, dockerfile in images.items():
+            run(["docker", "build", "-f", dockerfile, "-t", image, "."], cwd=install_root)
 
         cli = [sys.executable, str(install_root / "runtime/cli/datapath.py")]
         version = run(cli + ["--version"], environment=environment, capture=True).stdout.strip()
@@ -125,10 +124,16 @@ def main():
             "agent", "uninstall", "codex", "--scope", "project",
             "--project", str(agent_project), "--yes",
         ], environment=environment)
+        (data_home / "instances" / instance).mkdir(parents=True)
         run(cli + ["config", "set", "port", str(port), "--instance", instance], environment=environment)
-        run(cli + ["source", "add", str(project), "--instance", instance], environment=environment)
-        run(cli + ["start", "--instance", instance], environment=environment)
+        require_stopped(cli, instance, environment)
+        run(cli + ["start", "--project", str(project), "--instance", instance], environment=environment)
         graphql_smoke_test(port)
+        print("PASS archive-install")
+        inventory_smoke_test(port, project)
+        print("PASS inventory")
+        banking_smoke_test(port)
+        print("PASS banking")
         run(cli + ["status", "--instance", instance], environment=environment)
         print(f"Release archive acceptance passed on port {port}.")
         return 0

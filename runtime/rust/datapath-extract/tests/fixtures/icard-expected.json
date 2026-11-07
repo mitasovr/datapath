@@ -1,0 +1,32 @@
+[
+  {
+    "date": "12.01.2031",
+    "time": "08:15",
+    "orderedVia": "Card",
+    "type": "Purchase",
+    "description": "Synthetic bookstore",
+    "exchangeRate": "1.0000",
+    "debit": "14.50",
+    "credit": "0.00"
+  },
+  {
+    "date": "13.01.2031",
+    "time": "16:40",
+    "orderedVia": "Card",
+    "type": "Purchase",
+    "description": "Synthetic railway kiosk",
+    "exchangeRate": "1.0825",
+    "debit": "23.75",
+    "credit": "0.00"
+  },
+  {
+    "date": "15.01.2031",
+    "time": "11:05",
+    "orderedVia": "Card",
+    "type": "Purchase",
+    "description": "Synthetic museum shop",
+    "exchangeRate": "1.0000",
+    "debit": "8.00",
+    "credit": "0.00"
+  }
+]

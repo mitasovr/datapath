@@ -12,6 +12,26 @@ fn parse_schema(source: &str) -> Value {
     serde_json::from_str(source).expect("valid contract schema JSON")
 }
 
+#[test]
+fn banking_inline_rule_interfaces_validate_against_the_public_ui_contract() {
+    let validator = ui_validator();
+    for source in [
+        include_str!(
+            "../../../../examples/ui-vega/.datapath/resources/banking/ui/transactions.json"
+        ),
+        include_str!(
+            "../../../../examples/ui-vega/.datapath/resources/banking/ui/merchant-rules.json"
+        ),
+    ] {
+        let value: Value = serde_json::from_str(source).unwrap();
+        let errors = validator
+            .iter_errors(&value)
+            .map(|error| error.to_string())
+            .collect::<Vec<_>>();
+        assert!(errors.is_empty(), "{}", errors.join("\n"));
+    }
+}
+
 fn component_validator() -> Validator {
     let action = parse_schema(ACTION_SCHEMA_SOURCE);
     let component = parse_schema(COMPONENT_SCHEMA_SOURCE);
@@ -49,6 +69,25 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
         ("NavigationGroup", json!({"label": "Planning"})),
         ("NavigationItem", json!({"label": "Timeline"})),
         ("Main", json!({})),
+        ("Table", json!({})),
+        ("TableHead", json!({})),
+        ("TableBody", json!({})),
+        ("TableRow", json!({})),
+        ("TableHeader", json!({"sort": "ascending"})),
+        ("TableCell", json!({"value": "example"})),
+        (
+            "ActionButton",
+            json!({"label":"Refresh", "action":{"type":"refreshQueries"}}),
+        ),
+        ("Details", json!({"label":"Edit"})),
+        (
+            "SelectInput",
+            json!({"name":"match_type", "label":"Match", "options":[{"value":"exact","label":"Exact"}]}),
+        ),
+        (
+            "MatchPreview",
+            json!({"items":[],"field":"name","pattern":"A","matchType":"prefix"}),
+        ),
         ("Card", json!({"title": "Tasks"})),
         ("Visualization", json!({"visualizationId": "project_gantt"})),
         (
@@ -175,14 +214,16 @@ fn accepts_actions_only_on_declared_component_props() {
 #[test]
 fn validates_context_expressions_in_graphql_variables() {
     let validator = component_validator();
-    let props = |variables: Value| json!({
-        "source": "graphql",
-        "queryId": "tasks",
-        "endpoint": "/graphql",
-        "variables": variables,
-        "resultPath": ["data", "tasks"],
-        "columns": [{"field": "title", "label": "Title"}]
-    });
+    let props = |variables: Value| {
+        json!({
+            "source": "graphql",
+            "queryId": "tasks",
+            "endpoint": "/graphql",
+            "variables": variables,
+            "resultPath": ["data", "tasks"],
+            "columns": [{"field": "title", "label": "Title"}]
+        })
+    };
 
     assert!(validator.is_valid(&component(
         "DataTable",
@@ -197,13 +238,15 @@ fn validates_context_expressions_in_graphql_variables() {
 #[test]
 fn validates_query_selector_and_context_contract() {
     let validator = component_validator();
-    let props = |selector: Value, variables: Value| json!({
-        "queryId": "todo_by_id",
-        "endpoint": "/graphql",
-        "variables": variables,
-        "resultSelector": selector,
-        "as": "todo"
-    });
+    let props = |selector: Value, variables: Value| {
+        json!({
+            "queryId": "todo_by_id",
+            "endpoint": "/graphql",
+            "variables": variables,
+            "resultSelector": selector,
+            "as": "todo"
+        })
+    };
 
     assert!(validator.is_valid(&component(
         "Query",
@@ -212,10 +255,7 @@ fn validates_query_selector_and_context_contract() {
             json!({"todoId": {"$context": ["parameters", "todoId"]}}),
         ),
     )));
-    assert!(!validator.is_valid(&component(
-        "Query",
-        props(json!([]), json!({})),
-    )));
+    assert!(!validator.is_valid(&component("Query", props(json!([]), json!({})),)));
     assert!(!validator.is_valid(&component(
         "Query",
         props(

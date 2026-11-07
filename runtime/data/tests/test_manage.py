@@ -1,5 +1,7 @@
 from pathlib import Path
 import json
+import sqlite3
+from contextlib import closing
 import sys
 import tempfile
 import unittest
@@ -74,6 +76,47 @@ class PromoteRuntimeTest(unittest.TestCase):
             for name in ("compiled", "connector", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "previous")
             self.assertEqual(active_starts, 2)
+
+
+    def test_banking_candidate_migrates_a_copy_and_failed_promotion_restores_database(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            state = self.create_active_state(root)
+            project = root / "project"
+            project.mkdir()
+            (project / "project.json").write_text("{}")
+            banking = root / "banking"
+            banking.mkdir()
+            database = banking / "banking.sqlite"
+            with closing(sqlite3.connect(database)) as db:
+                db.executescript("CREATE TABLE marker(value); INSERT INTO marker VALUES ('old');")
+
+            def read(path):
+                with closing(sqlite3.connect(path)) as db:
+                    return db.execute("SELECT value FROM marker").fetchone()[0]
+
+            def migrate(path):
+                with closing(sqlite3.connect(path)) as db:
+                    db.executescript("UPDATE marker SET value='new';")
+
+            def start_runtime(_project, target, _instance, **kwargs):
+                if target != state:
+                    self.candidate_side_effect(target)
+                    candidate_db = kwargs["storage_overrides"]["banking"] / database.name
+                    migrate(candidate_db)
+                    self.assertEqual(read(database), "old")
+                elif (state / "compiled/value.txt").read_text() == "candidate":
+                    migrate(database)
+                    raise RuntimeError("candidate failed after migration")
+
+            with patch.object(manage, "resource_data_roots", return_value={"banking": banking}), \
+                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
+                    patch.object(manage, "stop_runtime"), \
+                    patch.object(manage, "available_port", return_value=43281):
+                with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
+                    manage.promote_runtime(project, state, "test")
+
+            self.assertEqual(read(database), "old")
 
 
 class RuntimeConfigurationTest(unittest.TestCase):

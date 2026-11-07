@@ -2,6 +2,8 @@
 
 Status: working document, updated 2026-11-02.
 
+See the [Datapath glossary](22-glossary.md) for shared terminology.
+
 ## Goal
 
 The system consists of two distributed parts:

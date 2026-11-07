@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["occurredAt", "transactionType", "description", "details"],
+    "properties": {
+      "occurredAt": {"type": "string", "pattern": "^[0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}$"},
+      "transactionType": {"type": "string"},
+      "description": {"type": "string"},
+      "details": {"type": "string"},
+      "debit": {"type": "number"},
+      "debitCurrency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+      "credit": {"type": "number"},
+      "creditCurrency": {"type": "string", "pattern": "^[A-Z]{3}$"}
+    },
+    "oneOf": [
+      {"required": ["debit", "debitCurrency"], "not": {"anyOf": [{"required": ["credit"]}, {"required": ["creditCurrency"]}]}},
+      {"required": ["credit", "creditCurrency"], "not": {"anyOf": [{"required": ["debit"]}, {"required": ["debitCurrency"]}]}}
+    ]
+  }
+}

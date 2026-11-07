@@ -6,7 +6,7 @@ COPY runtime/frontend/package.json runtime/frontend/pnpm-lock.yaml runtime/front
 COPY runtime/frontend/apps/web ./apps/web
 COPY runtime/frontend/packages ./packages
 RUN pnpm install --frozen-lockfile
-RUN pnpm build
+RUN pnpm --filter @datapath/web build
 
 FROM nginx:1.28.3-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
 LABEL org.opencontainers.image.licenses="Elastic-2.0"

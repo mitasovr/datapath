@@ -1,0 +1,31 @@
+{
+  "physicalRows": [
+    [
+      "12.01.2031 08:15",
+      "Card",
+      "Purchase",
+      "Synthetic bookstore",
+      "1.0000",
+      "14.50",
+      "0.00"
+    ],
+    [
+      "13.01.2031 16:40",
+      "Card",
+      "Purchase",
+      "Synthetic railway kiosk",
+      "1.0825",
+      "23.75",
+      "0.00"
+    ],
+    [
+      "15.01.2031 11:05",
+      "Card",
+      "Purchase",
+      "Synthetic museum shop",
+      "1.0000",
+      "8.00",
+      "0.00"
+    ]
+  ]
+}

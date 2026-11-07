@@ -60,6 +60,11 @@ services:
       dockerfile: runtime/rust/form-api.Dockerfile
     environment:
       DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
+      EXTRACTION_FORMAT_REGISTRY_PATH: /runtime/extraction-formats.json
+      SOURCE_FORMAT_REGISTRY_PATH: /runtime/source-formats.json
+      CONTRACT_MAPPING_REGISTRY_PATH: /runtime/contract-mappings.json
+      STABLE_CONTRACT_REGISTRY_PATH: /runtime/stable-contracts.json
+      CONTRACT_ASSERTION_REGISTRY_PATH: /runtime/contract-assertions.json
       STORAGE_ROOT: /data
     volumes:
       - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
@@ -78,6 +83,7 @@ services:
       dockerfile: runtime/frontend/apps/sqlite-connector/Dockerfile
     environment:
       DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
+      EXTRACTION_FORMAT_REGISTRY_PATH: /runtime/extraction-formats.json
       STORAGE_ROOT: /data
     volumes:
       - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro

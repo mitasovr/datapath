@@ -1,0 +1,3203 @@
+{
+  "version": 0,
+  "source": {
+    "kind": "pdf",
+    "sha256": "f64e4bfb540ceafb5a5d276cd44a40b85addd244a0bb666968e7d865a3a521e8"
+  },
+  "pages": [
+    {
+      "number": 1,
+      "width": 594.95996,
+      "height": 841.91998,
+      "rotation": 0
+    },
+    {
+      "number": 2,
+      "width": 594.95996,
+      "height": 841.91998,
+      "rotation": 0
+    }
+  ],
+  "observations": [
+    {
+      "id": "native-p1-t1",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.04368729,
+        0.03682654,
+        0.17154578,
+        0.05879418
+      ],
+      "text": "Meridian"
+    },
+    {
+      "id": "native-p1-t2",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.04368729,
+        0.05998788,
+        0.21139224,
+        0.08195553
+      ],
+      "text": "Urban Bank"
+    },
+    {
+      "id": "native-p1-t3",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.04368729,
+        0.10868016,
+        0.21454724,
+        0.11937001
+      ],
+      "text": "EVERYDAY BANKING"
+    },
+    {
+      "id": "native-p1-t4",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.0651173,
+        0.18232433,
+        0.15414219,
+        0.19241733
+      ],
+      "text": "SYNTHETIC"
+    },
+    {
+      "id": "native-p1-t5",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.0651173,
+        0.19568664,
+        0.13387121,
+        0.20577964
+      ],
+      "text": "SAVINGS"
+    },
+    {
+      "id": "native-p1-t6",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.0651173,
+        0.20904896,
+        0.15655594,
+        0.21914196
+      ],
+      "text": "STATEMENT"
+    },
+    {
+      "id": "native-p1-t7",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.06176953,
+        0.43713487,
+        0.07126568
+      ],
+      "text": "A C C O U N T"
+    },
+    {
+      "id": "native-p1-t8",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.44557675,
+        0.06176953,
+        0.5116043,
+        0.07126568
+      ],
+      "text": "H O L D E R"
+    },
+    {
+      "id": "native-p1-t9",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.08195553,
+        0.54247699,
+        0.09977195
+      ],
+      "text": "Ananya Kapoor"
+    },
+    {
+      "id": "native-p1-t10",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.12014502,
+        0.42914501,
+        0.12916904
+      ],
+      "text": "P R O D U C T"
+    },
+    {
+      "id": "native-p1-t11",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.13332917,
+        0.5464972,
+        0.14520382
+      ],
+      "text": "Salary Savings Account"
+    },
+    {
+      "id": "native-p1-t12",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6445549,
+        0.12014502,
+        0.79227958,
+        0.12916904
+      ],
+      "text": "S TAT E M E N T P E R I O D"
+    },
+    {
+      "id": "native-p1-t13",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6445549,
+        0.13332917,
+        0.84692101,
+        0.14520382
+      ],
+      "text": "01-02-2026 to 31-03-2026"
+    },
+    {
+      "id": "native-p1-t14",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.15934115,
+        0.50002166,
+        0.16836516
+      ],
+      "text": "A C C O U N T N U M B E R"
+    },
+    {
+      "id": "native-p1-t15",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35757394,
+        0.1725253,
+        0.46219334,
+        0.18439994
+      ],
+      "text": "XXXXXX1067"
+    },
+    {
+      "id": "native-p1-t16",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6445549,
+        0.15934115,
+        0.75763697,
+        0.16836516
+      ],
+      "text": "B R A N C H / I F S C"
+    },
+    {
+      "id": "native-p1-t17",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6445549,
+        0.1725253,
+        0.89190436,
+        0.18439994
+      ],
+      "text": "Powai, Mumbai / MERI0002106"
+    },
+    {
+      "id": "native-p1-t18",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35420581,
+        0.21457205,
+        0.49714672,
+        0.22359606
+      ],
+      "text": "O P E N I N G B A L A N C E"
+    },
+    {
+      "id": "native-p1-t19",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35420581,
+        0.22864702,
+        0.52854981,
+        0.24764823
+      ],
+      "text": "INR 31,842.10"
+    },
+    {
+      "id": "native-p1-t20",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35420581,
+        0.25507768,
+        0.56796181,
+        0.26457383
+      ],
+      "text": "Carried forward from the prior cycle"
+    },
+    {
+      "id": "native-p1-t21",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.66094256,
+        0.21457205,
+        0.80318113,
+        0.22359606
+      ],
+      "text": "C L O S I N G B A L A N C E"
+    },
+    {
+      "id": "native-p1-t22",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.66094256,
+        0.22864702,
+        0.85023647,
+        0.24764823
+      ],
+      "text": "INR 105,412.10"
+    },
+    {
+      "id": "native-p1-t23",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.66094256,
+        0.25507768,
+        0.76575788,
+        0.26457383
+      ],
+      "text": "As of 31-03-2026"
+    },
+    {
+      "id": "native-p1-t24",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35083767,
+        0.29129846,
+        0.89498775,
+        0.30198831
+      ],
+      "text": "This page is synthetic demo data for parser validation. It mimics a real statement"
+    },
+    {
+      "id": "native-p1-t25",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.35083767,
+        0.30376995,
+        0.69909246,
+        0.3144598
+      ],
+      "text": "layout while containing no real account holder data."
+    },
+    {
+      "id": "native-p1-t26",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.2253465,
+        0.72035162,
+        0.71705238,
+        0.75360597
+      ],
+      "text": "S Y N T H E T I C D E M O"
+    },
+    {
+      "id": "native-p1-t27",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.24751131,
+        0.75725185,
+        0.56676161,
+        0.7905062
+      ],
+      "text": "S TAT E M E N T"
+    },
+    {
+      "id": "native-p1-t28",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.06050827,
+        0.95549457,
+        0.44172394,
+        0.9647591
+      ],
+      "text": "Customer Care: +91 22 5012 7777 | care@meridianbank.example"
+    },
+    {
+      "id": "native-p1-t29",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.55978029,
+        0.95549457,
+        0.93954068,
+        0.9647591
+      ],
+      "text": "Page 1 of 2 | Currency INR | Generated for parser documentation"
+    },
+    {
+      "id": "native-p1-t30",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.35306798,
+        0.12232925,
+        0.36256413
+      ],
+      "text": "D AT E"
+    },
+    {
+      "id": "native-p1-t31",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.35306798,
+        0.32408812,
+        0.36256413
+      ],
+      "text": "D E S C R I P T I O N"
+    },
+    {
+      "id": "native-p1-t32",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.72735984,
+        0.35306798,
+        0.83689551,
+        0.36256413
+      ],
+      "text": "W I T H D R A W A L"
+    },
+    {
+      "id": "native-p1-t33",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.62986116,
+        0.35306798,
+        0.69993309,
+        0.36256413
+      ],
+      "text": "D E P O S I T"
+    },
+    {
+      "id": "native-p1-t34",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.85846109,
+        0.35306798,
+        0.93401566,
+        0.36256413
+      ],
+      "text": "B A L A N C E"
+    },
+    {
+      "id": "native-p1-t35",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.40930551,
+        0.16505245,
+        0.4204675
+      ],
+      "text": "01-02-2026"
+    },
+    {
+      "id": "native-p1-t36",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.4003973,
+        0.46242936,
+        0.41155929
+      ],
+      "text": "UPI/DR/URBAN GROCERS POWAI"
+    },
+    {
+      "id": "native-p1-t37",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.41286879,
+        0.39825367,
+        0.42403078
+      ],
+      "text": "VPA urbangrocers@okaxis"
+    },
+    {
+      "id": "native-p1-t38",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.42534029,
+        0.35410618,
+        0.43650227
+      ],
+      "text": "UTR 610112100111"
+    },
+    {
+      "id": "native-p1-t39",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.76671385,
+        0.40930551,
+        0.82818865,
+        0.4204675
+      ],
+      "text": "1,126.40"
+    },
+    {
+      "id": "native-p1-t40",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.40930551,
+        0.93409522,
+        0.4204675
+      ],
+      "text": "30,715.70"
+    },
+    {
+      "id": "native-p1-t41",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.45919148,
+        0.16505245,
+        0.47035347
+      ],
+      "text": "03-02-2026"
+    },
+    {
+      "id": "native-p1-t42",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.45028327,
+        0.42543713,
+        0.46144526
+      ],
+      "text": "NEFT CR PAYROLL FEB 2026"
+    },
+    {
+      "id": "native-p1-t43",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.46275477,
+        0.4192612,
+        0.47391675
+      ],
+      "text": "SKYLINE HEALTH SYSTEMS"
+    },
+    {
+      "id": "native-p1-t44",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.47522626,
+        0.36551028,
+        0.48638825
+      ],
+      "text": "UTR N441210090021"
+    },
+    {
+      "id": "native-p1-t45",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.66045015,
+        0.45919148,
+        0.73070706,
+        0.47035347
+      ],
+      "text": "92,000.00"
+    },
+    {
+      "id": "native-p1-t46",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.85846109,
+        0.45919148,
+        0.93750012,
+        0.47035347
+      ],
+      "text": "122,715.70"
+    },
+    {
+      "id": "native-p1-t47",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.50907746,
+        0.16505245,
+        0.52023944
+      ],
+      "text": "04-02-2026"
+    },
+    {
+      "id": "native-p1-t48",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.50016925,
+        0.39937509,
+        0.51133123
+      ],
+      "text": "UPI/DR/HOUSE OF DOSA"
+    },
+    {
+      "id": "native-p1-t49",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.51264074,
+        0.39533156,
+        0.52380273
+      ],
+      "text": "VPA houseofdosa@okicici"
+    },
+    {
+      "id": "native-p1-t50",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.52511223,
+        0.35410618,
+        0.53627422
+      ],
+      "text": "UTR 610412101876"
+    },
+    {
+      "id": "native-p1-t51",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.77989095,
+        0.50907746,
+        0.82819258,
+        0.52023944
+      ],
+      "text": "284.00"
+    },
+    {
+      "id": "native-p1-t52",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.85846109,
+        0.50907746,
+        0.93750012,
+        0.52023944
+      ],
+      "text": "122,431.70"
+    },
+    {
+      "id": "native-p1-t53",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.55896343,
+        0.16505245,
+        0.57012542
+      ],
+      "text": "05-02-2026"
+    },
+    {
+      "id": "native-p1-t54",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.55005522,
+        0.43445613,
+        0.56121721
+      ],
+      "text": "ACH/DR/CARD BILL AUTOPAY"
+    },
+    {
+      "id": "native-p1-t55",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.56252671,
+        0.41864519,
+        0.5736887
+      ],
+      "text": "MERIDIAN VISA SIGNATURE"
+    },
+    {
+      "id": "native-p1-t56",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.57499821,
+        0.37512954,
+        0.58616019
+      ],
+      "text": "REF AUTOPAY 100221"
+    },
+    {
+      "id": "native-p1-t57",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.75794883,
+        0.55896343,
+        0.82820574,
+        0.57012542
+      ],
+      "text": "21,432.20"
+    },
+    {
+      "id": "native-p1-t58",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.85846109,
+        0.55896343,
+        0.93750012,
+        0.57012542
+      ],
+      "text": "100,999.50"
+    },
+    {
+      "id": "native-p1-t59",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.6088494,
+        0.16505245,
+        0.62001139
+      ],
+      "text": "10-02-2026"
+    },
+    {
+      "id": "native-p1-t60",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.5999412,
+        0.41869257,
+        0.61110318
+      ],
+      "text": "POS/DR/BOOKHUB ONLINE"
+    },
+    {
+      "id": "native-p1-t61",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.61241269,
+        0.31543959,
+        0.62357468
+      ],
+      "text": "CARD XX1067"
+    },
+    {
+      "id": "native-p1-t62",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.62488418,
+        0.31223318,
+        0.63604617
+      ],
+      "text": "AUTH 920144"
+    },
+    {
+      "id": "native-p1-t63",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.76671385,
+        0.6088494,
+        0.82818865,
+        0.62001139
+      ],
+      "text": "1,845.00"
+    },
+    {
+      "id": "native-p1-t64",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.6088494,
+        0.93409522,
+        0.62001139
+      ],
+      "text": "99,154.50"
+    },
+    {
+      "id": "native-p1-t65",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.65873538,
+        0.16505245,
+        0.66989737
+      ],
+      "text": "11-02-2026"
+    },
+    {
+      "id": "native-p1-t66",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.64982717,
+        0.44440712,
+        0.66098916
+      ],
+      "text": "IMPS/DR/POWERGRID BILLPAY"
+    },
+    {
+      "id": "native-p1-t67",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.66229866,
+        0.39563165,
+        0.67346065
+      ],
+      "text": "CUSTOMER ID 00384211"
+    },
+    {
+      "id": "native-p1-t68",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.67477016,
+        0.35585943,
+        0.68593214
+      ],
+      "text": "RRN 611112103760"
+    },
+    {
+      "id": "native-p1-t69",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.76671385,
+        0.65873538,
+        0.82818865,
+        0.66989737
+      ],
+      "text": "3,102.00"
+    },
+    {
+      "id": "native-p1-t70",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.65873538,
+        0.93409522,
+        0.66989737
+      ],
+      "text": "96,052.50"
+    },
+    {
+      "id": "native-p1-t71",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.70862135,
+        0.16505245,
+        0.71978334
+      ],
+      "text": "16-02-2026"
+    },
+    {
+      "id": "native-p1-t72",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.69971314,
+        0.44150078,
+        0.71087513
+      ],
+      "text": "UPI/DR/METRO CARD RELOAD"
+    },
+    {
+      "id": "native-p1-t73",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.71218464,
+        0.35878152,
+        0.72334662
+      ],
+      "text": "VPA metrorail@oksbi"
+    },
+    {
+      "id": "native-p1-t74",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.72465613,
+        0.35410618,
+        0.73581812
+      ],
+      "text": "UTR 611612109001"
+    },
+    {
+      "id": "native-p1-t75",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.77989095,
+        0.70862135,
+        0.82819258,
+        0.71978334
+      ],
+      "text": "500.00"
+    },
+    {
+      "id": "native-p1-t76",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.70862135,
+        0.93409522,
+        0.71978334
+      ],
+      "text": "95,552.50"
+    },
+    {
+      "id": "native-p1-t77",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.75850733,
+        0.16505245,
+        0.76966931
+      ],
+      "text": "21-02-2026"
+    },
+    {
+      "id": "native-p1-t78",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.74959912,
+        0.48196798,
+        0.7607611
+      ],
+      "text": "NEFT/CR/TRAVEL REIMBURSEMENT"
+    },
+    {
+      "id": "native-p1-t79",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.76207061,
+        0.4192612,
+        0.7732326
+      ],
+      "text": "SKYLINE HEALTH SYSTEMS"
+    },
+    {
+      "id": "native-p1-t80",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.7745421,
+        0.36551028,
+        0.78570409
+      ],
+      "text": "UTR N441210190112"
+    },
+    {
+      "id": "native-p1-t81",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.66921517,
+        0.75850733,
+        0.73068998,
+        0.76966931
+      ],
+      "text": "4,780.00"
+    },
+    {
+      "id": "native-p1-t82",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.85846109,
+        0.75850733,
+        0.93750012,
+        0.76966931
+      ],
+      "text": "100,332.50"
+    },
+    {
+      "id": "native-p1-t83",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.8083933,
+        0.16505245,
+        0.81955529
+      ],
+      "text": "24-02-2026"
+    },
+    {
+      "id": "native-p1-t84",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.79948509,
+        0.42902258,
+        0.81064708
+      ],
+      "text": "ATM/DR/CASH WITHDRAWAL"
+    },
+    {
+      "id": "native-p1-t85",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.81195658,
+        0.37743559,
+        0.82311857
+      ],
+      "text": "HIRANANDANI ATM 04"
+    },
+    {
+      "id": "native-p1-t86",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.82442808,
+        0.33537311,
+        0.83559006
+      ],
+      "text": "TXN 1067240241"
+    },
+    {
+      "id": "native-p1-t87",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.75794883,
+        0.8083933,
+        0.82820574,
+        0.81955529
+      ],
+      "text": "10,000.00"
+    },
+    {
+      "id": "native-p1-t88",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.8083933,
+        0.93409522,
+        0.81955529
+      ],
+      "text": "90,332.50"
+    },
+    {
+      "id": "native-p1-t89",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.08193828,
+        0.85827928,
+        0.16505245,
+        0.86944126
+      ],
+      "text": "27-02-2026"
+    },
+    {
+      "id": "native-p1-t90",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.84937107,
+        0.44465981,
+        0.86053305
+      ],
+      "text": "UPI/DR/RENT SPLIT TRANSFER"
+    },
+    {
+      "id": "native-p1-t91",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.86184256,
+        0.38279021,
+        0.87300455
+      ],
+      "text": "VPA roomshare@okhdfc"
+    },
+    {
+      "id": "native-p1-t92",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.21303954,
+        0.87431405,
+        0.35410618,
+        0.88547604
+      ],
+      "text": "UTR 612712110451"
+    },
+    {
+      "id": "native-p1-t93",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.75794883,
+        0.85827928,
+        0.82820574,
+        0.86944126
+      ],
+      "text": "21,428.00"
+    },
+    {
+      "id": "native-p1-t94",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8638383,
+        0.85827928,
+        0.93409522,
+        0.86944126
+      ],
+      "text": "68,904.50"
+    },
+    {
+      "id": "native-p2-t1",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.04368729,
+        0.03682654,
+        0.17154578,
+        0.05879418
+      ],
+      "text": "Meridian"
+    },
+    {
+      "id": "native-p2-t2",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.04368729,
+        0.05998788,
+        0.21139224,
+        0.08195553
+      ],
+      "text": "Urban Bank"
+    },
+    {
+      "id": "native-p2-t3",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.04368729,
+        0.10868016,
+        0.21454724,
+        0.11937001
+      ],
+      "text": "EVERYDAY BANKING"
+    },
+    {
+      "id": "native-p2-t4",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.0651173,
+        0.18232433,
+        0.15865546,
+        0.19241733
+      ],
+      "text": "CONTINUED"
+    },
+    {
+      "id": "native-p2-t5",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.0651173,
+        0.19568664,
+        0.15655594,
+        0.20577964
+      ],
+      "text": "STATEMENT"
+    },
+    {
+      "id": "native-p2-t6",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.07424102,
+        0.43713487,
+        0.08373717
+      ],
+      "text": "A C C O U N T"
+    },
+    {
+      "id": "native-p2-t7",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.44557675,
+        0.07424102,
+        0.5116043,
+        0.08373717
+      ],
+      "text": "H O L D E R"
+    },
+    {
+      "id": "native-p2-t8",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.0935362,
+        0.54247699,
+        0.11135262
+      ],
+      "text": "Ananya Kapoor"
+    },
+    {
+      "id": "native-p2-t9",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.13261652,
+        0.42914501,
+        0.14164053
+      ],
+      "text": "P R O D U C T"
+    },
+    {
+      "id": "native-p2-t10",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.14490985,
+        0.5464972,
+        0.15678449
+      ],
+      "text": "Salary Savings Account"
+    },
+    {
+      "id": "native-p2-t11",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.6445549,
+        0.13261652,
+        0.79227958,
+        0.14164053
+      ],
+      "text": "S TAT E M E N T P E R I O D"
+    },
+    {
+      "id": "native-p2-t12",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.6445549,
+        0.14490985,
+        0.84692101,
+        0.15678449
+      ],
+      "text": "01-02-2026 to 31-03-2026"
+    },
+    {
+      "id": "native-p2-t13",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.17181264,
+        0.50002166,
+        0.18083666
+      ],
+      "text": "A C C O U N T N U M B E R"
+    },
+    {
+      "id": "native-p2-t14",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35757394,
+        0.18410597,
+        0.46219334,
+        0.19598061
+      ],
+      "text": "XXXXXX1067"
+    },
+    {
+      "id": "native-p2-t15",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.6445549,
+        0.17181264,
+        0.75763697,
+        0.18083666
+      ],
+      "text": "B R A N C H / I F S C"
+    },
+    {
+      "id": "native-p2-t16",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.6445549,
+        0.18410597,
+        0.89190436,
+        0.19598061
+      ],
+      "text": "Powai, Mumbai / MERI0002106"
+    },
+    {
+      "id": "native-p2-t17",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35420581,
+        0.21724451,
+        0.49714672,
+        0.22626853
+      ],
+      "text": "O P E N I N G B A L A N C E"
+    },
+    {
+      "id": "native-p2-t18",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35420581,
+        0.23131948,
+        0.52854981,
+        0.25032069
+      ],
+      "text": "INR 31,842.10"
+    },
+    {
+      "id": "native-p2-t19",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35420581,
+        0.25685932,
+        0.56796181,
+        0.26635547
+      ],
+      "text": "Carried forward from the prior cycle"
+    },
+    {
+      "id": "native-p2-t20",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.66094256,
+        0.21724451,
+        0.80318113,
+        0.22626853
+      ],
+      "text": "C L O S I N G B A L A N C E"
+    },
+    {
+      "id": "native-p2-t21",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.66094256,
+        0.23131948,
+        0.85023647,
+        0.25032069
+      ],
+      "text": "INR 105,412.10"
+    },
+    {
+      "id": "native-p2-t22",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.66094256,
+        0.25685932,
+        0.76575788,
+        0.26635547
+      ],
+      "text": "As of 31-03-2026"
+    },
+    {
+      "id": "native-p2-t23",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35083767,
+        0.28417189,
+        0.89498775,
+        0.29486174
+      ],
+      "text": "This page is synthetic demo data for parser validation. It mimics a real statement"
+    },
+    {
+      "id": "native-p2-t24",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.35083767,
+        0.29664338,
+        0.69909246,
+        0.30733323
+      ],
+      "text": "layout while containing no real account holder data."
+    },
+    {
+      "id": "native-p2-t25",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.2253465,
+        0.72035171,
+        0.71705238,
+        0.75360606
+      ],
+      "text": "S Y N T H E T I C D E M O"
+    },
+    {
+      "id": "native-p2-t26",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.24751131,
+        0.75725193,
+        0.56676161,
+        0.79050628
+      ],
+      "text": "S TAT E M E N T"
+    },
+    {
+      "id": "native-p2-t27",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.06050827,
+        0.95549457,
+        0.44172394,
+        0.9647591
+      ],
+      "text": "Customer Care: +91 22 5012 7777 | care@meridianbank.example"
+    },
+    {
+      "id": "native-p2-t28",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.55978029,
+        0.95549457,
+        0.93954068,
+        0.9647591
+      ],
+      "text": "Page 2 of 2 | Currency INR | Generated for parser documentation"
+    },
+    {
+      "id": "native-p2-t29",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.34861388,
+        0.12232925,
+        0.35811003
+      ],
+      "text": "D AT E"
+    },
+    {
+      "id": "native-p2-t30",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.34861388,
+        0.32408812,
+        0.35811003
+      ],
+      "text": "D E S C R I P T I O N"
+    },
+    {
+      "id": "native-p2-t31",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.72735984,
+        0.34861388,
+        0.83689551,
+        0.35811003
+      ],
+      "text": "W I T H D R A W A L"
+    },
+    {
+      "id": "native-p2-t32",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.62986116,
+        0.34861388,
+        0.69993309,
+        0.35811003
+      ],
+      "text": "D E P O S I T"
+    },
+    {
+      "id": "native-p2-t33",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.34861388,
+        0.93401566,
+        0.35811003
+      ],
+      "text": "B A L A N C E"
+    },
+    {
+      "id": "native-p2-t34",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.4048514,
+        0.16505245,
+        0.41601339
+      ],
+      "text": "02-03-2026"
+    },
+    {
+      "id": "native-p2-t35",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.39505237,
+        0.43071271,
+        0.40621436
+      ],
+      "text": "NEFT CR PAYROLL MAR 2026"
+    },
+    {
+      "id": "native-p2-t36",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.40752387,
+        0.4192612,
+        0.41868585
+      ],
+      "text": "SKYLINE HEALTH SYSTEMS"
+    },
+    {
+      "id": "native-p2-t37",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.41999536,
+        0.36551028,
+        0.43115735
+      ],
+      "text": "UTR N441310090044"
+    },
+    {
+      "id": "native-p2-t38",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.66045015,
+        0.4048514,
+        0.73070706,
+        0.41601339
+      ],
+      "text": "92,000.00"
+    },
+    {
+      "id": "native-p2-t39",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.4048514,
+        0.93750012,
+        0.41601339
+      ],
+      "text": "160,904.50"
+    },
+    {
+      "id": "native-p2-t40",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.45473738,
+        0.16505245,
+        0.46589936
+      ],
+      "text": "03-03-2026"
+    },
+    {
+      "id": "native-p2-t41",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.44493835,
+        0.40957875,
+        0.45610033
+      ],
+      "text": "UPI/DR/APARTMENT RENT"
+    },
+    {
+      "id": "native-p2-t42",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.45740984,
+        0.34969932,
+        0.46857183
+      ],
+      "text": "VPA lessor@okhdfc"
+    },
+    {
+      "id": "native-p2-t43",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.46988133,
+        0.35410618,
+        0.48104332
+      ],
+      "text": "UTR 620312000221"
+    },
+    {
+      "id": "native-p2-t44",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.75794883,
+        0.45473738,
+        0.82820574,
+        0.46589936
+      ],
+      "text": "28,500.00"
+    },
+    {
+      "id": "native-p2-t45",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.45473738,
+        0.93750012,
+        0.46589936
+      ],
+      "text": "132,404.50"
+    },
+    {
+      "id": "native-p2-t46",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.50462335,
+        0.16505245,
+        0.51578534
+      ],
+      "text": "05-03-2026"
+    },
+    {
+      "id": "native-p2-t47",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.49482432,
+        0.43946322,
+        0.50598631
+      ],
+      "text": "POS/DR/FINE FOODS MARKET"
+    },
+    {
+      "id": "native-p2-t48",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.50729582,
+        0.31543959,
+        0.5184578
+      ],
+      "text": "CARD XX1067"
+    },
+    {
+      "id": "native-p2-t49",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.51976731,
+        0.31223318,
+        0.53092929
+      ],
+      "text": "AUTH 921108"
+    },
+    {
+      "id": "native-p2-t50",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.76671385,
+        0.50462335,
+        0.82818865,
+        0.51578534
+      ],
+      "text": "1,842.00"
+    },
+    {
+      "id": "native-p2-t51",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.50462335,
+        0.93750012,
+        0.51578534
+      ],
+      "text": "130,562.50"
+    },
+    {
+      "id": "native-p2-t52",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.55450933,
+        0.16505245,
+        0.56567131
+      ],
+      "text": "07-03-2026"
+    },
+    {
+      "id": "native-p2-t53",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.5447103,
+        0.46077085,
+        0.55587228
+      ],
+      "text": "UPI/DR/CLOUD KITCHEN DINNER"
+    },
+    {
+      "id": "native-p2-t54",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.55718179,
+        0.39417847,
+        0.56834378
+      ],
+      "text": "VPA cloudkitchen@okicici"
+    },
+    {
+      "id": "native-p2-t55",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.56965328,
+        0.35410618,
+        0.58081527
+      ],
+      "text": "UTR 620712001305"
+    },
+    {
+      "id": "native-p2-t56",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.77989095,
+        0.55450933,
+        0.82819258,
+        0.56567131
+      ],
+      "text": "612.40"
+    },
+    {
+      "id": "native-p2-t57",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.55450933,
+        0.93750012,
+        0.56567131
+      ],
+      "text": "129,950.10"
+    },
+    {
+      "id": "native-p2-t58",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.6043953,
+        0.16505245,
+        0.61555729
+      ],
+      "text": "09-03-2026"
+    },
+    {
+      "id": "native-p2-t59",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.59459627,
+        0.44731342,
+        0.60575826
+      ],
+      "text": "IMPS/DR/ELECTRICITY BILLPAY"
+    },
+    {
+      "id": "native-p2-t60",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.60706776,
+        0.38684954,
+        0.61822975
+      ],
+      "text": "CUSTOMER ID 8842012"
+    },
+    {
+      "id": "native-p2-t61",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.61953926,
+        0.35585943,
+        0.63070124
+      ],
+      "text": "RRN 620912001882"
+    },
+    {
+      "id": "native-p2-t62",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.76671385,
+        0.6043953,
+        0.82818865,
+        0.61555729
+      ],
+      "text": "2,978.00"
+    },
+    {
+      "id": "native-p2-t63",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.6043953,
+        0.93750012,
+        0.61555729
+      ],
+      "text": "126,972.10"
+    },
+    {
+      "id": "native-p2-t64",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.65428127,
+        0.16505245,
+        0.66544326
+      ],
+      "text": "12-03-2026"
+    },
+    {
+      "id": "native-p2-t65",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.64448224,
+        0.41842409,
+        0.65564423
+      ],
+      "text": "POS/DR/BOOKLOFT STORE"
+    },
+    {
+      "id": "native-p2-t66",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.65695374,
+        0.31543959,
+        0.66811572
+      ],
+      "text": "CARD XX1067"
+    },
+    {
+      "id": "native-p2-t67",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.66942523,
+        0.31223318,
+        0.68058722
+      ],
+      "text": "AUTH 931442"
+    },
+    {
+      "id": "native-p2-t68",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.76671385,
+        0.65428127,
+        0.82818865,
+        0.66544326
+      ],
+      "text": "1,230.00"
+    },
+    {
+      "id": "native-p2-t69",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.65428127,
+        0.93750012,
+        0.66544326
+      ],
+      "text": "125,742.10"
+    },
+    {
+      "id": "native-p2-t70",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.70416725,
+        0.16505245,
+        0.71532923
+      ],
+      "text": "15-03-2026"
+    },
+    {
+      "id": "native-p2-t71",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.69436822,
+        0.4975894,
+        0.7055302
+      ],
+      "text": "NEFT/CR/TRAINING REIMBURSEMENT"
+    },
+    {
+      "id": "native-p2-t72",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.70683971,
+        0.4192612,
+        0.7180017
+      ],
+      "text": "SKYLINE HEALTH SYSTEMS"
+    },
+    {
+      "id": "native-p2-t73",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.7193112,
+        0.36551028,
+        0.73047319
+      ],
+      "text": "UTR N441315190554"
+    },
+    {
+      "id": "native-p2-t74",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.66921517,
+        0.70416725,
+        0.73068998,
+        0.71532923
+      ],
+      "text": "3,650.00"
+    },
+    {
+      "id": "native-p2-t75",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.70416725,
+        0.93750012,
+        0.71532923
+      ],
+      "text": "129,392.10"
+    },
+    {
+      "id": "native-p2-t76",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.75405322,
+        0.16505245,
+        0.76521521
+      ],
+      "text": "19-03-2026"
+    },
+    {
+      "id": "native-p2-t77",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.74425419,
+        0.43121812,
+        0.75541618
+      ],
+      "text": "UPI/DR/ESSENCE WELLNESS"
+    },
+    {
+      "id": "native-p2-t78",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.75672569,
+        0.35555936,
+        0.76788767
+      ],
+      "text": "VPA essence@oksbi"
+    },
+    {
+      "id": "native-p2-t79",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.76919718,
+        0.35410618,
+        0.78035917
+      ],
+      "text": "UTR 621912004108"
+    },
+    {
+      "id": "native-p2-t80",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.77989095,
+        0.75405322,
+        0.82819258,
+        0.76521521
+      ],
+      "text": "980.00"
+    },
+    {
+      "id": "native-p2-t81",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.75405322,
+        0.93750012,
+        0.76521521
+      ],
+      "text": "128,412.10"
+    },
+    {
+      "id": "native-p2-t82",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.8039392,
+        0.16505245,
+        0.81510118
+      ],
+      "text": "24-03-2026"
+    },
+    {
+      "id": "native-p2-t83",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.79414017,
+        0.42902258,
+        0.80530215
+      ],
+      "text": "ATM/DR/CASH WITHDRAWAL"
+    },
+    {
+      "id": "native-p2-t84",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.80661166,
+        0.4007809,
+        0.81777365
+      ],
+      "text": "POWAI GALLERIA ATM 02"
+    },
+    {
+      "id": "native-p2-t85",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.81908315,
+        0.33537311,
+        0.83024514
+      ],
+      "text": "TXN 1067240324"
+    },
+    {
+      "id": "native-p2-t86",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.76671385,
+        0.8039392,
+        0.82818865,
+        0.81510118
+      ],
+      "text": "8,000.00"
+    },
+    {
+      "id": "native-p2-t87",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.8039392,
+        0.93750012,
+        0.81510118
+      ],
+      "text": "120,412.10"
+    },
+    {
+      "id": "native-p2-t88",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.08193828,
+        0.85382517,
+        0.16505245,
+        0.86498716
+      ],
+      "text": "29-03-2026"
+    },
+    {
+      "id": "native-p2-t89",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.84402614,
+        0.39495244,
+        0.85518813
+      ],
+      "text": "SIP/DR/FLEXI CAP FUND"
+    },
+    {
+      "id": "native-p2-t90",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.85649763,
+        0.32485355,
+        0.86765962
+      ],
+      "text": "FOLIO 3108842"
+    },
+    {
+      "id": "native-p2-t91",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.21303954,
+        0.86896913,
+        0.38711806,
+        0.88013111
+      ],
+      "text": "AUTO DEBIT REF 99121"
+    },
+    {
+      "id": "native-p2-t92",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.75794883,
+        0.85382517,
+        0.82820574,
+        0.86498716
+      ],
+      "text": "15,000.00"
+    },
+    {
+      "id": "native-p2-t93",
+      "source": "native",
+      "provider": {
+        "id": "pdfjs",
+        "version": "4.10.38"
+      },
+      "kind": "token",
+      "page": 2,
+      "bbox": [
+        0.85846109,
+        0.85382517,
+        0.93750012,
+        0.86498716
+      ],
+      "text": "105,412.10"
+    }
+  ],
+  "tables": []
+}

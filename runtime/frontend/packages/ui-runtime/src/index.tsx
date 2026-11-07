@@ -1,3 +1,5 @@
+import { UploadQueue } from "./upload-queue.js";
+import { sqliteLike } from "./like.js";
 import React, {
   Children,
   createContext,
@@ -118,6 +120,7 @@ const updateSearchActionSchema = z.object({
 const declarativeActionSchema = z.union([
   navigateActionSchema,
   updateSearchActionSchema,
+  z.object({ type: z.literal("refreshQueries"), queryIds: z.array(z.string().min(1)).min(1).optional() }).strict(),
 ]);
 
 const tablePropsSchema = graphqlDataSourceSchema.and(z.object({
@@ -304,6 +307,14 @@ const catalog = defineCatalog(schema, {
       props: tablePropsSchema,
       description: "A table populated by a declared GraphQL operation",
     },
+    Table: { props: z.object({}), description: "A composable table" },
+    TableHead: { props: z.object({}), description: "Table header group" },
+    TableBody: { props: z.object({}), description: "Table body group" },
+    TableRow: { props: z.object({}), description: "Table row" },
+    TableHeader: { props: z.object({ sort: z.unknown().optional() }), description: "Column header with controlled aria-sort" },
+    TableCell: { props: z.object({ value: z.unknown().optional(), format: z.enum(["text", "number", "datetime", "link"]).optional() }), description: "Table cell containing a value or child components" },
+    ActionButton: { props: z.object({ label: z.string(), action: declarativeActionSchema }), description: "Button dispatching a declared action" },
+    UploadQueue: { props: z.object({ resourceId: z.string().min(1) }), description: "Processing queue and extracted table preview" },
     TodoList: {
       props: todoListPropsSchema,
       description: "A todo list populated by a declared GraphQL operation",
@@ -333,6 +344,7 @@ const catalog = defineCatalog(schema, {
         ariaLabel: z.string(),
         endpoint: z.string().min(1),
         onSuccess: declarativeActionSchema.optional(),
+        initialValues: z.record(z.string(), z.unknown()).optional(),
       }),
       description: "A form that submits its named child fields",
     },
@@ -350,6 +362,9 @@ const catalog = defineCatalog(schema, {
       }),
       description: "A labelled text input",
     },
+    Details: { props: z.object({ label: z.string() }), description: "Inline disclosure with declarative children" },
+    SelectInput: { props: z.object({ name: z.string().min(1), label: z.string(), defaultValue: z.unknown().optional(), options: z.array(z.object({ value: z.string(), label: z.string() })).min(1) }), description: "Named select for declarative forms" },
+    MatchPreview: { props: z.object({ items: z.unknown(), field: z.string(), matchType: z.unknown(), pattern: z.unknown(), scope: z.record(z.string(), z.unknown()).optional(), label: z.string().optional() }), description: "SQLite LIKE or literal preview over supplied complete data" },
     FileInput: {
       props: z.object({
         name: z.string().min(1),
@@ -634,11 +649,29 @@ function useGraphqlVariables(data: GraphqlVariableSource) {
   }, [data.parameterBindings, data.variables, runtime]);
 }
 
+const QUERY_REFRESH_EVENT = "datapath:refresh-queries";
+
+function useQueryRefresh(queryId: string | undefined) {
+  const runtime = useContext(ActionRuntimeContext);
+  const resourceId = (runtime?.context.resource as { id?: string } | undefined)?.id;
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ resourceId: string; queryIds?: string[] }>).detail;
+      if (detail.resourceId === resourceId && (!detail.queryIds || (queryId && detail.queryIds.includes(queryId)))) setRevision((value) => value + 1);
+    };
+    window.addEventListener(QUERY_REFRESH_EVENT, listener);
+    return () => window.removeEventListener(QUERY_REFRESH_EVENT, listener);
+  }, [resourceId, queryId]);
+  return revision;
+}
+
 function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
   const resolved = useGraphqlVariables(data);
   const [value, setValue] = useState<unknown>();
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string>();
+  const refreshRevision = useQueryRefresh(query?.id);
 
   useEffect(() => {
     if (!query) return;
@@ -689,7 +722,7 @@ function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
       }
     });
     return () => abortController.abort();
-  }, [data.endpoint, data.resultSelector, query, resolved.identity]);
+  }, [data.endpoint, data.resultSelector, query, resolved.identity, refreshRevision]);
 
   return { value, loaded, error };
 }
@@ -1069,6 +1102,7 @@ function ForEach({
 
 function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefined) {
   const resolved = useGraphqlVariables(data);
+  const requestedRevision = useQueryRefresh(query?.id);
   const [rows, setRows] = useState<Array<Record<string, unknown>>>();
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
@@ -1121,7 +1155,7 @@ function useGraphqlRows(data: GraphqlDataSource, query: CompiledQuery | undefine
       }
     });
     return () => abortController.abort();
-  }, [data.endpoint, data.resultPath, query, resolved.identity, revision]);
+  }, [data.endpoint, data.resultPath, query, resolved.identity, revision, requestedRevision]);
 
   return { rows, error, reload };
 }
@@ -1255,6 +1289,30 @@ function formatCell(value: unknown, format: TableProps["columns"][number]["forma
     return <a href={href} target="_blank" rel="noreferrer">Open</a>;
   }
   return String(value);
+}
+
+function Table({ children }: PropsWithChildren) { return <div className="dp-table-scroll"><table className="dp-table">{children}</table></div>; }
+function TableHead({ children }: PropsWithChildren) { return <thead>{children}</thead>; }
+function TableBody({ children }: PropsWithChildren) { return <tbody>{children}</tbody>; }
+function TableRow({ children }: PropsWithChildren) { return <tr>{children}</tr>; }
+function TableHeader({ props, children }: PropsWithChildren<{ props: { sort?: unknown } }>) {
+  const runtime = useContext(ActionRuntimeContext);
+  const sort = resolveValueExpression(props.sort, runtime?.context ?? {});
+  if (sort !== undefined && !["none", "ascending", "descending", "other"].includes(String(sort))) throw new Error("Invalid TableHeader sort");
+  return <th scope="col" aria-sort={sort as "none" | "ascending" | "descending" | "other" | undefined}>{children}</th>;
+}
+function TableCell({ props, children }: PropsWithChildren<{ props: { value?: unknown; format?: TableProps["columns"][number]["format"] } }>) {
+  const runtime = useContext(ActionRuntimeContext);
+  return <td>{props.value !== undefined ? formatCell(resolveValueExpression(props.value, runtime?.context ?? {}), props.format) : children}</td>;
+}
+function ActionButton({ props }: { props: { label: string; action: DeclarativeAction } }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const [error, setError] = useState<string>();
+  return <><button type="button" onClick={() => {
+    setError(undefined);
+    if (!runtime) { setError("Action runtime is unavailable"); return; }
+    void runtime.dispatch(props.action).catch((reason: unknown) => setError(String(reason)));
+  }}>{props.label}</button>{error ? <span role="alert">{error}</span> : null}</>;
 }
 
 const interactiveDescendantSelector = [
@@ -1418,12 +1476,18 @@ function useTodos() {
 function Form({
   props,
   children,
-}: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string; onSuccess?: DeclarativeAction } }>) {
+}: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string; onSuccess?: DeclarativeAction; initialValues?: Record<string, unknown> } }>) {
   const todoContext = useContext(TodoContext);
   const actionRuntime = useContext(ActionRuntimeContext);
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const [uuidNamespace, setUUIDNamespace] = useState(randomUUID);
+  const [draft, setDraft] = useState<Record<string, unknown>>(() => resolveValueExpression(props.initialValues ?? {}, actionRuntime?.context ?? {}) as Record<string, unknown>);
+  const formRuntime = actionRuntime ? {
+    ...actionRuntime,
+    context: { ...actionRuntime.context, form: { values: draft } },
+    dispatch: (action: DeclarativeAction, local: ActionContext = {}) => actionRuntime.dispatch(action, { form: { values: draft }, ...local }),
+  } : undefined;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1485,9 +1549,10 @@ function Form({
       if (!Array.isArray(responsePayload)) todoContext?.submit(responsePayload as FormPayload);
       if (props.onSuccess) {
         if (!actionRuntime) throw new Error("Action runtime is unavailable");
-        await actionRuntime.dispatch(props.onSuccess, { response: responsePayload });
+        await formRuntime!.dispatch(props.onSuccess, { response: responsePayload });
       }
       form.reset();
+      setDraft(resolveValueExpression(props.initialValues ?? {}, actionRuntime?.context ?? {}) as Record<string, unknown>);
       setUUIDNamespace(randomUUID());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -1497,13 +1562,42 @@ function Form({
   }
 
   return (
+    <ActionRuntimeContext.Provider value={formRuntime}>
     <FormUUIDContext.Provider value={uuidNamespace}>
-      <form className="dp-form" aria-label={props.ariaLabel} onSubmit={handleSubmit} aria-busy={submitting}>
+      <form className="dp-form" aria-label={props.ariaLabel} onSubmit={handleSubmit} aria-busy={submitting}
+        onChange={(event) => {
+          const values = Object.fromEntries(controlEntries([...event.currentTarget.querySelectorAll<FormControl>("input[name], select[name], textarea[name]")]));
+          setDraft((previous) => ({ ...previous, ...values }));
+        }}>
         <fieldset className="dp-form-fields" disabled={submitting}>{children}</fieldset>
         {error ? <div className="dp-error" role="alert">{error}</div> : null}
       </form>
     </FormUUIDContext.Provider>
+    </ActionRuntimeContext.Provider>
   );
+}
+
+function Details({ props, children }: PropsWithChildren<{ props: { label: string } }>) {
+  return <details><summary>{props.label}</summary>{children}</details>;
+}
+
+function SelectInput({ props }: { props: { name: string; label: string; defaultValue?: unknown; options: { value: string; label: string }[] } }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const value = resolveValueExpression(props.defaultValue, runtime?.context ?? {});
+  return <label className="dp-field"><span>{props.label}</span><select name={props.name} defaultValue={value == null ? undefined : String(value)}>{props.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+}
+
+function MatchPreview({ props }: { props: { items: unknown; field: string; matchType: unknown; pattern: unknown; label?: string; scope?: Record<string, unknown> } }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const values = resolveValueExpression(props, runtime?.context ?? {}) as typeof props;
+  if (!Array.isArray(values.items)) return <span role="alert">Preview requires a complete array</span>;
+  const pattern = typeof values.pattern === "string" ? values.pattern : "";
+  const count = pattern ? values.items.filter((item: Record<string, unknown>) => {
+    const value = item[props.field];
+    return typeof value === "string" && Object.entries(values.scope ?? {}).every(([key, expected]) => expected === "" || expected == null || item[key] === expected)
+      && (values.matchType === "exact" ? value === pattern : values.matchType === "like" ? sqliteLike(value, pattern) : values.matchType === "prefix" && value.startsWith(pattern));
+  }).length : 0;
+  return <output aria-live="polite">{props.label ?? "Matched transactions"}: {count}</output>;
 }
 
 function FieldGroup({ children }: PropsWithChildren) {
@@ -1748,6 +1842,8 @@ const { registry } = defineRegistry(catalog, {
     Card,
     Visualization,
     DataTable,
+    Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton,
+    UploadQueue,
     TodoList,
     Query,
     Text,
@@ -1757,6 +1853,7 @@ const { registry } = defineRegistry(catalog, {
     Form,
     FieldGroup,
     TextInput,
+    Details, SelectInput, MatchPreview,
     FileInput,
     HiddenInput,
     UUIDInput,
@@ -1826,6 +1923,9 @@ function createScopedActionRuntime(
       router,
       composeSearchParameterDeclarations(match.routes),
     ),
+    refreshQueries: (action) => {
+      window.dispatchEvent(new CustomEvent(QUERY_REFRESH_EVENT, { detail: { resourceId: resource.id, queryIds: action.queryIds } }));
+    },
   });
   const searchDeclarations = composeSearchParameterDeclarations(match.routes);
   const context: ActionContext = {

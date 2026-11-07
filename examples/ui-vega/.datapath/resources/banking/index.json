@@ -5,18 +5,221 @@
     "interface": "banking"
   },
   "interfaces": [
+    {"id": "uploads", "file": "ui/uploads.json"},
     {
       "id": "banking",
       "file": "ui/banking.json"
+    },
+    {
+      "id": "layout",
+      "file": "ui/layout.json"
+    },
+    {
+      "id": "sources",
+      "file": "ui/sources.json"
+    },
+    {
+      "id": "transactions",
+      "file": "ui/transactions.json"
+    },
+    {
+      "id": "new_source",
+      "file": "ui/new-source.json"
+    },
+    {
+      "id": "source",
+      "file": "ui/source.json"
+    },
+    {
+      "id": "merchant_rules",
+      "file": "ui/merchant-rules.json"
     }
   ],
-  "queries": [],
+  "routing": {
+    "file": "routes.json"
+  },
+  "queries": [
+    {
+      "id": "source_instances",
+      "file": "graphql/source-instances.graphql"
+    },
+    {
+      "id": "transactions",
+      "file": "graphql/transactions.graphql"
+    },
+    {
+      "id": "source_instance",
+      "file": "graphql/source-instance.graphql",
+      "smokeVariables": {
+        "sourceId": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "id": "source_import_history",
+      "file": "graphql/source-import-history.graphql",
+      "smokeVariables": {
+        "sourceId": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "id": "merchant_rules",
+      "file": "graphql/merchant-rules.graphql"
+    },
+    {
+      "id": "merchant_rule_history",
+      "file": "graphql/merchant-rule-history.graphql",
+      "smokeVariables": {
+        "ruleId": "00000000-0000-0000-0000-000000000000"
+      }
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
   "storage": {
     "driver": "sqlite",
-    "path": "banking.sqlite"
+    "path": "banking.sqlite",
+    "views": [
+      {"id": "bank_delimited_transactions_v1", "file": "storage/bank_delimited_transactions.sql"},
+      {
+        "id": "bank_statement_sofia_times",
+        "file": "storage/bank-statement-sofia-times.sql"
+      },
+      {
+        "id": "bulgarian_statement_transactions_v1",
+        "file": "storage/bulgarian-statement-transactions-v1.sql"
+      },
+      {
+        "id": "source_import_history",
+        "file": "storage/source-import-history.sql"
+      },
+      {
+        "id": "source_instances",
+        "file": "storage/source-instances.sql"
+      },
+      {
+        "id": "transactions_stable",
+        "file": "storage/transactions-stable.sql"
+      },
+      {
+        "id": "merchant_rules_current",
+        "file": "storage/merchant-rules-current.sql"
+      },
+      {
+        "id": "merchant_rule_history",
+        "file": "storage/merchant-rule-history.sql"
+      },
+      {
+        "id": "transaction_file_labels",
+        "file": "storage/transaction-file-labels.sql"
+      },
+      {
+        "id": "transactions_current",
+        "file": "storage/transactions-current.sql"
+      },
+      {
+        "id": "icard_web_history_pdf_transactions_v1",
+        "file": "storage/icard_web_history_pdf_transactions_v1.sql"
+      },
+      {
+        "id": "icard_mobile_monthly_pdf_transactions_v1",
+        "file": "storage/icard_mobile_monthly_pdf_transactions_v1.sql"
+      }
+    ]
   },
   "dataTypes": [
-    "data-types/bank_statement_import.json"
+    "data-types/bank_statement_import.json",
+    "data-types/bank_source_instance.json",
+    "data-types/merchant_rule_event.json"
   ],
-  "visualizations": []
+  "extractionFormats": [
+    {
+      "id": "bulgarian_debit_credit_statement_xls",
+      "file": "formats/transactions-xls.yaml",
+      "schema": "schemas/bank-transaction-row.schema.json"
+    },
+    {
+      "id": "icard_web_history_pdf",
+      "file": "formats/icard_web_history_pdf.yaml",
+      "schema": "schemas/icard_web_history_pdf-rows.json",
+      "metadata": "formats/icard_web_history_pdf-metadata.json",
+      "fixtures": [
+        {
+          "id": "synthetic_layout",
+          "input": "formats/icard_web_history_pdf-fixture.json",
+          "expected": "formats/icard_web_history_pdf-expected.json"
+        }
+      ]
+    },
+    {
+      "id": "icard_mobile_monthly_pdf",
+      "file": "formats/icard_mobile_monthly_pdf.yaml",
+      "schema": "schemas/icard_mobile_monthly_pdf-rows.json",
+      "metadata": "formats/icard_mobile_monthly_pdf-metadata.json",
+      "fixtures": [
+        {
+          "id": "synthetic_layout",
+          "input": "formats/icard_mobile_monthly_pdf-fixture.json",
+          "expected": "formats/icard_mobile_monthly_pdf-expected.json"
+        }
+      ]
+    }
+  ],
+  "sourceFormats": [
+      {"id": "bank_delimited_transactions", "file": "formats/bank_delimited_transactions.json"},
+    {
+      "id": "bulgarian_debit_credit_statement_xls",
+      "file": "formats/bulgarian-debit-credit-statement-xls.json"
+    },
+    {
+      "id": "icard_web_history_pdf",
+      "file": "formats/icard_web_history_pdf.json"
+    },
+    {
+      "id": "icard_mobile_monthly_pdf",
+      "file": "formats/icard_mobile_monthly_pdf.json"
+    }
+  ],
+  "stableContracts": [
+    {
+      "id": "transactions",
+      "version": "v1",
+      "schema": "schemas/transaction-v1.schema.json"
+    }
+  ],
+  "contractAssertions": [
+      {"id": "bank_delimited_transactions", "file": "assertions/bank_delimited_transactions.json"},
+    {
+      "id": "bulgarian_statement_transactions_v1",
+      "file": "assertions/bulgarian-statement-transactions-v1.json"
+    },
+    {
+      "id": "icard_web_history_pdf",
+      "file": "assertions/icard_web_history_pdf.json"
+    },
+    {
+      "id": "icard_mobile_monthly_pdf",
+      "file": "assertions/icard_mobile_monthly_pdf.json"
+    }
+  ],
+  "contractMappings": [
+      {"id": "bank_delimited_transactions", "file": "mappings/bank_delimited_transactions.json"},
+    {
+      "id": "bulgarian_statement_transactions",
+      "file": "mappings/bulgarian-statement-transactions.json"
+    },
+    {
+      "id": "icard_web_history_pdf",
+      "file": "mappings/icard_web_history_pdf.json"
+    },
+    {
+      "id": "icard_mobile_monthly_pdf",
+      "file": "mappings/icard_mobile_monthly_pdf.json"
+    }
+  ],
+  "visualizations": [],
+  "schemas": [
+    {
+      "id": "bank_merchant_rule_event",
+      "file": "schemas/merchant-rule-event.schema.json"
+    }
+  ]
 }
