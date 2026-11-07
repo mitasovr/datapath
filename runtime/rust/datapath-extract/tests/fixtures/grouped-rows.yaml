@@ -1,0 +1,84 @@
+version: 0
+id: grouped-transactions
+formatVersion: 0.1.0
+
+input:
+  accepts: [table-ir]
+
+layout:
+  columns:
+    - {id: id, index: 0}
+    - {id: date, index: 1}
+    - {id: title, index: 2}
+    - {id: details, index: 3}
+    - {id: currency, index: 4}
+
+records:
+  source: physicalRows
+
+  group:
+    startWhen:
+      column: id
+      matches: {type: integer}
+    continueWhile:
+      column: id
+      empty: true
+
+  classify:
+    main:
+      when: {item: primary}
+    reference:
+      when:
+        all:
+          - {item: continuation}
+          - column: details
+            matches:
+              regex: '^ref\s+id\s+(?<refId>.+)$'
+    note:
+      when:
+        all:
+          - {item: continuation}
+          - column: details
+            matches:
+              regex: '^note\s+(?<note>.+)$'
+
+  fields:
+    id:
+      select: {item: primary, column: id}
+      parse: integer
+      required: true
+    date:
+      select: {item: primary, column: date}
+      parse: date
+      required: true
+    title:
+      select: {item: primary, column: title}
+      parse: text
+      required: true
+    value:
+      select: {item: primary, column: details}
+      parse: decimal
+      required: true
+    currency:
+      select: {item: primary, column: currency}
+      parse: text
+      required: true
+    refId:
+      select: {class: reference, capture: refId}
+      parse: text
+    note:
+      select: {class: note, capture: note}
+      parse: text
+
+  unconsumed:
+    behavior: error
+
+output:
+  mode: records
+  schema: {file: schema.json}
+  includeEvidence: true
+
+accept:
+  rejectOn: [error]
+  minimumQuality: 1
+  requireEvidenceForEveryValue: true

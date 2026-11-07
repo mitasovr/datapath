@@ -1,0 +1,1403 @@
+{
+  "name": "banking",
+  "graphql": {
+    "scope": "sources"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "banking_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/banking"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {},
+                "extraction_functions": {}
+              },
+              "float64": {
+                "representation": {
+                  "type": "float64"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {},
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "source_instances": {
+                "fields": {
+                  "uuid": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "name": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "provider_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "subject_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "created_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "source_import_history": {
+                "fields": {
+                  "uuid": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "source_instance_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "created_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "source_files": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "publication_status": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "transactions_current": {
+                "fields": {
+                  "occurred_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "value": {
+                    "type": {
+                      "type": "named",
+                      "name": "float64"
+                    }
+                  },
+                  "currency": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "description": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "merchant": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "provider_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "subject_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "unique_key": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "source_unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "transaction_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "source_files": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "merchant_original": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "merchant_rule_id": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "merchant_rule_status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_pattern": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_match_type": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_priority": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_provider_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_subject_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant_rule_replacement": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "merchant_rules_current": {
+                "fields": {
+                  "uuid": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "revision": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "created_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "match_type": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "pattern": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "provider_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "subject_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "priority": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "enabled": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "version_count": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  },
+                  "event_order": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "source_instances",
+                "arguments": {},
+                "type": "source_instances",
+                "uniqueness_constraints": {
+                  "uuid": {
+                    "unique_columns": [
+                      "uuid"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "source_import_history",
+                "arguments": {},
+                "type": "source_import_history",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "transactions_current",
+                "arguments": {},
+                "type": "transactions_current",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "merchant_rules_current",
+                "arguments": {},
+                "type": "merchant_rules_current",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "merchant_rule_history",
+                "arguments": {},
+                "type": "merchant_rules_current",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "banking_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "banking_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "text_bool_exp",
+        "operand": {
+          "scalar": {
+            "type": "String",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "String!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "banking_db",
+                "dataConnectorScalarType": "text",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "BankingStringComparisonExp"
+        }
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "source_instances",
+        "fields": [
+          {
+            "name": "uuid",
+            "type": "String!"
+          },
+          {
+            "name": "name",
+            "type": "String!"
+          },
+          {
+            "name": "provider_id",
+            "type": "String!"
+          },
+          {
+            "name": "subject_id",
+            "type": "String!"
+          },
+          {
+            "name": "created_at",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "BankSourceInstance"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "source_instances",
+            "fieldMapping": {
+              "uuid": {
+                "column": {
+                  "name": "uuid"
+                }
+              },
+              "name": {
+                "column": {
+                  "name": "name"
+                }
+              },
+              "provider_id": {
+                "column": {
+                  "name": "provider_id"
+                }
+              },
+              "subject_id": {
+                "column": {
+                  "name": "subject_id"
+                }
+              },
+              "created_at": {
+                "column": {
+                  "name": "created_at"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "source_import_history",
+        "fields": [
+          {
+            "name": "uuid",
+            "type": "String!"
+          },
+          {
+            "name": "source_instance_id",
+            "type": "String!"
+          },
+          {
+            "name": "created_at",
+            "type": "String!"
+          },
+          {
+            "name": "source_files",
+            "type": "String"
+          },
+          {
+            "name": "publication_status",
+            "type": "String"
+          }
+        ],
+        "graphql": {
+          "typeName": "BankSourceImport"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "source_import_history",
+            "fieldMapping": {
+              "uuid": {
+                "column": {
+                  "name": "uuid"
+                }
+              },
+              "source_instance_id": {
+                "column": {
+                  "name": "source_instance_id"
+                }
+              },
+              "created_at": {
+                "column": {
+                  "name": "created_at"
+                }
+              },
+              "source_files": {
+                "column": {
+                  "name": "source_files"
+                }
+              },
+              "publication_status": {
+                "column": {
+                  "name": "publication_status"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "transactions_current",
+        "fields": [
+          {
+            "name": "occurred_at",
+            "type": "String!"
+          },
+          {
+            "name": "value",
+            "type": "Float!"
+          },
+          {
+            "name": "currency",
+            "type": "String!"
+          },
+          {
+            "name": "description",
+            "type": "String"
+          },
+          {
+            "name": "merchant",
+            "type": "String"
+          },
+          {
+            "name": "provider_id",
+            "type": "String!"
+          },
+          {
+            "name": "subject_id",
+            "type": "String!"
+          },
+          {
+            "name": "unique_key",
+            "type": "String!"
+          },
+          {
+            "name": "source_unique_key",
+            "type": "String"
+          },
+          {
+            "name": "transaction_type",
+            "type": "String"
+          },
+          {
+            "name": "source_files",
+            "type": "String"
+          },
+          {
+            "name": "merchant_original",
+            "type": "String"
+          },
+          {
+            "name": "merchant_rule_id",
+            "type": "String"
+          },
+          {
+            "name": "merchant_rule_status",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_pattern",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_match_type",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_priority",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_provider_id",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_subject_id",
+            "type": "String!"
+          },
+          {
+            "name": "merchant_rule_replacement",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "BankTransaction"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "transactions_current",
+            "fieldMapping": {
+              "occurred_at": {
+                "column": {
+                  "name": "occurred_at"
+                }
+              },
+              "value": {
+                "column": {
+                  "name": "value"
+                }
+              },
+              "currency": {
+                "column": {
+                  "name": "currency"
+                }
+              },
+              "description": {
+                "column": {
+                  "name": "description"
+                }
+              },
+              "merchant": {
+                "column": {
+                  "name": "merchant"
+                }
+              },
+              "provider_id": {
+                "column": {
+                  "name": "provider_id"
+                }
+              },
+              "subject_id": {
+                "column": {
+                  "name": "subject_id"
+                }
+              },
+              "unique_key": {
+                "column": {
+                  "name": "unique_key"
+                }
+              },
+              "source_unique_key": {
+                "column": {
+                  "name": "source_unique_key"
+                }
+              },
+              "transaction_type": {
+                "column": {
+                  "name": "transaction_type"
+                }
+              },
+              "source_files": {
+                "column": {
+                  "name": "source_files"
+                }
+              },
+              "merchant_original": {
+                "column": {
+                  "name": "merchant_original"
+                }
+              },
+              "merchant_rule_id": {
+                "column": {
+                  "name": "merchant_rule_id"
+                }
+              },
+              "merchant_rule_status": {
+                "column": {
+                  "name": "merchant_rule_status"
+                }
+              },
+              "merchant_rule_pattern": {
+                "column": {
+                  "name": "merchant_rule_pattern"
+                }
+              },
+              "merchant_rule_match_type": {
+                "column": {
+                  "name": "merchant_rule_match_type"
+                }
+              },
+              "merchant_rule_priority": {
+                "column": {
+                  "name": "merchant_rule_priority"
+                }
+              },
+              "merchant_rule_provider_id": {
+                "column": {
+                  "name": "merchant_rule_provider_id"
+                }
+              },
+              "merchant_rule_subject_id": {
+                "column": {
+                  "name": "merchant_rule_subject_id"
+                }
+              },
+              "merchant_rule_replacement": {
+                "column": {
+                  "name": "merchant_rule_replacement"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "source_instances",
+        "objectType": "source_instances",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "source_instances"
+        },
+        "filterExpressionType": "BankSourceInstanceBoolExp",
+        "orderableFields": [
+          {
+            "fieldName": "created_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [
+            {
+              "queryRootField": "source_instance",
+              "uniqueIdentifier": [
+                "uuid"
+              ]
+            }
+          ],
+          "selectMany": {
+            "queryRootField": "source_instances"
+          },
+          "orderByExpressionType": "BankSourceInstanceOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "BankSourceInstanceBoolExp",
+        "operand": {
+          "object": {
+            "type": "source_instances",
+            "comparableFields": [
+              {
+                "fieldName": "uuid",
+                "booleanExpressionType": "text_bool_exp"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": true
+        },
+        "graphql": {
+          "typeName": "BankSourceInstanceBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "transactions_current",
+        "objectType": "transactions_current",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "transactions_current"
+        },
+        "orderableFields": [
+          {
+            "fieldName": "occurred_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "value",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "currency",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "description",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "merchant",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "provider_id",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "subject_id",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "unique_key",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "source_unique_key",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "transaction_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "transactions"
+          },
+          "orderByExpressionType": "BankTransactionOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "source_import_history",
+        "objectType": "source_import_history",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "source_import_history"
+        },
+        "filterExpressionType": "BankSourceImportBoolExp",
+        "orderableFields": [
+          {
+            "fieldName": "created_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "source_import_history"
+          },
+          "orderByExpressionType": "BankSourceImportOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "BankSourceImportBoolExp",
+        "operand": {
+          "object": {
+            "type": "source_import_history",
+            "comparableFields": [
+              {
+                "fieldName": "source_instance_id",
+                "booleanExpressionType": "text_bool_exp"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": true
+        },
+        "graphql": {
+          "typeName": "BankSourceImportBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "source_instances",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "uuid",
+                "name",
+                "provider_id",
+                "subject_id",
+                "created_at"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "source_import_history",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "uuid",
+                "source_instance_id",
+                "created_at",
+                "source_files",
+                "publication_status"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "transactions_current",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "occurred_at",
+                "value",
+                "currency",
+                "description",
+                "merchant",
+                "provider_id",
+                "subject_id",
+                "unique_key",
+                "source_unique_key",
+                "transaction_type",
+                "source_files",
+                "merchant_original",
+                "merchant_rule_id",
+                "merchant_rule_status",
+                "merchant_rule_pattern",
+                "merchant_rule_match_type",
+                "merchant_rule_priority",
+                "merchant_rule_provider_id",
+                "merchant_rule_subject_id",
+                "merchant_rule_replacement"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "source_instances",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "source_import_history",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "transactions_current",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "banking_db",
+        "dataConnectorScalarType": "float64",
+        "representation": "Float"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "merchant_rules_current",
+        "fields": [
+          {
+            "name": "uuid",
+            "type": "String!"
+          },
+          {
+            "name": "revision",
+            "type": "String!"
+          },
+          {
+            "name": "created_at",
+            "type": "String!"
+          },
+          {
+            "name": "match_type",
+            "type": "String!"
+          },
+          {
+            "name": "pattern",
+            "type": "String!"
+          },
+          {
+            "name": "merchant",
+            "type": "String!"
+          },
+          {
+            "name": "provider_id",
+            "type": "String!"
+          },
+          {
+            "name": "subject_id",
+            "type": "String!"
+          },
+          {
+            "name": "priority",
+            "type": "String!"
+          },
+          {
+            "name": "enabled",
+            "type": "String!"
+          },
+          {
+            "name": "version_count",
+            "type": "Int!"
+          },
+          {
+            "name": "event_order",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "MerchantRule"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "merchant_rules_current",
+            "fieldMapping": {
+              "uuid": {
+                "column": {
+                  "name": "uuid"
+                }
+              },
+              "revision": {
+                "column": {
+                  "name": "revision"
+                }
+              },
+              "created_at": {
+                "column": {
+                  "name": "created_at"
+                }
+              },
+              "match_type": {
+                "column": {
+                  "name": "match_type"
+                }
+              },
+              "pattern": {
+                "column": {
+                  "name": "pattern"
+                }
+              },
+              "merchant": {
+                "column": {
+                  "name": "merchant"
+                }
+              },
+              "provider_id": {
+                "column": {
+                  "name": "provider_id"
+                }
+              },
+              "subject_id": {
+                "column": {
+                  "name": "subject_id"
+                }
+              },
+              "priority": {
+                "column": {
+                  "name": "priority"
+                }
+              },
+              "enabled": {
+                "column": {
+                  "name": "enabled"
+                }
+              },
+              "version_count": {
+                "column": {
+                  "name": "version_count"
+                }
+              },
+              "event_order": {
+                "column": {
+                  "name": "event_order"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "merchant_rules",
+        "objectType": "merchant_rules_current",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "merchant_rules_current"
+        },
+        "filterExpressionType": "MerchantRuleBoolExp",
+        "orderableFields": [
+          {
+            "fieldName": "created_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "event_order",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "merchant_rules"
+          },
+          "orderByExpressionType": "MerchantRuleOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "merchant_rules",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "merchant_rule_history",
+        "objectType": "merchant_rules_current",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "merchant_rule_history"
+        },
+        "filterExpressionType": "MerchantRuleBoolExp",
+        "orderableFields": [
+          {
+            "fieldName": "created_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "event_order",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "merchant_rule_history"
+          },
+          "orderByExpressionType": "MerchantRuleHistoryOrderBy"
+        }
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "merchant_rule_history",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "MerchantRuleBoolExp",
+        "operand": {
+          "object": {
+            "type": "merchant_rules_current",
+            "comparableFields": [
+              {
+                "fieldName": "uuid",
+                "booleanExpressionType": "text_bool_exp"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": true
+        },
+        "graphql": {
+          "typeName": "MerchantRuleBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "merchant_rules_current",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "uuid",
+                "revision",
+                "created_at",
+                "match_type",
+                "pattern",
+                "merchant",
+                "provider_id",
+                "subject_id",
+                "priority",
+                "enabled",
+                "version_count",
+                "event_order"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

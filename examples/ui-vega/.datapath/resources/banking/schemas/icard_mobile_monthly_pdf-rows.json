@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "credit",
+      "date",
+      "debit",
+      "description",
+      "exchangeRate",
+      "orderedVia",
+      "time",
+      "type"
+    ],
+    "properties": {
+      "date": {
+        "type": "string",
+        "pattern": "^\\d{2}\\.\\d{2}\\.\\d{4}$"
+      },
+      "time": {
+        "type": "string",
+        "pattern": "^\\d{2}:\\d{2}$"
+      },
+      "orderedVia": {
+        "type": "string",
+        "minLength": 1
+      },
+      "type": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1
+      },
+      "exchangeRate": {
+        "type": "string",
+        "minLength": 1
+      },
+      "debit": {
+        "type": "string",
+        "pattern": "^-?\\d+(?:\\.\\d{2}) [A-Z]{3}$"
+      },
+      "credit": {
+        "type": "string",
+        "pattern": "^-?\\d+(?:\\.\\d{2}) [A-Z]{3}$"
+      }
+    }
+  }
+}

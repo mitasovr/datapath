@@ -1,0 +1,5 @@
+query MerchantRuleHistory($ruleId: String!) {
+  banking__sources__merchant_rule_history(where: {uuid: {_eq: $ruleId}}, order_by: [{created_at: desc}, {event_order: desc}]) {
+    uuid revision created_at match_type pattern merchant provider_id subject_id priority enabled version_count
+  }
+}

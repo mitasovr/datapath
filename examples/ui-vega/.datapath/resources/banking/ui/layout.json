@@ -1,0 +1,169 @@
+{
+  "root": "page",
+  "elements": {
+    "page": {
+      "type": "TwoColumnLayout",
+      "props": {
+        "sidebarWidth": 240
+      },
+      "children": [
+        "sidebar",
+        "main"
+      ]
+    },
+    "sidebar": {
+      "type": "Sidebar",
+      "props": {
+        "label": "Source navigation"
+      },
+      "children": [
+        "navigation"
+      ]
+    },
+    "navigation": {
+      "type": "Navigation",
+      "props": {
+        "title": "File sources"
+      },
+      "children": [
+        "pages",
+        "available-resources-group"
+      ]
+    },
+    "pages": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Personal finance"
+      },
+      "children": [
+        "transactions",
+        "merchant-rules",
+        "sources",
+        "new-source",
+        "uploads"
+      ]
+    },
+    "uploads": {"type": "NavigationItem", "props": {"label": "Upload queue", "action": {"type": "navigate", "to": {"route": "uploads"}}}, "children": []},
+    "transactions": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Transactions",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "transactions"
+          }
+        }
+      },
+      "children": []
+    },
+    "sources": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "All sources",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "sources"
+          }
+        }
+      },
+      "children": []
+    },
+    "new-source": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Add source",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "newSource"
+          }
+        }
+      },
+      "children": []
+    },
+    "available-resources-group": {
+      "type": "NavigationGroup",
+      "props": {
+        "label": "Available resources"
+      },
+      "children": [
+        "available-resource-list"
+      ]
+    },
+    "available-resource-list": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "resources"
+          ]
+        },
+        "as": "availableResource",
+        "itemKey": [
+          "id"
+        ]
+      },
+      "children": [
+        "available-resource-label",
+        "available-resource-open"
+      ]
+    },
+    "available-resource-label": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "availableResource",
+            "label"
+          ]
+        }
+      },
+      "children": []
+    },
+    "available-resource-open": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Open",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "resource": {
+              "$context": [
+                "availableResource",
+                "id"
+              ]
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "main": {
+      "type": "Main",
+      "props": {},
+      "children": [
+        "outlet"
+      ]
+    },
+    "outlet": {
+      "type": "Outlet",
+      "props": {},
+      "children": []
+    },
+    "merchant-rules": {
+      "type": "NavigationItem",
+      "props": {
+        "label": "Merchant rules",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "merchantRules"
+          }
+        }
+      },
+      "children": []
+    }
+  }
+}

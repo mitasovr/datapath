@@ -1,0 +1,6 @@
+{
+  "root": "queue",
+  "elements": {
+    "queue": {"type": "UploadQueue", "props": {"resourceId": "banking"}, "children": []}
+  }
+}

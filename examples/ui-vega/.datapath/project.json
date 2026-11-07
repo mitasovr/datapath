@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "ui-vega-example",
-  "defaultResource": "main",
+  "defaultResource": "dashboard",
   "data": {
     "path": "../../../.datapath-data/ui-vega-example"
   },
@@ -19,11 +19,8 @@
       "prefix": "banking"
     },
     {
-      "path": "/Users/roman/projects/datapath/.datapath/resources/main",
-      "prefix": "tasks",
-      "data": {
-        "path": "../../../.datapath-data/main"
-      }
+      "path": "resources/inventory",
+      "prefix": "inventory"
     }
   ]
 }

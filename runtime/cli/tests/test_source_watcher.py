@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 
 CLI = Path(__file__).resolve().parents[1]
@@ -12,9 +13,71 @@ sys.path.insert(0, str(CLI))
 
 from project_binding import ProjectBinding
 from source_watcher import compile_snapshot, project_fingerprint
+sys.path.insert(0, str(CLI.parents[0] / "data/scripts"))
+from compile_resources import compile_project
 
 
 class SourceWatcherTest(unittest.TestCase):
+    def compiled_project(self, root):
+        project = self.create_project(root)
+        resource = project / "resources/main"
+        index = json.loads((resource / "index.json").read_text())
+        index["hasura"] = "hasura/subgraph.json"
+        self.write_json(resource / "index.json", index)
+        self.write_json(resource / "hasura/subgraph.json", {"name": "main", "graphql": {"scope": "main"}, "objects": []})
+        compile_project(project, root / "state/compiled")
+        return project
+
+    def test_ui_only_change_publishes_atomically_without_runtime_promotion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.compiled_project(root)
+            frontend = root / "state/compiled/frontend"
+            old = json.loads((frontend / "revision.json").read_text())
+            ui = project / "resources/main/ui/main.json"
+            self.write_json(ui, {"root": "main", "elements": {"main": {"type": "Card", "props": {"title": "New title"}, "children": []}}})
+            with patch("source_watcher.git_revision", return_value=None), patch("source_watcher.subprocess.run") as run:
+                result = compile_snapshot(root / "state", "test", project, root / "manage.py")
+                run.assert_not_called()
+            self.assertEqual(result["status"], "ready")
+            self.assertEqual(result["mode"], "frontend-only")
+            new = json.loads((frontend / "revision.json").read_text())
+            self.assertNotEqual(new["revision"], old["revision"])
+            for pointer in [old, new]:
+                index = json.loads((frontend / pointer["index"]).read_text())
+                resource = json.loads((frontend / index["resources"][0]["file"]).read_text())
+                title = resource["interface"]["elements"]["main"]["props"].get("title")
+                self.assertEqual(title, "New title" if pointer == new else None)
+            ui.write_text("{")
+            invalid = compile_snapshot(root / "state", "test", project, root / "manage.py")
+            self.assertEqual(invalid["status"], "invalid")
+            self.assertEqual(json.loads((frontend / "revision.json").read_text()), new)
+
+    def test_backend_change_still_requires_promotion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.compiled_project(root)
+            self.write_json(project / "resources/main/hasura/subgraph.json", {"name": "main", "graphql": {"scope": "changed"}, "objects": []})
+            with patch("source_watcher.git_revision", return_value=None), patch("source_watcher.subprocess.run") as run:
+                run.return_value.returncode = 0
+                compile_snapshot(root / "state", "test", project, root / "manage.py")
+                self.assertIn("promote", run.call_args.args[0])
+
+    def test_graphql_document_change_keeps_runtime_query_validation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.compiled_project(root)
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["queries"] = [{"id": "new_query", "file": "graphql/new.graphql"}]
+            self.write_json(resource / "index.json", index)
+            (resource / "graphql").mkdir()
+            (resource / "graphql/new.graphql").write_text("query New { unavailable_field }")
+            with patch("source_watcher.git_revision", return_value=None), patch("source_watcher.subprocess.run") as run:
+                run.return_value.returncode = 0
+                compile_snapshot(root / "state", "test", project, root / "manage.py")
+                self.assertTrue(run.called, "GraphQL changes must retain live candidate validation")
+                self.assertIn("promote", run.call_args.args[0])
     def write_json(self, path: Path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value))

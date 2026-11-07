@@ -7,6 +7,8 @@ import json
 import secrets
 import shutil
 import socket
+import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import time
@@ -127,8 +129,9 @@ def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
     return roots
 
 
-def configure_resource_storage(project: Path, state: Path) -> Path:
+def configure_resource_storage(project: Path, state: Path, overrides=None) -> Path:
     roots = resource_data_roots(project, state)
+    roots.update(overrides or {})
     volumes = []
     for resource_id, root in sorted(roots.items()):
         root.mkdir(parents=True, exist_ok=True)
@@ -495,10 +498,10 @@ def smoke_test(env_file, compiled):
                 )
 
 
-def start_runtime(project, state, instance, *, compile=True, prepare_images=None):
+def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None):
     if compile:
         compile_resources(project, state / "compiled")
-    configure_resource_storage(project, state)
+    configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
     print("Building and starting the shared Steampipe service...")
     if prepare_images == "build":
@@ -537,6 +540,13 @@ def remove_tree(path):
         shutil.rmtree(path)
 
 
+def backup_sqlite(source, destination):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as origin:
+        with closing(sqlite3.connect(destination)) as copy:
+            origin.backup(copy)
+
+
 def promote_runtime(project, state, instance):
     candidate = state.parent / f".{state.name}-candidate"
     candidate_instance = f"{instance}-candidate"
@@ -556,9 +566,18 @@ def promote_runtime(project, state, instance):
     )
     set_environment_value(candidate_env, "DATAPATH_GRAPHQL_PORT", available_port())
 
+    banking_root = resource_data_roots(project, state).get("banking") if (project / "project.json").is_file() else None
+    banking_db = banking_root / "banking.sqlite" if banking_root else None
+    candidate_storage = {}
+    if banking_db is not None:
+        candidate_bank = candidate / "candidate-banking"
+        candidate_storage["banking"] = candidate_bank
+        if banking_db.is_file():
+            backup_sqlite(banking_db, candidate_bank / banking_db.name)
+
     try:
         print("Starting isolated candidate runtime...")
-        start_runtime(project, candidate, candidate_instance)
+        start_runtime(project, candidate, candidate_instance, **({"storage_overrides": candidate_storage} if candidate_storage else {}))
         stop_runtime(candidate, candidate_instance, "down")
     except Exception:
         try:
@@ -574,7 +593,10 @@ def promote_runtime(project, state, instance):
     print("Candidate passed health checks; promoting it to the active runtime...")
     stop_runtime(state, instance)
     swapped = []
+    banking_backup = backup / "banking.sqlite"
     try:
+        if banking_db is not None and banking_db.is_file():
+            backup_sqlite(banking_db, banking_backup)
         for name in promoted_names:
             active_path = state / name
             if active_path.exists():
@@ -593,6 +615,8 @@ def promote_runtime(project, state, instance):
             previous = backup / name
             if previous.exists():
                 previous.replace(state / name)
+        if banking_backup.is_file():
+            backup_sqlite(banking_backup, banking_db)
         start_runtime(project, state, instance, compile=False)
         raise RuntimeError("Candidate promotion failed; previous runtime was restored") from promotion_error
     remove_tree(backup)

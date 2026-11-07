@@ -1,0 +1,26 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "sku",
+      "label",
+      "quantity"
+    ],
+    "properties": {
+      "sku": {
+        "type": "string",
+        "minLength": 1
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1
+      },
+      "quantity": {
+        "type": "string",
+        "pattern": "^-?[0-9]{1,9}$"
+      }
+    }
+  }
+}

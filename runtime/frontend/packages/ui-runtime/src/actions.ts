@@ -68,6 +68,33 @@ function materializeObject(
   value: Record<string, unknown>,
   context: ActionContext,
 ): unknown {
+  for (const operator of ["$if", "$eq", "$object"]) {
+    if (!Object.hasOwn(value, operator)) continue;
+    if (Object.keys(value).length !== 1 || !Array.isArray(value[operator])) {
+      return referenceFailure(value, operator, "operator requires a single array argument");
+    }
+    const args = value[operator] as unknown[];
+    if (operator === "$if") {
+      if (args.length !== 3) return referenceFailure(value, operator, "expected condition, then, else");
+      const condition = resolveValueExpression(args[0], context);
+      if (typeof condition !== "boolean") return referenceFailure(value, operator, "condition must be boolean");
+      return resolveValueExpression(args[condition ? 1 : 2], context);
+    }
+    if (operator === "$eq") {
+      if (args.length !== 2) return referenceFailure(value, operator, "expected two operands");
+      return resolveValueExpression(args[0], context) === resolveValueExpression(args[1], context);
+    }
+    const result: Record<string, unknown> = {};
+    for (const entry of args) {
+      if (!Array.isArray(entry) || entry.length !== 2) return referenceFailure(value, operator, "expected key/value pairs");
+      const key = resolveValueExpression(entry[0], context);
+      if (typeof key !== "string" || !key || dangerousSegments.has(key) || Object.hasOwn(result, key)) {
+        return referenceFailure(value, operator, "object key is invalid or duplicated");
+      }
+      result[key] = resolveValueExpression(entry[1], context);
+    }
+    return result;
+  }
   if (Object.hasOwn(value, "$context")) {
     if (Object.keys(value).length !== 1) {
       return referenceFailure(value.$context, "$context", "context expressions cannot contain extra properties");

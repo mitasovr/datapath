@@ -57,6 +57,8 @@ A resource is a portable package describing a coherent set of related data-appli
 - Hasura subgraphs, metadata, and permissions;
 - GraphQL operations;
 - SQL operations and views for data preparation;
+- versioned `contractMappings` that bind a recognized source format to a stable
+  contract and a resource-owned staging view;
 - json-render UI;
 - visualizations and data bindings;
 - references to Steampipe plugins;
@@ -332,6 +334,85 @@ remains the only source of truth even while the available option set changes.
 
 Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
+### PDF extraction formats
+
+`extractionFormats` registers reusable PDF-to-table extraction declarations.
+Each entry names the extraction DSL and its output JSON Schema. An active format
+also records versioned runtime/provider metadata and one or more golden fixtures:
+
+```json
+{
+  "extractionFormats": [
+    {
+      "id": "bank_statement_pdf",
+      "file": "extraction/bank-statement/format.yaml",
+      "schema": "extraction/bank-statement/schema.json",
+      "metadata": "extraction/bank-statement/metadata.json",
+      "fixtures": [
+        {
+          "id": "monthly_statement",
+          "input": "extraction/bank-statement/fixtures/monthly.layout.json",
+          "expected": "extraction/bank-statement/fixtures/monthly.expected.json"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Fixture input is redacted or synthetic normalized Layout IR produced from a
+representative PDF; it preserves format-significant headers and geometry but
+not user content. The unchanged original remains governed by source storage and
+queue retention and is replayed separately during source acceptance. The
+compiler resolves every path inside the resource, embeds metadata and fixture
+JSON in `processing/extraction-formats.json`, and calculates a digest over the
+complete declaration. The Rust format registry validates metadata,
+compiles the DSL, replays each fixture in isolation, validates the output
+schema, and enforces the declared minimum quality before making the format
+available for matching. A mismatch prevents registry activation.
+
+The project-local `author-pdf-extraction-format` skill defines the agent
+workflow for unknown, ambiguous, or broken PDFs. The resulting resource remains
+declarative; inspection, comparison, debug rendering, and replay are Rust CLI
+operations outside the resource.
+
+### Contract mappings
+
+`contractMappings` registers versioned, auditable decisions that connect a
+recognized source format to a stable contract and a SQLite staging view. Each
+entry points to a JSON declaration containing the source and target identities,
+view id, confidence, explicit target-field mappings, assumptions, and
+diagnostics. The SQL itself remains a normal file in `storage.views`; expressions
+inside the mapping declaration are audit metadata and are never executed as a
+second SQL path.
+
+Only one active mapping for a source-format/contract pair can be selected
+automatically. Proposals, mappings requiring confirmation, multiple active
+candidates, contract validation failures, and relational assertion failures all
+block activation. The compiler emits the deterministic registry as
+`processing/contract-mappings.json`.
+
+Source-format identity and source-instance identity are separate. A format
+describes reusable file structure and must not embed the current user, family
+member, bank, account connection, or uploaded file. A resource may store those
+values as an ordinary Form API entity and open uploads from that entity's
+routed page. The importing data type declares `sourceInstance` with the source
+data type, id field, and snapshot field mapping. The client submits only the
+stable instance UUID; Form API resolves provider and subject from durable
+storage and snapshots them into the raw import row. Consequently the same format
+and mapping can serve several family members, while transaction reconciliation
+keeps provider and subject as explicit deduplication boundaries. An upload
+without that snapshot remains reviewable instead of receiving fabricated
+identity.
+
+The project-local `configure-file-source` skill composes these declarations for
+one explicitly selected unknown file or `needs_agent` queue item. It reuses the
+same extraction and checkpoint path as Form API and the worker, delegates PDF
+layout authoring to `author-pdf-extraction-format`, and activates a mapping only
+after source matching, contract validation, assertions, and non-agent replay
+all succeed. Queue discovery is deliberately separate and cannot start source
+authoring silently in an unrelated session.
+
 ## Source and derived files
 
 Resource files are the source of truth. The runtime performs these stages:
@@ -546,6 +627,34 @@ A visualization is a platform wrapper around a particular renderer. It connects 
 
 Vega-Lite is the first visualization adapter, but the model must not assume it will remain the only one.
 
+### Композиционные таблицы
+
+Для таблицы с настраиваемыми заголовками и действиями используйте `Table`,
+`TableHead`, `TableBody`, `TableRow`, `TableHeader` и `TableCell`. Данные получает
+обычный `Query`, строки повторяет `ForEach`; `ActionButton` внутри заголовка или
+ячейки выполняет декларативное действие. `TableCell.value` принимает выражение,
+`format` — `text`, `number`, `datetime` или `link`; вместо value можно задать
+дочерние компоненты. `TableHeader.sort` управляет `aria-sort` и принимает
+`none`, `ascending`, `descending` или `other`.
+
+Сортировка хранится в типизированных query-параметрах маршрута. Кнопка заголовка
+выполняет `updateSearch`; GraphQL `order_by`, стрелка направления и `aria-sort`
+вычисляются из одного `search` context. Таблица не сортирует строки локально.
+Пример полной декларации: `banking/ui/transactions.json` в `examples/ui-vega`.
+
+Общие выражения значений дополнены операторами:
+
+- `$eq: [left, right]` — строгое сравнение значений;
+- `$if: [condition, then, else]` — boolean-условие с вычислением только выбранной ветки;
+- `$object: [[key, value], ...]` — построение объекта с вычисляемыми ключами.
+
+Для `$object` запрещены пустые, повторяющиеся и опасные ключи (`__proto__`,
+`prototype`, `constructor`). Поля сортировки и направления должны ограничиваться
+enum маршрута. GraphQL variables остаются структурированными данными, а не
+динамически собранным текстом запроса. При равных значениях задавайте дополнительные
+ключи сортировки. Текущая SQLite-сортировка размещает null перед значениями при
+`asc` и после значений при `desc`.
+
 ## Contract between skills and runtime
 
 Skills do not implement compilation or validation through prose instructions. They teach an agent to use a stable CLI and create resource files.
@@ -584,6 +693,28 @@ Following a local path does not mean loading partially written files into live
 services. The runtime must debounce changes, create a consistent candidate
 snapshot, validate and compile it, and retain the last known good build if the
 candidate fails.
+
+UI-only edits use a fast publication path. The watcher compiles into temporary
+storage and compares every backend output with the active compilation. If the
+backend, GraphQL documents, and nginx root redirect are unchanged, it publishes
+only frontend declarations, without a candidate runtime or container restarts.
+Diagnostics report `mode: "frontend-only"`. Backend, GraphQL document, and root
+redirect changes retain the full candidate validation/promotion path.
+
+Frontend compilation also emits immutable `snapshots/<revision>/` files and an
+atomic `/runtime/revision.json` commit pointer. The pointer is installed after
+the complete generation; previous snapshots remain available for in-flight
+requests until a full runtime promotion replaces the compilation tree. Legacy
+`index.json` and `resources/*.json` paths remain available.
+
+The browser checks the small revision pointer every second (`cache: no-store`).
+On change it loads the entire new generation before updating React state. It
+does not reload the document or modify the current URL; typed search state,
+including sorting, stays authoritative. Unchanged revisions do not refetch the
+resource payloads. Failed fetches keep the last working configuration and retry;
+invalid source declarations are never published. Resource objects with unchanged
+content retain their identity. A frontend bundle update itself still requires
+loading the new application once; declaration edits thereafter update live.
 
 Hasura subgraphs may be authored, tested, and compiled independently. A shared
 runtime can reuse unchanged subgraph artifacts, but it must validate final

@@ -28,8 +28,8 @@ if Cargo workspace naming changes during implementation.
 | `datapath-resource` | resource discovery, registry, JSON Schema compilation and validation, stable diagnostics | HTTP, UIKit, Android lifecycle |
 | `datapath-form` | single and batch entity preparation, discriminator resolution, validation orchestration, returned persisted entities | platform UI, file pickers |
 | `datapath-storage` | SQLite schema initialization, transactions, event inserts, file-store paths, atomic file adoption | OCR, Share Extension lifecycle |
-| `datapath-processing` | durable job state machine, leases, idempotency, retry policy, progress, cancellation checkpoints | background scheduling policy |
-| `datapath-extract` | normalized extraction types and portable XLSX, CSV, and TSV parsing | PDFKit, Vision, ML Kit |
+| `datapath-processing` | portable XLS, XLSX, CSV, TSV, and PDF dispatch plus durable job orchestration | background scheduling policy |
+| `datapath-extract` | extraction DSL, Layout IR, and portable native-text PDF parsing | Vision, ML Kit, platform UI |
 | `datapath-runtime` | composes the crates, owns handles, coordinates startup and shutdown | platform presentation |
 | platform bindings | convert native types, deliver capabilities and lifecycle calls | validation, storage, queue, or retry rules |
 
@@ -47,8 +47,9 @@ not depend on Swift, Objective-C, Kotlin, Java, browser, or Node.js packages.
 | UUID derivation | owns portable algorithm; UI may precompute declared inputs | web component | binding when native UI needs it | binding when native UI needs it |
 | File adoption and durable metadata | owns atomic protocol | filesystem capability | App Group capability | content resolver/application capability |
 | Queue, leases, retry, progress | owns | process runner | app/extension lifecycle signals | worker lifecycle signals |
-| XLSX, CSV, TSV parsing | owns | invokes | invokes | invokes |
-| Native PDF and OCR pixels | consumes normalized adapter output | optional desktop adapter | PDFKit and Vision adapter | PDF renderer and OCR adapter |
+| XLS, XLSX, CSV, TSV parsing | owns | invokes | invokes | invokes |
+| Native-text PDF | owns portable parser and normalized Layout IR | invokes | invokes through binding | invokes through binding |
+| OCR pixels | consumes normalized adapter output | optional desktop adapter | Vision adapter | PDF renderer and OCR adapter |
 | Background execution | exposes resumable work | service/process policy | BackgroundTasks and extension policy | WorkManager policy |
 | Resource UI | emits/queryable resource state | web/json-render | Swift host plus web/json-render | Android host plus web/json-render |
 | Hasura composition | exposes data sources and metadata | full composition by default | benchmark-selected composition | benchmark-selected composition |
@@ -164,6 +165,68 @@ adapters do not generate `container_uuid`, `record_uuid`, field events, queue
 transitions, or deletion semantics. Portable spreadsheet and delimited-text
 parsers produce the same normalized result type.
 
+Known document formats are compiled into a shared Rust format registry. Matching
+uses only declared required, optional, and prohibited text observations; a
+format without an explicit matcher uses its complete declared column-header set
+as a fallback signature. The registry never resolves a tie by registration
+order: no candidate is `unknown_format`, and equal best candidates are
+`ambiguous_format`. Only an unambiguous winner may run its Layout IR mapping and
+resolved output JSON Schema.
+
+A resource publishes known formats through `extractionFormats` in `index.json`.
+Each entry has a declaration-local `id`, a resource-relative extraction DSL
+`file`, and a resource-relative output JSON `schema`. Active formats additionally
+carry versioned runtime/provider metadata and golden fixtures. Compilation
+rejects paths outside the resource and emits the portable
+`compiled/processing/extraction-formats.json` registry. Every entry contains the
+raw DSL, resolved schema, metadata, normalized Layout IR fixtures and
+expectations, resource
+identity, and a deterministic digest of all declared inputs. Consumers load
+this artifact through `FormatRegistry::from_compiled_json`; that boundary
+validates metadata, compiles every DSL, and replays fixtures in isolation before
+the format becomes available for matching.
+
+Semantic source matching is a separate boundary. Resources publish strict
+`sourceFormats` JSON declarations that assign extracted tables to roles such as
+`transaction_history`. Each role owns a Draft 2020-12 JSON Schema plus minimum
+and maximum cardinality. The compiler emits
+`compiled/processing/source-formats.json`; `SemanticRegistry` consumes only an
+`ExtractedDataset`, requires every table to have exactly one valid role
+assignment, and reports deterministic `no_match`, `matched`, or `ambiguous`
+results. This registry never decides how PDF text is extracted and never uses
+probabilistic confidence.
+
+Target resources publish versioned `stableContracts`; compilation resolves
+their JSON Schemas into `compiled/processing/stable-contracts.json`. A staging
+view is read as JSON rows for the submitted import UUID and validated before
+completion. Diagnostics identify the contract, view, row, instance path, and
+schema path. Accepted normalized inputs are stored with the publication and
+reconciled once in Rust across bank and owner scopes. SQLite commits the
+validated rows and mapping revision together. GraphQL reads the resulting
+`published_transactions` snapshot through the stable view. Failed imports keep
+their raw rows for diagnosis and leave the public snapshot intact.
+
+The processing receipt reports `storageMode: "snapshot"` and `validatedRows`.
+Mapping changes apply to subsequently processed imports. Existing raw imports
+from the former live-view path require a verified backfill before switching an
+existing deployment to snapshot reads.
+
+Validated PDF extraction records are projected into named semantic tables before
+matching. The original layout remains a separate processing artifact. The iCard
+XLS and PDF mappings opt into the `transaction_type` reconciliation anchor for
+formats that describe the same operation with different text. The key still
+includes provider, subject, timestamp, amount, and currency. Distinct bank
+references and repeated rows within a source retain separate occurrences.
+The representative prefers bank references and then the richer details field.
+This policy matches exact normalized signatures and does not infer matches
+between different timestamps or amounts.
+
+Cross-row invariants are declared separately through `contractAssertions`.
+The initial explicit capability is `sqlite` with typed `non_null` and `unique`
+assertions; arbitrary SQL is not accepted. Identifiers are validated before
+quoted SQL is generated, uniqueness may include scope columns, and violations
+block publication instead of being hidden through filtering or `DISTINCT`.
+
 ## Shutdown contract
 
 Shutdown stops accepting new operations, cancels or drains work according to
@@ -204,3 +267,30 @@ Tokio runtime; those components remain optional composition layers.
 
 Every migration task follows the repository TDD workflow and preserves one
 authoritative behavior implementation at the end of its cutover.
+# Выбор целевого runtime при настройке источников
+
+Для агентской настройки источника целевой проект — проект, привязанный к
+выбранному запущенному инстансу. Рабочая папка агента не определяет этот выбор.
+`datapath instances list --json` сообщает имена, состояния и пути проектов;
+`datapath status --instance <name> --json` проверяет состояние и сообщает endpoint.
+Имя инстанса, путь проекта и endpoint сохраняются вместе на всех этапах импорта.
+
+Явный выбор пользователя или однозначный контекст загрузки/очереди имеет
+приоритет и сохраняется в рамках задачи. Без такого выбора единственный
+запущенный инстанс выбирается автоматически. При нескольких запущенных инстансах
+агент спрашивает, какой изменять, до создания деклараций или отправки данных.
+Даже одинаковый проект у двух инстансов не объединяет их очереди и данные.
+При отсутствии запущенных инстансов требуется выбрать целевой проект/инстанс;
+автоматический запуск не является частью настройки неизвестного файла.
+Ошибка доступа к Docker или endpoint не доказывает отсутствие инстансов.
+Явно запрошенная работа с декларациями офлайн допускает указанный пользователем
+путь проекта без запущенного runtime.
+
+Поиск форматов и стабильных контрактов ограничен скомпилированными реестрами
+ресурсов, зарегистрированных в манифесте выбранного проекта, включая явно
+подключённые внешние ресурсы. Другие проекты и инстансы не сканируются.
+
+Фоновое обнаружение файлов — read-only исключение из необходимости выбирать
+один инстанс: оно может проверить безопасные сводки очередей доступных инстансов
+без вопросов пользователю. Предложение и последующий handoff сохраняют инстанс,
+проект и endpoint каждого элемента; разбор требует однозначного выбора.

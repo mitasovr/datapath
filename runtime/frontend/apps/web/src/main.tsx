@@ -4,6 +4,7 @@ import { ResourceRenderer } from "@datapath/ui-runtime";
 import type { RouterAdapter } from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
+import { watchRuntimeConfiguration } from "./runtime-config.js";
 import {
   createProjectRouterAdapter,
   projectUrl,
@@ -23,41 +24,22 @@ function RuntimeApplication() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    const controller = new AbortController();
     const locationChanged = () => setLocationVersion((value) => value + 1);
     window.addEventListener("popstate", locationChanged);
     window.addEventListener("hashchange", locationChanged);
-    async function load() {
-      const indexResponse = await fetch("/runtime/index.json", {
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      if (!indexResponse.ok) throw new Error(`Runtime index returned ${indexResponse.status}`);
-      const loadedIndex = await indexResponse.json() as RuntimeIndex;
+    const stop = watchRuntimeConfiguration(({ index: loadedIndex, resources: loadedResources }) => {
       const location = resolveProjectLocation(new URL(window.location.href), loadedIndex);
       if (location.canonicalUrl) {
         window.history.replaceState(null, "", location.canonicalUrl);
       }
-      const loaded = await Promise.all(loadedIndex.resources.map(async (entry) => {
-        const response = await fetch(`/runtime/${entry.file}`, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`Resource config ${entry.id} returned ${response.status}`);
-        }
-        return [entry.id, await response.json() as CompiledResource] as const;
-      }));
       setIndex(loadedIndex);
-      setResources(Object.fromEntries(loaded));
-    }
-    load().catch((reason: unknown) => {
-      if (!controller.signal.aborted) {
-        setError(reason instanceof Error ? reason.message : String(reason));
-      }
+      setResources(loadedResources);
+      setError(undefined);
+    }, (reason, hasConfiguration) => {
+      if (!hasConfiguration) setError(reason.message);
     });
     return () => {
-      controller.abort();
+      stop();
       window.removeEventListener("popstate", locationChanged);
       window.removeEventListener("hashchange", locationChanged);
     };

@@ -11,6 +11,12 @@ afterEach(() => {
 });
 
 describe("resolveValueExpression", () => {
+  test("builds typed order objects and evaluates only the selected conditional branch", () => {
+    const context = { search: { sort: "value", direction: "asc" } };
+    expect(resolveValueExpression({ $object: [[{ $context: ["search", "sort"] }, { $context: ["search", "direction"] }]] }, context)).toEqual({ value: "asc" });
+    expect(resolveValueExpression({ $if: [{ $eq: [{ $context: ["search", "direction"] }, "asc"] }, "desc", { $context: ["missing"] }] }, context)).toBe("desc");
+    expect(() => resolveValueExpression({ $object: [["__proto__", "x"]] }, {})).toThrow();
+  });
   test("returns literals recursively without parsing dotted strings", () => {
     const literal = {
       query: "row.uuid",

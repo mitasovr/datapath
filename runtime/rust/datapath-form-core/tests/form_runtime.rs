@@ -163,6 +163,45 @@ fn removes_columns_no_longer_declared_without_copying_their_values() {
 }
 
 #[test]
+fn adds_new_nullable_columns_before_recreating_dependent_views() {
+    let root = TempDir::new().unwrap();
+    let legacy = FormRuntime::new(root.path(), vec![todo_definition()]).unwrap();
+    legacy
+        .submit(json!({"type": "todo_action", "field": "title", "value": "Preserve me"}))
+        .unwrap();
+    drop(legacy);
+
+    let mut upgraded = todo_definition();
+    upgraded.schema["properties"]["source_instance_id"] = json!({"type": ["string", "null"]});
+    let runtime = FormRuntime::new_with_views(
+        root.path(),
+        vec![upgraded],
+        vec![StorageViewDefinition {
+            resource_id: "todos".into(),
+            storage_path: "todos.sqlite".into(),
+            name: "source_history".into(),
+            query: "select uuid, source_instance_id from todo_events".into(),
+        }],
+    )
+    .expect("nullable additive migration succeeds before the view is created");
+
+    let connection = database(&root, "todos", "todos.sqlite");
+    let preserved: (String, Option<String>) = connection
+        .query_row(
+            "select value, source_instance_id from todo_events",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(preserved, ("Preserve me".into(), None));
+    let history_count: i64 = connection
+        .query_row("select count(*) from source_history", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(history_count, 1);
+    drop(runtime);
+}
+
+#[test]
 fn commits_a_valid_batch_in_request_order() {
     let root = TempDir::new().unwrap();
     let runtime = runtime(&root);
@@ -352,6 +391,7 @@ fn builds_the_runtime_from_the_portable_compiled_registry() {
                     query: "SELECT value FROM audit_events".to_owned(),
                 }],
             },
+            source_instance: None,
             schema: json!({
                 "type": "object",
                 "required": ["type", "value"],
@@ -405,4 +445,13 @@ fn portable_registry_rejects_duplicate_types_and_invalid_entries() {
         .unwrap_err()
         .to_string()
         .contains("unsupported storage driver"));
+
+    let invalid_binding = parse_registry(
+        br#"{"import":{"type":"import","table":"imports","resourceId":"one","storage":{"driver":"sqlite","path":"one.sqlite"},"sourceInstance":{"type":"missing_source","idField":"source_instance_id","snapshotFields":{"provider_id":"provider_id"}},"schema":{"type":"object","properties":{"type":{"const":"import"},"source_instance_id":{"type":"string"},"provider_id":{"type":"string"}}}}}"#,
+    )
+    .unwrap();
+    assert!(FormRuntime::from_registry(root.path(), invalid_binding)
+        .unwrap_err()
+        .to_string()
+        .contains("unknown data type missing_source"));
 }

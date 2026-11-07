@@ -7,10 +7,12 @@ been published.
 
 The following is the intended published set. No public artifact currently exists.
 
-A Datapath version consists of three artifacts with the same semantic version:
+A Datapath version consists of four images and an archive with the same semantic version:
 
 - `<dockerhub-namespace>/datapath-steampipe` for Steampipe and plugin lifecycle;
 - `<dockerhub-namespace>/datapath-frontend` for the static UI runtime and GraphQL gateway;
+- `<dockerhub-namespace>/datapath-form-api` for forms and file processing;
+- `<dockerhub-namespace>/datapath-sqlite-connector` for SQLite queries;
 - a GitHub release archive installed by the `datapath` Homebrew formula.
 
 The release archive also contains the version-matched `datapath-runtime` Agent
@@ -22,14 +24,14 @@ Datapath product version.
 
 ## GitHub configuration
 
-Create the two public Docker Hub repositories and a GitHub repository named
+Create the four public Docker Hub repositories and a GitHub repository named
 `homebrew-tap`. Add the following GitHub Actions configuration to the Datapath
 repository:
 
 | Kind | Name | Value |
 | --- | --- | --- |
 | Variable | `DOCKERHUB_USERNAME` | Docker Hub login used by the workflow |
-| Variable | `DOCKERHUB_NAMESPACE` | Namespace containing the two image repositories |
+| Variable | `DOCKERHUB_NAMESPACE` | Namespace containing the four image repositories |
 | Secret | `DOCKERHUB_TOKEN` | Docker Hub access token with push permission |
 | Variable | `HOMEBREW_TAP_REPOSITORY` | GitHub repository such as `owner/homebrew-tap` |
 | Secret | `HOMEBREW_TAP_TOKEN` | Fine-grained token with contents write access to the tap |
@@ -43,7 +45,8 @@ public Git remote before the first release. See
 1. Update `VERSION` in `runtime/cli/datapath.py`.
 2. Run the complete CI suite locally and merge it to `main`.
 3. Create and push an immutable tag such as `v0.1.0`.
-4. The release workflow builds multi-platform images for `linux/amd64` and
+4. The release workflow reruns CI on the tagged commit and checks the version,
+   then builds multi-platform images for `linux/amd64` and
    `linux/arm64`, publishes SBOM and provenance, creates a GitHub release archive,
    and updates `Formula/datapath.rb` in the configured tap.
 5. Verify a clean installation with `brew install owner/tap/datapath` and run
@@ -59,6 +62,7 @@ python3 scripts/check_version.py 0.1.0
 python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
 python3 -m pip install -r requirements-test.txt
 python3 scripts/test_python.py
+cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 pnpm --dir runtime/frontend test:coverage
 pnpm --dir runtime/frontend typecheck
 pnpm --dir runtime/frontend build
@@ -72,7 +76,7 @@ are configured.
 
 ## Verified locally
 
-- both Docker images build successfully;
+- all four Datapath Docker images build successfully;
 - the frontend production image starts with compiled runtime JSON;
 - Steampipe, NDC, Hasura Engine, the gateway, and GraphQL pass an end-to-end
   smoke test in an isolated named instance;

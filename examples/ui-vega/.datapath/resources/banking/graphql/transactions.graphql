@@ -1,0 +1,24 @@
+query Transactions($orderBy: [Banking__Sources__BankTransactionOrderBy!]) {
+  banking__sources__transactions(order_by: $orderBy) {
+    occurred_at
+    value
+    currency
+    description
+    merchant
+    merchant_original
+    merchant_rule_id
+    merchant_rule_status
+    merchant_rule_pattern
+    merchant_rule_replacement
+    merchant_rule_match_type
+    merchant_rule_priority
+    merchant_rule_provider_id
+    merchant_rule_subject_id
+    provider_id
+    subject_id
+    unique_key
+    source_unique_key
+    transaction_type
+    source_files
+  }
+}

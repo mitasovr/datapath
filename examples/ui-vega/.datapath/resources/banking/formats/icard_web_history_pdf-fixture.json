@@ -1,0 +1,318 @@
+{
+  "version": 0,
+  "source": {
+    "kind": "pdf",
+    "name": "synthetic.pdf"
+  },
+  "pages": [
+    {
+      "number": 1,
+      "width": 595.280029296875,
+      "height": 841.8900146484375,
+      "rotation": 0
+    }
+  ],
+  "observations": [
+    {
+      "id": "header-0",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.07757861423707904,
+        0.14918223230231342,
+        0.10277683904182766,
+        0.1580907593895861
+      ],
+      "text": "Time",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-1",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.19287225824735355,
+        0.1438371160499498,
+        0.2558678202592251,
+        0.1527456431372225
+      ],
+      "text": "Value date",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-2",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.291459466908259,
+        0.1438371160499498,
+        0.3166576917130076,
+        0.1527456431372225
+      ],
+      "text": "Type",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-3",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.400446838881878,
+        0.1438371160499498,
+        0.4697419570949367,
+        0.1527456431372225
+      ],
+      "text": "Description",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-4",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6986980404525017,
+        0.1438371160499498,
+        0.7364953776596247,
+        0.1527456431372225
+      ],
+      "text": "Amount",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-5",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.7762212362304867,
+        0.1438371160499498,
+        0.8266176858399839,
+        0.1527456431372225
+      ],
+      "text": "Currency",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "header-6",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8763337854303896,
+        0.1438371160499498,
+        0.9141311226375126,
+        0.1527456431372225
+      ],
+      "text": "Status",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "signature",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.7268226264802009,
+        0.044574751952473936,
+        0.9183291349962904,
+        0.058828395292110224
+      ],
+      "text": "Transaction history",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-0",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.07757861423707904,
+        0.35,
+        0.10277683904182766,
+        0.356
+      ],
+      "text": "01.11.2026 10:00",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-1",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.19287225824735355,
+        0.35,
+        0.2558678202592251,
+        0.356
+      ],
+      "text": "01.11.2026",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-2",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.291459466908259,
+        0.35,
+        0.3166576917130076,
+        0.356
+      ],
+      "text": "POS Payment",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-3",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.400446838881878,
+        0.35,
+        0.4697419570949367,
+        0.356
+      ],
+      "text": "Synthetic shop",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-4",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.6986980404525017,
+        0.35,
+        0.7364953776596247,
+        0.356
+      ],
+      "text": "-12.34",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-5",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.7762212362304867,
+        0.35,
+        0.8266176858399839,
+        0.356
+      ],
+      "text": "EUR",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    },
+    {
+      "id": "row-6",
+      "source": "native",
+      "provider": {
+        "id": "lopdf",
+        "version": "0.47.0"
+      },
+      "kind": "token",
+      "page": 1,
+      "bbox": [
+        0.8763337854303896,
+        0.35,
+        0.9141311226375126,
+        0.356
+      ],
+      "text": "Completed",
+      "confidence": null,
+      "derivedFrom": null,
+      "attributes": null
+    }
+  ],
+  "tables": []
+}

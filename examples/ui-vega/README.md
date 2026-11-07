@@ -55,3 +55,15 @@ To compile the data declarations without starting containers:
 ```sh
 python3 runtime/data/scripts/manage.py compile
 ```
+
+The inventory example publishes an independent stable contract from a CSV
+upload. On an instance serving this project, upload the synthetic fixture:
+
+```sh
+curl -fsS -F type=inventory_import \
+  -F 'items=@examples/ui-vega/fixtures/inventory.csv;type=text/csv' \
+  http://127.0.0.1:3281/api/forms
+```
+
+Query `inventory__stock__inventory_items { sku label quantity }` at
+`/graphql`. Uploading the same file twice keeps the same published rows.

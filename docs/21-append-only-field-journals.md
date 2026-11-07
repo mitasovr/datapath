@@ -1,6 +1,6 @@
-# Append-only field journals
+# Append-only field change journals
 
-An append-only field journal is an optional modeling convention for resources
+An append-only field change journal is an optional modeling convention for resources
 that need flexible records, field-level history, and deterministic projections.
 It is not enforced by the Form API. The API validates complete entities against
 the selected resource schema and does not assign domain meaning to property
@@ -82,6 +82,38 @@ as one atomic JSON array:
 `UUIDInput` derives stable identifiers from the form namespace and its seed.
 `FieldGroup` only groups controls into complete entities. The components remain
 separate so a resource can choose its own identity and grouping rules.
+
+## Editing tables through the Form API
+
+Use the table UUID as `container_uuid`, the row UUID as `record_uuid`, and a
+stable column key as `field`. Keep those identifiers across edits; display
+labels and row positions can change independently. The resource schema
+defines the allowed columns and values. The journal is the write model; the
+table displayed in the UI is a projection.
+
+| Operation | Submission to `POST /api/forms` | Effect on the current table |
+| --- | --- | --- |
+| Create a row | Allocate a new row UUID and submit its initial field events as one atomic batch. | The row appears with all committed initial values. A failed batch creates no partial row. |
+| Edit a cell | Append one event with the existing table, row, and field keys and the new value. | The edited cell shows the new value; other cells keep their values. |
+| Clear a cell | Append an explicit clear value defined by the schema, such as JSON `null` if allowed. | The cell is empty. Omitting an event leaves the previous value unchanged. |
+| Delete a row | Append `deleted = true` using the same row UUID. | The row disappears from the current view and remains in history. |
+| Restore a row | Append `deleted = false` using the same row UUID, if the resource supports restoration. | The row appears again with its latest field values. |
+
+Reserve `deleted` as a lifecycle key when using this convention. Apply its
+latest value to the whole row after resolving the latest event per field.
+For example, `price = 10` followed by `price = 12`, deletion, and restoration
+leaves four events in history and shows `12` in the restored row.
+
+On success, refresh the authoritative GraphQL projection. On validation or
+storage failure, report the error and keep the last confirmed table state.
+When two events have the same `created_at`, use a stable, resource-defined
+event order to resolve which wins. A timestamp alone is insufficient. If the
+projection uses last write wins, a later event for the same cell supersedes an
+earlier one; preventing stale edits requires a separate concurrency contract.
+
+These are recommended semantics for editable tables. The
+[Form API contract](16-form-api.md) defines submission, validation, and batch
+behavior; the resource defines table identities, lifecycle, and projections.
 
 ## Current and historical projections
 

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "match_type", "pattern", "merchant", "provider_id", "subject_id", "priority", "enabled"],
+  "properties": {
+    "type": {"const": "bank_merchant_rule_event"},
+    "rule_id": {"type": "string", "pattern": "^$|^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"},
+    "match_type": {"enum": ["exact", "prefix", "like"]},
+    "pattern": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"},
+    "merchant": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S"},
+    "provider_id": {"type": "string", "maxLength": 200},
+    "subject_id": {"type": "string", "maxLength": 200},
+    "priority": {"type": "string", "pattern": "^-?[0-9]{1,6}$"},
+    "enabled": {"enum": ["0", "1"]}
+  }
+}

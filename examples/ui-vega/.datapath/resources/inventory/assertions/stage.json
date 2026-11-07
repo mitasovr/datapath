@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "view": "inventory_stage",
+  "assertions": [
+    {
+      "id": "unique_sku_per_file",
+      "type": "unique",
+      "columns": [
+        "sku"
+      ],
+      "scope": [
+        "id"
+      ]
+    }
+  ]
+}

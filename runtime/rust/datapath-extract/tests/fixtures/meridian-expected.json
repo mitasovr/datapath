@@ -1,0 +1,22 @@
+[
+  {"date":"2026-02-01","descriptionLines":["UPI/DR/URBAN GROCERS POWAI VPA urbangrocers@okaxis","UTR 610112100111"],"withdrawal":1126.4,"balance":30715.7},
+  {"date":"2026-02-03","descriptionLines":["NEFT CR PAYROLL FEB 2026 SKYLINE HEALTH SYSTEMS","UTR N441210090021"],"deposit":92000,"balance":122715.7},
+  {"date":"2026-02-04","descriptionLines":["UPI/DR/HOUSE OF DOSA VPA houseofdosa@okicici","UTR 610412101876"],"withdrawal":284,"balance":122431.7},
+  {"date":"2026-02-05","descriptionLines":["ACH/DR/CARD BILL AUTOPAY MERIDIAN VISA SIGNATURE","REF AUTOPAY 100221"],"withdrawal":21432.2,"balance":100999.5},
+  {"date":"2026-02-10","descriptionLines":["POS/DR/BOOKHUB ONLINE CARD XX1067","AUTH 920144"],"withdrawal":1845,"balance":99154.5},
+  {"date":"2026-02-11","descriptionLines":["IMPS/DR/POWERGRID BILLPAY CUSTOMER ID 00384211","RRN 611112103760"],"withdrawal":3102,"balance":96052.5},
+  {"date":"2026-02-16","descriptionLines":["UPI/DR/METRO CARD RELOAD VPA metrorail@oksbi","UTR 611612109001"],"withdrawal":500,"balance":95552.5},
+  {"date":"2026-02-21","descriptionLines":["NEFT/CR/TRAVEL REIMBURSEMENT SKYLINE HEALTH SYSTEMS","UTR N441210190112"],"deposit":4780,"balance":100332.5},
+  {"date":"2026-02-24","descriptionLines":["ATM/DR/CASH WITHDRAWAL HIRANANDANI ATM 04","TXN 1067240241"],"withdrawal":10000,"balance":90332.5},
+  {"date":"2026-02-27","descriptionLines":["UPI/DR/RENT SPLIT TRANSFER VPA roomshare@okhdfc","UTR 612712110451"],"withdrawal":21428,"balance":68904.5},
+  {"date":"2026-03-02","descriptionLines":["NEFT CR PAYROLL MAR 2026 SKYLINE HEALTH SYSTEMS","UTR N441310090044"],"deposit":92000,"balance":160904.5},
+  {"date":"2026-03-03","descriptionLines":["UPI/DR/APARTMENT RENT VPA lessor@okhdfc","UTR 620312000221"],"withdrawal":28500,"balance":132404.5},
+  {"date":"2026-03-05","descriptionLines":["POS/DR/FINE FOODS MARKET CARD XX1067","AUTH 921108"],"withdrawal":1842,"balance":130562.5},
+  {"date":"2026-03-07","descriptionLines":["UPI/DR/CLOUD KITCHEN DINNER VPA cloudkitchen@okicici","UTR 620712001305"],"withdrawal":612.4,"balance":129950.1},
+  {"date":"2026-03-09","descriptionLines":["IMPS/DR/ELECTRICITY BILLPAY CUSTOMER ID 8842012","RRN 620912001882"],"withdrawal":2978,"balance":126972.1},
+  {"date":"2026-03-12","descriptionLines":["POS/DR/BOOKLOFT STORE CARD XX1067","AUTH 931442"],"withdrawal":1230,"balance":125742.1},
+  {"date":"2026-03-15","descriptionLines":["NEFT/CR/TRAINING REIMBURSEMENT SKYLINE HEALTH SYSTEMS","UTR N441315190554"],"deposit":3650,"balance":129392.1},
+  {"date":"2026-03-19","descriptionLines":["UPI/DR/ESSENCE WELLNESS VPA essence@oksbi","UTR 621912004108"],"withdrawal":980,"balance":128412.1},
+  {"date":"2026-03-24","descriptionLines":["ATM/DR/CASH WITHDRAWAL POWAI GALLERIA ATM 02","TXN 1067240324"],"withdrawal":8000,"balance":120412.1},
+  {"date":"2026-03-29","descriptionLines":["SIP/DR/FLEXI CAP FUND FOLIO 3108842","AUTO DEBIT REF 99121"],"withdrawal":15000,"balance":105412.1}
+]

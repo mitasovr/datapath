@@ -1,0 +1,81 @@
+{
+  "id": "icard_mobile_monthly_pdf",
+  "version": "1.0.0",
+  "tables": [
+    {
+      "role": "transaction_history",
+      "min": 1,
+      "max": 1,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "columns",
+          "rows"
+        ],
+        "properties": {
+          "name": {
+            "const": "icard-mobile-monthly-pdf"
+          },
+          "columns": {
+            "const": [
+              "credit",
+              "date",
+              "debit",
+              "description",
+              "exchangeRate",
+              "orderedVia",
+              "time",
+              "type"
+            ]
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(?:\\.\\d{2}) [A-Z]{3}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\d{2}\\.\\d{2}\\.\\d{4}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^-?\\d+(?:\\.\\d{2}) [A-Z]{3}$"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "string",
+                  "pattern": "^\\d{2}:\\d{2}$"
+                },
+                {
+                  "type": "string",
+                  "minLength": 1
+                }
+              ],
+              "minItems": 8,
+              "maxItems": 8,
+              "items": false
+            }
+          }
+        }
+      }
+    }
+  ]
+}

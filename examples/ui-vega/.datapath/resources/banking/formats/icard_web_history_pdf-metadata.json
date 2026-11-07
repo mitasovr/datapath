@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "active",
+  "runtime": {
+    "id": "datapath-extract",
+    "version": "0.1.0"
+  },
+  "providers": [
+    {
+      "id": "lopdf",
+      "version": "0.47.0"
+    }
+  ],
+  "sourceFileSha256": "a3df34526c63b8a4eb37561369629bd5cbfe1441ba0e8c26a5aeaaa74a580193",
+  "quality": {
+    "minimumScore": 1.0
+  }
+}

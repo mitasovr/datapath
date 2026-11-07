@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["date", "descriptionLines", "balance"],
+    "properties": {
+      "date": {"type": "string", "format": "date"},
+      "descriptionLines": {
+        "type": "array",
+        "minItems": 1,
+        "items": {"type": "string", "minLength": 1}
+      },
+      "deposit": {"type": "number", "exclusiveMinimum": 0},
+      "withdrawal": {"type": "number", "exclusiveMinimum": 0},
+      "balance": {"type": "number"}
+    },
+    "oneOf": [
+      {"required": ["deposit"], "not": {"required": ["withdrawal"]}},
+      {"required": ["withdrawal"], "not": {"required": ["deposit"]}}
+    ]
+  }
+}

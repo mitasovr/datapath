@@ -80,10 +80,9 @@
       "type": "FileInput",
       "props": {
         "name": "tables",
-        "label": "XLSX bank statement",
-        "accept": ".xlsx",
-        "required": true,
-        "multiple": true
+        "label": "Bank statement (XLS, XLSX, CSV, TSV or PDF)",
+        "accept": ".xls,.xlsx,.csv,.tsv,.pdf",
+        "required": true
       },
       "children": []
     },

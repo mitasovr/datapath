@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "view": "bulgarian_statement_transactions_v1",
+  "assertions": [
+    {"id": "unique_key_present", "type": "non_null", "column": "unique_key"},
+    {"id": "unique_per_provider_subject", "type": "unique", "columns": ["unique_key"], "scope": ["provider_id", "subject_id"]}
+  ]
+}

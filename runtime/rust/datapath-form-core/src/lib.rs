@@ -41,7 +41,18 @@ pub struct RegistryDataType {
     pub table: String,
     pub resource_id: String,
     pub storage: RegistryStorage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_instance: Option<RegistrySourceInstanceBinding>,
     pub schema: Value,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RegistrySourceInstanceBinding {
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub id_field: String,
+    pub snapshot_fields: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -64,6 +75,8 @@ pub enum RegistryBuildError {
     RegistryKeyMismatch { key: String, type_name: String },
     #[error("unsupported storage driver: {0}")]
     UnsupportedDriver(String),
+    #[error("invalid source instance binding for {type_name}: {message}")]
+    InvalidSourceInstanceBinding { type_name: String, message: String },
     #[error(transparent)]
     Runtime(#[from] FormError),
 }
@@ -190,6 +203,58 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         registry: DataTypeRegistry,
     ) -> Result<Self, RegistryBuildError> {
+        for entry in registry.values() {
+            let Some(binding) = &entry.source_instance else {
+                continue;
+            };
+            let source = registry.get(&binding.type_name).ok_or_else(|| {
+                RegistryBuildError::InvalidSourceInstanceBinding {
+                    type_name: entry.type_name.clone(),
+                    message: format!("unknown data type {}", binding.type_name),
+                }
+            })?;
+            if source.resource_id != entry.resource_id
+                || source.storage.driver != entry.storage.driver
+                || source.storage.path != entry.storage.path
+            {
+                return Err(RegistryBuildError::InvalidSourceInstanceBinding {
+                    type_name: entry.type_name.clone(),
+                    message: "source and import must share resource SQLite storage".into(),
+                });
+            }
+            let import_properties = entry
+                .schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .ok_or_else(|| RegistryBuildError::InvalidSourceInstanceBinding {
+                    type_name: entry.type_name.clone(),
+                    message: "import schema has no properties".into(),
+                })?;
+            let source_properties = source
+                .schema
+                .get("properties")
+                .and_then(Value::as_object)
+                .ok_or_else(|| RegistryBuildError::InvalidSourceInstanceBinding {
+                    type_name: entry.type_name.clone(),
+                    message: "source schema has no properties".into(),
+                })?;
+            if !import_properties.contains_key(&binding.id_field) {
+                return Err(RegistryBuildError::InvalidSourceInstanceBinding {
+                    type_name: entry.type_name.clone(),
+                    message: format!("missing import id field {}", binding.id_field),
+                });
+            }
+            for (target, source) in &binding.snapshot_fields {
+                if !import_properties.contains_key(target)
+                    || !source_properties.contains_key(source)
+                {
+                    return Err(RegistryBuildError::InvalidSourceInstanceBinding {
+                        type_name: entry.type_name.clone(),
+                        message: format!("invalid snapshot field {target} -> {source}"),
+                    });
+                }
+            }
+        }
         let mut definitions = Vec::with_capacity(registry.len());
         let mut views = Vec::new();
         for (key, entry) in registry {
@@ -328,6 +393,21 @@ impl FormRuntime {
     }
 
     pub fn submit(&self, payload: Value) -> Result<Value, FormError> {
+        self.submit_with_id(payload, None)
+    }
+
+    /// Persist a single submission under a durable, server-assigned identity.
+    pub fn submit_for_job(&self, payload: Value, id: Uuid) -> Result<Value, FormError> {
+        if !payload.is_object() {
+            return Err(FormError::new(
+                "invalid_entity",
+                "A job requires one form object",
+            ));
+        }
+        self.submit_with_id(payload, Some(id))
+    }
+
+    fn submit_with_id(&self, payload: Value, id: Option<Uuid>) -> Result<Value, FormError> {
         let is_batch = payload.is_array();
         let records = match payload {
             Value::Array(records) if records.is_empty() => {
@@ -385,7 +465,7 @@ impl FormRuntime {
         let mut persisted = Vec::with_capacity(resolved.len());
 
         for (record, definition) in resolved {
-            let uuid = Uuid::new_v4().to_string();
+            let uuid = id.unwrap_or_else(Uuid::new_v4).to_string();
             let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
             insert_record(
                 &transaction,
@@ -394,7 +474,22 @@ impl FormRuntime {
                 record,
                 &uuid,
                 &created_at,
+                id.is_some(),
             )?;
+            let created_at = if id.is_some() {
+                transaction
+                    .query_row(
+                        &format!(
+                            "SELECT created_at FROM \"{}\" WHERE uuid = ?1",
+                            definition.table
+                        ),
+                        [&uuid],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .map_err(storage_error)?
+            } else {
+                created_at
+            };
             let mut response = record.as_object().expect("validated object").clone();
             response.insert("uuid".into(), Value::String(uuid));
             response.insert("created_at".into(), Value::String(created_at));
@@ -529,6 +624,27 @@ fn ensure_table(connection: &Connection, table: &str, columns: &[Column]) -> Res
         .map_err(storage_error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(storage_error)?;
+    let existing_names = existing.iter().map(String::as_str).collect::<HashSet<_>>();
+    for column in columns {
+        if existing_names.contains(column.name.as_str()) {
+            continue;
+        }
+        if column.required {
+            return Err(FormError::new(
+                "invalid_resource",
+                format!(
+                    "Cannot add required column {} to existing table {table}",
+                    column.name
+                ),
+            ));
+        }
+        connection
+            .execute_batch(&format!(
+                "ALTER TABLE \"{table}\" ADD COLUMN \"{}\" {}",
+                column.name, column.sql_type
+            ))
+            .map_err(storage_error)?;
+    }
     for column in existing {
         if expected.contains(column.as_str()) {
             continue;
@@ -548,6 +664,7 @@ fn insert_record(
     record: &Value,
     uuid: &str,
     created_at: &str,
+    idempotent: bool,
 ) -> Result<(), FormError> {
     let object = record.as_object().expect("validated record is an object");
     let mut names = vec!["uuid".to_owned(), "created_at".to_owned()];
@@ -570,9 +687,14 @@ fn insert_record(
             .iter()
             .map(|column| json_to_sql(object.get(&column.name))),
     );
+    let conflict = if idempotent {
+        " ON CONFLICT(uuid) DO NOTHING"
+    } else {
+        ""
+    };
     transaction
         .execute(
-            &format!("INSERT INTO \"{table}\" ({quoted_names}) VALUES ({placeholders})"),
+            &format!("INSERT INTO \"{table}\" ({quoted_names}) VALUES ({placeholders}){conflict}"),
             params_from_iter(values),
         )
         .map(|_| ())
