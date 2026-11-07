@@ -28,5 +28,14 @@ Interpret boundaries as follows:
 - watcher failure: inspect the durable watcher diagnostic and retain the active
   snapshot until a new candidate passes.
 
+For UI-only edits, expect watcher `status: ready` and `mode: frontend-only`.
+The browser polls `/runtime/revision.json` every second and applies the complete
+immutable generation without document reload, preserving URL search state. Check
+the commit pointer and its referenced snapshot when an open page appears stale.
+GraphQL document, backend, or root-redirect changes still use full promotion.
+Do not restart containers merely to apply a UI declaration. After changing the
+frontend application code itself, deploy the updated frontend bundle and load it
+once before expecting the new auto-refresh behavior.
+
 After a fix, rerun validation, restart only when needed, and verify the actual
 GraphQL operation or UI state requested by the user.

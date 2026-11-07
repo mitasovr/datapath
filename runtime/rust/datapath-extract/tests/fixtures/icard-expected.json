@@ -1,0 +1,2032 @@
+[
+  {
+    "date": "30.09.2026",
+    "time": "16:07",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -41.44 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "41.44 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "30.09.2026",
+    "time": "14:34",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -3.97",
+    "exchangeRate": "1.0000",
+    "debit": "3.97 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "30.09.2026",
+    "time": "10:45",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -10.15 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "10.15 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "30.09.2026",
+    "time": "10:41",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 253 09 SOFIA EUR BGR, -10.46",
+    "exchangeRate": "1.0000",
+    "debit": "10.46 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "30.09.2026",
+    "time": "04:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "21:15",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, TIME4VPS +37052324444 LTU, -15.59 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "15.59 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "21:11",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, Revolut**4516* Dublin EUR IRL, -50.00",
+    "exchangeRate": "1.0000",
+    "debit": "50.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "16:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -22.43 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "22.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "16:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -12.32",
+    "exchangeRate": "1.0000",
+    "debit": "12.32 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "14:15",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.47",
+    "exchangeRate": "1.0000",
+    "debit": "1.47 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "29.09.2026",
+    "time": "13:08",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, ITALKI HK LIMITED TSIMSHATSUI -56.19 USD HKG,",
+    "exchangeRate": "0.8979",
+    "debit": "50.45 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "28.09.2026",
+    "time": "15:11",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.27",
+    "exchangeRate": "1.0000",
+    "debit": "1.27 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "28.09.2026",
+    "time": "14:53",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, ITALKI HK LIMITED TSIMSHATSUI -11.77 USD HKG,",
+    "exchangeRate": "0.8968",
+    "debit": "10.56 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "28.09.2026",
+    "time": "11:04",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -30.16 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "30.16 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "28.09.2026",
+    "time": "11:04",
+    "orderedVia": "Mobile",
+    "type": "Balance transfer",
+    "description": "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "1000.00 EUR"
+  },
+  {
+    "date": "28.09.2026",
+    "time": "10:44",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GEO MILEV SOFIYA EUR BGR, -2.90",
+    "exchangeRate": "1.0000",
+    "debit": "2.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "18:24",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.22 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.22 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "16:16",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -2.96 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "2.96 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "15:49",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -6.30 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "6.30 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "15:33",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -25.09 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "25.09 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "11:15",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 265 10 SOFIA EUR BGR, -0.50",
+    "exchangeRate": "1.0000",
+    "debit": "0.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "10:57",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, METRO 1010 SOFIYA EUR BGR, -94.67",
+    "exchangeRate": "1.0000",
+    "debit": "94.67 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "27.09.2026",
+    "time": "04:14",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*7532, THE LITTLE GYM SOFIA -84.00 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "84.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "20:16",
+    "orderedVia": "Mobile",
+    "type": "Internal Transfer",
+    "description": "+359876146234, -60.00 EUR, Dinner ARTEM SMYSLOV",
+    "exchangeRate": "1.0000",
+    "debit": "60.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "19:27",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, KOME SVA 33 SOFIYA EUR BGR, -3.72",
+    "exchangeRate": "1.0000",
+    "debit": "3.72 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "11:27",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, SHELL PODUENE SOFIA EUR BGR, -46.71",
+    "exchangeRate": "1.0000",
+    "debit": "46.71 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "11:11",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -15.10 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "15.10 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "10:41",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, TECHNOPOLIS BULGARIA BGR, -50.00 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "50.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "10:41",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, TECHNOPOLIS BULGARIA BGR, -50.00 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "50.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "09:53",
+    "orderedVia": "Mobile",
+    "type": "Internal Transfer",
+    "description": "ANNA SHESTOVINA +359878414759, 4.00 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "4.00 EUR"
+  },
+  {
+    "date": "26.09.2026",
+    "time": "09:48",
+    "orderedVia": "Mobile",
+    "type": "Internal Transfer",
+    "description": "ANNA SHESTOVINA +359878414759, 40.00 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "40.00 EUR"
+  },
+  {
+    "date": "25.09.2026",
+    "time": "16:56",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, WL*GOOGLE Dublin EUR IRL, -12.78",
+    "exchangeRate": "1.0000",
+    "debit": "12.78 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "25.09.2026",
+    "time": "13:47",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.07",
+    "exchangeRate": "1.0000",
+    "debit": "2.07 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "25.09.2026",
+    "time": "11:08",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -21.56 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "21.56 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "25.09.2026",
+    "time": "04:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "24.09.2026",
+    "time": "14:54",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -29.91 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "29.91 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "24.09.2026",
+    "time": "13:27",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.77",
+    "exchangeRate": "1.0000",
+    "debit": "2.77 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "24.09.2026",
+    "time": "12:15",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO 1 SOFIA EUR BGR, -1.47",
+    "exchangeRate": "1.0000",
+    "debit": "1.47 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "24.09.2026",
+    "time": "11:20",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, ITALKI HK LIMITED TSIMSHATSUI -18.57 USD HKG,",
+    "exchangeRate": "0.8959",
+    "debit": "16.64 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "24.09.2026",
+    "time": "11:18",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, ITALKI HK LIMITED TSIMSHATSUI -7.59 USD HKG,",
+    "exchangeRate": "0.8959",
+    "debit": "6.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "16:51",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -6.35 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "6.35 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "16:40",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -14.40 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "14.40 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "16:33",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 253 07 SOFIA EUR BGR, -6.24",
+    "exchangeRate": "1.0000",
+    "debit": "6.24 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "13:34",
+    "orderedVia": "Card",
+    "type": "Refund",
+    "description": "Refund with card, APPLE.COM/BILL 08000480408 00000 IRL, 3.87 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "3.87 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "10:36",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO 40 SOFIA EUR BGR, -7.74",
+    "exchangeRate": "1.0000",
+    "debit": "7.74 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "10:23",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GEO MILEV SOFIYA EUR BGR, -8.43",
+    "exchangeRate": "1.0000",
+    "debit": "8.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "10:10",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -5.48",
+    "exchangeRate": "1.0000",
+    "debit": "5.48 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "03:17",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, ITUNES BULGARIA EUR IRL, -9.99 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "9.99 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "23.09.2026",
+    "time": "01:33",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "22.09.2026",
+    "time": "22:19",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -28.66 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "28.66 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "22.09.2026",
+    "time": "16:53",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, VITAMINI OOD NO DATA EUR BGR, -7.41",
+    "exchangeRate": "1.0000",
+    "debit": "7.41 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "22.09.2026",
+    "time": "16:01",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "0.85 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "21.09.2026",
+    "time": "21:32",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, Glovo 19SEP SO3HNP3F2 So BGR, -0.21 EUR fi a 00000",
+    "exchangeRate": "1.0000",
+    "debit": "0.21 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "21.09.2026",
+    "time": "13:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.17",
+    "exchangeRate": "1.0000",
+    "debit": "1.17 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "21.09.2026",
+    "time": "11:17",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, TECHNOPOLIS BULGARIA BGR, -10.90 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "10.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "21.09.2026",
+    "time": "10:54",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, APPLE.COM/BILL 08000480408 -102.99 EUR IRL,",
+    "exchangeRate": "1.0000",
+    "debit": "102.99 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "21.09.2026",
+    "time": "10:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -20.91 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "20.91 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "20.09.2026",
+    "time": "17:15",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GERA So EUR fi ya BGR, -1.00",
+    "exchangeRate": "1.0000",
+    "debit": "1.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "20.09.2026",
+    "time": "16:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MR.BRICOLAGE SOFIA 1 BGR, -12.93 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "12.93 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "20:39",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, Glovo 19SEP SO3HNP3F2 So BGR, -29.76 EUR fi a",
+    "exchangeRate": "1.0000",
+    "debit": "29.76 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "17:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, EASYPAY-FF KOPERNIK - SOFIA BGR, -47.23 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "47.23 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "17:28",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -15.59 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "15.59 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "17:10",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.10 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.10 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "15:17",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, TOTOVI KOMERS EOOD BGR, -1.50 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "1.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "15:16",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MINI MART 1030 SOFIA EUR BGR, -2.86",
+    "exchangeRate": "1.0000",
+    "debit": "2.86 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "13:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+    "exchangeRate": "1.0000",
+    "debit": "3.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "12:37",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -28.41 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "28.41 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "10:45",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, APPLE.COM/BILL 08000480408 -19.99 EUR IRL,",
+    "exchangeRate": "1.0000",
+    "debit": "19.99 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "19.09.2026",
+    "time": "01:27",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "20:27",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+    "exchangeRate": "1.0000",
+    "debit": "3.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "19:43",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BERYOZKA B-YA OOD BGR, -1.10 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "1.10 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "14:10",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.27",
+    "exchangeRate": "1.0000",
+    "debit": "2.27 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "10:41",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, KOME SVA 33 SOFIYA EUR BGR, -3.42",
+    "exchangeRate": "1.0000",
+    "debit": "3.42 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "10:22",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -23.76 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "23.76 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "18.09.2026",
+    "time": "01:21",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "17.09.2026",
+    "time": "14:23",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -4.67",
+    "exchangeRate": "1.0000",
+    "debit": "4.67 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "17:19",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO 40 SOFIA EUR BGR, -19.96",
+    "exchangeRate": "1.0000",
+    "debit": "19.96 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "14:42",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*0443, SUNO INC. +16017417866 USA, -10.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "10.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "14:22",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -3.87",
+    "exchangeRate": "1.0000",
+    "debit": "3.87 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:36",
+    "orderedVia": "Mobile",
+    "type": "Utility Bills",
+    "description": "Електрохолд продажби , -81.90",
+    "exchangeRate": "1.0000",
+    "debit": "81.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:36",
+    "orderedVia": "Mobile",
+    "type": "Utility Bills",
+    "description": "Електрохолд продажби , -0.02",
+    "exchangeRate": "1.0000",
+    "debit": "0.02 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:34",
+    "orderedVia": "Mobile",
+    "type": "Utility Bills",
+    "description": "Софийска -39.10 EUR вода ,",
+    "exchangeRate": "1.0000",
+    "debit": "39.10 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:34",
+    "orderedVia": "Mobile",
+    "type": "Balance transfer",
+    "description": "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "1000.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:34",
+    "orderedVia": "Mobile",
+    "type": "Utility Bills",
+    "description": "Електрохолд продажби , 81.90",
+    "exchangeRate": "1.0000",
+    "debit": "-81.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "12:34",
+    "orderedVia": "Mobile",
+    "type": "Utility Bills",
+    "description": "Електрохолд продажби , -81.90",
+    "exchangeRate": "1.0000",
+    "debit": "81.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "16.09.2026",
+    "time": "03:04",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "15.09.2026",
+    "time": "19:38",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -3.50 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "3.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "15.09.2026",
+    "time": "14:05",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.30",
+    "exchangeRate": "1.0000",
+    "debit": "2.30 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "15.09.2026",
+    "time": "10:49",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -12.01 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "12.01 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "15.09.2026",
+    "time": "10:26",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -5.55",
+    "exchangeRate": "1.0000",
+    "debit": "5.55 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "15.09.2026",
+    "time": "04:00",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "14.09.2026",
+    "time": "19:24",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -7.31 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "7.31 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "14.09.2026",
+    "time": "19:17",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GEO MILEV SOFIYA EUR BGR, -8.43",
+    "exchangeRate": "1.0000",
+    "debit": "8.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "14.09.2026",
+    "time": "19:02",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -16.76",
+    "exchangeRate": "1.0000",
+    "debit": "16.76 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "14.09.2026",
+    "time": "18:12",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, BOLT.EU/R/ 2609111821 Tallinn EST, -1.89 EUR 00000",
+    "exchangeRate": "1.0000",
+    "debit": "1.89 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "14.09.2026",
+    "time": "13:33",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.17",
+    "exchangeRate": "1.0000",
+    "debit": "1.17 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "13.09.2026",
+    "time": "20:02",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.35 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.35 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "13.09.2026",
+    "time": "17:34",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -37.89 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "37.89 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "13.09.2026",
+    "time": "11:13",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, Metro Cash&Carry So BGR, -204.18 EUR fi",
+    "exchangeRate": "1.0000",
+    "debit": "204.18 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "13.09.2026",
+    "time": "00:14",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, BOLT.EUR2609112102 Tallinn EST, 1.62 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "-1.62 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "12.09.2026",
+    "time": "20:30",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.02 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.02 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "12.09.2026",
+    "time": "18:52",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -35.14 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "35.14 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "12.09.2026",
+    "time": "00:02",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, BOLT.EUR2609112102 Tallinn EUR EST, -5.00",
+    "exchangeRate": "1.0000",
+    "debit": "5.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "23:43",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, STROEJA OOD So EUR fi a BGR, -4.00",
+    "exchangeRate": "1.0000",
+    "debit": "4.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "22:21",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, STROEJA OOD So EUR fi a BGR, -5.00",
+    "exchangeRate": "1.0000",
+    "debit": "5.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "21:44",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, STROEJA OOD So EUR fi a BGR, -5.00",
+    "exchangeRate": "1.0000",
+    "debit": "5.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "21:39",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, BOLT.EU/R/ 2609111821 EST, -1.89 EUR Tallinn",
+    "exchangeRate": "1.0000",
+    "debit": "1.89 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "21:22",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, BOLT.EU/R/ 2609111821 EST, -3.00 EUR Tallinn",
+    "exchangeRate": "1.0000",
+    "debit": "3.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "17:08",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, dostavka.happy.bg Varna EUR BGR, -30.76",
+    "exchangeRate": "1.0000",
+    "debit": "30.76 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "16:19",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -78.68 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "78.68 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "12:43",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, NV BAKERY SOFIYA EUR BGR, -3.17",
+    "exchangeRate": "1.0000",
+    "debit": "3.17 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "10:08",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DBD LILI DR.DIANABAD BGR, -5.11 EUR So",
+    "exchangeRate": "1.0000",
+    "debit": "5.11 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "10:06",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, SOPHARMACY SOFIYA EUR BGR, -0.44",
+    "exchangeRate": "1.0000",
+    "debit": "0.44 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "11.09.2026",
+    "time": "04:24",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "18:57",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "0.85 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "18:40",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.34 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.34 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "16:46",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -51.91 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "51.91 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "16:26",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -30.78 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "30.78 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "16:19",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BENU SH PROHOD KASA 2 SOFIA BGR, -17.77 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "17.77 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "14:20",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.27",
+    "exchangeRate": "1.0000",
+    "debit": "1.27 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "11:29",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -18.91",
+    "exchangeRate": "1.0000",
+    "debit": "18.91 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "10:00",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, PARKING UMBAL LOZ EX BGR, -2.00 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "2.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "10.09.2026",
+    "time": "09:47",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MC LOZENETZ EOOD BGR, -45.00 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "45.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "19:55",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, SRD LILI DR.SERDIKA BGR, -15.79 EUR So fi a",
+    "exchangeRate": "1.0000",
+    "debit": "15.79 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "18:42",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, dostavka.happy.bg Varna EUR BGR, -52.73",
+    "exchangeRate": "1.0000",
+    "debit": "52.73 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "16:47",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, EKO 1145 SOFIA EUR BGR, -1.84",
+    "exchangeRate": "1.0000",
+    "debit": "1.84 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "16:13",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, ITX BULGARIA LTD. BGR, -49.98 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "49.98 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "15:58",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MANGO BALGARIYA EOOD SOFIYA EUR BGR, -19.99",
+    "exchangeRate": "1.0000",
+    "debit": "19.99 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "14:09",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -1.97",
+    "exchangeRate": "1.0000",
+    "debit": "1.97 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:59",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 253 07 SOFIA EUR BGR, -12.12",
+    "exchangeRate": "1.0000",
+    "debit": "12.12 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:48",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, ORANGE MALL SERDIKA BGR, -15.90 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "15.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:43",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, HIPPOLAND MALLSERDIK BGR, -12.10 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "12.10 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:36",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MARIYA LUIZA SOFIYA EUR BGR, -8.01",
+    "exchangeRate": "1.0000",
+    "debit": "8.01 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:34",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -9.15 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "9.15 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "10:24",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, EYCH END EM HENNES EN SOFIYA BGR, -35.98 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "35.98 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "09.09.2026",
+    "time": "02:21",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "17:02",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.21 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.21 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "17:01",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.39 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.39 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "13:48",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -13.89 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "13.89 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "13:47",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -35.38 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "35.38 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "13:46",
+    "orderedVia": "Mobile",
+    "type": "Balance transfer",
+    "description": "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "1000.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "11:57",
+    "orderedVia": "System",
+    "type": "Fee",
+    "description": "Fee for instant transfers in EUR currency to EEA countries (SEPA Instant transfers), -0.50 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "08.09.2026",
+    "time": "11:57",
+    "orderedVia": "Mobile",
+    "type": "Outgoing bank trans",
+    "description": "BG75UBBS80021029841 118, -449.94 EUR, 0084639 OBB INTERLIJZ EAD",
+    "exchangeRate": "1.0000",
+    "debit": "449.94 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "20:02",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, 05SEP SOESPBKWL So BGR, -0.21 EUR fi a 00000",
+    "exchangeRate": "1.0000",
+    "debit": "0.21 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "19:09",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, HTTPS:// CIELA.COM BGR, -17.00 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "17.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "18:19",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 253 09 SOFIA EUR BGR, -0.50",
+    "exchangeRate": "1.0000",
+    "debit": "0.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "18:01",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO 28 SOFIA EUR BGR, -24.69",
+    "exchangeRate": "1.0000",
+    "debit": "24.69 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "17:00",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CREDO COMMERCE LTD SOFIYA EUR BGR, -10.50",
+    "exchangeRate": "1.0000",
+    "debit": "10.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "16:13",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, IZDATELSTVO FIUT EOOD SOFIA BGR, -8.50 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "8.50 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "16:03",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, HEMUS 50 OOD SOFIA EUR BGR, -1.00",
+    "exchangeRate": "1.0000",
+    "debit": "1.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "15:58",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DESALEX LTD SOFIA EUR BGR, -42.30",
+    "exchangeRate": "1.0000",
+    "debit": "42.30 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "15:53",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DESALEX LTD SOFIA EUR BGR, -24.40",
+    "exchangeRate": "1.0000",
+    "debit": "24.40 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "15:52",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, VITAMINI OOD NO DATA EUR BGR, -8.43",
+    "exchangeRate": "1.0000",
+    "debit": "8.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "07.09.2026",
+    "time": "12:08",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, dostavka.happy.bg Varna EUR BGR, -50.74",
+    "exchangeRate": "1.0000",
+    "debit": "50.74 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "20:53",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, Spotify P468C59B24 Stockholm -9.97 EUR SWE,",
+    "exchangeRate": "1.0000",
+    "debit": "9.97 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "18:33",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DEKATLON BALGARIYA EO 1715, GR. SO BGR, -38.07 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "38.07 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "17:59",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, GlovApp SOFIA EUR BGR, -67.94",
+    "exchangeRate": "1.0000",
+    "debit": "67.94 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "11:08",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -32.76 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "32.76 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "10:42",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DM BULGARIA EOOD BGR, -13.44 EUR SOFIYA",
+    "exchangeRate": "1.0000",
+    "debit": "13.44 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "10:35",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 265 13 SOFIA EUR BGR, -17.03",
+    "exchangeRate": "1.0000",
+    "debit": "17.03 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "10:07",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -1.09 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "1.09 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "09:32",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -0.97 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "0.97 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "08:27",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -5.58 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "5.58 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "08:25",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -14.64 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "14.64 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "06.09.2026",
+    "time": "08:24",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -50.79 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "50.79 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "20:45",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, 05SEP SOESPBKWL BGR, -28.43 EUR So",
+    "exchangeRate": "1.0000",
+    "debit": "28.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "18:56",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, 05SEP SOESJS98A BGR, -58.81 EUR So",
+    "exchangeRate": "1.0000",
+    "debit": "58.81 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "16:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, ZETASOFT BG OOD BGR, -5.28 EUR So fi a",
+    "exchangeRate": "1.0000",
+    "debit": "5.28 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "15:19",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+    "exchangeRate": "1.0000",
+    "debit": "3.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "15:14",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, BILLA 253 08 SOFIA EUR BGR, -0.69",
+    "exchangeRate": "1.0000",
+    "debit": "0.69 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "15:11",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, ORANGE MALL SERDIKA BGR, -14.90 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "14.90 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "15:09",
+    "orderedVia": "Mobile",
+    "type": "Balance transfer",
+    "description": "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "1000.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "15:01",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, HIPPOLAND MALLSERDIK BGR, -21.55 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "21.55 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "13:56",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+    "exchangeRate": "1.0000",
+    "debit": "3.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "13:09",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "0.85 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "10:31",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, dostavka.happy.bg Varna EUR BGR, -62.39",
+    "exchangeRate": "1.0000",
+    "debit": "62.39 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "05.09.2026",
+    "time": "09:58",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -35.15 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "35.15 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "17:41",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, dostavka.happy.bg Varna EUR BGR, -41.07",
+    "exchangeRate": "1.0000",
+    "debit": "41.07 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "16:51",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CITYMARKET LM SOFIA EUR BGR, -2.59",
+    "exchangeRate": "1.0000",
+    "debit": "2.59 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "15:07",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, SHELL PODUENE SOFIA EUR BGR, -55.63",
+    "exchangeRate": "1.0000",
+    "debit": "55.63 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "11:31",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -21.75",
+    "exchangeRate": "1.0000",
+    "debit": "21.75 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "11:16",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GEO MILEV SOFIYA EUR BGR, -5.62",
+    "exchangeRate": "1.0000",
+    "debit": "5.62 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "11:10",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO 40 SOFIA EUR BGR, -25.77",
+    "exchangeRate": "1.0000",
+    "debit": "25.77 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "04.09.2026",
+    "time": "01:34",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "03.09.2026",
+    "time": "13:11",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -7.47",
+    "exchangeRate": "1.0000",
+    "debit": "7.47 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "17:04",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, NIKOL-BAYK SOFIA EUR BGR, -14.99",
+    "exchangeRate": "1.0000",
+    "debit": "14.99 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "16:07",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -1.43 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "1.43 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "14:51",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.77",
+    "exchangeRate": "1.0000",
+    "debit": "2.77 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "14:11",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -2.73 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "2.73 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "14:06",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, SumUp *EBAG.BG BGR, -80.85 EUR So fi",
+    "exchangeRate": "1.0000",
+    "debit": "80.85 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "10:29",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -39.77 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "39.77 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "09:02",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, TIME4VPS +37052324444 LTU, -15.59 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "15.59 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "02.09.2026",
+    "time": "01:30",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, CityGate So Transi SOFIA -0.80 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "0.80 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "21:22",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MLLM MANAGEMENT SOFIA EUR BGR, -50.00",
+    "exchangeRate": "1.0000",
+    "debit": "50.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "18:29",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, NIKOL-BAYK SOFIA EUR BGR, -19.57",
+    "exchangeRate": "1.0000",
+    "debit": "19.57 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "14:10",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, MFB OOD SOFIA EUR BGR, -2.27",
+    "exchangeRate": "1.0000",
+    "debit": "2.27 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "11:41",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, Revolut**5237* Dublin EUR IRL, -425.00",
+    "exchangeRate": "1.0000",
+    "debit": "425.00 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "10:57",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -30.73",
+    "exchangeRate": "1.0000",
+    "debit": "30.73 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "10:55",
+    "orderedVia": "Mobile",
+    "type": "Balance transfer",
+    "description": "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+    "exchangeRate": "1.0000",
+    "debit": "0.00 EUR",
+    "credit": "1000.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "10:37",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, GEO MILEV SOFIYA EUR BGR, -7.40",
+    "exchangeRate": "1.0000",
+    "debit": "7.40 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "10:31",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, FANTASTICO GROUP LTD BGR, -24.08 EUR SOFIA",
+    "exchangeRate": "1.0000",
+    "debit": "24.08 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "10:22",
+    "orderedVia": "Card",
+    "type": "POS Payment",
+    "description": "*9435, APTEKI REMEDIUM EOOD SOFIA EUR BGR, -17.59",
+    "exchangeRate": "1.0000",
+    "debit": "17.59 EUR",
+    "credit": "0.00 EUR"
+  },
+  {
+    "date": "01.09.2026",
+    "time": "08:56",
+    "orderedVia": "Card",
+    "type": "Online payment",
+    "description": "*9435, DEUTSCHE LUFTHANSA AG VARNA BGR, -229.63 EUR",
+    "exchangeRate": "1.0000",
+    "debit": "229.63 EUR",
+    "credit": "0.00 EUR"
+  }
+]

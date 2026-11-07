@@ -1,0 +1,9 @@
+[
+  {
+    "occurredAt": "01.11.2026 10:00",
+    "transactionType": "POS Payment",
+    "description": "Synthetic shop",
+    "signedAmount": -12.34,
+    "currency": "EUR"
+  }
+]

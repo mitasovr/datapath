@@ -7,7 +7,7 @@ RUN cargo build --manifest-path runtime/rust/Cargo.toml --locked --release --pac
 FROM debian:bookworm-slim
 LABEL org.opencontainers.image.licenses="Elastic-2.0"
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates wget \
+    && apt-get install -y --no-install-recommends ca-certificates tzdata wget \
     && rm -rf /var/lib/apt/lists/*
 ENV PORT=3000
 WORKDIR /app

@@ -1,0 +1,1831 @@
+{
+  "physicalRows": [
+    [
+      "30.09.2026 16:07",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -41.44 EUR So fi",
+      "ia 1.0000",
+      "41.44 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "30.09.2026 14:34",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -3.97",
+      "1.0000",
+      "3.97 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "30.09.2026 10:45",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -10.15 EUR SOFIYA",
+      "1.0000",
+      "10.15 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "30.09.2026 10:41",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 253 09 SOFIA EUR BGR, -10.46",
+      "1.0000",
+      "10.46 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "30.09.2026 04:56",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 21:15",
+      "Card",
+      "Online payment",
+      "*9435, TIME4VPS +37052324444 LTU, -15.59 EUR",
+      "1.0000",
+      "15.59 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 21:11",
+      "Card",
+      "Online payment",
+      "*9435, Revolut**4516* Dublin EUR IRL, -50.00",
+      "1.0000",
+      "50.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 16:56",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -22.43 EUR SOFIA",
+      "1.0000",
+      "22.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 16:30",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -12.32",
+      "1.0000",
+      "12.32 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 14:15",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.47",
+      "1.0000",
+      "1.47 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "29.09.2026 13:08",
+      "Card",
+      "Online payment",
+      "*9435, ITALKI HK LIMITED TSIMSHATSUI -56.19 USD HKG,",
+      "0.8979",
+      "50.45 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "28.09.2026 15:11",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.27",
+      "1.0000",
+      "1.27 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "28.09.2026 14:53",
+      "Card",
+      "Online payment",
+      "*9435, ITALKI HK LIMITED TSIMSHATSUI -11.77 USD HKG,",
+      "0.8968",
+      "10.56 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "28.09.2026 11:04",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -30.16 EUR SOFIA",
+      "1.0000",
+      "30.16 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "28.09.2026 11:04",
+      "Mobile",
+      "Balance transfer",
+      "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+      "1.0000",
+      "0.00 EUR",
+      "1000.00 EUR"
+    ],
+    [
+      "28.09.2026 10:44",
+      "Card",
+      "POS Payment",
+      "*9435, GEO MILEV SOFIYA EUR BGR, -2.90",
+      "1.0000",
+      "2.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 18:24",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.22 EUR So fi",
+      "ia 1.0000",
+      "0.22 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 16:16",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -2.96 EUR So fi",
+      "ia 1.0000",
+      "2.96 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 15:49",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -6.30 EUR So fi",
+      "ia 1.0000",
+      "6.30 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 15:33",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -25.09 EUR So fi",
+      "ia 1.0000",
+      "25.09 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 11:15",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 265 10 SOFIA EUR BGR, -0.50",
+      "1.0000",
+      "0.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 10:57",
+      "Card",
+      "POS Payment",
+      "*9435, METRO 1010 SOFIYA EUR BGR, -94.67",
+      "1.0000",
+      "94.67 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "27.09.2026 04:14",
+      "Card",
+      "Online payment",
+      "*7532, THE LITTLE GYM SOFIA -84.00 EUR SOFIA",
+      "BGR, 1.0000",
+      "84.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 20:16",
+      "Mobile",
+      "Internal Transfer",
+      "+359876146234, -60.00 EUR, Dinner ARTEM SMYSLOV",
+      "1.0000",
+      "60.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 19:27",
+      "Card",
+      "POS Payment",
+      "*9435, KOME SVA 33 SOFIYA EUR BGR, -3.72",
+      "1.0000",
+      "3.72 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 11:27",
+      "Card",
+      "POS Payment",
+      "*9435, SHELL PODUENE SOFIA EUR BGR, -46.71",
+      "1.0000",
+      "46.71 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 11:11",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -15.10 EUR SOFIA",
+      "1.0000",
+      "15.10 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 10:41",
+      "Card",
+      "POS Payment",
+      "*9435, TECHNOPOLIS BULGARIA BGR, -50.00 EUR SOFIYA",
+      "1.0000",
+      "50.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 10:41",
+      "Card",
+      "POS Payment",
+      "*9435, TECHNOPOLIS BULGARIA BGR, -50.00 EUR SOFIYA",
+      "1.0000",
+      "50.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "26.09.2026 09:53",
+      "Mobile",
+      "Internal Transfer",
+      "ANNA SHESTOVINA +359878414759, 4.00 EUR",
+      "1.0000",
+      "0.00 EUR",
+      "4.00 EUR"
+    ],
+    [
+      "26.09.2026 09:48",
+      "Mobile",
+      "Internal Transfer",
+      "ANNA SHESTOVINA +359878414759, 40.00 EUR",
+      "1.0000",
+      "0.00 EUR",
+      "40.00 EUR"
+    ],
+    [
+      "25.09.2026 16:56",
+      "Card",
+      "Online payment",
+      "*9435, WL*GOOGLE Dublin EUR IRL, -12.78",
+      "1.0000",
+      "12.78 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "25.09.2026 13:47",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.07",
+      "1.0000",
+      "2.07 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "25.09.2026 11:08",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -21.56 EUR SOFIA",
+      "1.0000",
+      "21.56 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "25.09.2026 04:56",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "24.09.2026 14:54",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -29.91 EUR So fi",
+      "ia 1.0000",
+      "29.91 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "24.09.2026 13:27",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.77",
+      "1.0000",
+      "2.77 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "24.09.2026 12:15",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO 1 SOFIA EUR BGR, -1.47",
+      "1.0000",
+      "1.47 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "24.09.2026 11:20",
+      "Card",
+      "Online payment",
+      "*9435, ITALKI HK LIMITED TSIMSHATSUI -18.57 USD HKG,",
+      "0.8959",
+      "16.64 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "24.09.2026 11:18",
+      "Card",
+      "Online payment",
+      "*9435, ITALKI HK LIMITED TSIMSHATSUI -7.59 USD HKG,",
+      "0.8959",
+      "6.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 16:51",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -6.35 EUR SOFIYA",
+      "1.0000",
+      "6.35 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 16:40",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -14.40 EUR SOFIYA",
+      "1.0000",
+      "14.40 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 16:33",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 253 07 SOFIA EUR BGR, -6.24",
+      "1.0000",
+      "6.24 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 13:34",
+      "Card",
+      "Refund",
+      "Refund with card, APPLE.COM/BILL 08000480408 00000 IRL, 3.87 EUR",
+      "1.0000",
+      "0.00 EUR",
+      "3.87 EUR"
+    ],
+    [
+      "23.09.2026 10:36",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO 40 SOFIA EUR BGR, -7.74",
+      "1.0000",
+      "7.74 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 10:23",
+      "Card",
+      "POS Payment",
+      "*9435, GEO MILEV SOFIYA EUR BGR, -8.43",
+      "1.0000",
+      "8.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 10:10",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -5.48",
+      "1.0000",
+      "5.48 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 03:17",
+      "Card",
+      "Online payment",
+      "*9435, ITUNES BULGARIA EUR IRL, -9.99 EUR",
+      "CORK 1.0000",
+      "9.99 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "23.09.2026 01:33",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "22.09.2026 22:19",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -28.66 EUR So fi",
+      "ia 1.0000",
+      "28.66 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "22.09.2026 16:53",
+      "Card",
+      "POS Payment",
+      "*9435, VITAMINI OOD NO DATA EUR BGR, -7.41",
+      "1.0000",
+      "7.41 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "22.09.2026 16:01",
+      "Card",
+      "POS Payment",
+      "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+      "1.0000",
+      "0.85 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "21.09.2026 21:32",
+      "Card",
+      "Online payment",
+      "*9435, Glovo 19SEP SO3HNP3F2 So BGR, -0.21 EUR fi a 00000",
+      "1.0000",
+      "0.21 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "21.09.2026 13:30",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.17",
+      "1.0000",
+      "1.17 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "21.09.2026 11:17",
+      "Card",
+      "POS Payment",
+      "*9435, TECHNOPOLIS BULGARIA BGR, -10.90 EUR SOFIYA",
+      "1.0000",
+      "10.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "21.09.2026 10:54",
+      "Card",
+      "Online payment",
+      "*9435, APPLE.COM/BILL 08000480408 -102.99 EUR IRL,",
+      "1.0000",
+      "102.99 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "21.09.2026 10:30",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -20.91 EUR SOFIA",
+      "1.0000",
+      "20.91 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "20.09.2026 17:15",
+      "Card",
+      "POS Payment",
+      "*9435, GERA So EUR fi ya BGR, -1.00",
+      "1.0000",
+      "1.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "20.09.2026 16:30",
+      "Card",
+      "POS Payment",
+      "*9435, MR.BRICOLAGE SOFIA 1 BGR, -12.93 EUR SOFIA",
+      "1.0000",
+      "12.93 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 20:39",
+      "Card",
+      "Online payment",
+      "*9435, Glovo 19SEP SO3HNP3F2 So BGR, -29.76 EUR fi a",
+      "1.0000",
+      "29.76 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 17:30",
+      "Card",
+      "POS Payment",
+      "*9435, EASYPAY-FF KOPERNIK - SOFIA BGR, -47.23 EUR",
+      "1.0000",
+      "47.23 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 17:28",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -15.59 EUR SOFIA",
+      "1.0000",
+      "15.59 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 17:10",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.10 EUR So fi",
+      "ia 1.0000",
+      "0.10 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 15:17",
+      "Card",
+      "POS Payment",
+      "*9435, TOTOVI KOMERS EOOD BGR, -1.50 EUR SOFIYA",
+      "1.0000",
+      "1.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 15:16",
+      "Card",
+      "POS Payment",
+      "*9435, MINI MART 1030 SOFIA EUR BGR, -2.86",
+      "1.0000",
+      "2.86 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 13:56",
+      "Card",
+      "POS Payment",
+      "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+      "1.0000",
+      "3.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 12:37",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -28.41 EUR So fi",
+      "ia 1.0000",
+      "28.41 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 10:45",
+      "Card",
+      "Online payment",
+      "*9435, APPLE.COM/BILL 08000480408 -19.99 EUR IRL,",
+      "1.0000",
+      "19.99 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "19.09.2026 01:27",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 20:27",
+      "Card",
+      "POS Payment",
+      "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+      "1.0000",
+      "3.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 19:43",
+      "Card",
+      "POS Payment",
+      "*9435, BERYOZKA B-YA OOD BGR, -1.10 EUR SOFIYA",
+      "1.0000",
+      "1.10 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 14:10",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.27",
+      "1.0000",
+      "2.27 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 10:41",
+      "Card",
+      "POS Payment",
+      "*9435, KOME SVA 33 SOFIYA EUR BGR, -3.42",
+      "1.0000",
+      "3.42 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 10:22",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -23.76 EUR SOFIA",
+      "1.0000",
+      "23.76 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "18.09.2026 01:21",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "17.09.2026 14:23",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -4.67",
+      "1.0000",
+      "4.67 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 17:19",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO 40 SOFIA EUR BGR, -19.96",
+      "1.0000",
+      "19.96 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 14:42",
+      "Card",
+      "Online payment",
+      "*0443, SUNO INC. +16017417866 USA, -10.80 EUR",
+      "1.0000",
+      "10.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 14:22",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -3.87",
+      "1.0000",
+      "3.87 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 12:36",
+      "Mobile",
+      "Utility Bills",
+      "Електрохолд продажби , -81.90",
+      "EUR 1.0000",
+      "81.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 12:36",
+      "Mobile",
+      "Utility Bills",
+      "Електрохолд продажби , -0.02",
+      "EUR 1.0000",
+      "0.02 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 12:34",
+      "Mobile",
+      "Utility Bills",
+      "Софийска -39.10 EUR вода ,",
+      "1.0000",
+      "39.10 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 12:34",
+      "Mobile",
+      "Balance transfer",
+      "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+      "1.0000",
+      "0.00 EUR",
+      "1000.00 EUR"
+    ],
+    [
+      "16.09.2026 12:34",
+      "Mobile",
+      "Utility Bills",
+      "Електрохолд продажби , 81.90",
+      "EUR 1.0000",
+      "-81.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 12:34",
+      "Mobile",
+      "Utility Bills",
+      "Електрохолд продажби , -81.90",
+      "EUR 1.0000",
+      "81.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "16.09.2026 03:04",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "15.09.2026 19:38",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -3.50 EUR SOFIYA",
+      "1.0000",
+      "3.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "15.09.2026 14:05",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.30",
+      "1.0000",
+      "2.30 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "15.09.2026 10:49",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -12.01 EUR SOFIA",
+      "1.0000",
+      "12.01 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "15.09.2026 10:26",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -5.55",
+      "1.0000",
+      "5.55 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "15.09.2026 04:00",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "14.09.2026 19:24",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -7.31 EUR SOFIA",
+      "1.0000",
+      "7.31 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "14.09.2026 19:17",
+      "Card",
+      "POS Payment",
+      "*9435, GEO MILEV SOFIYA EUR BGR, -8.43",
+      "1.0000",
+      "8.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "14.09.2026 19:02",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -16.76",
+      "1.0000",
+      "16.76 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "14.09.2026 18:12",
+      "Card",
+      "Online payment",
+      "*9435, BOLT.EU/R/ 2609111821 Tallinn EST, -1.89 EUR 00000",
+      "1.0000",
+      "1.89 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "14.09.2026 13:33",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.17",
+      "1.0000",
+      "1.17 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "13.09.2026 20:02",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.35 EUR So fi",
+      "ia 1.0000",
+      "0.35 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "13.09.2026 17:34",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -37.89 EUR So fi",
+      "ia 1.0000",
+      "37.89 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "13.09.2026 11:13",
+      "Card",
+      "POS Payment",
+      "*9435, Metro Cash&Carry So BGR, -204.18 EUR fi",
+      "SOFIA 1.0000",
+      "204.18 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "13.09.2026 00:14",
+      "Card",
+      "Online payment",
+      "*9435, BOLT.EUR2609112102 Tallinn EST, 1.62 EUR",
+      "1.0000",
+      "-1.62 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "12.09.2026 20:30",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.02 EUR So fi",
+      "ia 1.0000",
+      "0.02 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "12.09.2026 18:52",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -35.14 EUR So fi",
+      "ia 1.0000",
+      "35.14 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "12.09.2026 00:02",
+      "Card",
+      "Online payment",
+      "*9435, BOLT.EUR2609112102 Tallinn EUR EST, -5.00",
+      "1.0000",
+      "5.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 23:43",
+      "Card",
+      "POS Payment",
+      "*9435, STROEJA OOD So EUR fi a BGR, -4.00",
+      "1.0000",
+      "4.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 22:21",
+      "Card",
+      "POS Payment",
+      "*9435, STROEJA OOD So EUR fi a BGR, -5.00",
+      "1.0000",
+      "5.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 21:44",
+      "Card",
+      "POS Payment",
+      "*9435, STROEJA OOD So EUR fi a BGR, -5.00",
+      "1.0000",
+      "5.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 21:39",
+      "Card",
+      "Online payment",
+      "*9435, BOLT.EU/R/ 2609111821 EST, -1.89 EUR Tallinn",
+      "1.0000",
+      "1.89 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 21:22",
+      "Card",
+      "Online payment",
+      "*9435, BOLT.EU/R/ 2609111821 EST, -3.00 EUR Tallinn",
+      "1.0000",
+      "3.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 17:08",
+      "Card",
+      "Online payment",
+      "*9435, dostavka.happy.bg Varna EUR BGR, -30.76",
+      "1.0000",
+      "30.76 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 16:19",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -78.68 EUR So fi",
+      "ia 1.0000",
+      "78.68 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 12:43",
+      "Card",
+      "POS Payment",
+      "*9435, NV BAKERY SOFIYA EUR BGR, -3.17",
+      "1.0000",
+      "3.17 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 10:08",
+      "Card",
+      "POS Payment",
+      "*9435, DBD LILI DR.DIANABAD BGR, -5.11 EUR So",
+      "fi a 1.0000",
+      "5.11 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 10:06",
+      "Card",
+      "POS Payment",
+      "*9435, SOPHARMACY SOFIYA EUR BGR, -0.44",
+      "1.0000",
+      "0.44 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "11.09.2026 04:24",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 18:57",
+      "Card",
+      "POS Payment",
+      "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+      "1.0000",
+      "0.85 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 18:40",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.34 EUR So fi",
+      "ia 1.0000",
+      "0.34 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 16:46",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -51.91 EUR So fi",
+      "ia 1.0000",
+      "51.91 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 16:26",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -30.78 EUR SOFIA",
+      "1.0000",
+      "30.78 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 16:19",
+      "Card",
+      "POS Payment",
+      "*9435, BENU SH PROHOD KASA 2 SOFIA BGR, -17.77 EUR",
+      "1.0000",
+      "17.77 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 14:20",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.27",
+      "1.0000",
+      "1.27 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 11:29",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -18.91",
+      "1.0000",
+      "18.91 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 10:00",
+      "Card",
+      "POS Payment",
+      "*9435, PARKING UMBAL LOZ EX BGR, -2.00 EUR SOFIA",
+      "1.0000",
+      "2.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "10.09.2026 09:47",
+      "Card",
+      "POS Payment",
+      "*9435, MC LOZENETZ EOOD BGR, -45.00 EUR SOFIA",
+      "1.0000",
+      "45.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 19:55",
+      "Card",
+      "POS Payment",
+      "*9435, SRD LILI DR.SERDIKA BGR, -15.79 EUR So fi a",
+      "1.0000",
+      "15.79 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 18:42",
+      "Card",
+      "Online payment",
+      "*9435, dostavka.happy.bg Varna EUR BGR, -52.73",
+      "1.0000",
+      "52.73 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 16:47",
+      "Card",
+      "POS Payment",
+      "*9435, EKO 1145 SOFIA EUR BGR, -1.84",
+      "1.0000",
+      "1.84 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 16:13",
+      "Card",
+      "POS Payment",
+      "*9435, ITX BULGARIA LTD. BGR, -49.98 EUR SOFIYA",
+      "1.0000",
+      "49.98 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 15:58",
+      "Card",
+      "POS Payment",
+      "*9435, MANGO BALGARIYA EOOD SOFIYA EUR BGR, -19.99",
+      "1.0000",
+      "19.99 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 14:09",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -1.97",
+      "1.0000",
+      "1.97 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:59",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 253 07 SOFIA EUR BGR, -12.12",
+      "1.0000",
+      "12.12 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:48",
+      "Card",
+      "POS Payment",
+      "*9435, ORANGE MALL SERDIKA BGR, -15.90 EUR SOFIA",
+      "1.0000",
+      "15.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:43",
+      "Card",
+      "POS Payment",
+      "*9435, HIPPOLAND MALLSERDIK BGR, -12.10 EUR SOFIA",
+      "1.0000",
+      "12.10 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:36",
+      "Card",
+      "POS Payment",
+      "*9435, MARIYA LUIZA SOFIYA EUR BGR, -8.01",
+      "1.0000",
+      "8.01 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:34",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -9.15 EUR SOFIYA",
+      "1.0000",
+      "9.15 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 10:24",
+      "Card",
+      "POS Payment",
+      "*9435, EYCH END EM HENNES EN SOFIYA BGR, -35.98 EUR",
+      "1.0000",
+      "35.98 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "09.09.2026 02:21",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 17:02",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.21 EUR So fi",
+      "ia 1.0000",
+      "0.21 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 17:01",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.39 EUR So fi",
+      "ia 1.0000",
+      "0.39 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 13:48",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -13.89 EUR So fi",
+      "ia 1.0000",
+      "13.89 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 13:47",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -35.38 EUR So fi",
+      "ia 1.0000",
+      "35.38 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 13:46",
+      "Mobile",
+      "Balance transfer",
+      "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+      "1.0000",
+      "0.00 EUR",
+      "1000.00 EUR"
+    ],
+    [
+      "08.09.2026 11:57",
+      "System",
+      "Fee",
+      "Fee for instant transfers in EUR currency to EEA countries (SEPA Instant transfers), -0.50 EUR",
+      "1.0000",
+      "0.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "08.09.2026 11:57",
+      "Mobile",
+      "Outgoing bank trans",
+      "BG75UBBS80021029841 118, -449.94 EUR, 0084639 OBB INTERLIJZ EAD",
+      "1.0000",
+      "449.94 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 20:02",
+      "Card",
+      "Online payment",
+      "*9435, 05SEP SOESPBKWL So BGR, -0.21 EUR fi a 00000",
+      "1.0000",
+      "0.21 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 19:09",
+      "Card",
+      "Online payment",
+      "*9435, HTTPS:// CIELA.COM BGR, -17.00 EUR",
+      "SOFIYA 1.0000",
+      "17.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 18:19",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 253 09 SOFIA EUR BGR, -0.50",
+      "1.0000",
+      "0.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 18:01",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO 28 SOFIA EUR BGR, -24.69",
+      "1.0000",
+      "24.69 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 17:00",
+      "Card",
+      "POS Payment",
+      "*9435, CREDO COMMERCE LTD SOFIYA EUR BGR, -10.50",
+      "1.0000",
+      "10.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 16:13",
+      "Card",
+      "POS Payment",
+      "*9435, IZDATELSTVO FIUT EOOD SOFIA BGR, -8.50 EUR",
+      "1.0000",
+      "8.50 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 16:03",
+      "Card",
+      "POS Payment",
+      "*9435, HEMUS 50 OOD SOFIA EUR BGR, -1.00",
+      "1.0000",
+      "1.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 15:58",
+      "Card",
+      "POS Payment",
+      "*9435, DESALEX LTD SOFIA EUR BGR, -42.30",
+      "1.0000",
+      "42.30 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 15:53",
+      "Card",
+      "POS Payment",
+      "*9435, DESALEX LTD SOFIA EUR BGR, -24.40",
+      "1.0000",
+      "24.40 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 15:52",
+      "Card",
+      "POS Payment",
+      "*9435, VITAMINI OOD NO DATA EUR BGR, -8.43",
+      "1.0000",
+      "8.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "07.09.2026 12:08",
+      "Card",
+      "Online payment",
+      "*9435, dostavka.happy.bg Varna EUR BGR, -50.74",
+      "1.0000",
+      "50.74 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 20:53",
+      "Card",
+      "Online payment",
+      "*9435, Spotify P468C59B24 Stockholm -9.97 EUR SWE,",
+      "1.0000",
+      "9.97 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 18:33",
+      "Card",
+      "POS Payment",
+      "*9435, DEKATLON BALGARIYA EO 1715, GR. SO BGR, -38.07 EUR",
+      "1.0000",
+      "38.07 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 17:59",
+      "Card",
+      "Online payment",
+      "*9435, GlovApp SOFIA EUR BGR, -67.94",
+      "1.0000",
+      "67.94 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 11:08",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -32.76 EUR SOFIA",
+      "1.0000",
+      "32.76 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 10:42",
+      "Card",
+      "POS Payment",
+      "*9435, DM BULGARIA EOOD BGR, -13.44 EUR SOFIYA",
+      "1.0000",
+      "13.44 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 10:35",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 265 13 SOFIA EUR BGR, -17.03",
+      "1.0000",
+      "17.03 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 10:07",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -1.09 EUR So fi",
+      "ia 1.0000",
+      "1.09 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 09:32",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -0.97 EUR So fi",
+      "ia 1.0000",
+      "0.97 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 08:27",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -5.58 EUR So fi",
+      "ia 1.0000",
+      "5.58 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 08:25",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -14.64 EUR So fi",
+      "ia 1.0000",
+      "14.64 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "06.09.2026 08:24",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -50.79 EUR So fi",
+      "ia 1.0000",
+      "50.79 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 20:45",
+      "Card",
+      "Online payment",
+      "*9435, 05SEP SOESPBKWL BGR, -28.43 EUR So",
+      "fi a 1.0000",
+      "28.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 18:56",
+      "Card",
+      "Online payment",
+      "*9435, 05SEP SOESJS98A BGR, -58.81 EUR So",
+      "fi a 1.0000",
+      "58.81 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 16:56",
+      "Card",
+      "POS Payment",
+      "*9435, ZETASOFT BG OOD BGR, -5.28 EUR So fi a",
+      "1.0000",
+      "5.28 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 15:19",
+      "Card",
+      "POS Payment",
+      "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+      "1.0000",
+      "3.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 15:14",
+      "Card",
+      "POS Payment",
+      "*9435, BILLA 253 08 SOFIA EUR BGR, -0.69",
+      "1.0000",
+      "0.69 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 15:11",
+      "Card",
+      "POS Payment",
+      "*9435, ORANGE MALL SERDIKA BGR, -14.90 EUR SOFIA",
+      "1.0000",
+      "14.90 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 15:09",
+      "Mobile",
+      "Balance transfer",
+      "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+      "1.0000",
+      "0.00 EUR",
+      "1000.00 EUR"
+    ],
+    [
+      "05.09.2026 15:01",
+      "Card",
+      "POS Payment",
+      "*9435, HIPPOLAND MALLSERDIK BGR, -21.55 EUR SOFIA",
+      "1.0000",
+      "21.55 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 13:56",
+      "Card",
+      "POS Payment",
+      "*9435, DARYA EOOD So EUR fi a BGR, -3.00",
+      "1.0000",
+      "3.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 13:09",
+      "Card",
+      "POS Payment",
+      "*9435, UNILAB SU SITNQKOVO BGR, -0.85 EUR SOFIA",
+      "1.0000",
+      "0.85 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 10:31",
+      "Card",
+      "Online payment",
+      "*9435, dostavka.happy.bg Varna EUR BGR, -62.39",
+      "1.0000",
+      "62.39 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "05.09.2026 09:58",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -35.15 EUR SOFIA",
+      "1.0000",
+      "35.15 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 17:41",
+      "Card",
+      "Online payment",
+      "*9435, dostavka.happy.bg Varna EUR BGR, -41.07",
+      "1.0000",
+      "41.07 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 16:51",
+      "Card",
+      "POS Payment",
+      "*9435, CITYMARKET LM SOFIA EUR BGR, -2.59",
+      "1.0000",
+      "2.59 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 15:07",
+      "Card",
+      "POS Payment",
+      "*9435, SHELL PODUENE SOFIA EUR BGR, -55.63",
+      "1.0000",
+      "55.63 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 11:31",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -21.75",
+      "1.0000",
+      "21.75 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 11:16",
+      "Card",
+      "POS Payment",
+      "*9435, GEO MILEV SOFIYA EUR BGR, -5.62",
+      "1.0000",
+      "5.62 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 11:10",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO 40 SOFIA EUR BGR, -25.77",
+      "1.0000",
+      "25.77 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "04.09.2026 01:34",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "03.09.2026 13:11",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -7.47",
+      "1.0000",
+      "7.47 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 17:04",
+      "Card",
+      "POS Payment",
+      "*9435, NIKOL-BAYK SOFIA EUR BGR, -14.99",
+      "1.0000",
+      "14.99 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 16:07",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -1.43 EUR So fi",
+      "ia 1.0000",
+      "1.43 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 14:51",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.77",
+      "1.0000",
+      "2.77 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 14:11",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -2.73 EUR So fi",
+      "ia 1.0000",
+      "2.73 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 14:06",
+      "Card",
+      "Online payment",
+      "*9435, SumUp *EBAG.BG BGR, -80.85 EUR So fi",
+      "ia 1.0000",
+      "80.85 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 10:29",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -39.77 EUR SOFIA",
+      "1.0000",
+      "39.77 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 09:02",
+      "Card",
+      "Online payment",
+      "*9435, TIME4VPS +37052324444 LTU, -15.59 EUR",
+      "1.0000",
+      "15.59 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "02.09.2026 01:30",
+      "Card",
+      "POS Payment",
+      "*9435, CityGate So Transi SOFIA -0.80 EUR",
+      "BGR, fi a 1.0000",
+      "0.80 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 21:22",
+      "Card",
+      "POS Payment",
+      "*9435, MLLM MANAGEMENT SOFIA EUR BGR, -50.00",
+      "1.0000",
+      "50.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 18:29",
+      "Card",
+      "POS Payment",
+      "*9435, NIKOL-BAYK SOFIA EUR BGR, -19.57",
+      "1.0000",
+      "19.57 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 14:10",
+      "Card",
+      "POS Payment",
+      "*9435, MFB OOD SOFIA EUR BGR, -2.27",
+      "1.0000",
+      "2.27 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 11:41",
+      "Card",
+      "Online payment",
+      "*9435, Revolut**5237* Dublin EUR IRL, -425.00",
+      "1.0000",
+      "425.00 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 10:57",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM SOFIA SOFIA EUR BGR, -30.73",
+      "1.0000",
+      "30.73 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 10:55",
+      "Mobile",
+      "Balance transfer",
+      "Transfer to 91017809780 / EUR from 20263068551 / EUR balance",
+      "1.0000",
+      "0.00 EUR",
+      "1000.00 EUR"
+    ],
+    [
+      "01.09.2026 10:37",
+      "Card",
+      "POS Payment",
+      "*9435, GEO MILEV SOFIYA EUR BGR, -7.40",
+      "1.0000",
+      "7.40 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 10:31",
+      "Card",
+      "POS Payment",
+      "*9435, FANTASTICO GROUP LTD BGR, -24.08 EUR SOFIA",
+      "1.0000",
+      "24.08 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 10:22",
+      "Card",
+      "POS Payment",
+      "*9435, APTEKI REMEDIUM EOOD SOFIA EUR BGR, -17.59",
+      "1.0000",
+      "17.59 EUR",
+      "0.00 EUR"
+    ],
+    [
+      "01.09.2026 08:56",
+      "Card",
+      "Online payment",
+      "*9435, DEUTSCHE LUFTHANSA AG VARNA BGR, -229.63 EUR",
+      "1.0000",
+      "229.63 EUR",
+      "0.00 EUR"
+    ]
+  ]
+}

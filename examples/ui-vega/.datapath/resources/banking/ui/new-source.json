@@ -1,0 +1,13 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Add file source"}, "children": ["form"]},
+    "form": {"type": "Form", "props": {"ariaLabel": "Add a file source", "endpoint": "/api/forms", "onSuccess": {"type": "navigate", "to": {"route": "source", "params": {"sourceId": {"$context": ["response", "uuid"]}}}}}, "children": ["type", "name", "provider", "subject", "timezone", "submit"]},
+    "type": {"type": "HiddenInput", "props": {"name": "type", "value": "bank_source_instance"}, "children": []},
+    "name": {"type": "TextInput", "props": {"name": "name", "label": "Source name", "required": true}, "children": []},
+    "provider": {"type": "TextInput", "props": {"name": "provider_id", "label": "Bank/provider id", "required": true}, "children": []},
+    "subject": {"type": "TextInput", "props": {"name": "subject_id", "label": "Family member id", "required": true}, "children": []},
+    "timezone": {"type": "TextInput", "props": {"name": "statement_timezone", "label": "Statement time zone (e.g. Europe/Sofia)"}, "children": []},
+    "submit": {"type": "SubmitButton", "props": {"label": "Create source"}, "children": []}
+  }
+}

@@ -1,0 +1,1 @@
+query InventoryItems { inventory__stock__inventory_items { sku label quantity } }

@@ -9,7 +9,7 @@ their names.
 This document defines the portable contract implemented by the shared Rust
 Form API and the declarative form components that submit to it. The runtime
 supports a single JSON object, transactional JSON entity arrays, multipart
-XLSX uploads, `UUIDInput`, and client-side `FieldGroup` composition. Multipart
+CSV, TSV, XLS, XLSX, and native-text PDF uploads, `UUIDInput`, and client-side `FieldGroup` composition. Multipart
 batches remain intentionally unsupported until a concrete resource defines
 their file-to-entity mapping.
 
@@ -101,9 +101,150 @@ Text parts form the entity properties. Registered parsers replace supported
 file parts with normalized values before JSON Schema validation. Original files
 are stored only after parsing and validation succeed.
 
+Binary BIFF `.xls` and OOXML `.xlsx` files use the same shared Rust workbook
+parser. The parser detects the workbook representation from its contents; the
+extension controls whether the upload is eligible and how the original is
+stored, but does not select a second parsing implementation. Cell strings,
+numbers, booleans, dates, and nulls remain typed JSON values in the normalized
+tables.
+
+CSV and TSV use the same Table IR and processing queue as spreadsheets.
+Files must use UTF-8, with an optional BOM. CSV uses commas and TSV uses tabs.
+A matching MIME type or a generic upload type (`text/plain` or
+`application/octet-stream`) is accepted for a `.csv` or `.tsv` filename.
+A canonical MIME type can identify an extensionless file. Conflicting
+descriptors return `file_type_conflict`. The first record supplies the headers,
+and cell values remain strings until a format declaration converts them.
+
+Native-text `.pdf` files use the shared Rust PDF provider and become a
+serializable Layout IR document containing pages and normalized text
+observations. XLS/XLSX sheets similarly become normalized Table IR. When the
+compiled extraction registry is configured, Form API matches each Layout/Table
+IR against the resource-declared formats and runs the uniquely selected DSL
+before form validation. Unrelated workbook sheets are ignored once another
+sheet has a unique match. An ambiguous match, or a file with no matching table,
+returns `202` and adopts the original into the durable processing queue; the
+queue record retains the normalized IR, candidates, resolution, and content
+hash for agent analysis. Repeated bytes reuse the existing queued job.
+
+## Processing attention
+
+`GET /api/processing/attention` is the read-only discovery boundary for files
+that require agent work or user clarification. It returns only jobs whose
+domain stage is `needs_agent` or `needs_input`:
+
+```json
+{
+  "status": "ok",
+  "items": [
+    {
+      "jobId": "opaque-job-id",
+      "resourceId": "incoming_files",
+      "mediaType": "application/pdf",
+      "stage": "needs_agent",
+      "diagnosticCode": "unknown_format",
+      "createdAt": 1000,
+      "updatedAt": 1300,
+      "revision": "sha256-of-safe-attention-state"
+    }
+  ]
+}
+```
+
+The response deliberately excludes original names, paths, hashes, extracted
+values, evidence, document text, and error messages. `revision` changes when
+the safe attention state changes, allowing a session host to suppress repeated
+offers without claiming or mutating the queue item. An empty array means the
+configured queue is currently healthy and has no attention items. A runtime
+without a configured processing queue returns `503 processing_unavailable`;
+clients must not reinterpret that response as an empty queue.
+
+After the user explicitly selects an attention item,
+`GET /api/processing/context?jobId=<uuid>` returns its authoring projection.
+The job must still be active in `needs_agent` or `needs_input`; unknown jobs
+return `404`, stale/non-actionable jobs return `409`, and an unconfigured queue
+returns `503`. The response contains the resource/media/source/import context,
+the current attention revision, and only the allowlisted version-1 artifacts:
+`extractedDataset`, `semanticResolution`, `mappingResolution`, and
+`submissionEnvelope`. When a guarded resume supplied source settings, the
+sanitized `resolutionInput` snapshot is also returned.
+
+The projection recursively removes source hashes, stored paths, and original
+file names. It never returns raw bytes, leases, idempotency keys, arbitrary
+internal artifacts, or error messages. Reading context does not claim the job
+or change its transport state, domain stage, timestamps, artifacts, or
+attention revision.
+
+The `extractedDataset` projection exposes table and column structure for
+authoring, but omits row and cell arrays. Raw extracted values may contain PII
+and remain available only to the guarded processing pipeline, not this HTTP
+context endpoint.
+
+`POST /api/processing/resume` replays one explicitly selected attention item
+after declarations or required source settings have changed:
+
+```json
+{"jobId": "opaque-job-id", "revision": "revision-from-attention-or-context"}
+```
+
+When the only unresolved mapping diagnostics are `SUBJECT_REQUIRED` and
+`PROVIDER_REQUIRED`, the same guarded request may reference a durable source
+instance:
+
+```json
+{
+  "jobId": "opaque-job-id",
+  "revision": "revision-from-attention-or-context",
+  "sourceInstanceId": "source-instance-uuid"
+}
+```
+
+Form API resolves provider and subject fields from the declared source-instance
+data type in the same resource SQLite storage; it never trusts client-supplied
+copies of those fields. An unknown UUID is rejected before the queue changes.
+The resolved snapshot is written only after the revision guard succeeds. It is
+a derived, replaceable resolution checkpoint; the immutable original
+submission envelope and extracted dataset are not rewritten. A mapping with
+any other unresolved diagnostic remains in `needs_input` even when this id is
+present.
+
+After a resolved job reaches `completed`, an equivalent multipart upload is
+matched to that canonical job by resource, import field, content hash, durable
+source-instance id, and publication checkpoint. The cached publication is
+returned synchronously without another raw import. A failed legacy duplicate
+with the newer source-context key does not override the completed canonical
+job; it remains available as diagnostic history.
+
+The revision is an optimistic concurrency guard. Unknown jobs return `404`;
+stale revisions and non-actionable jobs return `409`; an unavailable processing
+runtime returns `503`. A successful replay keeps the immutable extracted
+dataset, discards only derived semantic/mapping/publication checkpoints, and
+runs the same shared extraction, matching, validation, and publication path as
+a new upload. It returns `200 completed` or `202 needs_input`/`needs_agent`.
+
+When compiled contract registries are configured, a semantic match is not
+completion by itself. Form API resolves the source format against
+`contractMappings`. Missing, ambiguous, or `needs_confirmation` mappings stop
+at `needs_input` without a `publication_result`. A single
+`needs_confirmation` mapping whose only diagnostics request provider and
+subject identity may proceed when a complete source-instance snapshot is
+present. An active or context-confirmed mapping materializes
+its resource-owned SQLite view, validates every row against the selected
+`stableContracts` schema, evaluates `contractAssertions`, and atomically
+publishes `transactions/v1`. Queue SHA-256, source table identity, and physical
+row index are attached to extracted records by the runtime rather than supplied
+by resource SQL.
+
+A matched extraction or form-schema failure leaves neither a persisted entity
+nor an original file in resource storage. Only successfully validated records
+and their original are published synchronously.
+
 The initial portable batch contract applies to JSON requests. Multipart batch
 semantics must be specified together with a concrete resource requirement; the
 server must not guess how one file part maps to several entities.
+Banking accepts one statement per request. If a request contains several
+statements, the API returns `400 multiple_statement_files` before adopting any
+file into the processing queue.
 
 ## Declarative Form behavior
 
@@ -123,6 +264,56 @@ When a form contains one or more `FieldGroup` children:
 A common field and grouped field must not use the same name. The renderer must
 report the collision instead of silently choosing one value. Nested
 `FieldGroup` components are not supported in the initial contract.
+
+## Inline editing and draft preview
+
+`Form.initialValues` declares the initial draft as value expressions. Descendants
+read `{"$context": ["form", "values", "fieldName"]}`; named input changes update
+that context without storing the transient draft in URL search parameters.
+`TextInput.defaultValue` and `SelectInput.defaultValue` can read the draft.
+`SelectInput` declares a name, label, and an array of `{value, label}` options.
+Submission still collects successful named controls and posts through Form API.
+
+`Details` supplies a native inline disclosure. `MatchPreview` counts SQLite
+`like` matches (backslash escape, ASCII case folding), or literal case-sensitive
+`exact` or `prefix` matches in a supplied complete `items` array,
+using `field`, `pattern`, `matchType`, and optional `scope` field/value pairs.
+An empty scope value means unrestricted. Do not supply a paginated or filtered
+subset when previewing an operation that affects the complete dataset.
+
+Use `Form.onSuccess: {"type": "refreshQueries", "queryIds": [...]}` to refetch
+declared queries in the current resource after a successful write. Omitting
+`queryIds` refreshes every mounted query in that resource. This action does not
+change route parameters or reload the document.
+
+## Merchant normalization example
+
+The banking example uses `bank_merchant_rule_event` and `merchant_rule_events`
+as an append-only journal of complete rule versions. Creation leaves `rule_id`
+absent or empty; subsequent versions reference the original event UUID. Every
+save receives a new immutable event UUID and server timestamp. Only the pattern
+and replacement are visible inputs, alongside a live matching-transaction count.
+Bank and rule identity are hidden. Legacy priority, owner, and match-type fields
+remain in storage for journal compatibility; new forms send fixed values.
+
+`merchant_rules_current` selects the latest version by timestamp and rowid;
+`merchant_rule_history` exposes all saved versions. Restoring a rule appends
+another full version with the same root identity. Rules apply across owners
+within the bank specified by hidden `provider_id`.
+
+`transactions_current` applies active rules above `transactions_stable`, keeping
+the bank-derived name as `merchant_original`. The latest saved matching rule wins
+by timestamp and journal row order. Patterns use SQL LIKE: `%` matches any text,
+`_` matches one character, and backslash escapes a literal wildcard.
+Unmatched transactions expose suggested pattern and replacement drafts, which
+are persisted only when the user saves the form. Legacy literal rules are
+converted to equivalent escaped LIKE patterns by the projection.
+User rules never modify raw imports or the stable transaction identity.
+
+The transaction cell contains the declared editor and preview; `/merchant-rules`
+provides creation, editing, history, and restoration. Common bank
+cleanup removes only a leading `*dddd,` mask and the final comma segment, keeping
+location, branch numbers, and other text available for explicit user rules.
 
 ## UUIDInput
 
@@ -215,3 +406,70 @@ error code and a human-readable message; schema diagnostics remain structured.
 The shared implementation belongs in Rust and is used by desktop and mobile
 runtimes. The former TypeScript Form API was removed completely after parity
 verification; there is no compatibility adapter or duplicate implementation.
+
+### Publish a declarative stable contract
+
+A resource declares the extraction format, semantic source format, stable
+contract schema, active mapping, and SQL assertions. The mapping view exposes
+the raw submission UUID as `id`; both the contract check and the assertions
+see only that import. Include the source provenance in the mapping view and
+contract schema when consumers need to trace published rows to a file.
+
+For general contracts the Form API and worker publish accepted rows to the
+resource's SQLite `published_contract_rows` table. Each row records its
+contract ID and version, import UUID, mapping revision, and validated JSON
+payload. Republishing one import replaces only that import's rows for that
+contract version in a single transaction. Failed validation leaves public rows
+unchanged and preserves the raw submission for diagnosis. Expose a resource
+view over this table filtered by contract and version; avoid exposing the
+staging view as the stable GraphQL collection.
+
+The `inventory` resource in the UI Vega example demonstrates this path with
+CSV columns `SKU,Item,On hand`. This publication policy is idempotent per
+import. Domain-specific reconciliation across different imports remains a
+separate policy, as demonstrated by `transactions/v1`.
+
+### Rebuild transaction history
+
+Use the Form API executable's maintenance mode to publish reviewed raw imports
+that predate the publication gate or to revalidate selected inputs under a new
+mapping revision. Run it with the same storage mount and compiled registries as
+the Form API service:
+
+```sh
+datapath-form-api --rebuild-transaction-history RESOURCE:MAPPING:VERSION IMPORT_UUID [IMPORT_UUID ...]
+```
+
+Supply the exact revision from the compiled registry and the raw import UUIDs
+for that mapping. Include only reviewed imports. Raw storage may contain
+failed or unresolved uploads, so absence from the publication inputs is not
+sufficient to select an import. Run a separate batch for each mapping.
+
+Rehearse against a SQLite backup with the declarations for the target revision.
+The command validates each import separately and publishes one reconciled
+snapshot in a single SQLite transaction. A rejected import, empty mapping
+result, or removal of an already published key aborts the batch. A revision
+that changes transaction identity needs a separate migration policy. Inputs
+outside the batch stay in the reconciliation set.
+
+An ordinary repeat upload can return the original receipt. Receipts describe
+the publication accepted at the time of processing. The maintenance command
+does not rewrite queue receipts or raw data. Use a new mapping version for
+changed mapping logic and this command to apply it to reviewed historical
+inputs. Compare GraphQL keys and rows before and after the rehearsal.
+
+### Banking statement time zones
+
+Set `statement_timezone` on a bank source to an IANA name such as
+`Europe/Sofia`. A file upload can supply the same field to override the
+source default. iCard defaults to `Europe/Sofia`. The import and queue
+envelope retain the effective zone. Local statement times are converted
+using that zone and its rules for the date of each transaction. Ambiguous
+and nonexistent local times require correction before publication.
+
+The banking time zone upgrade runs before Form API starts serving requests
+or processing worker jobs. It revalidates accepted historical imports and
+replaces the transaction snapshot and migration marker in one transaction.
+The migration checks that the number of transactions and their business
+fields are preserved. Promotion tests the change on a SQLite backup and
+keeps a separate backup for restoring the banking database if activation fails.

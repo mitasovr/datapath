@@ -1,6 +1,7 @@
 use std::io::{Cursor, Write};
 
 use datapath_processing_core::extract_xlsx;
+use serde_json::json;
 use zip::{write::SimpleFileOptions, ZipWriter};
 
 #[test]
@@ -16,12 +17,15 @@ fn extracts_multiple_worksheets_and_cell_types_in_workbook_order() {
         ["product", "amount", "column_3", "active"]
     );
     assert_eq!(
-        tables[0].rows,
-        [["MVP1", "12.5", "", "true"], ["MVP2", "", "", "false"],]
+        serde_json::to_value(&tables[0].rows).unwrap(),
+        json!([["MVP1", 12.5, null, true], ["MVP2", null, null, false]])
     );
     assert_eq!(tables[1].name.as_deref(), Some("Dates"));
     assert_eq!(tables[1].columns, ["date"]);
-    assert_eq!(tables[1].rows, [["2024-01-01"]]);
+    assert_eq!(
+        serde_json::to_value(&tables[1].rows).unwrap(),
+        json!([["2024-01-01"]])
+    );
 }
 
 #[test]

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://datapath.dev/contracts/transactions/v1",
+  "title": "Transaction v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "id",
+    "provenance",
+    "subject_id",
+    "provider_id",
+    "occurred_at",
+    "value",
+    "currency",
+    "unique_key"
+  ],
+  "properties": {
+    "contract": {
+      "const": "transactions/v1"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "provenance": {
+      "$ref": "#/$defs/provenance"
+    },
+    "subject_id": {
+      "$ref": "#/$defs/nonEmpty"
+    },
+    "provider_id": {
+      "$ref": "#/$defs/nonEmpty"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "value": {
+      "type": "number"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "unique_key": {
+      "$ref": "#/$defs/nonEmpty"
+    },
+    "source_unique_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "details": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "merchant": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "account_hint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "card_hint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "transaction_type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "$defs": {
+    "nonEmpty": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_file_sha256",
+        "source_format_id",
+        "source_format_version",
+        "source_table_id",
+        "source_row_index"
+      ],
+      "properties": {
+        "source_file_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "source_format_id": {
+          "$ref": "#/$defs/nonEmpty"
+        },
+        "source_format_version": {
+          "$ref": "#/$defs/nonEmpty"
+        },
+        "source_table_id": {
+          "$ref": "#/$defs/nonEmpty"
+        },
+        "source_row_index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

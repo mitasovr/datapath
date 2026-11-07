@@ -1,11 +1,21 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main]
 
 jobs:
+  rust-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install the runtime Rust toolchain
+        run: rustup toolchain install 1.99 --profile minimal
+      - name: Test the Rust workspace
+        run: cargo +1.99 test --workspace --locked --manifest-path runtime/rust/Cargo.toml
+
   python-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -61,11 +71,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: Validate example and release version
+      - name: Validate example and skills
         run: |
           python -m pip install -r requirements-test.txt
           python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
-          python3 scripts/check_version.py 0.1.0
           python3 scripts/validate_skills.py
       - name: Compile runtime inputs
         run: |
@@ -100,6 +109,20 @@ jobs:
           python-version: "3.13"
       - name: Test the installed release archive and versioned images
         run: python3 scripts/test_release_archive.py
+
+  browser-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install -r requirements-browser-test.txt
+          python -m playwright install --with-deps chromium
+      - name: Run PDF, XLS and format onboarding through the web UI
+        run: python scripts/test_docker_acceptance.py --browser
 
   coverage-report:
     needs: [python-tests, frontend-tests]

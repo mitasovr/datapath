@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "id": "inventory",
+  "entrypoint": {
+    "interface": "inventory"
+  },
+  "interfaces": [
+    {
+      "id": "inventory",
+      "file": "ui/inventory.json"
+    }
+  ],
+  "queries": [
+    {
+      "id": "inventory_items",
+      "file": "graphql/items.graphql"
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
+  "storage": {
+    "driver": "sqlite",
+    "path": "inventory.sqlite",
+    "views": [
+      {
+        "id": "inventory_stage",
+        "file": "storage/inventory_stage.sql"
+      },
+      {
+        "id": "inventory_items",
+        "file": "storage/inventory_items.sql"
+      }
+    ]
+  },
+  "dataTypes": [
+    "data-types/import.json"
+  ],
+  "extractionFormats": [
+    {
+      "id": "inventory_csv",
+      "file": "formats/inventory.yaml",
+      "schema": "schemas/extracted.json"
+    }
+  ],
+  "sourceFormats": [
+    {
+      "id": "inventory_csv",
+      "file": "formats/source.json"
+    }
+  ],
+  "stableContracts": [
+    {
+      "id": "inventory",
+      "version": "v1",
+      "schema": "schemas/inventory-v1.json"
+    }
+  ],
+  "contractAssertions": [
+    {
+      "id": "inventory_stage",
+      "file": "assertions/stage.json"
+    }
+  ],
+  "contractMappings": [
+    {
+      "id": "inventory_csv",
+      "file": "mappings/inventory.json"
+    }
+  ],
+  "visualizations": []
+}

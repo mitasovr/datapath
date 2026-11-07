@@ -1,0 +1,14 @@
+[
+  {"pattern":"%EBAG.BG%","value":"SumUp *EBAG.BG Sofiia BGR","matches":true},
+  {"pattern":"%ebag.bg%","value":"EBAG.BG","matches":true},
+  {"pattern":"BILLA _","value":"BILLA 7","matches":true},
+  {"pattern":"BILLA _","value":"BILLA 77","matches":false},
+  {"pattern":"%\\_\\%%","value":"SHOP_% literal","matches":true},
+  {"pattern":"%\\_\\%%","value":"SHOP_OTHER","matches":false},
+  {"pattern":"A_B","value":"A😀B","matches":true},
+  {"pattern":"%АБ%","value":"аб","matches":false},
+  {"pattern":"%АБ%","value":"АБ","matches":true},
+  {"pattern":"abc\\","value":"abc","matches":false},
+  {"pattern":"\\\\","value":"\\","matches":true},
+  {"pattern":"%%","value":"any text","matches":true}
+]

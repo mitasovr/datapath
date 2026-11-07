@@ -35,6 +35,43 @@ before changing either project-level path.
 
 ## Resource index
 
+### Page state and server-side sorting
+
+Use route query parameters as the source of truth for shareable state: sorting,
+filters, pagination, and selected entities. Declare parameter types, defaults,
+and allowed values in the resource route schema. UI actions dispatch
+`updateSearch`; derive GraphQL variables through `parameterBindings` or
+`variables` expressions reading the typed `search` context. Derive active UI
+state from that same context, so direct links, reload, and browser Back/Forward
+restore both the query and its controls. Preserve unrelated query parameters.
+Keep temporary hover, focus, and open-menu state local.
+
+For table sorting, the intended flow is column-header action -> `updateSearch`
+-> typed route search -> GraphQL `order_by` variables and the header's direction
+indicator/`aria-sort`. Sort the full dataset on the server and declare stable
+tie-breakers, numeric/date types, and null ordering. Do not use an independent
+component sort state or silently sort just the loaded rows. Allowlist sort
+fields and directions; URL input must not become arbitrary SQL or GraphQL text.
+
+Compose interactive tables with `Table`, `TableHead`, `TableBody`, `TableRow`,
+`TableHeader`, and `TableCell`. Use `Query` and `ForEach` for rows, and put
+`ActionButton` children in headers or action cells. `TableHeader.sort` resolves
+to `none`, `ascending`, or `descending` and controls `aria-sort`;
+`TableCell.value` resolves a context expression and accepts an optional `format`.
+The legacy DataTable remains available, but its columns do not expose header
+actions. Prefer composition when the declaration must own header behavior.
+
+Value expressions support `$context`, lazy `$if: [condition, then, else]`,
+`$eq: [left, right]`, and `$object: [[key, value], ...]`. Build GraphQL order
+objects from allowlisted typed route values, e.g.
+`{"$object": [[{"$context": ["search", "sort"]}, {"$context": ["search", "direction"]}]]}`.
+Use the same search expressions in header actions, indicators, and query
+variables; neither the table nor the button owns an independent sort state.
+
+Verify direct URL entry, invalid parameter handling, each sort direction,
+active header state, GraphQL variables, reload, Back/Forward, and preservation
+of unrelated search parameters.
+
 The resource `index.json` is the inventory. Add a file to the index only when it
 exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection, query, interface, and visualization identities must remain
@@ -168,6 +205,16 @@ parsers. Original files are stored only after the transformed payload validates,
 and table source metadata carries their resource-relative stored path.
 
 ## Model changes as an event journal
+
+For inline editing, compose `Details` and `Form` in a `TableCell`. Seed
+`Form.initialValues`; descendants can read the live `form.values` context for
+defaults and previews. Use `SelectInput` for enum choices. `MatchPreview` supports
+SQLite `like` matching (`%`, `_`, backslash escape, ASCII case folding), literal
+exact/prefix matching, an optional `label`, and scopes over a complete supplied
+dataset; never preview global changes against only one loaded page.
+Declare `Form.onSuccess` as `refreshQueries` with the affected `queryIds` to
+refresh results after a successful Form API write. Keep persisted corrections
+in resource-owned event tables and apply them in views above source data.
 
 Use an append-only field journal when entities need flexible attributes, history,
 or reversible state without generating a table or update operation for every

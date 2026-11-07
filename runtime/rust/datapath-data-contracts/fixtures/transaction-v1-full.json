@@ -1,0 +1,16 @@
+{
+  "contract": "transactions/v1",
+  "id": "22222222-2222-4222-8222-222222222222",
+  "provenance": {"source_file_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "source_format_id": "bank-a-pdf", "source_format_version": "1.2.0", "source_table_id": "transactions", "source_row_index": 12},
+  "subject_id": "wife",
+  "provider_id": "bank-a",
+  "occurred_at": "2026-10-30T06:46:00Z",
+  "value": 2500.5,
+  "currency": "EUR",
+  "unique_key": "bank-a:wife:sha256:full",
+  "source_unique_key": "CAPOS01263032PT3",
+  "description": "Salary payment",
+  "details": "Monthly payroll",
+  "account_hint": "checking",
+  "card_hint": "*6940"
+}

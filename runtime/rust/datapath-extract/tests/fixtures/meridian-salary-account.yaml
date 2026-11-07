@@ -1,0 +1,80 @@
+version: 0
+id: meridian-salary-account
+formatVersion: 0.1.0
+
+input:
+  accepts: [pdf]
+
+layout:
+  columns:
+    - {id: date, index: 0, header: {text: 'D AT E'}}
+    - {id: description, index: 1, header: {text: 'D E S C R I P T I O N'}}
+    - {id: deposit, index: 2, header: {text: 'D E P O S I T'}}
+    - {id: withdrawal, index: 3, header: {text: 'W I T H D R A W A L'}}
+    - {id: balance, index: 4, header: {text: 'B A L A N C E'}}
+  regions:
+    transactions:
+      below: {text: 'B A L A N C E'}
+      until:
+        text:
+          anyOf:
+            - 'Page 1 of 2 | Currency INR | Generated for parser documentation'
+            - 'Page 2 of 2 | Currency INR | Generated for parser documentation'
+      coordinateSystem: page-normalized
+  physicalRows:
+    source: transactions
+    strategy: baseline-clusters
+    tolerance: 0.01
+    maxLineHeight: 2medianLineHeight
+
+records:
+  source: physicalRows
+  group:
+    startWhen:
+      column: date
+      matches: {regex: '^\d{2}-\d{2}-\d{4}$'}
+    continueWhile:
+      column: date
+      empty: true
+  classify:
+    main:
+      when: {item: primary}
+    continuation:
+      when: {item: continuation}
+  fields:
+    date:
+      select: {item: primary, column: date}
+      parse: {date: {format: DD-MM-YYYY, output: YYYY-MM-DD}}
+      required: true
+    descriptionLines:
+      cardinality: many
+      select: {item: all, column: description}
+      parse: text
+      required: true
+    deposit:
+      select: {item: primary, column: deposit}
+      parse: {money: {decimalSeparator: '.', thousandsSeparator: ','}}
+    withdrawal:
+      select: {item: primary, column: withdrawal}
+      parse: {money: {decimalSeparator: '.', thousandsSeparator: ','}}
+    balance:
+      select: {item: primary, column: balance}
+      parse: {money: {decimalSeparator: '.', thousandsSeparator: ','}}
+      required: true
+  unconsumed:
+    behavior: error
+
+output:
+  mode: records
+  schema: {file: schema.json}
+  includeEvidence: true
+
+validate:
+  dataset:
+    - assert: {op: eq, left: {aggregate: count}, right: {value: 20}}
+      code: UNEXPECTED_TRANSACTION_COUNT
+
+accept:
+  rejectOn: [error]
+  minimumQuality: 1
+  requireEvidenceForEveryValue: true

@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "date": "2026-10-20",
+    "title": "First",
+    "value": 12.5,
+    "currency": "EUR",
+    "refId": "1",
+    "note": "1"
+  },
+  {
+    "id": 2,
+    "date": "2026-10-21",
+    "title": "Second",
+    "value": 8.25,
+    "currency": "USD",
+    "refId": "2",
+    "note": "2"
+  }
+]

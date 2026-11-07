@@ -13,6 +13,8 @@ import signal
 import subprocess
 import sys
 import time
+import tempfile
+import shutil
 
 from project_binding import ProjectBinding
 from validation import validate_project
@@ -83,6 +85,55 @@ def write_json_atomic(path: Path, value: dict):
     temporary.replace(path)
 
 
+def publish_frontend_only(state: Path, project: Path) -> bool:
+    """Compare compiled backend outputs, then commit only immutable UI files."""
+    active = state / "compiled"
+    if not (active / "frontend/index.json").is_file():
+        return False
+    scripts = Path(__file__).resolve().parents[1] / "data/scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    from compile_resources import compile_project
+
+    def backend_files(root):
+        return {str(path.relative_to(root)): path.read_bytes()
+                for path in root.rglob("*") if path.is_file()
+                and path.relative_to(root).parts[0] != "frontend"
+                and path.name != ".compile-cache.json"}
+
+    with tempfile.TemporaryDirectory(prefix="datapath-ui-") as temporary:
+        compiled = Path(temporary) / "compiled"
+        compile_project(project, compiled)
+        if backend_files(active) != backend_files(compiled):
+            return False
+        frontend = active / "frontend"
+        candidate = compiled / "frontend"
+        if (frontend / "root-redirect.conf").read_bytes() != (candidate / "root-redirect.conf").read_bytes():
+            return False
+        def query_documents(directory):
+            index = json.loads((directory / "index.json").read_text())
+            return {entry["id"]: json.loads((directory / entry["file"]).read_text()).get("queries", {})
+                    for entry in index["resources"]}
+        # New GraphQL documents still need candidate engine smoke validation.
+        if query_documents(frontend) != query_documents(candidate):
+            return False
+        # Immutable snapshot files are installed before the one commit pointer.
+        # Keep old snapshots available to in-flight browser fetches.
+        for path in sorted(candidate.rglob("*")):
+            if not path.is_file() or path.name == "revision.json":
+                continue
+            target = frontend / path.relative_to(candidate)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.exists() and target.read_bytes() == path.read_bytes():
+                continue
+            pending = target.with_suffix(target.suffix + ".tmp")
+            shutil.copyfile(path, pending)
+            pending.replace(target)
+        pointer = json.loads((candidate / "revision.json").read_text())
+        write_json_atomic(frontend / "revision.json", pointer)
+    return True
+
+
 def compile_snapshot(state: Path, instance: str, project: Path, manage: Path) -> dict:
     attempted_at = utc_timestamp()
     project = project.resolve()
@@ -109,6 +160,18 @@ def compile_snapshot(state: Path, instance: str, project: Path, manage: Path) ->
     }
     write_json_atomic(status_path, value)
     if not valid:
+        return value
+
+    try:
+        frontend_only = publish_frontend_only(state, project)
+    except (OSError, ValueError) as error:
+        value.update(status="failed", error=str(error))
+        write_json_atomic(status_path, value)
+        return value
+    if frontend_only:
+        value.update(status="ready", mode="frontend-only",
+                     lastSuccessAt=utc_timestamp(), snapshot=project_fingerprint(project))
+        write_json_atomic(status_path, value)
         return value
 
     command = [
@@ -150,8 +213,8 @@ def watch(state: Path, instance: str, manage: Path, once: bool = False):
 
     signal.signal(signal.SIGTERM, handle_signal)
     signal.signal(signal.SIGINT, handle_signal)
-    (state / "source-watcher.pid").write_text(f"{os.getpid()}\n")
     fingerprint = project_fingerprint(project)
+    (state / "source-watcher.pid").write_text(f"{os.getpid()}\n")
     pending_since = None
     try:
         while running:

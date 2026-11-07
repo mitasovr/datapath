@@ -150,6 +150,7 @@ class DatapathCliTest(unittest.TestCase):
     def test_logs_and_config_set_dispatch_to_runtime_manager(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
+            (root / "instances" / "test").mkdir(parents=True)
             with patch.object(datapath, "run_checked") as run_checked:
                 self.invoke(
                     "logs", "gateway", "--tail", "25", "--instance", "test",

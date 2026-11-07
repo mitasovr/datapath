@@ -1,0 +1,213 @@
+{
+  "name": "inventory",
+  "graphql": {
+    "scope": "stock"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "inventory_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/inventory"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "inventory_items": {
+                "fields": {
+                  "sku": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "label": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "quantity": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "inventory_items",
+                "arguments": {},
+                "type": "inventory_items",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "inventory_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "inventory_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "inventory_items",
+        "fields": [
+          {
+            "name": "sku",
+            "type": "String!"
+          },
+          {
+            "name": "label",
+            "type": "String!"
+          },
+          {
+            "name": "quantity",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "InventoryItem"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "inventory_db",
+            "dataConnectorObjectType": "inventory_items",
+            "fieldMapping": {
+              "sku": {
+                "column": {
+                  "name": "sku"
+                }
+              },
+              "label": {
+                "column": {
+                  "name": "label"
+                }
+              },
+              "quantity": {
+                "column": {
+                  "name": "quantity"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "inventory_items",
+        "objectType": "inventory_items",
+        "source": {
+          "dataConnectorName": "inventory_db",
+          "collection": "inventory_items"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "inventory_items"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "inventory_items",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "sku",
+                "label",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "inventory_items",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

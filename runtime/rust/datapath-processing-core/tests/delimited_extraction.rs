@@ -83,3 +83,42 @@ fn normalizes_complete_field_entities_with_first_row_as_table_identity() {
     );
     assert!(normalize_table(&table, &[row_one]).is_err());
 }
+
+#[test]
+fn routes_delimited_files_through_dataset_extraction() {
+    use datapath_processing_core::{extract_dataset, extract_file, FileDescriptor, ParsedFile};
+    let csv = FileDescriptor {
+        name: "statement.CSV",
+        media_type: "text/csv; charset=utf-8",
+    };
+    let bytes = b"\xEF\xBB\xBFname,notes\r\nCafe,\"first, line\nsecond line\"\r\n";
+    let dataset = extract_dataset(bytes, csv, 1024).unwrap();
+    assert_eq!(
+        dataset.tables[0].rows[0].cells[1].value,
+        "first, line\nsecond line"
+    );
+    assert_eq!(dataset.source.original_name, "statement.CSV");
+    let tsv = FileDescriptor {
+        name: "statement.tsv",
+        media_type: "application/octet-stream",
+    };
+    let ParsedFile::Spreadsheet(tables) =
+        extract_file(b"name\tamount\r\nCafe\t12\r\n", tsv, 1024).unwrap()
+    else {
+        panic!("expected tabular data");
+    };
+    assert_eq!(tables[0].rows[0], ["Cafe", "12"]);
+    let conflicting = FileDescriptor {
+        name: "statement.csv",
+        media_type: "text/tab-separated-values",
+    };
+    assert_eq!(
+        extract_file(bytes, conflicting, 1024).unwrap_err().code(),
+        "file_type_conflict"
+    );
+    assert!(extract_file(b"name\n\xFF", csv, 1024).is_err());
+    assert_eq!(
+        extract_file(bytes, csv, 4).unwrap_err().code(),
+        "input_too_large"
+    );
+}

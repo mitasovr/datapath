@@ -1,0 +1,1 @@
+{"type": "bank_merchant_rule_event", "schema": "schemas/merchant-rule-event.schema.json", "table": "merchant_rule_events"}
