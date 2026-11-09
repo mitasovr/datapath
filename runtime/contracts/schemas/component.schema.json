@@ -514,6 +514,9 @@
               }
             }
           }
+        },
+        "calendarFilter": {
+          "$ref": "#/$defs/calendarFilter"
         }
       }
     },
@@ -1156,6 +1159,9 @@
               }
             }
           }
+        },
+        "calendarFilter": {
+          "$ref": "#/$defs/calendarFilter"
         }
       }
     },
@@ -1242,6 +1248,24 @@
               }
             }
           }
+        }
+      }
+    },
+    "calendarFilter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameter",
+        "field"
+      ],
+      "properties": {
+        "parameter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }
