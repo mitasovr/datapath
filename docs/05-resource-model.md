@@ -707,14 +707,16 @@ the complete generation; previous snapshots remain available for in-flight
 requests until a full runtime promotion replaces the compilation tree. Legacy
 `index.json` and `resources/*.json` paths remain available.
 
-The browser checks the small revision pointer every second (`cache: no-store`).
+The standard frontend reads the revision pointer once on page load. In
+`datapath dev`, the browser checks it every second (`cache: no-store`).
 On change it loads the entire new generation before updating React state. It
 does not reload the document or modify the current URL; typed search state,
 including sorting, stays authoritative. Unchanged revisions do not refetch the
 resource payloads. Failed fetches keep the last working configuration and retry;
 invalid source declarations are never published. Resource objects with unchanged
 content retain their identity. A frontend bundle update itself still requires
-loading the new application once; declaration edits thereafter update live.
+loading the new application once. Declaration edits update live in dev;
+reload the page to pick them up in the standard frontend.
 
 Hasura subgraphs may be authored, tested, and compiled independently. A shared
 runtime can reuse unchanged subgraph artifacts, but it must validate final

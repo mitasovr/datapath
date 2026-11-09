@@ -49,3 +49,25 @@ test("supports the legacy index until a revision manifest becomes available", as
   expect(onConfig).toHaveBeenCalledOnce();
   stop();
 });
+
+test("loads one configuration without polling by default", async () => {
+  vi.useFakeTimers();
+  const fetcher = vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => url.endsWith("revision.json")
+      ? { revision: "one", index: "snapshots/one/index.json" }
+      : { defaultResource: "main", resources: [] },
+  }));
+  vi.stubGlobal("fetch", fetcher);
+  const onConfig = vi.fn();
+  const stop = watchRuntimeConfiguration(onConfig, vi.fn());
+
+  await vi.advanceTimersByTimeAsync(5000);
+
+  expect(onConfig).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    "/runtime/revision.json",
+    "/runtime/snapshots/one/index.json",
+  ]);
+  stop();
+});

@@ -37,7 +37,7 @@ function RuntimeApplication() {
       setError(undefined);
     }, (reason, hasConfiguration) => {
       if (!hasConfiguration) setError(reason.message);
-    });
+    }, import.meta.env.DEV ? 1000 : undefined);
     return () => {
       stop();
       window.removeEventListener("popstate", locationChanged);
