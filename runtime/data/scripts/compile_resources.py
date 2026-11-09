@@ -611,7 +611,17 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         for view in storage.get("views", []):
             view_id = view.get("id")
             require_identifier(view_id, "Storage view id")
+            json_arrays = view.get("jsonArrayColumns", [])
+            if not isinstance(json_arrays, (list, dict)):
+                raise ValueError(f"Storage view {view_id} jsonArrayColumns must be an array or object")
+            if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
+                raise ValueError(f"Storage view {view_id} has unsupported JSON array element types")
+            for column in json_arrays:
+                require_identifier(column, "JSON array column")
+            if len(set(json_arrays)) != len(json_arrays):
+                raise ValueError(f"Storage view {view_id} has duplicate JSON array columns")
             compiled_storage["views"].append({
+                **({"jsonArrayColumns": json_arrays} if json_arrays else {}),
                 "name": view_id,
                 "query": resolve_inside(resource_directory, view["file"]).read_text().strip(),
             })
@@ -634,6 +644,11 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             "storage": compiled_storage,
             "schema": read_json(resolve_inside(resource_directory, schema_reference)),
         }
+        if "writeCheck" in declaration:
+            check = declaration["writeCheck"]
+            if not any(check == view["name"] for view in compiled_storage["views"]):
+                raise ValueError(f"Data type {data_type} writeCheck must name a declared storage view")
+            compiled_data_type["writeCheck"] = check
         if "sourceInstance" in declaration:
             binding = declaration["sourceInstance"]
             if not isinstance(binding, dict) or set(binding) != {

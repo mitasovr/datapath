@@ -79,9 +79,21 @@ commands select it automatically. If multiple instances run, `--instance` is
 required. New instances choose an available host port, and explicit collisions
 with ports reserved by another instance are rejected.
 
+For project work and verification, reuse a healthy running instance bound to
+the target project by default. Check the project binding and endpoint with
+`datapath instances list --json` and `datapath status --instance <name> --json`.
+For this repository, keep only `local` running with the consolidated project
+in `examples/ui-vega`. Its source watcher is disabled. Restart that same
+instance when needed to apply changes.
+An explicit selection takes precedence. If multiple suitable instances remain
+and the task context does not identify one, ask the user to choose. If none is
+suitable, report that before starting anything. Starting an additional instance,
+including an isolated acceptance-test instance, requires explicit user
+authorization. This also applies to a watcher candidate.
+
 ## Watch and promotion
 
-The watcher fingerprints `project.json` and every referenced resource root. A
+When enabled, the watcher fingerprints `project.json` and every referenced resource root. A
 valid change is compiled and tested in an isolated candidate runtime before a
 rolling promotion. Invalid or unhealthy candidates preserve the active runtime.
 Promotion is a validated restart, not a zero-downtime network switch.

@@ -8,6 +8,9 @@ query Transactions($orderBy: [Banking__Sources__BankTransactionOrderBy!]) {
     merchant_original
     merchant_rule_id
     merchant_rule_status
+    rule_matches
+    group_tag_ids
+    tag_labels
     merchant_rule_pattern
     merchant_rule_replacement
     merchant_rule_match_type

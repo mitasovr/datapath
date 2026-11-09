@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { capabilities, openDatabase, query, schema, type Collection } from "./connector.js";
+import { capabilities, openDatabase, query, schema, type Collection, type JsonArrayColumns } from "./connector.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_REGISTRY = "/runtime/data-types.json";
@@ -9,7 +9,7 @@ const DEFAULT_STORAGE_ROOT = "/data";
 
 interface RegistryEntry {
   resourceId: string;
-  storage: { driver: "sqlite"; path: string; views?: Array<{ name: string }> };
+  storage: { driver: "sqlite"; path: string; views?: Array<{ name: string; jsonArrayColumns?: JsonArrayColumns }> };
 }
 
 type Registry = Record<string, RegistryEntry>;
@@ -45,7 +45,7 @@ function prepareResources(registry: Registry, storageRoot: string) {
       databases.set(path, database);
     }
     const collections = resources.get(entry.resourceId) ?? new Map<string, Collection>();
-    for (const view of entry.storage.views ?? []) collections.set(view.name, { name: view.name, database });
+    for (const view of entry.storage.views ?? []) collections.set(view.name, { name: view.name, database, jsonArrayColumns: view.jsonArrayColumns });
     resources.set(entry.resourceId, collections);
   }
   return { resources, close: () => Promise.all([...databases.values()].map((database) => database.destroy())) };

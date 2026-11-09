@@ -88,3 +88,70 @@ describe("SQLite NDC connector", () => {
     })).rejects.toThrow("Unsupported field");
   });
 });
+
+test("decodes declared JSON arrays and leaves ordinary text intact", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "datapath-sqlite-arrays-")), "test.sqlite");
+  const writer = new Database(path);
+  writer.exec("CREATE TABLE rows (id INTEGER, matches TEXT, plain TEXT)");
+  const insert = writer.prepare("INSERT INTO rows VALUES (?, ?, ?)");
+  insert.run(1, '[{"rule_id":"shell"}]', '[]');
+  insert.run(2, '[]', '[]');
+  insert.run(3, null, '[]');
+  writer.close();
+  const database = openDatabase(path);
+  databases.push(database);
+  const collection = { name: "rows", database, jsonArrayColumns: ["matches"] };
+  const read = () => query([collection], {
+    collection: "rows",
+    query: {
+      fields: {
+        rules: { type: "column", column: "matches" },
+        plain: { type: "column", column: "plain" },
+      },
+      order_by: { elements: [{ order_direction: "asc", target: { type: "column", name: "id" } }] },
+    },
+  });
+  expect(await read()).toEqual([{ rows: [
+    { rules: [{ rule_id: "shell" }], plain: "[]" },
+    { rules: [], plain: "[]" },
+    { rules: null, plain: "[]" },
+  ] }]);
+  expect(await schema([collection])).toMatchObject({
+    object_types: { rows: { fields: { matches: { type: {
+      type: "nullable", underlying_type: { type: "array", element_type: { type: "named", name: "json" } },
+    } } } } },
+  });
+  const update = new Database(path);
+  update.prepare("UPDATE rows SET matches = ? WHERE id = 1").run('{"unexpected":true}');
+  update.close();
+  await expect(read()).rejects.toThrow("Expected JSON array in rows.matches");
+});
+
+test("exposes group identifiers as a typed string list", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "datapath-sqlite-group-ids-")), "test.sqlite");
+  const writer = new Database(path);
+  writer.exec("CREATE TABLE groups (ids TEXT NOT NULL)");
+  const insert = writer.prepare("INSERT INTO groups VALUES (?)");
+  insert.run('["transport","fuel"]');
+  insert.run('[]');
+  const database = openDatabase(path);
+  databases.push(database);
+  const collection = { name: "groups", database, jsonArrayColumns: { ids: "text" as const } };
+  const request = { collection: collection.name, query: {
+    fields: { ids: { type: "column", column: "ids" } },
+  } };
+  try {
+    expect(await schema([collection])).toMatchObject({
+      object_types: { groups: { fields: { ids: { type: {
+        type: "array", element_type: { type: "named", name: "text" },
+      } } } } },
+    });
+    expect(await query([collection], request)).toEqual([{ rows: [
+      { ids: ["transport", "fuel"] }, { ids: [] },
+    ] }]);
+    insert.run('[42]');
+    await expect(query([collection], request)).rejects.toThrow("Expected string elements in groups.ids");
+  } finally {
+    writer.close();
+  }
+});

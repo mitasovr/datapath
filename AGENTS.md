@@ -46,11 +46,25 @@ declarative test capability as separate scope instead of embedding a script.
 
 ## Local runtime operations
 
+- Operate a single local Datapath instance by default. For this repository,
+  use `local` bound to the consolidated project in `examples/ui-vega`. Keep other
+  instances stopped. A second instance, including a test or watcher candidate,
+  requires explicit user authorization. Keep automatic candidate promotion
+  disabled on `local`; apply changes by restarting that same instance when needed.
+- Reuse a healthy, running instance bound to the target project by default,
+  including for verification. Discover candidates with
+  `datapath instances list --json` and confirm the selected binding and endpoint
+  with `datapath status --instance <name> --json`.
+- Honor an explicit instance selection. If several healthy instances fit and
+  the task context does not identify one, ask which to use. If none fits,
+  report that before starting anything. Start an additional instance, including
+  a temporary test instance, only with explicit user authorization. If a check
+  needs isolation from live data, ask before running it in a separate instance.
 - Use `datapath status` as the authoritative, read-only runtime check before
   starting, stopping, restarting, or repairing a local instance.
-- Do not run `datapath start`, `datapath stop`, or `datapath restart` when the
-  reported state is `unknown` or `degraded`, or when the configured endpoint is
-  already reachable. Investigate the reported diagnostics first.
+- Investigate diagnostics before changing the lifecycle of an instance in
+  `unknown` or `degraded` state. A healthy, reachable `local` may be restarted
+  to apply or verify changes without separate confirmation.
 - A sandbox connection failure, Docker permission error, or empty Compose
   service list is inconclusive on its own and must not be treated as proof that
   the host runtime is stopped.

@@ -1,0 +1,20 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Tags"}, "children": ["table"]},
+    "table": {
+      "type": "DataTable",
+      "props": {
+        "source": "graphql",
+        "queryId": "tag_list",
+        "endpoint": "/graphql",
+        "resultPath": ["data", "banking__sources__tags_current"],
+        "columns": [
+          {"field": "name", "label": "Name"},
+          {"field": "tag_kind", "label": "Type"}
+        ]
+      },
+      "children": []
+    }
+  }
+}

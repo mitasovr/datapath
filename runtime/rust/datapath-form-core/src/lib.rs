@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use chrono::{SecondsFormat, Utc};
 use jsonschema::Validator;
 use rusqlite::types::Value as SqlValue;
-use rusqlite::{params_from_iter, Connection};
+use rusqlite::{params_from_iter, Connection, OptionalExtension};
 use serde::de::{Error as DeError, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -43,6 +43,8 @@ pub struct RegistryDataType {
     pub storage: RegistryStorage,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_instance: Option<RegistrySourceInstanceBinding>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_check: Option<String>,
     pub schema: Value,
 }
 
@@ -182,6 +184,7 @@ struct PreparedDataType {
     storage: StorageKey,
     columns: Vec<Column>,
     validator: Validator,
+    write_check: Option<String>,
 }
 
 pub struct FormRuntime {
@@ -257,6 +260,7 @@ impl FormRuntime {
         }
         let mut definitions = Vec::with_capacity(registry.len());
         let mut views = Vec::new();
+        let mut checks = Vec::new();
         for (key, entry) in registry {
             if key != entry.type_name {
                 return Err(RegistryBuildError::RegistryKeyMismatch {
@@ -266,6 +270,17 @@ impl FormRuntime {
             }
             if entry.storage.driver != "sqlite" {
                 return Err(RegistryBuildError::UnsupportedDriver(entry.storage.driver));
+            }
+            if let Some(check) = entry.write_check {
+                validate_identifier(&check, "write check")?;
+                if !entry.storage.views.iter().any(|view| view.name == check) {
+                    return Err(FormError::new(
+                        "invalid_resource",
+                        format!("Write check {check} references an undeclared view"),
+                    )
+                    .into());
+                }
+                checks.push((entry.type_name.clone(), check));
             }
             views.extend(
                 entry
@@ -287,7 +302,15 @@ impl FormRuntime {
                 schema: entry.schema,
             });
         }
-        Self::new_with_views(storage_root, definitions, views).map_err(Into::into)
+        let mut runtime = Self::new_with_views(storage_root, definitions, views)?;
+        for (type_name, check) in checks {
+            runtime
+                .definitions
+                .get_mut(&type_name)
+                .expect("compiled type")
+                .write_check = Some(check);
+        }
+        Ok(runtime)
     }
 
     pub fn new(
@@ -361,6 +384,7 @@ impl FormRuntime {
                     storage: key,
                     columns,
                     validator,
+                    write_check: None,
                 },
             );
         }
@@ -464,16 +488,21 @@ impl FormRuntime {
         let transaction = connection.transaction().map_err(storage_error)?;
         let mut persisted = Vec::with_capacity(resolved.len());
 
+        let checks = resolved
+            .iter()
+            .filter_map(|(_, definition)| definition.write_check.as_deref())
+            .collect::<BTreeSet<_>>();
+
+        let batch_created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
         for (record, definition) in resolved {
             let uuid = id.unwrap_or_else(Uuid::new_v4).to_string();
-            let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
             insert_record(
                 &transaction,
                 &definition.table,
                 &definition.columns,
                 record,
                 &uuid,
-                &created_at,
+                &batch_created_at,
                 id.is_some(),
             )?;
             let created_at = if id.is_some() {
@@ -488,12 +517,25 @@ impl FormRuntime {
                     )
                     .map_err(storage_error)?
             } else {
-                created_at
+                batch_created_at.clone()
             };
             let mut response = record.as_object().expect("validated object").clone();
             response.insert("uuid".into(), Value::String(uuid));
             response.insert("created_at".into(), Value::String(created_at));
             persisted.push(Value::Object(response));
+        }
+        for check in checks {
+            let violation: Option<String> = transaction
+                .query_row(
+                    &format!("SELECT message FROM \"{check}\" ORDER BY message LIMIT 1"),
+                    [],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage_error)?;
+            if let Some(message) = violation {
+                return Err(FormError::new("constraint_violation", message));
+            }
         }
         transaction.commit().map_err(storage_error)?;
 

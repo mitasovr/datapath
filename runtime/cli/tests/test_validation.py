@@ -47,6 +47,27 @@ class ValidationTest(unittest.TestCase):
             report = validate_project(self.create_project(Path(temporary)))
             self.assertEqual(report.errors, 0, report.diagnostics)
 
+    def test_accepts_write_check_only_for_a_declared_view(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index_path = resource / "index.json"
+            index = json.loads(index_path.read_text())
+            index["storage"] = {"driver": "sqlite", "path": "main.sqlite",
+                                "views": [{"id": "violations", "file": "check.sql"}]}
+            index["dataTypes"] = ["event.json"]
+            self.write_json(index_path, index)
+            (resource / "check.sql").write_text("SELECT 'invalid' AS message WHERE 0")
+            self.write_json(resource / "schema.json", {"type": "object"})
+            event = {"type": "event", "table": "events", "schema": "schema.json",
+                     "writeCheck": "violations"}
+            self.write_json(resource / "event.json", event)
+            report = validate_project(project)
+            self.assertEqual(report.errors, 0, report.diagnostics)
+            self.write_json(resource / "event.json", dict(event, writeCheck="missing"))
+            self.assertTrue(any("declared storage view" in diagnostic.message
+                                for diagnostic in validate_project(project).diagnostics))
+
     def test_validates_extraction_format_file_references(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
@@ -236,7 +257,8 @@ class ValidationTest(unittest.TestCase):
             index["queries"],
         )
         self.assertIn(
-            {"id": "transactions_current", "file": "storage/transactions-current.sql"},
+            {"id": "transactions_tagged", "file": "storage/transactions-tagged.sql",
+             "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text"}},
             index["storage"]["views"],
         )
 
@@ -260,11 +282,11 @@ class ValidationTest(unittest.TestCase):
         fields = {child.removeprefix("cell-") for child in ui["elements"]["row"]["children"]}
         self.assertEqual(
             fields,
-            {"occurred_at", "value", "currency", "description", "merchant", "provider_id", "subject_id", "unique_key", "source_unique_key", "transaction_type", "source_files"},
+            {"occurred_at", "value", "currency", "description", "merchant", "tags", "provider_id", "subject_id", "unique_key", "source_unique_key", "transaction_type", "source_files"},
         )
 
         query = (resource / "graphql/transactions.graphql").read_text()
-        view = (resource / "storage/transactions-current.sql").read_text()
+        view = (resource / "storage/transactions-tagged.sql").read_text()
         self.assertIn("transactions_stable", view)
         self.assertNotIn("published_transactions", view)
         for private_field in ("payload_json", "provenance"):
@@ -448,16 +470,21 @@ class ValidationTest(unittest.TestCase):
 
         publish_fixture_rows("import-1")
         connection.execute("CREATE VIEW transactions_stable AS " + (resource / "storage/transactions-stable.sql").read_text())
-        connection.execute("CREATE TABLE merchant_rule_events(uuid TEXT, created_at TEXT, rule_id TEXT, match_type TEXT, pattern TEXT, merchant TEXT, provider_id TEXT, subject_id TEXT, priority TEXT, enabled TEXT)")
-        connection.execute("CREATE VIEW merchant_rules_current AS " + (resource / "storage/merchant-rules-current.sql").read_text())
-        connection.execute("CREATE TABLE transaction_file_labels (provider_id TEXT, subject_id TEXT, unique_key TEXT, source_files TEXT)")
-        connection.execute("CREATE VIEW transactions_current AS " + (resource / "storage/transactions-current.sql").read_text())
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_current").fetchone()[0], 3)
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_current WHERE merchant = ?", (result[0]["merchant"],)).fetchone()[0], 2)
+        connection.executescript("""
+            CREATE TABLE tag_events(uuid, created_at, tag_id, field, value);
+            CREATE TABLE tag_rule_events(uuid, created_at, rule_id, pattern, tag_id, provider_id, deleted, match_field);
+            CREATE TABLE tag_link_events(uuid, created_at, link_id, child_tag_id, parent_tag_id, deleted);
+            CREATE TABLE transaction_file_labels(provider_id, subject_id, unique_key, source_files);
+        """)
+        for name in ("tags_current", "tag_rules_current", "tag_links_current",
+                     "transaction_tag_assignments", "transactions_tagged"):
+            connection.execute(f"CREATE VIEW {name} AS " + (resource / f"storage/{name.replace('_', '-')}.sql").read_text())
+        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 3)
+        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged WHERE merchant = ?", (result[0]["merchant"],)).fetchone()[0], 2)
         before = connection.execute("SELECT tables FROM bank_statement_imports ORDER BY uuid").fetchall()
         connection.execute("DROP VIEW bulgarian_statement_transactions_v1")
         connection.execute("CREATE VIEW bulgarian_statement_transactions_v1 AS " + mapping_sql.replace("END AS merchant", "END || ' updated' AS merchant"))
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_current WHERE merchant = ?", (result[0]["merchant"] + ' updated',)).fetchone()[0], 0)
+        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged WHERE merchant = ?", (result[0]["merchant"] + ' updated',)).fetchone()[0], 0)
         self.assertEqual(connection.execute("SELECT tables FROM bank_statement_imports ORDER BY uuid").fetchall(), before)
         for import_id, provider, subject in [
             ("import-3", "icard", "person-2"),
@@ -469,10 +496,10 @@ class ValidationTest(unittest.TestCase):
                    VALUES (?, ?, ?, ?, ?)""",
                 (import_id, import_id, provider, subject, json.dumps(rows)),
             )
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_current").fetchone()[0], 3)
+        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 3)
         publish_fixture_rows("import-3")
         publish_fixture_rows("import-4")
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_current").fetchone()[0], 9)
+        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 9)
 
     def test_gateway_keeps_project_redirects_on_the_public_origin(self):
         nginx = (

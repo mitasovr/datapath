@@ -391,6 +391,7 @@ fn builds_the_runtime_from_the_portable_compiled_registry() {
                     query: "SELECT value FROM audit_events".to_owned(),
                 }],
             },
+            write_check: None,
             source_instance: None,
             schema: json!({
                 "type": "object",
@@ -454,4 +455,63 @@ fn portable_registry_rejects_duplicate_types_and_invalid_entries() {
         .unwrap_err()
         .to_string()
         .contains("unknown data type missing_source"));
+}
+
+#[test]
+fn write_check_observes_final_batch_state_and_rolls_back_invalid_batches() {
+    let registry = parse_registry(br#"{
+      "todo_action": {
+        "type":"todo_action","resourceId":"todos","table":"todo_events",
+        "storage":{"driver":"sqlite","path":"todos.sqlite","views":[
+          {"name":"invalid_todos","query":"SELECT 'missing title' AS message FROM todo_events t WHERE t.field = 'done' AND NOT EXISTS (SELECT 1 FROM todo_events title WHERE title.task_uuid = t.task_uuid AND title.field = 'title')"}
+        ]},
+        "writeCheck":"invalid_todos",
+        "schema":{"type":"object","required":["type","task_uuid","field","value"],"properties":{
+          "type":{"const":"todo_action"},"task_uuid":{"type":"string"},
+          "field":{"type":"string"},"value":{"type":"string"}
+        }}
+      }
+    }"#).unwrap();
+    let root = TempDir::new().unwrap();
+    let runtime = FormRuntime::from_registry(root.path(), registry).unwrap();
+    let done = |id: &str| json!({"type":"todo_action","task_uuid":id,"field":"done","value":"yes"});
+    let title =
+        |id: &str| json!({"type":"todo_action","task_uuid":id,"field":"title","value":"Title"});
+    let saved = runtime.submit(json!([done("one"), title("one")])).unwrap();
+    assert_eq!(saved[0]["created_at"], saved[1]["created_at"]);
+    let err = runtime
+        .submit(json!([title("two"), done("missing")]))
+        .unwrap_err();
+    assert_eq!(err.code(), "constraint_violation");
+    assert!(err.to_string().contains("missing title"));
+    let db = database(&root, "todos", "todos.sqlite");
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM todo_events", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 2);
+}
+
+#[test]
+fn broken_write_check_rolls_back_the_insert() {
+    let registry = parse_registry(
+        br#"{
+      "todo_action": {
+        "type":"todo_action","resourceId":"todos","table":"todo_events",
+        "storage":{"driver":"sqlite","path":"todos.sqlite","views":[
+          {"name":"invalid_todos","query":"SELECT 'missing title' AS wrong_column"}
+        ]},
+        "writeCheck":"invalid_todos",
+        "schema":{"type":"object","required":["type"],"properties":{"type":{"const":"todo_action"}}}
+      }
+    }"#,
+    )
+    .unwrap();
+    let root = TempDir::new().unwrap();
+    let runtime = FormRuntime::from_registry(root.path(), registry).unwrap();
+    assert!(runtime.submit(json!({"type":"todo_action"})).is_err());
+    let db = database(&root, "todos", "todos.sqlite");
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM todo_events", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
 }
