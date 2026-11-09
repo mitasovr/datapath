@@ -101,6 +101,32 @@ class CompileResourcesTest(unittest.TestCase):
             {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
         )
 
+    def test_compiles_form_write_check_only_for_declared_storage_view(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / ".datapath"
+            output = root / "compiled"
+            self.write_json(project / "project.json", {
+                "version": 1, "id": "test-project", "defaultResource": "todo",
+                "resources": [{"path": "resources/todo", "prefix": "todo"}],
+            })
+            self.create_resource(project, "todo", "test_connection")
+            resource = project / "resources/todo"
+            declaration = resource / "data-types/event.json"
+            event = json.loads(declaration.read_text())
+            event["writeCheck"] = "invalid_todos"
+            self.write_json(declaration, event)
+            with self.assertRaisesRegex(ValueError, "writeCheck"):
+                compile_project(project, output)
+            manifest = resource / "index.json"
+            index = json.loads(manifest.read_text())
+            index["storage"]["views"] = [{"id": "invalid_todos", "file": "sql/check.sql"}]
+            self.write_json(manifest, index)
+            (resource / "sql/check.sql").write_text("SELECT 'invalid' AS message WHERE 0")
+            compile_project(project, output)
+            registry = json.loads((output / "form-api/data-types.json").read_text())
+            self.assertEqual(registry["todo_event"]["writeCheck"], "invalid_todos")
+
     def test_compiles_extraction_formats_into_a_deterministic_registry(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

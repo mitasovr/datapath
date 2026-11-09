@@ -29,77 +29,6 @@ fn banking_resource() -> PathBuf {
         .join("../../../examples/ui-vega/.datapath/resources/banking")
 }
 
-#[tokio::test]
-async fn merchant_rule_form_appends_full_versions_and_rejects_empty_patterns() {
-    let root = TempDir::new().unwrap();
-    let schema: Value = serde_json::from_slice(
-        &fs::read(banking_resource().join("schemas/merchant-rule-event.schema.json")).unwrap(),
-    )
-    .unwrap();
-    let registry = HashMap::from([(
-        "bank_merchant_rule_event".into(),
-        RegistryDataType {
-            type_name: "bank_merchant_rule_event".into(),
-            table: "merchant_rule_events".into(),
-            resource_id: "banking".into(),
-            storage: RegistryStorage {
-                driver: "sqlite".into(),
-                path: "banking.sqlite".into(),
-                views: vec![datapath_form_api::RegistryView {
-                    name: "merchant_rules_current".into(),
-                    query: fs::read_to_string(
-                        banking_resource().join("storage/merchant-rules-current.sql"),
-                    )
-                    .unwrap(),
-                }],
-            },
-            source_instance: None,
-            schema,
-        },
-    )]);
-    let app = build_router(registry, root.path()).unwrap();
-    let submit = |value: Value| {
-        Request::post("/api/forms")
-            .header("content-type", "application/json")
-            .body(Body::from(value.to_string()))
-            .unwrap()
-    };
-    let mut value = json!({"type":"bank_merchant_rule_event","match_type":"prefix","pattern":"EXAMPLE ","merchant":"Example","provider_id":"icard","subject_id":"synthetic","priority":"100","enabled":"1"});
-    let response = app.clone().oneshot(submit(value.clone())).await.unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let saved = json_body(response).await;
-    value["rule_id"] = saved["uuid"].clone();
-    value["enabled"] = json!("0");
-    assert_eq!(
-        app.clone()
-            .oneshot(submit(value.clone()))
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::OK
-    );
-    value["pattern"] = json!("");
-    assert_eq!(
-        app.oneshot(submit(value)).await.unwrap().status(),
-        StatusCode::UNPROCESSABLE_ENTITY
-    );
-    let db = Connection::open(root.path().join("banking/banking.sqlite")).unwrap();
-    assert_eq!(
-        db.query_row("SELECT count(*) FROM merchant_rule_events", [], |r| r
-            .get::<_, i64>(0))
-            .unwrap(),
-        2
-    );
-    assert_eq!(
-        db.query_row("SELECT enabled FROM merchant_rules_current", [], |r| r
-            .get::<_, String>(
-            0
-        ))
-        .unwrap(),
-        "0"
-    );
-}
-
 fn todo_registry() -> DataTypeRegistry {
     HashMap::from([(
         "todo_action".into(),
@@ -112,6 +41,7 @@ fn todo_registry() -> DataTypeRegistry {
                 path: "todos.sqlite".into(),
                 views: vec![],
             },
+            write_check: None,
             source_instance: None,
             schema: json!({
                 "type": "object",
@@ -139,6 +69,7 @@ fn banking_registry() -> DataTypeRegistry {
                 path: "banking.sqlite".into(),
                 views: vec![],
             },
+            write_check: None,
             source_instance: None,
             schema: json!({
                 "type": "object",
@@ -282,6 +213,7 @@ fn pdf_registry() -> DataTypeRegistry {
                 path: "incoming-files.sqlite".into(),
                 views: vec![],
             },
+            write_check: None,
             source_instance: None,
             schema: json!({
                 "type": "object",
@@ -326,6 +258,7 @@ fn extracted_pdf_registry() -> DataTypeRegistry {
                     path: "incoming-files.sqlite".into(),
                     views: vec![],
                 },
+                write_check: None,
                 source_instance: Some(RegistrySourceInstanceBinding {
                     type_name: "file_source_instance".into(),
                     id_field: "source_instance_id".into(),
@@ -359,6 +292,7 @@ fn extracted_pdf_registry() -> DataTypeRegistry {
                     path: "incoming-files.sqlite".into(),
                     views: vec![],
                 },
+                write_check: None,
                 source_instance: None,
                 schema: json!({
                     "type": "object",
@@ -2083,12 +2017,16 @@ async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8
     });
     registry.get_mut("pdf_import").unwrap().storage.views.extend([
         datapath_form_api::RegistryView {
-            name: "merchant_rules_current".into(),
-            query: "SELECT NULL AS uuid, NULL AS merchant, NULL AS created_at, NULL AS event_order, NULL AS enabled, NULL AS provider_id, NULL AS pattern WHERE 0".into(),
+            name: "tags_current".into(),
+            query: "SELECT NULL AS tag_id, NULL AS name WHERE 0".into(),
         },
         datapath_form_api::RegistryView {
-            name: "transactions_current".into(),
-            query: include_str!("../../../../examples/ui-vega/.datapath/resources/banking/storage/transactions-current.sql").into(),
+            name: "transaction_tag_assignments".into(),
+            query: "SELECT provider_id, subject_id, unique_key, 'unmatched' AS merchant_status, NULL AS merchant_tag_id, '[]' AS merchant_matches, '[]' AS rule_matches, '[]' AS group_tag_ids FROM transactions_stable".into(),
+        },
+        datapath_form_api::RegistryView {
+            name: "transactions_tagged".into(),
+            query: include_str!("../../../../examples/ui-vega/.datapath/resources/banking/storage/transactions-tagged.sql").into(),
         },
     ]);
     let queue = FileQueue::new(root.path().join("processing")).unwrap();
@@ -2415,7 +2353,7 @@ async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8
     .unwrap();
     let graphql_source_rows = || {
         database.query_row(
-        "SELECT json_group_array(json_array(unique_key, provider_id, subject_id, occurred_at, value, currency, description, source_files)) FROM transactions_current",
+        "SELECT json_group_array(json_array(unique_key, provider_id, subject_id, occurred_at, value, currency, description, source_files)) FROM transactions_tagged",
         [], |row| row.get::<_, String>(0),
     ).unwrap()
     };
@@ -2764,4 +2702,90 @@ async fn known_pdf_records_reach_semantic_matching() {
         serde_json::from_str::<Value>(&resolution).unwrap()["selected"]["id"],
         "semantic-pdf"
     );
+}
+
+fn banking_tag_registry(types: &[&str]) -> HashMap<String, RegistryDataType> {
+    let resource = banking_resource();
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(resource.join("index.json")).unwrap()).unwrap();
+    let views: Vec<_> = manifest["storage"]["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|view| datapath_form_api::RegistryView {
+            name: view["id"].as_str().unwrap().to_owned(),
+            query: fs::read_to_string(resource.join(view["file"].as_str().unwrap())).unwrap(),
+        })
+        .collect();
+    let mut registry = HashMap::new();
+    for name in types {
+        let path = resource.join(format!("data-types/{name}_event.json"));
+        let declaration: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        let type_name = declaration["type"].as_str().unwrap().to_owned();
+        let schema_path = resource.join(declaration["schema"].as_str().unwrap());
+        registry.insert(
+            type_name.clone(),
+            RegistryDataType {
+                type_name,
+                table: declaration["table"].as_str().unwrap().to_owned(),
+                resource_id: "banking".into(),
+                storage: RegistryStorage {
+                    driver: "sqlite".into(),
+                    path: "banking.sqlite".into(),
+                    views: views.clone(),
+                },
+                source_instance: None,
+                write_check: declaration["writeCheck"].as_str().map(str::to_owned),
+                schema: serde_json::from_slice(&fs::read(schema_path).unwrap()).unwrap(),
+            },
+        );
+    }
+    registry
+}
+
+#[tokio::test]
+async fn banking_tag_batch_creates_rule_and_rejects_a_cycle_atomically() {
+    let root = TempDir::new().unwrap();
+    let registry = banking_tag_registry(&["tag", "tag_rule", "tag_link"]);
+    let app = build_router(registry, root.path()).unwrap();
+    let submit = |body: Value| {
+        app.clone().oneshot(
+            Request::post("/api/forms")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+    };
+    let id = |n: u8| format!("00000000-0000-4000-8000-{n:012}");
+    let attribute = |n, field, value| json!({"type":"bank_tag_event","tag_id":id(n),"field":field,"value":value});
+    let link = |n, child, parent| json!({"type":"bank_tag_link_event","link_id":id(n),"child_tag_id":id(child),"parent_tag_id":id(parent),"deleted":"0"});
+    let response = submit(json!([
+        attribute(1, "name", "Fuel"), attribute(1, "tag_kind", "group"),
+        attribute(2, "name", "Travel"), attribute(2, "tag_kind", "group"),
+        json!({"type":"bank_tag_rule_event","rule_id":id(3),"pattern":"OMV%","tag_id":id(1),"provider_id":"","deleted":"0"}),
+        link(4, 1, 2),
+    ])).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = submit(json!([
+        attribute(2, "name", "Should roll back"),
+        link(5, 2, 1)
+    ]))
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let error = json_body(response).await;
+    assert!(error.to_string().contains("cycle"), "{error}");
+    let db = rusqlite::Connection::open(root.path().join("banking/banking.sqlite")).unwrap();
+    let name: String = db
+        .query_row(
+            "SELECT name FROM tags_current WHERE tag_id = ?1",
+            [id(2)],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(name, "Travel");
+    let links: i64 = db
+        .query_row("SELECT count(*) FROM tag_link_events", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(links, 1);
 }

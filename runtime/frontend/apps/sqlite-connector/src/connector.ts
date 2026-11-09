@@ -3,9 +3,13 @@ import { Kysely, SqliteDialect, sql } from "kysely";
 
 type DynamicDatabase = Record<string, Record<string, unknown>>;
 
+type JsonArrayElement = "json" | "text";
+export type JsonArrayColumns = string[] | Record<string, JsonArrayElement>;
+
 export interface Collection {
   name: string;
   database: Kysely<DynamicDatabase>;
+  jsonArrayColumns?: JsonArrayColumns;
 }
 
 export const capabilities = {
@@ -18,16 +22,25 @@ export const capabilities = {
 };
 
 const named = (name: string) => ({ type: "named", name });
-const nullable = (type: ReturnType<typeof named>) => ({ type: "nullable", underlying_type: type });
+const jsonArray = (element: JsonArrayElement) => ({ type: "array", element_type: named(element) });
+const nullable = (type: ReturnType<typeof named> | ReturnType<typeof jsonArray>) => ({ type: "nullable", underlying_type: type });
+
+function arrayElement(columns: JsonArrayColumns | undefined, column: string): JsonArrayElement | undefined {
+  if (Array.isArray(columns)) return columns.includes(column) ? "json" : undefined;
+  return columns && Object.hasOwn(columns, column) ? columns[column] : undefined;
+}
 
 async function columns(collection: Collection) {
   const result = await sql<{ name: string; type: string; notnull: number }>`pragma table_info(${sql.raw(collection.name)})`
     .execute(collection.database);
-  return result.rows.map((column) => ({
-    name: column.name,
-    scalar: /INT/i.test(column.type) ? "int" : "text",
-    nullable: column.notnull === 0,
-  }));
+  return result.rows.map((column) => {
+    const element = arrayElement(collection.jsonArrayColumns, column.name);
+    return {
+      name: column.name,
+      type: element ? jsonArray(element) : named(/INT/i.test(column.type) ? "int" : "text"),
+      nullable: column.notnull === 0,
+    };
+  });
 }
 
 export async function schema(collections: Collection[]) {
@@ -38,7 +51,7 @@ export async function schema(collections: Collection[]) {
     objectTypes[collection.name] = {
       fields: Object.fromEntries(collectionColumns.map((column) => [
         column.name,
-        { type: column.nullable ? nullable(named(column.scalar)) : named(column.scalar) },
+        { type: column.nullable ? nullable(column.type) : column.type },
       ])),
       foreign_keys: {},
     };
@@ -53,6 +66,7 @@ export async function schema(collections: Collection[]) {
   }
   return {
     scalar_types: {
+      json: { representation: { type: "json" }, aggregate_functions: {}, comparison_operators: {}, extraction_functions: {} },
       text: { representation: { type: "string" }, aggregate_functions: {}, comparison_operators: { _eq: { type: "equal" } }, extraction_functions: {} },
       int: { representation: { type: "int32" }, aggregate_functions: {}, comparison_operators: { _eq: { type: "equal" } }, extraction_functions: {} },
     },
@@ -67,6 +81,23 @@ function naturalNumber(value: unknown, name: string) {
   if (value === undefined || value === null) return undefined;
   if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error(`${name} must be a non-negative integer`);
   return value as number;
+}
+
+function decodeArray(value: unknown, field: string, element: JsonArrayElement): unknown[] | null {
+  if (value === null) return null;
+  let parsed: unknown;
+  if (typeof value === "string") {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw new Error(`Invalid JSON in ${field}`);
+    }
+  }
+  if (!Array.isArray(parsed)) throw new Error(`Expected JSON array in ${field}`);
+  if (element === "text" && parsed.some((item) => typeof item !== "string")) {
+    throw new Error(`Expected string elements in ${field}`);
+  }
+  return parsed;
 }
 
 export async function query(collections: Collection[], body: unknown) {
@@ -87,7 +118,7 @@ export async function query(collections: Collection[], body: unknown) {
     if (field?.type !== "column" || typeof field.column !== "string" || !available.has(field.column)) {
       throw new Error(`Unsupported field: ${alias}`);
     }
-    return { alias, column: field.column };
+    return { alias, column: field.column, element: arrayElement(collection.jsonArrayColumns, field.column) };
   });
   const predicate = query.predicate as Record<string, unknown> | undefined;
   let equality: { column: string; value: string | number } | undefined;
@@ -127,7 +158,9 @@ export async function query(collections: Collection[], body: unknown) {
   if (limit !== undefined) statement = statement.limit(limit);
   if (offset !== undefined) statement = statement.offset(offset);
   const rows = await statement.execute();
-  return [{ rows: rows.map((row) => Object.fromEntries(selections.map(({ alias, column }) => [alias, row[column]]))) }];
+  return [{ rows: rows.map((row) => Object.fromEntries(selections.map(({ alias, column, element }) => [
+    alias, element ? decodeArray(row[column], `${collection.name}.${column}`, element) : row[column],
+  ]))) }];
 }
 
 export function openDatabase(path: string) {

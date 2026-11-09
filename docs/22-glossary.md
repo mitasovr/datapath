@@ -13,6 +13,7 @@ descriptions. The linked guides explain the behavior behind the terms.
 | [Append-only field change journal](21-append-only-field-journals.md) | A history of individual field changes. Each event records a container, a record, a field, its new value, and the time of recording. New events leave earlier events intact. |
 | Field change event | One entry in the journal. In a table, it sets the value of one cell. Its event UUID identifies the change; the record UUID identifies the row. |
 | Container / record / field | The three coordinates of a journaled value. In a table they mean table / row / column, respectively. |
+| [Journaled attribute](21-append-only-field-journals.md) | A logical property of a record whose changes are stored as new field change events. The attribute key is carried in the event's `field` property and its new value in `value`. For example, `tag_kind` can be a journaled attribute with the value `merchant` or `group`; it can appear as a column in the current-state projection without being a physical column of the journal table. |
 | Projection | A read model derived from stored events. A current-state projection returns the latest values; a history view returns the changes in order. |
 | Logical deletion | Hiding a row by appending a deletion event while preserving its identity and earlier values. |
 | [Source](09-source-lifecycle.md) | The origin of data brought into Datapath, such as a file, database, or external service. |

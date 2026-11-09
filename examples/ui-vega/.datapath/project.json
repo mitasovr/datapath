@@ -1,9 +1,9 @@
 {
   "version": 1,
   "id": "ui-vega-example",
-  "defaultResource": "dashboard",
+  "defaultResource": "main",
   "data": {
-    "path": "../../../.datapath-data/ui-vega-example"
+    "path": "../../../.datapath-data"
   },
   "resources": [
     {
@@ -21,6 +21,14 @@
     {
       "path": "resources/inventory",
       "prefix": "inventory"
+    },
+    {
+      "path": "/Users/roman/projects/datapath/.datapath/resources/main",
+      "prefix": "main"
+    },
+    {
+      "path": "/Users/roman/projects/datapath/.datapath/resources/incoming_files",
+      "prefix": "incoming-files"
     }
   ]
 }

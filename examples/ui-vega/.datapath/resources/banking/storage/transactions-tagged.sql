@@ -19,35 +19,29 @@ WITH seed_descriptors AS (
       AND substr(seed, instr(seed, '-') + 1) NOT GLOB '*[^0-9]*'
     THEN substr(seed, 1, instr(seed, '-') - 1) ELSE seed END AS suggested_name
   FROM seed_names
-), matches AS (
-  SELECT t.provider_id, t.subject_id, t.unique_key, r.uuid, r.merchant,
-    row_number() OVER (
-      PARTITION BY t.provider_id, t.subject_id, t.unique_key
-      ORDER BY r.created_at DESC, r.event_order DESC, r.uuid DESC
-    ) AS match_rank
-  FROM transactions_stable t
-  JOIN merchant_rules_current r ON r.enabled = '1'
-    AND (r.provider_id = '' OR r.provider_id = t.provider_id)
-    AND t.merchant LIKE r.pattern ESCAPE '\'
 )
 SELECT t.occurred_at, t.value, t.currency, t.description,
-  coalesce(w.merchant, t.merchant) AS merchant,
+  CASE WHEN a.merchant_status = 'conflict' THEN NULL ELSE coalesce(tag.name, t.merchant) END AS merchant,
   t.merchant AS merchant_original,
-  t.provider_id, t.subject_id, t.unique_key, t.source_unique_key, t.transaction_type,
-  files.source_files,
-  r.uuid AS merchant_rule_id,
-  CASE WHEN w.uuid IS NOT NULL THEN 'matched' ELSE 'unmatched' END AS merchant_rule_status,
-  coalesce(r.pattern, CASE WHEN length(t.suggested_name) > 0
+  t.provider_id, t.subject_id, t.unique_key, t.source_unique_key, t.transaction_type, files.source_files,
+  CASE WHEN a.merchant_status = 'matched'
+    THEN json_extract(a.merchant_matches, '$[0].rule_id') END AS merchant_rule_id,
+  a.merchant_status AS merchant_rule_status,
+  CASE WHEN length(t.suggested_name) > 0
     THEN '%' || replace(replace(replace(t.suggested_name, '\', '\\'), '%', '\%'), '_', '\_') || '%'
-    ELSE '' END) AS merchant_rule_pattern,
-  coalesce(r.merchant, t.suggested_name, '') AS merchant_rule_replacement,
-  'like' AS merchant_rule_match_type,
-  '0' AS merchant_rule_priority,
-  coalesce(r.provider_id, t.provider_id) AS merchant_rule_provider_id,
-  '' AS merchant_rule_subject_id
+    ELSE '' END AS merchant_rule_pattern,
+  coalesce(t.suggested_name, '') AS merchant_rule_replacement,
+  'like' AS merchant_rule_match_type, '0' AS merchant_rule_priority,
+  t.provider_id AS merchant_rule_provider_id, '' AS merchant_rule_subject_id,
+  a.rule_matches, a.group_tag_ids,
+  (SELECT group_concat(name, ', ') FROM (
+    SELECT assigned.name FROM tags_current assigned
+    WHERE assigned.tag_id = a.merchant_tag_id
+      OR assigned.tag_id IN (SELECT value FROM json_each(a.group_tag_ids))
+    ORDER BY assigned.tag_id IS NOT a.merchant_tag_id, assigned.name COLLATE NOCASE, assigned.tag_id
+  )) AS tag_labels
 FROM suggestions t
-LEFT JOIN matches w ON w.provider_id = t.provider_id AND w.subject_id = t.subject_id
-  AND w.unique_key = t.unique_key AND w.match_rank = 1
-LEFT JOIN merchant_rules_current r ON r.uuid = w.uuid
+JOIN transaction_tag_assignments a USING (provider_id, subject_id, unique_key)
+LEFT JOIN tags_current tag ON tag.tag_id = a.merchant_tag_id
 LEFT JOIN transaction_file_labels files ON files.provider_id = t.provider_id
   AND files.subject_id = t.subject_id AND files.unique_key = t.unique_key

@@ -96,6 +96,7 @@ fn migrates_populated_banking_database_once_and_rolls_back_failed_commit() {
                 resource_id: "banking".into(),
                 type_name: "bank_statement_import".into(),
                 table: "bank_statement_imports".into(),
+                write_check: None,
                 source_instance: None,
                 schema: json!({}),
                 storage: RegistryStorage {

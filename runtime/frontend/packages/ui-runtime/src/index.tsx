@@ -363,7 +363,7 @@ const catalog = defineCatalog(schema, {
       description: "A labelled text input",
     },
     Details: { props: z.object({ label: z.string() }), description: "Inline disclosure with declarative children" },
-    SelectInput: { props: z.object({ name: z.string().min(1), label: z.string(), defaultValue: z.unknown().optional(), options: z.array(z.object({ value: z.string(), label: z.string() })).min(1) }), description: "Named select for declarative forms" },
+    SelectInput: { props: z.object({ name: z.string().min(1), label: z.string(), defaultValue: z.unknown().optional(), options: z.array(z.object({ value: z.string(), label: z.string() })).min(1).optional(), optionsFrom: z.unknown().optional() }).refine((props) => (props.options === undefined) !== (props.optionsFrom === undefined)), description: "Named select for declarative forms" },
     MatchPreview: { props: z.object({ items: z.unknown(), field: z.string(), matchType: z.unknown(), pattern: z.unknown(), scope: z.record(z.string(), z.unknown()).optional(), label: z.string().optional() }), description: "SQLite LIKE or literal preview over supplied complete data" },
     FileInput: {
       props: z.object({
@@ -1581,10 +1581,24 @@ function Details({ props, children }: PropsWithChildren<{ props: { label: string
   return <details><summary>{props.label}</summary>{children}</details>;
 }
 
-function SelectInput({ props }: { props: { name: string; label: string; defaultValue?: unknown; options: { value: string; label: string }[] } }) {
+type SelectOption = { value: string; label: string };
+const selectOptions = z.array(z.object({ value: z.string(), label: z.string() }));
+
+function SelectInput({ props }: { props: { name: string; label: string; defaultValue?: unknown; options?: SelectOption[]; optionsFrom?: unknown } }) {
   const runtime = useContext(ActionRuntimeContext);
-  const value = resolveValueExpression(props.defaultValue, runtime?.context ?? {});
-  return <label className="dp-field"><span>{props.label}</span><select name={props.name} defaultValue={value == null ? undefined : String(value)}>{props.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+  const context = runtime?.context ?? {};
+  const value = resolveValueExpression(props.defaultValue, context);
+  const dynamic = props.optionsFrom !== undefined;
+  const options = props.options ?? selectOptions.safeParse(resolveValueExpression(props.optionsFrom, context)).data ?? [];
+  return (
+    <label className="dp-field">
+      <span>{props.label}</span>
+      <select name={props.name} required={dynamic} defaultValue={value == null ? (dynamic ? "" : undefined) : String(value)}>
+        {dynamic && <option value="" disabled>{options.length ? "Select…" : "No options available"}</option>}
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
 }
 
 function MatchPreview({ props }: { props: { items: unknown; field: string; matchType: unknown; pattern: unknown; label?: string; scope?: Record<string, unknown> } }) {

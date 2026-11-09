@@ -30,7 +30,7 @@ UI_COMPONENTS = {
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton",
     "Details", "SelectInput", "MatchPreview",
     "PageFilter", "PageDateRangeFilter",
-    "Form", "TextInput", "FileInput", "HiddenInput", "SubmitButton", "TodoSummary", "TodoItems",
+    "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems",
     "EmptyState",
     "Outlet",
 }
@@ -651,6 +651,22 @@ def validate_resource(resource: Path, report: Report):
         data_types = []
     if data_types and not isinstance(storage, dict):
         report.error("DP060", index_file, "A resource with dataTypes must declare storage.")
+    view_entries = storage.get("views", []) if isinstance(storage, dict) else []
+    storage_view_ids = [
+        view.get("id") for view in view_entries if isinstance(view, dict)
+    ] if isinstance(view_entries, list) else []
+    for view in view_entries if isinstance(view_entries, list) else []:
+        if not isinstance(view, dict) or "jsonArrayColumns" not in view:
+            continue
+        json_arrays = view["jsonArrayColumns"]
+        if not isinstance(json_arrays, (list, dict)):
+            report.error("DP060", index_file, "Storage view jsonArrayColumns must be an array or object.")
+            continue
+        valid = [require_identifier(column, "JSON array column", index_file, report) for column in json_arrays]
+        if all(valid) and len(set(json_arrays)) != len(json_arrays):
+            report.error("DP060", index_file, "Duplicate JSON array columns in storage view.")
+        if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
+            report.error("DP060", index_file, "JSON array element types must be json or text.")
     seen_data_types = set()
     source_instance_bindings = []
     for relative in data_types:
@@ -662,7 +678,7 @@ def validate_resource(resource: Path, report: Report):
             continue
         reject_unknown(
             declaration,
-            {"type", "schema", "table", "sourceInstance"},
+            {"type", "schema", "table", "sourceInstance", "writeCheck"},
             declaration_path,
             report,
             "data type",
@@ -673,6 +689,12 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP008", declaration_path, f"Duplicate data type: {data_type}")
             seen_data_types.add(data_type)
         require_identifier(declaration.get("table"), "Data type table", declaration_path, report)
+        if "writeCheck" in declaration:
+            check = declaration["writeCheck"]
+            if not isinstance(check, str) or check not in storage_view_ids:
+                report.error(
+                    "DP060", declaration_path, "writeCheck must name a declared storage view."
+                )
         binding = declaration.get("sourceInstance")
         if binding is not None:
             if not isinstance(binding, dict):
