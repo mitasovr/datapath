@@ -7,6 +7,12 @@
 - Select and announce the task before substantive work, and keep its journal
   state current throughout the request.
 
+- Use [$airbyte-declarative-connector](.agents/skills/airbyte-declarative-connector/SKILL.md)
+  before designing, implementing, updating, or reviewing a declarative Airbyte
+  HTTP API source connector, including prose-only designs and YAML manifests.
+  Apply its guidance on API behavior, pagination, incremental state, and
+  verification.
+
 ## Test-driven development
 
 Use TDD for every development task in every session:
