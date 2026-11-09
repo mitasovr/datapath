@@ -32,7 +32,7 @@ class ValidationTest(unittest.TestCase):
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui/main.json"}],
             "queries": [],
-            "visualizations": [],
+
         })
         self.write_json(resource / "ui/main.json", {
             "root": "main",
@@ -574,7 +574,7 @@ class ValidationTest(unittest.TestCase):
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
             })
             self.write_json(other / "ui/main.json", {
                 "root": "main",
@@ -612,7 +612,7 @@ class ValidationTest(unittest.TestCase):
                     "entrypoint": {"interface": "main"},
                     "interfaces": [{"id": "main", "file": "ui/main.json"}],
                     "queries": [],
-                    "visualizations": [],
+
                 })
                 self.write_json(other / "ui/main.json", {
                     "root": "main",
@@ -640,7 +640,7 @@ class ValidationTest(unittest.TestCase):
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
             })
             self.write_json(external / "ui/main.json", {
                 "root": "main",
@@ -979,7 +979,7 @@ class ValidationTest(unittest.TestCase):
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
                 "routing": {"file": "routes.json"},
                 "routeExports": [{"id": "todoDetails", "route": "details"}],
             })
@@ -1059,29 +1059,38 @@ class ValidationTest(unittest.TestCase):
                 report.diagnostics,
             )
 
-    def test_accepts_task_tracker_visualization_renderer(self):
+    def test_rejects_obsolete_visualization_registry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            path = project / "resources/main/index.json"
+            index = json.loads(path.read_text())
+            index["visualizations"] = []
+            self.write_json(path, index)
+
+            report = validate_project(project)
+
+            self.assertTrue(any("field: visualizations" in d.message for d in report.diagnostics),
+                            report.diagnostics)
+
+    def test_accepts_task_tracker_component(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
             resource = project / "resources/main"
             index = json.loads((resource / "index.json").read_text())
             index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
-            index["visualizations"] = [{"id": "tracker", "file": "visualizations/tracker.json"}]
             self.write_json(resource / "index.json", index)
             query = resource / "graphql/tasks.graphql"
             query.parent.mkdir(parents=True, exist_ok=True)
             query.write_text("query Tasks { tasks { uuid } }")
-            self.write_json(resource / "visualizations/tracker.json", {
-                "version": 1,
-                "id": "tracker",
-                "renderer": "task-tracker",
-                "data": {
-                    "source": "graphql",
-                    "queryId": "tasks",
-                    "endpoint": "/graphql",
-                    "resultPath": ["data", "tasks"],
-                },
-                "spec": {"$file": "tracker.task-tracker.json"},
-            })
+            self.write_json(resource / "ui/main.json", {"root": "tracker", "elements": {
+                "tracker": {"type": "TaskTracker", "props": {
+                    "data": {
+                        "source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
+                        "resultPath": ["data", "tasks"],
+                    },
+                    "spec": {"$file": "../visualizations/tracker.task-tracker.json"},
+                }, "children": []},
+            }})
             self.write_json(resource / "visualizations/tracker.task-tracker.json", {
                 "rowHeight": 42,
             })
@@ -1089,6 +1098,39 @@ class ValidationTest(unittest.TestCase):
             report = validate_project(project)
 
             self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_accepts_vega_with_a_graphql_source_dataset(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            resource = project / "resources/main"
+            index = json.loads((resource / "index.json").read_text())
+            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
+            self.write_json(resource / "index.json", index)
+            query = resource / "graphql/tasks.graphql"
+            query.parent.mkdir(parents=True, exist_ok=True)
+            query.write_text("query Tasks { tasks { uuid } }")
+            self.write_json(resource / "ui/main.json", {"root": "tracker", "elements": {
+                "tracker": {"type": "Vega", "props": {
+                    "data": {
+                        "source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
+                        "resultPath": ["data", "tasks"],
+                    },
+                    "spec": {"$file": "../visualizations/tracker.vega.json"},
+                }, "children": []},
+            }})
+            self.write_json(resource / "visualizations/tracker.vega.json", {
+                "data": [{"name": "source"}, {"name": "derived", "source": "source"}],
+            })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+            self.write_json(resource / "visualizations/tracker.vega.json", {
+                "data": [{"name": "source", "url": "unbound.json"}],
+            })
+            report = validate_project(project)
+            self.assertEqual(report.errors, 1, report.diagnostics)
 
     def test_accepts_a_nested_resource_route_tree(self):
         with tempfile.TemporaryDirectory() as temporary:

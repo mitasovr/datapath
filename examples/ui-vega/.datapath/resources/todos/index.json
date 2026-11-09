@@ -40,6 +40,5 @@
   },
   "dataTypes": [
     "data-types/todo_action.json"
-  ],
-  "visualizations": []
+  ]
 }

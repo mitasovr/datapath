@@ -129,7 +129,7 @@ class RuntimeConfigurationTest(unittest.TestCase):
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui.json"}],
             "queries": [],
-            "visualizations": [],
+
         }))
         (resource / "ui.json").write_text(json.dumps({
             "root": "main",

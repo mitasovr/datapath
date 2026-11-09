@@ -4,7 +4,6 @@ import {
   resourceManifestSchema,
   routeTreeSchema,
   validateRouteTree,
-  visualizationSchema,
 } from "./index.ts";
 
 
@@ -17,7 +16,6 @@ describe("declaration contracts", () => {
       interfaces: [{ id: "main", file: "ui/main.json" }],
       queries: [{ id: "stories", file: "graphql/stories.graphql" }],
       routing: { file: "routes.json" },
-      visualizations: [{ id: "trend", file: "visualizations/trend.json" }],
     });
     expect(value.id).toBe("dashboard");
     expect(value.routing?.file).toBe("routes.json");
@@ -30,7 +28,6 @@ describe("declaration contracts", () => {
       entrypoint: { interface: "main" },
       interfaces: [{ id: "main", file: "ui/main.json" }],
       queries: [],
-      visualizations: [],
       dependencies: [{ alias: "todos", resource: "todos" }],
       routeExports: [{ id: "home", route: "home" }],
     })).toThrow();
@@ -151,24 +148,12 @@ describe("declaration contracts", () => {
     })).toThrow();
   });
 
-  test("rejects empty identifiers and unsupported renderers", () => {
+  test("rejects empty GraphQL query identifiers", () => {
     expect(() => graphqlDataSourceSchema.parse({
       source: "graphql",
       queryId: "",
       endpoint: "/graphql",
       resultPath: ["data"],
-    })).toThrow();
-    expect(() => visualizationSchema.parse({
-      version: 1,
-      id: "trend",
-      renderer: "custom",
-      spec: { $file: "trend.json" },
-      data: {
-        source: "graphql",
-        queryId: "stories",
-        endpoint: "/graphql",
-        resultPath: ["data", "stories"],
-      },
     })).toThrow();
   });
 
@@ -191,19 +176,5 @@ describe("declaration contracts", () => {
     })).toThrow(/interval.*variables.*parameterBindings/i);
   });
 
-  test("accepts the declarative task tracker renderer", () => {
-    const value = visualizationSchema.parse({
-      version: 1,
-      id: "project_gantt",
-      renderer: "task-tracker",
-      spec: { $file: "project-gantt.task-tracker.json" },
-      data: {
-        source: "graphql",
-        queryId: "task_timeline",
-        endpoint: "/graphql",
-        resultPath: ["data", "main__tasks__task_timeline"],
-      },
-    });
-    expect(value.renderer).toBe("task-tracker");
-  });
+
 });

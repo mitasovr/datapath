@@ -11,6 +11,11 @@ query Transactions($orderBy: [Banking__Sources__BankTransactionOrderBy!]) {
     rule_matches
     group_tag_ids
     tag_labels
+    analytics_day
+    analytics_month
+    analytics_merchant
+    analytics_flow
+    analytics_categories
     merchant_rule_pattern
     merchant_rule_replacement
     merchant_rule_match_type

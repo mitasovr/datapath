@@ -26,8 +26,5 @@
     ]
   },
   "dataTypes": ["data-types/task_event.json"],
-  "hasura": "hasura/subgraph.json",
-  "visualizations": [
-    {"id": "project_gantt", "file": "visualizations/project-gantt.json"}
-  ]
+  "hasura": "hasura/subgraph.json"
 }

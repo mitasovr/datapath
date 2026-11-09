@@ -69,7 +69,7 @@
   },
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "id", "entrypoint", "interfaces", "queries", "visualizations"],
+  "required": ["version", "id", "entrypoint", "interfaces", "queries"],
   "properties": {
     "version": {"const": 1},
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
@@ -109,7 +109,6 @@
     "stableContracts": {"type": "array", "items": {"$ref": "#/$defs/stableContractEntry"}},
     "contractAssertions": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
     "contractMappings": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
-    "visualizations": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
     "steampipe": {"type": "string", "minLength": 1},
     "sql": {"type": "array", "items": {"type": "string", "minLength": 1}},
     "hasura": {"type": "string", "minLength": 1}

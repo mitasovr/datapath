@@ -23,7 +23,7 @@ class ProjectResourcesTest(unittest.TestCase):
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui/main.json"}],
             "queries": [],
-            "visualizations": [],
+
         })
         self.write_json(path / "ui/main.json", {
             "root": "main",

@@ -65,6 +65,5 @@
       "id": "inventory_csv",
       "file": "mappings/inventory.json"
     }
-  ],
-  "visualizations": []
+  ]
 }

@@ -1,0 +1,91 @@
+{
+  "root": "overview",
+  "elements": {
+    "overview": {
+      "type": "Card",
+      "props": {
+        "title": "Доходы и расходы"
+      },
+      "children": [
+        "period-help",
+        "dashboard",
+        "spending-ridges",
+        "method"
+      ]
+    },
+    "period-help": {
+      "type": "Text",
+      "props": {
+        "value": "Выберите месяц на графике, чтобы обновить сводку и разбивку. Двойной щелчок по графику вернёт весь период. Нажмите на расход, продавца или движение средств, чтобы открыть операции."
+      },
+      "children": []
+    },
+    "dashboard": {
+      "type": "VegaLite",
+      "props": {
+        "spec": {
+          "$file": "../visualizations/expense-dashboard.vl.json"
+        },
+        "data": {
+          "source": "graphql",
+          "queryId": "analytics_breakdown",
+          "endpoint": "/graphql",
+          "resultPath": [
+            "data",
+            "banking__sources__analytics_breakdown"
+          ]
+        },
+        "onMarkClick": {
+          "type": "navigate",
+          "to": {
+            "route": "transactions",
+            "search": {
+              "$context": [
+                "mark",
+                "drilldown"
+              ]
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "method": {
+      "type": "Text",
+      "props": {
+        "value": "Чистый итог = поступления + возвраты − расходы. Входящие банковские переводы входят в поступления. Внутренние и исходящие переводы, пополнения и снятия показаны отдельно по абсолютной сумме. На графике категорий операция целиком входит в каждую свою категорию. В общей сумме расходов она учитывается один раз. Показаны операции из загруженных выписок, поэтому крайние месяцы могут быть неполными."
+      },
+      "children": []
+    },
+    "spending-ridges": {
+      "type": "Vega",
+      "props": {
+        "spec": {
+          "$file": "../visualizations/spending-ridges.vega.json"
+        },
+        "data": {
+          "source": "graphql",
+          "queryId": "analytics_breakdown",
+          "endpoint": "/graphql",
+          "resultPath": [
+            "data",
+            "banking__sources__analytics_breakdown"
+          ]
+        },
+        "onMarkClick": {
+          "type": "navigate",
+          "to": {
+            "route": "transactions",
+            "search": {
+              "$context": [
+                "mark",
+                "drilldown"
+              ]
+            }
+          }
+        }
+      },
+      "children": []
+    }
+  }
+}

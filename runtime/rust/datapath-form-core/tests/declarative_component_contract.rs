@@ -16,6 +16,7 @@ fn parse_schema(source: &str) -> Value {
 fn banking_inline_rule_interfaces_validate_against_the_public_ui_contract() {
     let validator = ui_validator();
     for source in [
+        include_str!("../../../../examples/ui-vega/.datapath/resources/banking/ui/analytics.json"),
         include_str!(
             "../../../../examples/ui-vega/.datapath/resources/banking/ui/transactions.json"
         ),
@@ -89,7 +90,14 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
             json!({"items":[],"field":"name","pattern":"A","matchType":"prefix"}),
         ),
         ("Card", json!({"title": "Tasks"})),
-        ("Visualization", json!({"visualizationId": "project_gantt"})),
+        (
+            "TaskTracker",
+            json!({
+                "spec": {"$file": "../visualizations/project-gantt.task-tracker.json"},
+                "data": {"source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
+                         "resultPath": ["data", "tasks"]},
+            }),
+        ),
         (
             "DataTable",
             json!({

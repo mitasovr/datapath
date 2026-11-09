@@ -115,10 +115,10 @@ describe("createNavigateActionHandler", () => {
     const { router } = routerSpyAt("?foreign=one&foreign=two&interval=1h", "#summary");
     const navigateResource = vi.fn();
     const dashboard = {
-      id: "dashboard", interface: {}, interfaces: {}, queries: {}, visualizations: {}, routes,
+      id: "dashboard", interface: {}, interfaces: {}, queries: {}, routes,
     };
     const todos = {
-      id: "todos", interface: {}, interfaces: {}, queries: {}, visualizations: {}, routes,
+      id: "todos", interface: {}, interfaces: {}, queries: {}, routes,
     };
     const dispatcher = new ActionDispatcher({
       navigate: createNavigateActionHandler(routes, router, {

@@ -15,7 +15,7 @@ function resource(resultSelector = ["data", "todo"]): CompiledResource {
         document: "query TodoById($todoId: String!) { todo(uuid: $todoId) { title } }",
       },
     },
-    visualizations: {},
+
     interface: { root: "query", elements: {} },
     interfaces: {
       details: {

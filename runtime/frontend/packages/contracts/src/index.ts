@@ -249,7 +249,6 @@ export const resourceManifestSchema = z.object({
     views: z.array(fileEntrySchema).optional(),
   }).optional(),
   dataTypes: z.array(z.string().min(1)).optional(),
-  visualizations: z.array(fileEntrySchema),
   steampipe: z.string().min(1).optional(),
   sql: z.array(z.string().min(1)).optional(),
   hasura: z.string().min(1).optional(),
@@ -282,24 +281,8 @@ function rejectDuplicateVariableSources(
 export const graphqlDataSourceSchema = z.object(graphqlDataSourceShape)
   .superRefine(rejectDuplicateVariableSources);
 
-export const visualizationSchema = z.object({
-  version: z.literal(1),
-  id: z.string().min(1),
-  renderer: z.enum(["vega-lite", "task-tracker"]),
-  title: z.string().optional(),
-  spec: z.object({
-    $file: z.string().min(1),
-  }),
-  data: graphqlDataSourceSchema,
-});
-
 export type ResourceManifest = z.infer<typeof resourceManifestSchema>;
-export type VisualizationDeclaration = z.infer<typeof visualizationSchema>;
 export type GraphqlDataSource = z.infer<typeof graphqlDataSourceSchema>;
-
-export interface CompiledVisualization extends Omit<VisualizationDeclaration, "spec"> {
-  spec: Record<string, unknown>;
-}
 
 export interface CompiledQuery {
   id: string;
@@ -313,5 +296,4 @@ export interface CompiledResource {
   interfaces?: Record<string, Record<string, unknown>>;
   routes?: RouteTree;
   queries: Record<string, CompiledQuery>;
-  visualizations: Record<string, CompiledVisualization>;
 }

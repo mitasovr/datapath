@@ -4,6 +4,7 @@
     "id": "home",
     "interface": "layout",
     "children": [
+      {"id": "analytics", "path": "analytics", "interface": "analytics"},
       {"id": "tags", "path": "tags", "interface": "tag_list"},
       {"id": "tagLinks", "path": "tag-links", "interface": "tag_links"},
       {"id": "uploads", "path": "uploads", "interface": "uploads"},
@@ -22,6 +23,14 @@
         "path": "transactions",
         "interface": "transactions",
         "search": {
+          "category": {"type": "string", "default": ""},
+          "day": {"type": "string", "default": ""},
+          "month": {"type": "string", "default": ""},
+          "currency": {"type": "string", "default": ""},
+          "flow": {"type": "string", "default": ""},
+          "merchant": {"type": "string", "default": ""},
+          "operation": {"type": "string", "default": ""},
+
           "sort": {
             "type": "enum",
             "values": [

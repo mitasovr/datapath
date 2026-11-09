@@ -310,6 +310,45 @@
                         "name": "text"
                       }
                     }
+                  },
+                  "analytics_day": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "analytics_month": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "analytics_merchant": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "analytics_flow": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "analytics_categories": {
+                    "type": {
+                      "type": "array",
+                      "element_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
                   }
                 },
                 "foreign_keys": {}
@@ -471,6 +510,59 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "analytics_breakdown": {
+                "fields": {
+                  "month": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "currency": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "flow": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "category": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "merchant": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "amount": {
+                    "type": {
+                      "type": "named",
+                      "name": "float64"
+                    }
+                  },
+                  "category_amount": {
+                    "type": {
+                      "type": "named",
+                      "name": "float64"
+                    }
+                  },
+                  "day": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -493,7 +585,7 @@
                 "uniqueness_constraints": {}
               },
               {
-                "name": "transactions_tagged",
+                "name": "transactions_analytics_context",
                 "arguments": {},
                 "type": "transactions_current",
                 "uniqueness_constraints": {}
@@ -520,6 +612,12 @@
                 "name": "tag_rule_list",
                 "arguments": {},
                 "type": "tag_rule_list",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "analytics_breakdown",
+                "arguments": {},
+                "type": "analytics_breakdown",
                 "uniqueness_constraints": {}
               }
             ],
@@ -810,6 +908,26 @@
           {
             "name": "tag_labels",
             "type": "String"
+          },
+          {
+            "name": "analytics_day",
+            "type": "String!"
+          },
+          {
+            "name": "analytics_month",
+            "type": "String!"
+          },
+          {
+            "name": "analytics_merchant",
+            "type": "String"
+          },
+          {
+            "name": "analytics_flow",
+            "type": "String"
+          },
+          {
+            "name": "analytics_categories",
+            "type": "[String!]!"
           }
         ],
         "graphql": {
@@ -934,6 +1052,31 @@
                 "column": {
                   "name": "tag_labels"
                 }
+              },
+              "analytics_day": {
+                "column": {
+                  "name": "analytics_day"
+                }
+              },
+              "analytics_month": {
+                "column": {
+                  "name": "analytics_month"
+                }
+              },
+              "analytics_merchant": {
+                "column": {
+                  "name": "analytics_merchant"
+                }
+              },
+              "analytics_flow": {
+                "column": {
+                  "name": "analytics_flow"
+                }
+              },
+              "analytics_categories": {
+                "column": {
+                  "name": "analytics_categories"
+                }
               }
             }
           }
@@ -1011,7 +1154,7 @@
         "objectType": "transactions_current",
         "source": {
           "dataConnectorName": "banking_db",
-          "collection": "transactions_tagged"
+          "collection": "transactions_analytics_context"
         },
         "orderableFields": [
           {
@@ -1214,7 +1357,12 @@
                 "merchant_rule_replacement",
                 "rule_matches",
                 "group_tag_ids",
-                "tag_labels"
+                "tag_labels",
+                "analytics_day",
+                "analytics_month",
+                "analytics_merchant",
+                "analytics_flow",
+                "analytics_categories"
               ]
             }
           }
@@ -1935,6 +2083,164 @@
         "dataConnectorName": "banking_db",
         "dataConnectorScalarType": "json",
         "representation": "BankRuleMatchJson"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "analytics_breakdown",
+        "fields": [
+          {
+            "name": "month",
+            "type": "String!"
+          },
+          {
+            "name": "currency",
+            "type": "String!"
+          },
+          {
+            "name": "flow",
+            "type": "String!"
+          },
+          {
+            "name": "category",
+            "type": "String!"
+          },
+          {
+            "name": "merchant",
+            "type": "String!"
+          },
+          {
+            "name": "amount",
+            "type": "Float!"
+          },
+          {
+            "name": "category_amount",
+            "type": "Float!"
+          },
+          {
+            "name": "day",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "BankAnalyticsBreakdown"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "analytics_breakdown",
+            "fieldMapping": {
+              "month": {
+                "column": {
+                  "name": "month"
+                }
+              },
+              "currency": {
+                "column": {
+                  "name": "currency"
+                }
+              },
+              "flow": {
+                "column": {
+                  "name": "flow"
+                }
+              },
+              "category": {
+                "column": {
+                  "name": "category"
+                }
+              },
+              "merchant": {
+                "column": {
+                  "name": "merchant"
+                }
+              },
+              "amount": {
+                "column": {
+                  "name": "amount"
+                }
+              },
+              "category_amount": {
+                "column": {
+                  "name": "category_amount"
+                }
+              },
+              "day": {
+                "column": {
+                  "name": "day"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "analytics_breakdown",
+        "objectType": "analytics_breakdown",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "analytics_breakdown"
+        },
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "analytics_breakdown"
+          },
+          "orderByExpressionType": "BankAnalyticsBreakdownOrderBy"
+        },
+        "orderableFields": [
+          {
+            "fieldName": "month",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "analytics_breakdown",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "month",
+                "currency",
+                "flow",
+                "category",
+                "merchant",
+                "amount",
+                "category_amount",
+                "day"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "analytics_breakdown",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
       }
     }
   ]

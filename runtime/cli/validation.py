@@ -26,10 +26,10 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Visualization", "DataTable", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton",
     "Details", "SelectInput", "MatchPreview",
-    "PageFilter", "PageDateRangeFilter",
+    "ActiveFilters", "PageFilter", "PageDateRangeFilter",
     "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems",
     "EmptyState",
     "Outlet",
@@ -394,6 +394,29 @@ def validate_route_tree(value, interfaces, path, report):
     visit(root)
 
 
+def validate_vega_spec(renderer, spec_path, report):
+    spec_value = read_json(spec_path, report)
+    if not isinstance(spec_value, dict):
+        if spec_value is not None:
+            report.error("DP016", spec_path, "Chart spec must be an object.")
+        return
+    if renderer == "vega-lite" and "data" in spec_value:
+        report.error(
+            "DP016", spec_path, "Vega-Lite data must be supplied by the runtime, not embedded in the spec.",
+        )
+    if renderer == "vega":
+        datasets = spec_value.get("data")
+        sources = [
+            dataset for dataset in datasets
+            if isinstance(dataset, dict) and dataset.get("name") == "source"
+        ] if isinstance(datasets, list) else []
+        if len(sources) != 1 or any(key in sources[0] for key in ("values", "url", "source")):
+            report.error(
+                "DP016", spec_path,
+                "Vega requires one dataset named source with no values, url, or source.",
+            )
+
+
 def validate_resource(resource: Path, report: Report):
     index_file = resource / "index.json"
     index = read_json(index_file, report)
@@ -403,7 +426,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "visualizations", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "steampipe", "sql", "hasura"},
         index_file,
         report,
         "resource manifest",
@@ -601,7 +624,6 @@ def validate_resource(resource: Path, report: Report):
         schema_path = resolve_inside(resource, entry.get("schema"), report, index_file)
         if schema_path and not isinstance(read_json(schema_path, report), dict):
             report.error("DP060", schema_path, "Stable contract schema must be an object.")
-    visualizations = validate_file_entries(index.get("visualizations"), "visualizations", resource, index_file, report)
     entrypoint = index.get("entrypoint")
     entrypoint_id = entrypoint.get("interface") if isinstance(entrypoint, dict) else None
     if entrypoint_id not in interfaces:
@@ -744,34 +766,6 @@ def validate_resource(resource: Path, report: Report):
                 f"sourceInstance refers to unknown data type: {source_type}",
             )
 
-    visualization_documents = {}
-    for visualization_id, path in visualizations.items():
-        value = read_json(path, report)
-        if not isinstance(value, dict):
-            continue
-        reject_unknown(value, {"version", "id", "renderer", "title", "data", "spec"}, path, report, "visualization")
-        if value.get("version") != 1 or value.get("id") != visualization_id:
-            report.error("DP012", path, "Visualization version or id does not match its manifest entry.")
-        renderer = value.get("renderer")
-        if renderer not in {"vega-lite", "task-tracker"}:
-            report.error("DP013", path, "Renderer must be vega-lite or task-tracker.")
-        data = value.get("data")
-        if not isinstance(data, dict) or data.get("source") != "graphql":
-            report.error("DP014", path, "Visualization data must declare the graphql source.")
-        else:
-            validate_parameter_bindings(data, path, report, "Visualization")
-            if data.get("queryId") not in queries:
-                report.error("DP015", path, f"Unknown visualization query: {data.get('queryId')!r}")
-        spec = value.get("spec")
-        spec_path = resolve_inside(path.parent, spec.get("$file") if isinstance(spec, dict) else None, report, path)
-        if spec_path:
-            spec_value = read_json(spec_path, report)
-            if renderer == "vega-lite" and isinstance(spec_value, dict) and "data" in spec_value:
-                report.error(
-                    "DP016", spec_path, "Vega-Lite data must be supplied by the runtime, not embedded in the spec.",
-                )
-        visualization_documents[visualization_id] = value
-
     for interface_id, path in interfaces.items():
         value = read_json(path, report)
         if not isinstance(value, dict):
@@ -801,8 +795,25 @@ def validate_resource(resource: Path, report: Report):
             if not isinstance(props, dict):
                 report.error("DP025", path, f"UI element {element_id!r} props must be an object.")
                 continue
-            if component == "Visualization" and props.get("visualizationId") not in visualization_documents:
-                report.error("DP026", path, f"Unknown visualization: {props.get('visualizationId')!r}")
+            if component in {"Vega", "VegaLite", "TaskTracker"}:
+                data = props.get("data")
+                if not isinstance(data, dict) or data.get("source") != "graphql":
+                    report.error("DP014", path, f"{component} data must declare the graphql source.")
+                else:
+                    validate_parameter_bindings(data, path, report, component)
+                    if data.get("queryId") not in queries:
+                        report.error("DP015", path, f"Unknown chart query: {data.get('queryId')!r}")
+                    if not data.get("endpoint") or not isinstance(data.get("resultPath"), list) or not data["resultPath"]:
+                        report.error("DP016", path, f"{component} data requires an endpoint and resultPath.")
+                spec = props.get("spec")
+                reference = spec.get("$file") if isinstance(spec, dict) else None
+                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
+                    report.error("DP003", path, f"{component} requires a relative spec.$file.")
+                else:
+                    relative = path.parent.relative_to(resource.resolve()) / reference
+                    spec_path = resolve_inside(resource, str(relative), report, path)
+                    if spec_path:
+                        validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
             if component == "DataTable":
                 if props.get("queryId") not in queries:
                     report.error("DP027", path, f"Unknown table query: {props.get('queryId')!r}")

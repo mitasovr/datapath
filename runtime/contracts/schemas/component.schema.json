@@ -141,19 +141,6 @@
         }
       }
     },
-    "visualizationProps": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "visualizationId"
-      ],
-      "properties": {
-        "visualizationId": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
     "tableColumn": {
       "type": "object",
       "additionalProperties": false,
@@ -500,6 +487,32 @@
           "items": {
             "type": "string",
             "minLength": 1
+          }
+        },
+        "filters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "field",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+              },
+              "match": {
+                "enum": [
+                  "equals",
+                  "includes"
+                ]
+              }
+            }
           }
         }
       }
@@ -1062,8 +1075,16 @@
         "label"
       ],
       "oneOf": [
-        {"required": ["options"]},
-        {"required": ["optionsFrom"]}
+        {
+          "required": [
+            "options"
+          ]
+        },
+        {
+          "required": [
+            "optionsFrom"
+          ]
+        }
       ]
     },
     "matchPreviewProps": {
@@ -1099,6 +1120,130 @@
         "matchType",
         "pattern"
       ]
+    },
+    "chartProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spec",
+        "data"
+      ],
+      "properties": {
+        "spec": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "$file"
+          ],
+          "properties": {
+            "$file": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "data": {
+          "$ref": "#/$defs/graphqlChartData"
+        },
+        "onMarkClick": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "properties": {
+              "mark": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "graphqlChartData": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "queryId",
+        "endpoint",
+        "resultPath"
+      ],
+      "properties": {
+        "source": {
+          "const": "graphql"
+        },
+        "queryId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "variables": {
+          "type": "object"
+        },
+        "parameterBindings": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "resultPath": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "activeFiltersProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "removeLabel",
+        "clearLabel",
+        "filters"
+      ],
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "removeLabel": {
+          "type": "string"
+        },
+        "clearLabel": {
+          "type": "string"
+        },
+        "filters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "parameter",
+              "label"
+            ],
+            "properties": {
+              "parameter": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "type": "object",
@@ -1118,7 +1263,6 @@
         "NavigationItem",
         "Main",
         "Card",
-        "Visualization",
         "DataTable",
         "TodoList",
         "Query",
@@ -1147,7 +1291,11 @@
         "Details",
         "SelectInput",
         "MatchPreview",
-        "UploadQueue"
+        "UploadQueue",
+        "Vega",
+        "VegaLite",
+        "TaskTracker",
+        "ActiveFilters"
       ]
     },
     "props": {
@@ -1270,22 +1418,6 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/cardProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "Visualization"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/visualizationProps"
           }
         }
       }
@@ -1760,6 +1892,42 @@
                 "minLength": 1
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "Vega",
+              "VegaLite",
+              "TaskTracker"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/chartProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ActiveFilters"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/activeFiltersProps"
           }
         }
       }

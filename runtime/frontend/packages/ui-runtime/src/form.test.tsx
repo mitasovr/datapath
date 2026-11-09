@@ -9,7 +9,7 @@ import { ResourceRenderer } from "./index.js";
 const resource: CompiledResource = {
   id: "banking",
   queries: {},
-  visualizations: {},
+
   interface: {
     root: "form",
     elements: {
@@ -36,7 +36,7 @@ const resource: CompiledResource = {
 const uuidResource: CompiledResource = {
   id: "uuid-form",
   queries: {},
-  visualizations: {},
+
   interface: {
     root: "form",
     elements: {
@@ -73,7 +73,7 @@ const uuidResource: CompiledResource = {
 const groupedResource: CompiledResource = {
   id: "grouped-form",
   queries: {},
-  visualizations: {},
+
   interface: {
     root: "form",
     elements: {
@@ -105,7 +105,7 @@ const editResource: CompiledResource = {
       document: "query TodoById($todoId: String!) { todo(uuid: $todoId) { uuid title } }",
     },
   },
-  visualizations: {},
+
   interface: { root: "empty", elements: { empty: { type: "EmptyState", props: { message: "Empty" }, children: [] } } },
   interfaces: {
     details: {

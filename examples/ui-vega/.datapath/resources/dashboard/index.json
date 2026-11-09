@@ -25,12 +25,6 @@
       "file": "graphql/recent-news.graphql"
     }
   ],
-  "visualizations": [
-    {
-      "id": "news_by_day",
-      "file": "visualizations/news-by-day.json"
-    }
-  ],
   "steampipe": "steampipe/plugin.json",
   "sql": ["sql/hackernews.sql"],
   "hasura": "hasura/subgraph.json"

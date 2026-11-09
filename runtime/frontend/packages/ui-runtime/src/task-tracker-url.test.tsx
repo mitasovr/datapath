@@ -38,22 +38,15 @@ function resource(): CompiledResource {
   return {
     id: "tasks",
     queries: { timeline: { id: "timeline", document: "query Timeline { tasks { uuid } }" } },
-    visualizations: {
-      tracker: {
-        version: 1,
-        id: "tracker",
-        renderer: "task-tracker",
-        title: "Tasks",
-        data: { source: "graphql", queryId: "timeline", endpoint: "/graphql", resultPath: ["data", "tasks"] },
-        spec: {},
-      },
-    },
     interface: { root: "tracker", elements: {} },
     interfaces: {
       tasks: {
         root: "tracker",
         elements: {
-          tracker: { type: "Visualization", props: { visualizationId: "tracker" }, children: [] },
+          tracker: { type: "TaskTracker", props: {
+            data: { source: "graphql", queryId: "timeline", endpoint: "/graphql", resultPath: ["data", "tasks"] },
+            spec: {},
+          }, children: [] },
         },
       },
     },
