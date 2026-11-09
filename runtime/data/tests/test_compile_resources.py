@@ -8,13 +8,43 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from compile_resources import compile_project
+from compile_resources import compile_frontend_resource, compile_project
 
 
 class CompileResourcesTest(unittest.TestCase):
     def write_json(self, path: Path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value))
+
+    def test_compiles_chart_spec_relative_to_ui_and_rejects_escape(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            resource = root / "banking"
+            self.write_json(resource / "charts/ridge.json", {"data": [{"name": "source"}]})
+            self.write_json(root / "outside.json", {})
+            props = {
+                "spec": {"$file": "../charts/ridge.json"},
+                "data": {"source": "graphql", "queryId": "daily", "endpoint": "/graphql",
+                         "resultPath": ["data", "daily"]},
+            }
+            index = {
+                "id": "banking",
+                "entrypoint": {"interface": "analytics"},
+                "interfaces": [{"id": "analytics", "file": "ui/analytics.json"}],
+                "queries": [{"id": "daily", "file": "daily.graphql"}],
+            }
+            ui = {"root": "chart", "elements": {
+                "chart": {"type": "Vega", "props": props, "children": []},
+            }}
+            (resource / "daily.graphql").write_text("query Daily { daily { amount } }")
+            self.write_json(resource / "ui/analytics.json", ui)
+            compiled = compile_frontend_resource(resource, index)
+            self.assertEqual(compiled["interface"]["elements"]["chart"]["props"]["spec"],
+                             {"data": [{"name": "source"}]})
+            props["spec"]["$file"] = "../../outside.json"
+            self.write_json(resource / "ui/analytics.json", ui)
+            with self.assertRaisesRegex(ValueError, "escapes resource directory"):
+                compile_frontend_resource(resource, index)
 
     def create_resource(self, project: Path, resource_id: str, connection_name: str):
         resource = project / "resources" / resource_id
@@ -463,7 +493,7 @@ output: {mode: records, schema: {file: statement-output.json}}
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui/main.json"}],
             "queries": [],
-            "visualizations": [],
+
             "routing": {"file": "routes.json"},
         })
         if dependencies is not None:
@@ -857,7 +887,7 @@ output: {mode: records, schema: {file: statement-output.json}}
                     {"id": "details", "file": "ui/details.json"},
                 ],
                 "queries": [],
-                "visualizations": [],
+
                 "routing": {"file": "routes.json"},
             })
             self.write_json(resource / "index.json", index)
@@ -940,7 +970,7 @@ output: {mode: records, schema: {file: statement-output.json}}
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
             })
             self.write_json(resource / "index.json", index)
             self.write_json(resource / "ui/main.json", {
@@ -989,7 +1019,7 @@ output: {mode: records, schema: {file: statement-output.json}}
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
                 "routing": {"file": "../routes.json"},
             })
             self.write_json(resource / "index.json", index)

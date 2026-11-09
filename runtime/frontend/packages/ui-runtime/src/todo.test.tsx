@@ -11,7 +11,7 @@ const resource: CompiledResource = {
   queries: {
     todo_list: { id: "todo_list", document: "query TodoList { todo_list { uuid title done deleted } }" },
   },
-  visualizations: {},
+
   interface: {
     root: "todos",
     elements: {

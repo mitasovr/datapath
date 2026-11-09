@@ -281,7 +281,6 @@ def init_project(destination: Path):
         "entrypoint": {"interface": "main"},
         "interfaces": [{"id": "main", "file": "ui/main.json"}],
         "queries": [],
-        "visualizations": [],
     }, indent=2) + "\n")
     (resource / "ui").mkdir()
     (resource / "ui/main.json").write_text(json.dumps({

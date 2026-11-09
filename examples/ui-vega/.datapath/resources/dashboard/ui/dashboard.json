@@ -99,9 +99,20 @@
       "children": ["activity-chart"]
     },
     "activity-chart": {
-      "type": "Visualization",
+      "type": "VegaLite",
       "props": {
-        "visualizationId": "news_by_day"
+        "spec": {
+          "$file": "../visualizations/news-by-day.vl.json"
+        },
+        "data": {
+          "source": "graphql",
+          "queryId": "news_by_day",
+          "endpoint": "/graphql",
+          "resultPath": [
+            "data",
+            "dashboard__hackernews__hackernews_news_by_day"
+          ]
+        }
       },
       "children": []
     },

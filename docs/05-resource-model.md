@@ -135,7 +135,6 @@ Version 1 example:
   "interfaces": [{"id": "dashboard", "file": "ui/dashboard.json"}],
   "routing": {"file": "routes.json"},
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
-  "visualizations": [{"id": "articles_by_day", "file": "visualizations/articles-by-day.json"}],
   "steampipe": "steampipe/plugins.json",
   "sql": ["sql/daily-article-count.sql"],
   "hasura": "hasura/subgraph.json"
@@ -450,7 +449,7 @@ The system does not attempt to replace every external format with one language.
 | GraphQL | Native `.graphql` files |
 | SQL | Native `.sql` files |
 | json-render | Native UI specification with platform references |
-| Vega/Vega-Lite | Native specification inside a platform visualization declaration |
+| Vega/Vega-Lite | Native specification referenced from a UI component |
 | Airbyte | Orchestration DSL; custom connectors remain in native Airbyte format |
 | Steampipe | DSL for plugin selection, versions, connections, and composition |
 | Proxy | Platform DSL when no suitable external contract exists |
@@ -471,7 +470,7 @@ The runtime must validate that the variable exists without disclosing its value 
 
 ## UI and visualization
 
-json-render describes interface structure but must not contain application-specific data-fetching logic. A UI component refers to a visualization by stable identifier.
+json-render describes interface structure but must not contain application-specific data-fetching logic. Each chart or task tracker is a UI component with its own data binding and specification.
 
 Built-in component props are defined by
 `runtime/contracts/schemas/component.schema.json`, which is referenced by the
@@ -591,26 +590,31 @@ selection.
 }
 ```
 
-A visualization is a platform wrapper around a particular renderer. It connects data operations, variables and bindings, result selection, renderer datasets, and the renderer's native specification.
+Declare a chart with `Vega` or `VegaLite`. The project task tracker uses
+`TaskTracker`. These components declare their GraphQL query and reference a
+separate specification directly.
 
 ```json
 {
-  "version": 1,
-  "id": "articles_by_day",
-  "renderer": "vega-lite",
-  "data": {
-    "source": "graphql",
-    "queryId": "article_count",
-    "endpoint": "/graphql",
-    "parameterBindings": {
-      "interval": "interval",
-      "tags": "tags"
-    },
-    "resultPath": ["data", "news__feed__articles_by_day"]
+  "type": "VegaLite",
+  "props": {
+    "spec": {"$file": "../visualizations/articles-by-day.vl.json"},
+    "data": {
+      "source": "graphql",
+      "queryId": "article_count",
+      "endpoint": "/graphql",
+      "parameterBindings": {"interval": "interval", "tags": "tags"},
+      "resultPath": ["data", "news__feed__articles_by_day"]
+    }
   },
-  "spec": {"$file": "articles-by-day.vl.json"}
+  "children": []
 }
 ```
+
+The compiler resolves `props.spec.$file` relative to the UI file, within the
+resource directory. A native Vega spec declares `{"name": "source"}` in its
+`data` array. Datapath inserts GraphQL rows there and preserves other datasets.
+For Vega-Lite, Datapath supplies the top-level data.
 
 `parameterBindings` связывает имя GraphQL variable (слева) с объявленным
 параметром страницы (справа). Runtime передаёт типизированное значение без
@@ -621,11 +625,9 @@ A visualization is a platform wrapper around a particular renderer. It connects 
 
 Идентичность запроса определяется итоговыми GraphQL variables. Поэтому
 изменение связанного параметра повторно загружает соответствующий `Query`,
-`DataTable` или visualization, а изменение несвязанного параметра не вызывает
+`DataTable`, `Vega`, `VegaLite` или `TaskTracker`, а изменение несвязанного параметра не вызывает
 лишний запрос. При быстрой последовательности изменений предыдущий запрос
 отменяется, и его запоздавший ответ не может заменить более новое состояние.
-
-Vega-Lite is the first visualization adapter, but the model must not assume it will remain the only one.
 
 ### Композиционные таблицы
 

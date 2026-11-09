@@ -5,6 +5,7 @@
     "interface": "banking"
   },
   "interfaces": [
+    {"id": "analytics", "file": "ui/analytics.json"},
     {"id": "tag_list", "file": "ui/tag-list.json"},
     {"id": "tag_links", "file": "ui/tag-links.json"},
     {"id": "uploads", "file": "ui/uploads.json"},
@@ -41,6 +42,7 @@
     "file": "routes.json"
   },
   "queries": [
+    {"id": "analytics_breakdown", "file": "graphql/analytics-breakdown.graphql"},
     {"id": "tag_rule_list", "file": "graphql/tag-rule-list.graphql"},
     {"id": "tag_choices", "file": "graphql/tag-choices.graphql"},
     {"id": "tag_list", "file": "graphql/tag-list.graphql"},
@@ -73,7 +75,9 @@
     "driver": "sqlite",
     "path": "banking.sqlite",
     "views": [
+      {"id": "analytics_breakdown", "file": "storage/analytics-breakdown.sql"},
       {"id": "tag_write_violations", "file": "storage/tag-write-violations.sql"},
+      {"id": "transactions_analytics_context", "file": "storage/transactions-analytics-context.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text", "analytics_categories": "text"}},
       {"id": "transactions_tagged", "file": "storage/transactions-tagged.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text"}},
       {"id": "tag_state_history", "file": "storage/tag-state-history.sql"},
       {"id": "transaction_tag_assignments", "file": "storage/transaction-tag-assignments.sql", "jsonArrayColumns": {"group_tag_ids": "text"}},
@@ -208,6 +212,5 @@
       "file": "mappings/icard_mobile_monthly_pdf.json"
     }
   ],
-  "visualizations": [],
   "schemas": []
 }

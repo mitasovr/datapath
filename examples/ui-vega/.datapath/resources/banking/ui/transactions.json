@@ -44,6 +44,7 @@
         }
       },
       "children": [
+        "active-analytics-filters",
         "table"
       ]
     },
@@ -95,7 +96,73 @@
             "transactions"
           ]
         },
-        "as": "row"
+        "as": "row",
+        "filters": [
+          {
+            "field": "analytics_categories",
+            "value": {
+              "$context": [
+                "search",
+                "category"
+              ]
+            },
+            "match": "includes"
+          },
+          {
+            "field": "analytics_day",
+            "value": {
+              "$context": [
+                "search",
+                "day"
+              ]
+            }
+          },
+          {
+            "field": "analytics_month",
+            "value": {
+              "$context": [
+                "search",
+                "month"
+              ]
+            }
+          },
+          {
+            "field": "currency",
+            "value": {
+              "$context": [
+                "search",
+                "currency"
+              ]
+            }
+          },
+          {
+            "field": "analytics_flow",
+            "value": {
+              "$context": [
+                "search",
+                "flow"
+              ]
+            }
+          },
+          {
+            "field": "analytics_merchant",
+            "value": {
+              "$context": [
+                "search",
+                "merchant"
+              ]
+            }
+          },
+          {
+            "field": "transaction_type",
+            "value": {
+              "$context": [
+                "search",
+                "operation"
+              ]
+            }
+          }
+        ]
       },
       "children": [
         "row"
@@ -2331,6 +2398,45 @@
           ]
         },
         "format": "text"
+      },
+      "children": []
+    },
+    "active-analytics-filters": {
+      "type": "ActiveFilters",
+      "props": {
+        "label": "Активные фильтры",
+        "removeLabel": "Убрать",
+        "clearLabel": "Сбросить фильтры",
+        "filters": [
+          {
+            "parameter": "category",
+            "label": "Группа"
+          },
+          {
+            "parameter": "merchant",
+            "label": "Продавец"
+          },
+          {
+            "parameter": "operation",
+            "label": "Тип операции"
+          },
+          {
+            "parameter": "day",
+            "label": "Дата"
+          },
+          {
+            "parameter": "month",
+            "label": "Месяц"
+          },
+          {
+            "parameter": "currency",
+            "label": "Валюта"
+          },
+          {
+            "parameter": "flow",
+            "label": "Раздел"
+          }
+        ]
       },
       "children": []
     }

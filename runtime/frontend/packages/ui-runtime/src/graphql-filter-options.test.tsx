@@ -12,7 +12,7 @@ function resource(): CompiledResource {
     queries: {
       tags: { id: "tags", document: "query Tags($category: String) { tags { id name description count } }" },
     },
-    visualizations: {},
+
     interface: { root: "filter", elements: {} },
     interfaces: {
       filters: {

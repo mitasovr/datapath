@@ -96,7 +96,7 @@ class SourceWatcherTest(unittest.TestCase):
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui/main.json"}],
             "queries": [],
-            "visualizations": [],
+
         })
         self.write_json(project / "resources/main/ui/main.json", {
             "root": "main",
@@ -122,7 +122,7 @@ class SourceWatcherTest(unittest.TestCase):
                 "entrypoint": {"interface": "main"},
                 "interfaces": [{"id": "main", "file": "ui/main.json"}],
                 "queries": [],
-                "visualizations": [],
+
             })
             self.write_json(external / "ui/main.json", {
                 "root": "main",
