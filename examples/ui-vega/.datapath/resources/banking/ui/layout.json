@@ -38,6 +38,8 @@
       "children": [
         "transactions",
         "merchant-rules",
+        "tag-list",
+        "tag-links",
         "sources",
         "new-source",
         "uploads"
@@ -152,10 +154,20 @@
       "props": {},
       "children": []
     },
+    "tag-list": {
+      "type": "NavigationItem",
+      "props": {"label": "Tags", "action": {"type": "navigate", "to": {"route": "tags"}}},
+      "children": []
+    },
+    "tag-links": {
+      "type": "NavigationItem",
+      "props": {"label": "Tag groups", "action": {"type": "navigate", "to": {"route": "tagLinks"}}},
+      "children": []
+    },
     "merchant-rules": {
       "type": "NavigationItem",
       "props": {
-        "label": "Merchant rules",
+        "label": "Tag rules",
         "action": {
           "type": "navigate",
           "to": {

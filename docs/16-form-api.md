@@ -286,34 +286,42 @@ declared queries in the current resource after a successful write. Omitting
 `queryIds` refreshes every mounted query in that resource. This action does not
 change route parameters or reload the document.
 
-## Merchant normalization example
+## SQLite write checks
 
-The banking example uses `bank_merchant_rule_event` and `merchant_rule_events`
-as an append-only journal of complete rule versions. Creation leaves `rule_id`
-absent or empty; subsequent versions reference the original event UUID. Every
-save receives a new immutable event UUID and server timestamp. Only the pattern
-and replacement are visible inputs, alongside a live matching-transaction count.
-Bank and rule identity are hidden. Legacy priority, owner, and match-type fields
-remain in storage for journal compatibility; new forms send fixed values.
+A data type may set `writeCheck` to the ID of a declared SQLite storage view
+in its own resource. The view returns a text column named `message`, with one
+row for each violation. The Form API runs the check after all records in the
+submission have been inserted and before committing. A violation returns
+`constraint_violation` and rolls back the submission. A failed check query
+also rolls back the submission. Each check runs once per batch, even when
+several submitted types refer to the same view. All new records in a batch
+share one server timestamp.
 
-`merchant_rules_current` selects the latest version by timestamp and rowid;
-`merchant_rule_history` exposes all saved versions. Restoring a rule appends
-another full version with the same root identity. Rules apply across owners
-within the bank specified by hidden `provider_id`.
+## Banking transaction tags
 
-`transactions_current` applies active rules above `transactions_stable`, keeping
-the bank-derived name as `merchant_original`. The latest saved matching rule wins
-by timestamp and journal row order. Patterns use SQL LIKE: `%` matches any text,
-`_` matches one character, and backslash escapes a literal wildcard.
-Unmatched transactions expose suggested pattern and replacement drafts, which
-are persisted only when the user saves the form. Legacy literal rules are
-converted to equivalent escaped LIKE patterns by the projection.
-User rules never modify raw imports or the stable transaction identity.
+The banking resource journals tags, pattern rules, and links between tags.
+A tag's `tag_kind` is a journaled attribute with value `merchant` or `group`.
+Rules and links append complete versions under stable IDs. A link points from
+a child tag to a parent group. The banking write check rejects missing
+references, duplicate links, and cycles in the final state of a submission.
 
-The transaction cell contains the declared editor and preview; `/merchant-rules`
-provides creation, editing, history, and restoration. Common bank
-cleanup removes only a leading `*dddd,` mask and the final comma segment, keeping
-location, branch numbers, and other text available for explicit user rules.
+Rules match the original bank descriptor with SQLite LIKE and keep their bank
+scope. Multiple matching rules for the same merchant resolve to one merchant.
+Matching different merchants produces a visible conflict with no assigned
+merchant. Direct group rules still apply. Parent groups are inherited and a
+transaction is included at most once in each group. These computations leave
+the stable transaction contract and the original descriptor intact.
+
+The transaction table edits patterns and tag targets in place. Creating a
+tag and its first rule submits one atomic batch. The Tag groups screen manages
+membership separately.
+
+For a historical data slice, use a common UTC cutoff for
+`tag_state_history`. Select intervals where `valid_from <= cutoff` and
+`valid_to` is either null or greater than the cutoff. Use the selected tag
+attributes, rules, and links after applying their deletion states, and evaluate
+the rules against the retained stable transaction inputs. At equal timestamps,
+the last appended event wins for the same attribute or record.
 
 ## UUIDInput
 

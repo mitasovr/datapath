@@ -1,0 +1,6 @@
+query BankingTagList {
+  banking__sources__tags_current(order_by: [{name: asc}, {tag_id: asc}]) {
+    name
+    tag_kind
+  }
+}

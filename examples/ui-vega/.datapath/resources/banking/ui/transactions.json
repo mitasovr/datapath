@@ -1,5 +1,5 @@
 {
-  "root": "query",
+  "root": "tags-query",
   "elements": {
     "query": {
       "type": "Query",
@@ -71,6 +71,7 @@
         "header-currency",
         "header-description",
         "header-merchant",
+        "header-tags",
         "header-provider_id",
         "header-subject_id",
         "header-source_unique_key",
@@ -109,6 +110,7 @@
         "cell-currency",
         "cell-description",
         "cell-merchant",
+        "cell-tags",
         "cell-provider_id",
         "cell-subject_id",
         "cell-source_unique_key",
@@ -1512,16 +1514,28 @@
     "header-source_files": {
       "type": "TableHeader",
       "props": {},
-      "children": ["source_files-label"]
+      "children": [
+        "source_files-label"
+      ]
     },
     "source_files-label": {
       "type": "Text",
-      "props": {"value": "Source files"},
+      "props": {
+        "value": "Source files"
+      },
       "children": []
     },
     "cell-source_files": {
       "type": "TableCell",
-      "props": {"value": {"$context": ["row", "source_files"]}, "format": "text"},
+      "props": {
+        "value": {
+          "$context": [
+            "row",
+            "source_files"
+          ]
+        },
+        "format": "text"
+      },
       "children": []
     },
     "cell-transaction_type": {
@@ -1547,17 +1561,33 @@
                 {
                   "$context": [
                     "row",
-                    "merchant"
+                    "merchant_rule_status"
                   ]
                 },
-                null
+                "conflict"
               ]
             },
-            "—",
+            "Merchant conflict",
             {
-              "$context": [
-                "row",
-                "merchant"
+              "$if": [
+                {
+                  "$eq": [
+                    {
+                      "$context": [
+                        "row",
+                        "merchant"
+                      ]
+                    },
+                    null
+                  ]
+                },
+                "—",
+                {
+                  "$context": [
+                    "row",
+                    "merchant"
+                  ]
+                }
               ]
             }
           ]
@@ -1568,211 +1598,136 @@
     "merchant-editor": {
       "type": "Details",
       "props": {
-        "label": "Правило merchant"
+        "label": "Tag rules"
       },
       "children": [
-        "merchant-form"
+        "matching-rules",
+        "new-existing-details",
+        "new-tag-details"
       ]
     },
-    "merchant-form": {
-      "type": "Form",
+    "tags-query": {
+      "type": "Query",
       "props": {
-        "ariaLabel": "Merchant normalization rule",
-        "endpoint": "/api/forms",
-        "initialValues": {
-          "rule_id": {
-            "$if": [
-              {
-                "$eq": [
-                  {
-                    "$context": [
-                      "row",
-                      "merchant_rule_id"
-                    ]
-                  },
-                  null
-                ]
-              },
-              "",
-              {
-                "$context": [
-                  "row",
-                  "merchant_rule_id"
-                ]
-              }
-            ]
-          },
-          "match_type": "like",
-          "pattern": {
-            "$context": [
-              "row",
-              "merchant_rule_pattern"
-            ]
-          },
-          "merchant": {
-            "$context": [
-              "row",
-              "merchant_rule_replacement"
-            ]
-          },
-          "provider_id": {
-            "$context": [
-              "row",
-              "merchant_rule_provider_id"
-            ]
-          },
-          "subject_id": "",
-          "priority": "0",
-          "enabled": "1"
+        "queryId": "tag_choices",
+        "endpoint": "/graphql",
+        "resultSelector": [
+          "data",
+          "banking__sources__tags_current"
+        ],
+        "as": "tagChoices"
+      },
+      "children": [
+        "query"
+      ]
+    },
+    "matching-rules": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "row",
+            "rule_matches"
+          ]
         },
-        "onSuccess": {
-          "type": "refreshQueries",
-          "queryIds": [
-            "transactions",
-            "merchant_rules",
-            "merchant_rule_history"
+        "as": "matchedRule",
+        "itemKey": [
+          "revision"
+        ]
+      },
+      "children": [
+        "matching-rule"
+      ]
+    },
+    "matching-rule": {
+      "type": "Card",
+      "props": {
+        "title": "Matched rule"
+      },
+      "children": [
+        "matched-name",
+        "matched-pattern",
+        "edit-existing",
+        "remove-rule"
+      ]
+    },
+    "matched-name": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "matchedRule",
+            "name"
           ]
         }
       },
-      "children": [
-        "merchant-form-type",
-        "merchant-form-rule_id",
-        "merchant-form-match_type",
-        "merchant-form-pattern",
-        "merchant-form-merchant",
-        "merchant-form-provider_id",
-        "merchant-form-subject_id",
-        "merchant-form-priority",
-        "merchant-form-enabled",
-        "merchant-form-preview",
-        "merchant-form-submit"
-      ]
+      "children": []
     },
-    "merchant-form-type": {
+    "matched-pattern": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "matchedRule",
+            "pattern"
+          ]
+        }
+      },
+      "children": []
+    },
+    "new-existing-type": {
       "type": "HiddenInput",
       "props": {
         "name": "type",
-        "value": "bank_merchant_rule_event"
+        "value": "bank_tag_rule_event"
       },
       "children": []
     },
-    "merchant-form-rule_id": {
-      "type": "HiddenInput",
-      "props": {
-        "name": "rule_id",
-        "value": {
-          "$context": [
-            "form",
-            "values",
-            "rule_id"
-          ]
-        }
-      },
-      "children": []
-    },
-    "merchant-form-match_type": {
-      "type": "HiddenInput",
-      "props": {
-        "name": "match_type",
-        "value": {
-          "$context": [
-            "form",
-            "values",
-            "match_type"
-          ]
-        }
-      },
-      "children": []
-    },
-    "merchant-form-pattern": {
-      "type": "TextInput",
-      "props": {
-        "name": "pattern",
-        "label": "Текущее правило",
-        "defaultValue": {
-          "$context": [
-            "form",
-            "values",
-            "pattern"
-          ]
-        },
-        "required": true
-      },
-      "children": []
-    },
-    "merchant-form-merchant": {
-      "type": "TextInput",
-      "props": {
-        "name": "merchant",
-        "label": "Заменять на",
-        "defaultValue": {
-          "$context": [
-            "form",
-            "values",
-            "merchant"
-          ]
-        },
-        "required": true
-      },
-      "children": []
-    },
-    "merchant-form-provider_id": {
+    "new-existing-provider": {
       "type": "HiddenInput",
       "props": {
         "name": "provider_id",
         "value": {
           "$context": [
-            "form",
-            "values",
+            "row",
             "provider_id"
           ]
         }
       },
       "children": []
     },
-    "merchant-form-subject_id": {
+    "new-existing-deleted": {
       "type": "HiddenInput",
       "props": {
-        "name": "subject_id",
-        "value": {
-          "$context": [
-            "form",
-            "values",
-            "subject_id"
-          ]
-        }
+        "name": "deleted",
+        "value": "0"
       },
       "children": []
     },
-    "merchant-form-priority": {
-      "type": "HiddenInput",
+    "new-existing-id": {
+      "type": "UUIDInput",
       "props": {
-        "name": "priority",
-        "value": {
-          "$context": [
-            "form",
-            "values",
-            "priority"
-          ]
-        }
+        "name": "rule_id",
+        "seed": "tag-rule"
       },
       "children": []
     },
-    "merchant-form-enabled": {
-      "type": "HiddenInput",
+    "new-existing-pattern": {
+      "type": "TextInput",
       "props": {
-        "name": "enabled",
-        "value": {
+        "name": "pattern",
+        "label": "Pattern",
+        "defaultValue": {
           "$context": [
-            "form",
-            "values",
-            "enabled"
+            "row",
+            "merchant_rule_pattern"
           ]
-        }
+        },
+        "required": true
       },
       "children": []
     },
-    "merchant-form-preview": {
+    "new-existing-preview": {
       "type": "MatchPreview",
       "props": {
         "items": {
@@ -1781,6 +1736,7 @@
           ]
         },
         "field": "merchant_original",
+        "matchType": "like",
         "pattern": {
           "$context": [
             "form",
@@ -1788,24 +1744,593 @@
             "pattern"
           ]
         },
-        "matchType": "like",
         "scope": {
           "provider_id": {
             "$context": [
-              "form",
-              "values",
+              "row",
               "provider_id"
             ]
           }
-        },
-        "label": "Подходит транзакций"
+        }
       },
       "children": []
     },
-    "merchant-form-submit": {
+    "new-existing-tag": {
+      "type": "SelectInput",
+      "props": {
+        "name": "tag_id",
+        "label": "Tag",
+        "optionsFrom": {
+          "$context": [
+            "tagChoices"
+          ]
+        }
+      },
+      "children": []
+    },
+    "new-existing-save": {
       "type": "SubmitButton",
       "props": {
-        "label": "Сохранить правило"
+        "label": "Save rule"
+      },
+      "children": []
+    },
+    "new-existing": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Assign existing tag",
+        "endpoint": "/api/forms",
+        "onSuccess": {
+          "type": "refreshQueries",
+          "queryIds": [
+            "transactions",
+            "tag_choices",
+            "tag_links"
+          ]
+        },
+        "initialValues": {
+          "pattern": {
+            "$context": [
+              "row",
+              "merchant_rule_pattern"
+            ]
+          }
+        }
+      },
+      "children": [
+        "new-existing-type",
+        "new-existing-provider",
+        "new-existing-deleted",
+        "new-existing-id",
+        "new-existing-pattern",
+        "new-existing-tag",
+        "new-existing-preview",
+        "new-existing-save"
+      ]
+    },
+    "edit-existing-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_tag_rule_event"
+      },
+      "children": []
+    },
+    "edit-existing-provider": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "provider_id",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "provider_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "edit-existing-deleted": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "deleted",
+        "value": "0"
+      },
+      "children": []
+    },
+    "edit-existing-id": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "rule_id",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "rule_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "edit-existing-pattern": {
+      "type": "TextInput",
+      "props": {
+        "name": "pattern",
+        "label": "Pattern",
+        "defaultValue": {
+          "$context": [
+            "matchedRule",
+            "pattern"
+          ]
+        },
+        "required": true
+      },
+      "children": []
+    },
+    "edit-existing-preview": {
+      "type": "MatchPreview",
+      "props": {
+        "items": {
+          "$context": [
+            "transactions"
+          ]
+        },
+        "field": "merchant_original",
+        "matchType": "like",
+        "pattern": {
+          "$context": [
+            "form",
+            "values",
+            "pattern"
+          ]
+        },
+        "scope": {
+          "provider_id": {
+            "$context": [
+              "matchedRule",
+              "provider_id"
+            ]
+          }
+        }
+      },
+      "children": []
+    },
+    "edit-existing-tag": {
+      "type": "SelectInput",
+      "props": {
+        "name": "tag_id",
+        "label": "Tag",
+        "optionsFrom": {
+          "$context": [
+            "tagChoices"
+          ]
+        },
+        "defaultValue": {
+          "$context": [
+            "matchedRule",
+            "tag_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "edit-existing-save": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Save rule"
+      },
+      "children": []
+    },
+    "edit-existing": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Edit matched rule",
+        "endpoint": "/api/forms",
+        "onSuccess": {
+          "type": "refreshQueries",
+          "queryIds": [
+            "transactions",
+            "tag_choices",
+            "tag_links"
+          ]
+        },
+        "initialValues": {
+          "pattern": {
+            "$context": [
+              "matchedRule",
+              "pattern"
+            ]
+          }
+        }
+      },
+      "children": [
+        "edit-existing-type",
+        "edit-existing-provider",
+        "edit-existing-deleted",
+        "edit-existing-id",
+        "edit-existing-pattern",
+        "edit-existing-tag",
+        "edit-existing-preview",
+        "edit-existing-save"
+      ]
+    },
+    "new-existing-details": {
+      "type": "Details",
+      "props": {
+        "label": "Choose existing tag"
+      },
+      "children": [
+        "new-existing"
+      ]
+    },
+    "remove-rule-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_tag_rule_event"
+      },
+      "children": []
+    },
+    "remove-rule-provider": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "provider_id",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "provider_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "remove-rule-deleted": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "deleted",
+        "value": "1"
+      },
+      "children": []
+    },
+    "remove-rule-id": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "rule_id",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "rule_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "remove-rule-pattern": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "pattern",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "pattern"
+          ]
+        }
+      },
+      "children": []
+    },
+    "remove-rule-tag": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "tag_id",
+        "value": {
+          "$context": [
+            "matchedRule",
+            "tag_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "remove-rule-save": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Disable rule"
+      },
+      "children": []
+    },
+    "remove-rule": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Disable matched rule",
+        "endpoint": "/api/forms",
+        "onSuccess": {
+          "type": "refreshQueries",
+          "queryIds": [
+            "transactions",
+            "tag_choices",
+            "tag_links"
+          ]
+        }
+      },
+      "children": [
+        "remove-rule-type",
+        "remove-rule-provider",
+        "remove-rule-deleted",
+        "remove-rule-id",
+        "remove-rule-pattern",
+        "remove-rule-tag",
+        "remove-rule-save"
+      ]
+    },
+    "new-tag-details": {
+      "type": "Details",
+      "props": {
+        "label": "Create new tag"
+      },
+      "children": [
+        "new-tag"
+      ]
+    },
+    "new-tag-rule-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_tag_rule_event"
+      },
+      "children": []
+    },
+    "new-tag-rule-provider": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "provider_id",
+        "value": {
+          "$context": [
+            "row",
+            "provider_id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "new-tag-rule-deleted": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "deleted",
+        "value": "0"
+      },
+      "children": []
+    },
+    "new-tag-rule-id": {
+      "type": "UUIDInput",
+      "props": {
+        "name": "rule_id",
+        "seed": "tag-rule"
+      },
+      "children": []
+    },
+    "new-tag-rule-pattern": {
+      "type": "TextInput",
+      "props": {
+        "name": "pattern",
+        "label": "Pattern",
+        "defaultValue": {
+          "$context": [
+            "row",
+            "merchant_rule_pattern"
+          ]
+        },
+        "required": true
+      },
+      "children": []
+    },
+    "new-tag-rule-preview": {
+      "type": "MatchPreview",
+      "props": {
+        "items": {
+          "$context": [
+            "transactions"
+          ]
+        },
+        "field": "merchant_original",
+        "matchType": "like",
+        "pattern": {
+          "$context": [
+            "form",
+            "values",
+            "pattern"
+          ]
+        },
+        "scope": {
+          "provider_id": {
+            "$context": [
+              "row",
+              "provider_id"
+            ]
+          }
+        }
+      },
+      "children": []
+    },
+    "new-tag-rule-tag": {
+      "type": "UUIDInput",
+      "props": {
+        "name": "tag_id",
+        "seed": "new-tag"
+      },
+      "children": []
+    },
+    "new-tag-rule": {
+      "type": "FieldGroup",
+      "props": {},
+      "children": [
+        "new-tag-rule-type",
+        "new-tag-rule-provider",
+        "new-tag-rule-deleted",
+        "new-tag-rule-id",
+        "new-tag-rule-tag",
+        "new-tag-rule-pattern",
+        "new-tag-rule-preview"
+      ]
+    },
+    "new-tag-name-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_tag_event"
+      },
+      "children": []
+    },
+    "new-tag-name-field": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "field",
+        "value": "name"
+      },
+      "children": []
+    },
+    "new-tag-name-id": {
+      "type": "UUIDInput",
+      "props": {
+        "name": "tag_id",
+        "seed": "new-tag"
+      },
+      "children": []
+    },
+    "new-tag-name": {
+      "type": "FieldGroup",
+      "props": {},
+      "children": [
+        "new-tag-name-type",
+        "new-tag-name-field",
+        "new-tag-name-id",
+        "new-tag-name-value"
+      ]
+    },
+    "new-tag-kind-type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "bank_tag_event"
+      },
+      "children": []
+    },
+    "new-tag-kind-field": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "field",
+        "value": "tag_kind"
+      },
+      "children": []
+    },
+    "new-tag-kind-id": {
+      "type": "UUIDInput",
+      "props": {
+        "name": "tag_id",
+        "seed": "new-tag"
+      },
+      "children": []
+    },
+    "new-tag-kind": {
+      "type": "FieldGroup",
+      "props": {},
+      "children": [
+        "new-tag-kind-type",
+        "new-tag-kind-field",
+        "new-tag-kind-id",
+        "new-tag-kind-value"
+      ]
+    },
+    "new-tag-name-value": {
+      "type": "TextInput",
+      "props": {
+        "name": "value",
+        "label": "Tag name",
+        "defaultValue": {
+          "$context": [
+            "row",
+            "merchant_rule_replacement"
+          ]
+        },
+        "required": true
+      },
+      "children": []
+    },
+    "new-tag-kind-value": {
+      "type": "SelectInput",
+      "props": {
+        "name": "value",
+        "label": "Tag kind",
+        "options": [
+          {
+            "value": "merchant",
+            "label": "Merchant"
+          },
+          {
+            "value": "group",
+            "label": "Group"
+          }
+        ]
+      },
+      "children": []
+    },
+    "new-tag-save": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Create tag and save rule"
+      },
+      "children": []
+    },
+    "new-tag": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Create tag and assign rule",
+        "endpoint": "/api/forms",
+        "onSuccess": {
+          "type": "refreshQueries",
+          "queryIds": [
+            "transactions",
+            "tag_choices",
+            "tag_links"
+          ]
+        },
+        "initialValues": {
+          "pattern": {
+            "$context": [
+              "row",
+              "merchant_rule_pattern"
+            ]
+          }
+        }
+      },
+      "children": [
+        "new-tag-name",
+        "new-tag-kind",
+        "new-tag-rule",
+        "new-tag-save"
+      ]
+    },
+    "header-tags": {
+      "type": "TableHeader",
+      "props": {},
+      "children": [
+        "tags-label"
+      ]
+    },
+    "tags-label": {
+      "type": "Text",
+      "props": {
+        "value": "Tags"
+      },
+      "children": []
+    },
+    "cell-tags": {
+      "type": "TableCell",
+      "props": {
+        "value": {
+          "$context": [
+            "row",
+            "tag_labels"
+          ]
+        },
+        "format": "text"
       },
       "children": []
     }

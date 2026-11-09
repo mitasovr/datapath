@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "rule_id",
+    "pattern",
+    "tag_id",
+    "provider_id",
+    "deleted"
+  ],
+  "properties": {
+    "type": {
+      "const": "bank_tag_rule_event"
+    },
+    "rule_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "pattern": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "tag_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "provider_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "deleted": {
+      "enum": [
+        "0",
+        "1"
+      ]
+    },
+    "match_field": {
+      "type": "string",
+      "enum": [
+        "merchant",
+        "transaction_type",
+        "uncategorized"
+      ]
+    }
+  }
+}

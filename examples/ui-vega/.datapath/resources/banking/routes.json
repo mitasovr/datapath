@@ -4,6 +4,8 @@
     "id": "home",
     "interface": "layout",
     "children": [
+      {"id": "tags", "path": "tags", "interface": "tag_list"},
+      {"id": "tagLinks", "path": "tag-links", "interface": "tag_links"},
       {"id": "uploads", "path": "uploads", "interface": "uploads"},
       {
         "id": "merchantRules",

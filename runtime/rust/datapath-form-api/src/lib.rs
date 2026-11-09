@@ -1605,6 +1605,7 @@ fn core_error(error: FormError) -> HttpError {
         "invalid_entity" | "unknown_type" | "incompatible_storage" => {
             StatusCode::UNPROCESSABLE_ENTITY
         }
+        "constraint_violation" => StatusCode::UNPROCESSABLE_ENTITY,
         "invalid_resource" | "storage_unavailable" => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
