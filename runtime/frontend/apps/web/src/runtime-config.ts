@@ -6,11 +6,11 @@ export interface RuntimeConfiguration {
   resources: Record<string, CompiledResource>;
 }
 
-/** Poll one tiny commit pointer; fetch a complete immutable generation on change. */
+/** Load a complete configuration generation, optionally checking for changes. */
 export function watchRuntimeConfiguration(
   onConfiguration: (configuration: RuntimeConfiguration) => void,
   onError: (error: Error, hasConfiguration: boolean) => void,
-  intervalMs = 1000,
+  intervalMs?: number,
 ) {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -61,7 +61,9 @@ export function watchRuntimeConfiguration(
     } catch (reason) {
       if (!controller.signal.aborted) onError(reason instanceof Error ? reason : new Error(String(reason)), Boolean(current));
     } finally {
-      if (!controller.signal.aborted) timer = setTimeout(() => void poll(), intervalMs);
+      if (!controller.signal.aborted && intervalMs !== undefined) {
+        timer = setTimeout(() => void poll(), intervalMs);
+      }
     }
   }
   void poll();
