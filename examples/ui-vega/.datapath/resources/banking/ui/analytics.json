@@ -11,6 +11,8 @@
         "period-help",
         "dashboard",
         "spending-ridges",
+        "cash-flow",
+        "cash-flow-note",
         "method"
       ]
     },
@@ -93,6 +95,27 @@
           "parameter": "bankingPeriod",
           "field": "day"
         }
+      },
+      "children": []
+    },
+    "cash-flow": {
+      "type": "Vega",
+      "props": {
+        "spec": {"$file": "../visualizations/cash-flow.vega.json"},
+        "data": {
+          "source": "graphql",
+          "queryId": "sankey_evidence",
+          "endpoint": "/graphql",
+          "resultPath": ["data", "banking__sources__sankey_evidence"]
+        },
+        "calendarFilter": {"parameter": "bankingPeriod", "field": "day"}
+      },
+      "children": []
+    },
+    "cash-flow-note": {
+      "type": "Text",
+      "props": {
+        "value": "Слева показаны переводы с EUR Salary. Охристый пунктир отмечает вероятные переводы Романа Божене: операции совпали по времени и сумме, счета предполагаются. Суммы у имён — все карточные покупки за период, включая покупки из средств, поступивших ранее или другим путём. При нескольких группах сумма покупки делится поровну."
       },
       "children": []
     },

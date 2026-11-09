@@ -563,6 +563,53 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "sankey_evidence": {
+                "fields": {
+                  "kind": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "subject_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "day": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "currency": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "source": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "target": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "amount": {
+                    "type": {
+                      "type": "named",
+                      "name": "float64"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -618,6 +665,12 @@
                 "name": "analytics_breakdown",
                 "arguments": {},
                 "type": "analytics_breakdown",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "sankey_evidence",
+                "arguments": {},
+                "type": "sankey_evidence",
                 "uniqueness_constraints": {}
               }
             ],
@@ -2233,6 +2286,146 @@
       "version": "v1",
       "definition": {
         "modelName": "analytics_breakdown",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "sankey_evidence",
+        "fields": [
+          {
+            "name": "kind",
+            "type": "String!"
+          },
+          {
+            "name": "subject_id",
+            "type": "String!"
+          },
+          {
+            "name": "day",
+            "type": "String!"
+          },
+          {
+            "name": "currency",
+            "type": "String!"
+          },
+          {
+            "name": "source",
+            "type": "String!"
+          },
+          {
+            "name": "target",
+            "type": "String!"
+          },
+          {
+            "name": "amount",
+            "type": "Float!"
+          }
+        ],
+        "graphql": {
+          "typeName": "BankSankeyEvidence"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "banking_db",
+            "dataConnectorObjectType": "sankey_evidence",
+            "fieldMapping": {
+              "kind": {
+                "column": {
+                  "name": "kind"
+                }
+              },
+              "subject_id": {
+                "column": {
+                  "name": "subject_id"
+                }
+              },
+              "day": {
+                "column": {
+                  "name": "day"
+                }
+              },
+              "currency": {
+                "column": {
+                  "name": "currency"
+                }
+              },
+              "source": {
+                "column": {
+                  "name": "source"
+                }
+              },
+              "target": {
+                "column": {
+                  "name": "target"
+                }
+              },
+              "amount": {
+                "column": {
+                  "name": "amount"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "sankey_evidence",
+        "objectType": "sankey_evidence",
+        "source": {
+          "dataConnectorName": "banking_db",
+          "collection": "sankey_evidence"
+        },
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "sankey_evidence"
+          }
+        },
+        "orderableFields": []
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "sankey_evidence",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "kind",
+                "subject_id",
+                "day",
+                "currency",
+                "source",
+                "target",
+                "amount"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "sankey_evidence",
         "permissions": [
           {
             "role": "reader",
