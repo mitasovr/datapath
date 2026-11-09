@@ -42,6 +42,7 @@
     "file": "routes.json"
   },
   "queries": [
+    {"id": "sankey_evidence", "file": "graphql/sankey-evidence.graphql"},
     {"id": "analytics_breakdown", "file": "graphql/analytics-breakdown.graphql"},
     {"id": "tag_rule_list", "file": "graphql/tag-rule-list.graphql"},
     {"id": "tag_choices", "file": "graphql/tag-choices.graphql"},
@@ -76,6 +77,7 @@
     "path": "banking.sqlite",
     "views": [
       {"id": "analytics_breakdown", "file": "storage/analytics-breakdown.sql"},
+      {"id": "sankey_evidence", "file": "storage/sankey-evidence.sql"},
       {"id": "tag_write_violations", "file": "storage/tag-write-violations.sql"},
       {"id": "transactions_analytics_context", "file": "storage/transactions-analytics-context.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text", "analytics_categories": "text"}},
       {"id": "transactions_tagged", "file": "storage/transactions-tagged.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text"}},

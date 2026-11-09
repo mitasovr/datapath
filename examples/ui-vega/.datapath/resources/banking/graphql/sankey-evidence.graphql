@@ -1,0 +1,11 @@
+query BankSankeyEvidence {
+  banking__sources__sankey_evidence {
+    kind
+    subject_id
+    day
+    currency
+    source
+    target
+    amount
+  }
+}

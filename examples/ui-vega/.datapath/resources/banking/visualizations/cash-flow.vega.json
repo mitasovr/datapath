@@ -1,0 +1,528 @@
+{
+  "$schema": "https://vega.github.io/schema/vega/v6.json",
+  "description": "От EUR Salary через счета, сумму карточных покупок каждого владельца и карты к категориям.",
+  "width": 900,
+  "padding": {
+    "top": 10,
+    "left": 8,
+    "right": 8,
+    "bottom": 5
+  },
+  "autosize": "pad",
+  "title": {
+    "text": "Движение денег · Sankey",
+    "subtitle": "EUR · переводы со входящего счёта и карточные покупки за выбранный период",
+    "anchor": "start",
+    "fontSize": 17
+  },
+  "signals": [
+    {
+      "name": "accountByOwner",
+      "value": {
+        "roman": "account:EUR Account",
+        "bozhena": "account:Божена · EUR Account"
+      }
+    },
+    {
+      "name": "thickness",
+      "update": "250 / max(1, length(data('totals')) ? data('totals')[0].amount : 0)"
+    },
+    {
+      "name": "height",
+      "update": "length(data('nodes')) ? data('extent')[0].bottom + 16 : 44"
+    }
+  ],
+  "data": [
+    {
+      "name": "source"
+    },
+    {
+      "name": "measured",
+      "source": "source",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.currency === 'EUR' && datum.amount > 0 && (datum.kind === 'card_spend' || (datum.kind === 'account_transfer' && datum.subject_id === 'roman' && datum.source === 'EUR Salary' && datum.target !== 'EUR Salary') || (datum.kind === 'profile_transfer_candidate' && datum.source === 'roman' && datum.target === 'bozhena'))"
+        },
+        {
+          "type": "formula",
+          "as": "fromId",
+          "expr": "datum.kind === 'card_spend' ? 'card:' + datum.subject_id + ':' + datum.source : 'account:EUR Salary'"
+        },
+        {
+          "type": "formula",
+          "as": "toId",
+          "expr": "datum.kind === 'card_spend' ? 'category:' + datum.target : datum.kind === 'profile_transfer_candidate' ? accountByOwner.bozhena : 'account:' + datum.target"
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "kind",
+            "fromId",
+            "toId"
+          ],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cardFunding",
+      "source": "measured",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.kind === 'card_spend'"
+        },
+        {
+          "type": "formula",
+          "as": "toId",
+          "expr": "datum.fromId"
+        },
+        {
+          "type": "formula",
+          "as": "owner",
+          "expr": "split(datum.toId, ':')[1]"
+        },
+        {
+          "type": "filter",
+          "expr": "accountByOwner[datum.owner] != null"
+        },
+        {
+          "type": "formula",
+          "as": "fromId",
+          "expr": "'owner:' + datum.owner"
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "fromId",
+            "toId"
+          ],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        },
+        {
+          "type": "formula",
+          "as": "kind",
+          "expr": "'card_funding'"
+        }
+      ]
+    },
+    {
+      "name": "ownerFunding",
+      "source": "cardFunding",
+      "transform": [
+        {
+          "type": "formula",
+          "as": "toId",
+          "expr": "datum.fromId"
+        },
+        {
+          "type": "formula",
+          "as": "fromId",
+          "expr": "accountByOwner[split(datum.toId, ':')[1]]"
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "fromId",
+            "toId"
+          ],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        },
+        {
+          "type": "formula",
+          "as": "kind",
+          "expr": "'owner_funding'"
+        }
+      ]
+    },
+    {
+      "name": "edges",
+      "source": [
+        "measured",
+        "cardFunding",
+        "ownerFunding"
+      ],
+      "transform": [
+        {
+          "type": "stack",
+          "groupby": [
+            "fromId"
+          ],
+          "field": "amount",
+          "sort": {
+            "field": [
+              "toId",
+              "kind"
+            ]
+          },
+          "as": [
+            "fromStart",
+            "fromEnd"
+          ]
+        },
+        {
+          "type": "stack",
+          "groupby": [
+            "toId"
+          ],
+          "field": "amount",
+          "sort": {
+            "field": [
+              "fromId",
+              "kind"
+            ]
+          },
+          "as": [
+            "toStart",
+            "toEnd"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "totals",
+      "source": "measured",
+      "transform": [
+        {
+          "type": "aggregate",
+          "groupby": [],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nodes",
+      "source": "edges",
+      "transform": [
+        {
+          "type": "fold",
+          "fields": [
+            "fromId",
+            "toId"
+          ],
+          "as": [
+            "side",
+            "id"
+          ]
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "id",
+            "side"
+          ],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "id"
+          ],
+          "fields": [
+            "amount"
+          ],
+          "ops": [
+            "max"
+          ],
+          "as": [
+            "amount"
+          ]
+        },
+        {
+          "type": "formula",
+          "as": "type",
+          "expr": "split(datum.id, ':')[0]"
+        },
+        {
+          "type": "formula",
+          "as": "name",
+          "expr": "substring(datum.id, indexof(datum.id, ':') + 1)"
+        },
+        {
+          "type": "formula",
+          "as": "owner",
+          "expr": "split(datum.name, ':')[0]"
+        },
+        {
+          "type": "formula",
+          "as": "person",
+          "expr": "datum.owner === 'roman' ? 'Роман' : datum.owner === 'bozhena' ? 'Божена' : datum.owner"
+        },
+        {
+          "type": "formula",
+          "as": "label",
+          "expr": "datum.type === 'card' ? datum.person + (split(datum.name, ':')[1] ? ' · •' + split(datum.name, ':')[1] : ' · карта не указана') : datum.type === 'owner' ? datum.person + ' · ' + format(datum.amount, ',.2f') + ' €' : datum.name"
+        },
+        {
+          "type": "formula",
+          "as": "column",
+          "expr": "datum.id === 'account:EUR Salary' ? 0 : datum.type === 'account' ? 1 : datum.type === 'owner' ? 2 : datum.type === 'card' ? 3 : 4"
+        },
+        {
+          "type": "formula",
+          "as": "x",
+          "expr": "datum.column === 0 ? 3 : datum.column === 1 ? 165 : datum.column === 2 ? 355 : datum.column === 3 ? 535 : 715"
+        },
+        {
+          "type": "formula",
+          "as": "h",
+          "expr": "max(7, datum.amount * thickness)"
+        },
+        {
+          "type": "formula",
+          "as": "space",
+          "expr": "datum.h + 30"
+        },
+        {
+          "type": "stack",
+          "groupby": [
+            "column"
+          ],
+          "field": "space",
+          "sort": {
+            "field": [
+              "type",
+              "label"
+            ]
+          },
+          "as": [
+            "top",
+            "bottom"
+          ]
+        },
+        {
+          "type": "formula",
+          "as": "y",
+          "expr": "datum.top + 30"
+        }
+      ]
+    },
+    {
+      "name": "extent",
+      "source": "nodes",
+      "transform": [
+        {
+          "type": "aggregate",
+          "groupby": [],
+          "fields": [
+            "bottom"
+          ],
+          "ops": [
+            "max"
+          ],
+          "as": [
+            "bottom"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "links",
+      "source": "edges",
+      "transform": [
+        {
+          "type": "lookup",
+          "from": "nodes",
+          "key": "id",
+          "fields": [
+            "fromId",
+            "toId"
+          ],
+          "as": [
+            "left",
+            "right"
+          ]
+        },
+        {
+          "type": "formula",
+          "as": "x",
+          "expr": "datum.left.x + 8"
+        },
+        {
+          "type": "formula",
+          "as": "x2",
+          "expr": "datum.right.x"
+        },
+        {
+          "type": "formula",
+          "as": "y",
+          "expr": "datum.left.y + ((datum.fromStart + datum.amount / 2) * thickness)"
+        },
+        {
+          "type": "formula",
+          "as": "y2",
+          "expr": "datum.right.y + ((datum.toStart + datum.amount / 2) * thickness)"
+        },
+        {
+          "type": "formula",
+          "as": "mid",
+          "expr": "(datum.x + datum.x2) / 2"
+        },
+        {
+          "type": "formula",
+          "as": "path",
+          "expr": "'M'+datum.x+','+datum.y+'C'+datum.mid+','+datum.y+' '+datum.mid+','+datum.y2+' '+datum.x2+','+datum.y2"
+        },
+        {
+          "type": "formula",
+          "as": "color",
+          "expr": "datum.kind === 'profile_transfer_candidate' ? '#b46b11' : datum.kind === 'account_transfer' ? '#3b67a6' : '#087e82'"
+        },
+        {
+          "type": "formula",
+          "as": "status",
+          "expr": "datum.kind === 'profile_transfer_candidate' ? 'Вероятный перевод по времени и сумме; счета предполагаются' : datum.kind === 'owner_funding' ? 'Карточные покупки со счёта по настройке' : datum.kind === 'card_funding' ? 'Сумма покупок по карте' : 'По данным выписки'"
+        }
+      ]
+    }
+  ],
+  "marks": [
+    {
+      "type": "path",
+      "from": {
+        "data": "links"
+      },
+      "encode": {
+        "update": {
+          "path": {
+            "field": "path"
+          },
+          "stroke": {
+            "field": "color"
+          },
+          "strokeOpacity": {
+            "value": 0.55
+          },
+          "strokeWidth": {
+            "signal": "datum.amount * thickness"
+          },
+          "strokeDash": {
+            "signal": "datum.kind === 'profile_transfer_candidate' ? [7, 4] : []"
+          },
+          "tooltip": {
+            "signal": "{'Откуда': datum.left.label, 'Куда': datum.right.label, 'Связь': datum.status, 'Сумма': format(datum.amount, ',.2f') + ' EUR'}"
+          }
+        }
+      }
+    },
+    {
+      "type": "rect",
+      "from": {
+        "data": "nodes"
+      },
+      "encode": {
+        "update": {
+          "x": {
+            "field": "x"
+          },
+          "y": {
+            "field": "y"
+          },
+          "width": {
+            "value": 8
+          },
+          "height": {
+            "field": "h"
+          },
+          "fill": {
+            "signal": "datum.type === 'profile' ? '#b46b11' : datum.type === 'card' || datum.type === 'category' ? '#087e82' : '#3b67a6'"
+          }
+        }
+      }
+    },
+    {
+      "type": "text",
+      "from": {
+        "data": "nodes"
+      },
+      "encode": {
+        "update": {
+          "x": {
+            "field": "x"
+          },
+          "y": {
+            "signal": "datum.y - 6"
+          },
+          "text": {
+            "field": "label"
+          },
+          "fontSize": {
+            "value": 11
+          },
+          "fontWeight": {
+            "value": "bold"
+          },
+          "limit": {
+            "signal": "datum.column === 0 ? 98 : datum.column === 1 ? 140 : 160"
+          },
+          "fill": {
+            "value": "#52627a"
+          },
+          "tooltip": {
+            "signal": "{'Узел': datum.label}"
+          }
+        }
+      }
+    },
+    {
+      "type": "text",
+      "encode": {
+        "update": {
+          "x": {
+            "value": 4
+          },
+          "y": {
+            "value": 22
+          },
+          "text": {
+            "signal": "length(data('nodes')) ? '' : 'За выбранный период нет операций для Sankey'"
+          },
+          "fill": {
+            "value": "#52627a"
+          }
+        }
+      }
+    }
+  ]
+}
