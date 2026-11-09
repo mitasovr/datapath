@@ -12,7 +12,7 @@ test("composes headers and cells, drives query and aria-sort from URL actions an
   vi.stubGlobal("fetch", request);
   const asc = { $eq: [{ $context: ["search", "direction"] }, "asc"] };
   const resource = {
-    id: "table", queries: { rows: { id: "rows", document: "query Rows($direction: String) { rows { title } }" } }, visualizations: {},
+    id: "table", queries: { rows: { id: "rows", document: "query Rows($direction: String) { rows { title } }" } },
     routes: { version: 1, root: { id: "home", interface: "main", search: { direction: { type: "enum", values: ["asc", "desc"], default: "asc" } } } },
     interface: { root: "query", elements: {} },
     interfaces: { main: { root: "query", elements: {

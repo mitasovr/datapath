@@ -36,6 +36,7 @@
         "label": "Personal finance"
       },
       "children": [
+        "analytics",
         "transactions",
         "merchant-rules",
         "tag-list",
@@ -46,6 +47,7 @@
       ]
     },
     "uploads": {"type": "NavigationItem", "props": {"label": "Upload queue", "action": {"type": "navigate", "to": {"route": "uploads"}}}, "children": []},
+    "analytics": {"type": "NavigationItem", "props": {"label": "Analytics", "action": {"type": "navigate", "to": {"route": "analytics"}}}, "children": []},
     "transactions": {
       "type": "NavigationItem",
       "props": {

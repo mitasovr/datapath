@@ -52,7 +52,7 @@ const interfaceSpec = (title: string) => ({
 const resource: CompiledResource = {
   id: "todos",
   queries: {},
-  visualizations: {},
+
   routes,
   interface: {
     root: "main",

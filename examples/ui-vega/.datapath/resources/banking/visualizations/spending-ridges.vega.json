@@ -1,0 +1,429 @@
+{
+  "$schema": "https://vega.github.io/schema/vega/v6.json",
+  "description": "Сглаженные дневные расходы по группам и валютам.",
+  "width": 625,
+  "padding": {
+    "top": 42,
+    "left": 5,
+    "right": 10,
+    "bottom": 8
+  },
+  "autosize": "pad",
+  "config": {
+    "text": {
+      "font": "Ideal Sans, Avenir Next, Helvetica"
+    },
+    "title": {
+      "font": "Ideal Sans, Avenir Next, Helvetica",
+      "fontWeight": 500,
+      "fontSize": 17,
+      "limit": -1
+    },
+    "axis": {
+      "labelFont": "Ideal Sans, Avenir Next, Helvetica",
+      "labelFontSize": 12
+    }
+  },
+  "title": {
+    "text": "Расходы по группам во времени",
+    "subtitle": "Дневные суммы · весь период · наведите на точку для деталей · нажмите, чтобы открыть операции",
+    "anchor": "start",
+    "offset": 10
+  },
+  "signals": [
+    {
+      "name": "rowHeight",
+      "value": 26
+    },
+    {
+      "name": "height",
+      "update": "max(1, length(data('groups'))) * rowHeight"
+    },
+    {
+      "name": "dayMs",
+      "value": 86400000
+    },
+    {
+      "name": "bandwidthDays",
+      "value": 1.5
+    }
+  ],
+  "data": [
+    {
+      "name": "source"
+    },
+    {
+      "name": "daily",
+      "source": "source",
+      "transform": [
+        {
+          "type": "filter",
+          "expr": "datum.flow === 'Расходы' && isValid(datum.day)"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.category + ' · ' + datum.currency",
+          "as": "key"
+        },
+        {
+          "type": "formula",
+          "expr": "toNumber(toDate(datum.day + 'T00:00:00Z'))",
+          "as": "date"
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "key",
+            "category",
+            "currency",
+            "date"
+          ],
+          "fields": [
+            "category_amount"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "amount"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "groups",
+      "source": "daily",
+      "transform": [
+        {
+          "type": "aggregate",
+          "groupby": [
+            "key"
+          ]
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": "key"
+          }
+        }
+      ]
+    },
+    {
+      "name": "profile",
+      "source": "daily",
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "sequence(-11, 12)",
+          "as": "samples"
+        },
+        {
+          "type": "flatten",
+          "fields": [
+            "samples"
+          ],
+          "as": [
+            "sample"
+          ]
+        },
+        {
+          "type": "formula",
+          "expr": "datum.date + datum.sample * dayMs / 2",
+          "as": "sampleDate"
+        },
+        {
+          "type": "formula",
+          "expr": "abs(datum.sample) > 10 ? 0 : datum.amount * exp(-0.5 * pow(datum.sample / (2 * bandwidthDays), 2))",
+          "as": "weight"
+        },
+        {
+          "type": "aggregate",
+          "groupby": [
+            "key",
+            "sampleDate"
+          ],
+          "fields": [
+            "weight"
+          ],
+          "ops": [
+            "sum"
+          ],
+          "as": [
+            "weight"
+          ]
+        },
+        {
+          "type": "collect",
+          "sort": {
+            "field": "sampleDate"
+          }
+        },
+        {
+          "type": "formula",
+          "expr": "datum.key + \"|\" + datum.sampleDate",
+          "as": "pointKey"
+        }
+      ]
+    },
+    {
+      "name": "daily_points",
+      "source": "daily",
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "datum.key + \"|\" + datum.date",
+          "as": "pointKey"
+        },
+        {
+          "type": "lookup",
+          "from": "profile",
+          "key": "pointKey",
+          "fields": [
+            "pointKey"
+          ],
+          "values": [
+            "weight"
+          ],
+          "as": [
+            "profileWeight"
+          ]
+        },
+        {
+          "type": "formula",
+          "expr": "{month: '', merchant: '', operation: '', category: datum.category, currency: datum.currency, flow: 'Расходы', day: utcFormat(datum.date, '%Y-%m-%d')}",
+          "as": "drilldown"
+        }
+      ]
+    }
+  ],
+  "scales": [
+    {
+      "name": "xscale",
+      "type": "utc",
+      "range": "width",
+      "domain": {
+        "data": "profile",
+        "field": "sampleDate"
+      }
+    },
+    {
+      "name": "yscale",
+      "type": "band",
+      "range": "height",
+      "round": true,
+      "padding": 0,
+      "domain": {
+        "data": "groups",
+        "field": "key"
+      }
+    },
+    {
+      "name": "color",
+      "type": "ordinal",
+      "range": {
+        "scheme": "tableau20"
+      },
+      "domain": {
+        "data": "groups",
+        "field": "key"
+      }
+    },
+    {
+      "name": "ridge",
+      "type": "linear",
+      "domain": {
+        "data": "profile",
+        "field": "weight"
+      },
+      "zero": true,
+      "range": [
+        0,
+        {
+          "signal": "rowHeight * 2.3"
+        }
+      ]
+    }
+  ],
+  "axes": [
+    {
+      "orient": "bottom",
+      "scale": "xscale",
+      "format": "%m.%Y",
+      "tickCount": {
+        "interval": "month",
+        "step": 1
+      },
+      "grid": true,
+      "gridColor": "#dddddd",
+      "gridDash": [
+        3,
+        2
+      ],
+      "domain": false,
+      "ticks": false
+    },
+    {
+      "orient": "right",
+      "scale": "yscale",
+      "domain": false,
+      "ticks": false,
+      "encode": {
+        "labels": {
+          "update": {
+            "dx": {
+              "value": 4
+            },
+            "y": {
+              "scale": "yscale",
+              "field": "value",
+              "band": 1
+            },
+            "baseline": {
+              "value": "bottom"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "marks": [
+    {
+      "type": "group",
+      "from": {
+        "facet": {
+          "data": "profile",
+          "name": "series",
+          "groupby": "key"
+        }
+      },
+      "encode": {
+        "update": {
+          "y": {
+            "scale": "yscale",
+            "field": "key"
+          },
+          "width": {
+            "signal": "width"
+          },
+          "height": {
+            "signal": "rowHeight"
+          }
+        }
+      },
+      "sort": {
+        "field": "y",
+        "order": "ascending"
+      },
+      "marks": [
+        {
+          "type": "area",
+          "from": {
+            "data": "series"
+          },
+          "sort": {
+            "field": "datum.sampleDate"
+          },
+          "encode": {
+            "update": {
+              "fill": {
+                "scale": "color",
+                "field": "key"
+              },
+              "fillOpacity": {
+                "value": 0.7
+              },
+              "stroke": {
+                "value": "white"
+              },
+              "strokeWidth": {
+                "value": 1
+              },
+              "interpolate": {
+                "value": "monotone"
+              },
+              "x": {
+                "scale": "xscale",
+                "field": "sampleDate"
+              },
+              "y": {
+                "signal": "rowHeight - scale('ridge', datum.weight)"
+              },
+              "y2": {
+                "signal": "rowHeight"
+              }
+            }
+          }
+        },
+        {
+          "type": "rule",
+          "encode": {
+            "update": {
+              "y": {
+                "signal": "rowHeight - 0.5"
+              },
+              "x": {
+                "value": 0
+              },
+              "x2": {
+                "signal": "width"
+              },
+              "stroke": {
+                "value": "#aaaaaa"
+              },
+              "strokeWidth": {
+                "value": 0.35
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "symbol",
+      "from": {
+        "data": "daily_points"
+      },
+      "encode": {
+        "update": {
+          "x": {
+            "scale": "xscale",
+            "field": "date"
+          },
+          "y": {
+            "signal": "scale('yscale', datum.key) + rowHeight - scale('ridge', datum.profileWeight)"
+          },
+          "fill": {
+            "scale": "color",
+            "field": "key"
+          },
+          "size": {
+            "value": 27
+          },
+          "cursor": {
+            "value": "pointer"
+          },
+          "description": {
+            "signal": "datum.key + ' · ' + utcFormat(datum.date, '%d.%m.%Y') + ' · ' + format(datum.amount, '.2f')"
+          },
+          "tooltip": {
+            "signal": "{'Группа': datum.category, 'Дата': utcFormat(datum.date, '%d.%m.%Y'), 'Расходы': format(datum.amount, ',.2f'), 'Валюта': datum.currency}"
+          },
+          "stroke": {
+            "value": "white"
+          },
+          "strokeWidth": {
+            "value": 1.1
+          }
+        },
+        "hover": {
+          "size": {
+            "value": 54
+          },
+          "stroke": {
+            "value": "#334155"
+          }
+        }
+      }
+    }
+  ]
+}

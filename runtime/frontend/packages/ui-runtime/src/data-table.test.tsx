@@ -42,7 +42,7 @@ function tableResource(rowAction: boolean): CompiledResource {
   return {
     id: "todos",
     queries: { tasks: { id: "tasks", document: "query Tasks { tasks { uuid title url } }" } },
-    visualizations: {},
+
     routes: {
       version: 1,
       root: {

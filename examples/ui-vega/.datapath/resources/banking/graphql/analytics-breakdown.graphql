@@ -1,0 +1,12 @@
+query BankAnalytics {
+  banking__sources__analytics_breakdown {
+    month
+    day
+    currency
+    flow
+    category
+    merchant
+    amount
+    category_amount
+  }
+}

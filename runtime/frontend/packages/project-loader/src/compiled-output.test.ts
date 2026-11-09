@@ -30,14 +30,14 @@ test("loads the authoritative compiled frontend contract without source paths", 
     interface: { root: "main", elements: {} },
     interfaces: { main: { root: "main", elements: {} } },
     queries: {},
-    visualizations: {},
+
   }));
   await writeFile(path.join(frontend, "resources/todos.json"), JSON.stringify({
     id: "todos",
     interface: { root: "main", elements: {} },
     interfaces: { main: { root: "main", elements: {} } },
     queries: {},
-    visualizations: {},
+
   }));
 
   const project = await loadCompiledProject(frontend);

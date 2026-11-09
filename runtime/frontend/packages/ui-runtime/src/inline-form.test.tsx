@@ -12,7 +12,7 @@ test("inline form exposes draft values for literal preview and submits through F
   const fetcher = vi.fn(async (url: unknown, _options?: RequestInit) => ({ ok: true, json: async () => url === "/graphql" ? { data: { rows: [{ name: "SHOP_% A" }, { name: "SHOP_OTHER" }] } } : { uuid: "saved" } }));
   vi.stubGlobal("fetch", fetcher);
   const field = (name: string) => ({ $context: ["form", "values", name] });
-  const resource = { id: "test", queries: { rows: { id: "rows", document: "query Rows { rows { name } }" } }, visualizations: {}, interface: { root: "query", elements: {
+  const resource = { id: "test", queries: { rows: { id: "rows", document: "query Rows { rows { name } }" } }, interface: { root: "query", elements: {
     query: { type: "Query", props: { queryId: "rows", endpoint: "/graphql", resultSelector: ["data", "rows"], as: "rows" }, children: ["editor"] },
     editor: { type: "Details", props: { label: "Edit merchant" }, children: ["form"] },
     form: { type: "Form", props: { ariaLabel: "Rule", endpoint: "/api/forms", onSuccess: { type: "refreshQueries", queryIds: ["rows"] }, initialValues: { pattern: "SHOP_%", match_type: "prefix" } }, children: ["pattern", "kind", "preview", "submit"] },
@@ -41,7 +41,7 @@ test("select renders tag choices from a GraphQL result", async () => {
       : {},
   }));
   vi.stubGlobal("fetch", fetcher);
-  const resource = { id: "test", queries: { tags: { id: "tags", document: "query Tags { tags { value label } }" } }, visualizations: {}, interface: {
+  const resource = { id: "test", queries: { tags: { id: "tags", document: "query Tags { tags { value label } }" } }, interface: {
     root: "query", elements: {
       query: { type: "Query", props: { queryId: "tags", endpoint: "/graphql", resultSelector: ["data", "tags"], as: "tags" }, children: ["form"] },
       form: { type: "Form", props: { ariaLabel: "Link", endpoint: "/api/forms" }, children: ["tag", "submit"] },
@@ -82,7 +82,7 @@ test("banking tag groups add and remove links through the journal", async () => 
     return { ok: true, json: async () => event };
   });
   vi.stubGlobal("fetch", fetcher);
-  const resource = { id: "banking", queries: { tag_links: { id: "tag_links", document: read("graphql/tag-links.graphql") } }, visualizations: {}, interface: JSON.parse(read("ui/tag-links.json")) } as unknown as CompiledResource;
+  const resource = { id: "banking", queries: { tag_links: { id: "tag_links", document: read("graphql/tag-links.graphql") } }, interface: JSON.parse(read("ui/tag-links.json")) } as unknown as CompiledResource;
   render(<ResourceRenderer resource={resource} />);
   const child = await screen.findByLabelText("Child tag");
   const parent = screen.getByLabelText("Parent group") as HTMLSelectElement;
@@ -138,13 +138,14 @@ test("banking transaction row shows conflicting rules and creates a tag and rule
       tag_choices: { id: "tag_choices", document: readFileSync(`${path}/graphql/tag-choices.graphql`, "utf8") },
       transactions: { id: "transactions", document: readFileSync(`${path}/graphql/transactions.graphql`, "utf8") },
     },
-    visualizations: {},
+
     interface: { root: "unused", elements: {} },
     interfaces: { transactions: JSON.parse(readFileSync(`${path}/ui/transactions.json`, "utf8")) },
-    routes: { version: 1, root: { id: "home", interface: "transactions", search: {
-      sort: { type: "enum", values: ["occurred_at"], default: "occurred_at" },
-      direction: { type: "enum", values: ["asc", "desc"], default: "desc" },
-    } } },
+    routes: { version: 1, root: {
+      id: "home", interface: "transactions",
+      search: JSON.parse(readFileSync(`${path}/routes.json`, "utf8")).root.children
+        .find((route: { id: string }) => route.id === "transactions").search,
+    } },
   } as unknown as CompiledResource;
   render(<ResourceRenderer resource={resource} />);
   expect(await screen.findByText("Merchant conflict")).toBeTruthy();

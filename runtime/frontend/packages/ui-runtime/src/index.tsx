@@ -26,13 +26,12 @@ import { graphqlDataSourceSchema } from "@datapath/contracts";
 import type {
   CompiledQuery,
   CompiledResource,
-  CompiledVisualization,
   GraphqlDataSource,
   SearchParameterDeclarations,
 } from "@datapath/contracts";
 import {
   TASK_STATUSES,
-  TaskTracker,
+  TaskTracker as TaskTrackerView,
   type TaskStatus,
   type TaskTimelineRecord,
   type TaskTrackerInterval,
@@ -123,6 +122,14 @@ const declarativeActionSchema = z.union([
   z.object({ type: z.literal("refreshQueries"), queryIds: z.array(z.string().min(1)).min(1).optional() }).strict(),
 ]);
 
+const chartPropsSchema = z.object({
+  spec: z.record(z.string(), z.unknown()),
+  data: graphqlDataSourceSchema,
+  onMarkClick: navigateActionSchema.optional(),
+});
+
+type ChartProps = z.infer<typeof chartPropsSchema>;
+
 const tablePropsSchema = graphqlDataSourceSchema.and(z.object({
   columns: z.array(
     z.object({
@@ -175,9 +182,23 @@ const forEachPropsSchema = z.object({
   as: z.string().min(1),
   indexAs: z.string().min(1).optional(),
   itemKey: z.array(z.string().min(1)).min(1).optional(),
+  filters: z.array(z.object({
+    field: z.string().min(1),
+    value: z.unknown(),
+    match: z.enum(["equals", "includes"]).optional(),
+  })).optional(),
 });
 
 type ForEachProps = z.infer<typeof forEachPropsSchema>;
+
+const activeFiltersPropsSchema = z.object({
+  label: z.string(),
+  removeLabel: z.string(),
+  clearLabel: z.string(),
+  filters: z.array(z.object({ parameter: z.string().min(1), label: z.string() })).min(1),
+});
+
+type ActiveFiltersProps = z.infer<typeof activeFiltersPropsSchema>;
 
 const pageFilterOptionSchema = z.object({
   value: z.union([z.string().min(1), z.number(), z.boolean()]),
@@ -297,12 +318,9 @@ const catalog = defineCatalog(schema, {
       }),
       description: "A titled content surface",
     },
-    Visualization: {
-      props: z.object({
-        visualizationId: z.string(),
-      }),
-      description: "A visualization declared by the current resource",
-    },
+    TaskTracker: { props: chartPropsSchema, description: "A GraphQL-backed task tracker" },
+    Vega: { props: chartPropsSchema, description: "A native Vega chart" },
+    VegaLite: { props: chartPropsSchema, description: "A Vega-Lite chart" },
     DataTable: {
       props: tablePropsSchema,
       description: "A table populated by a declared GraphQL operation",
@@ -331,6 +349,7 @@ const catalog = defineCatalog(schema, {
       props: forEachPropsSchema,
       description: "A repeated child template scoped to each array item",
     },
+    ActiveFilters: { props: activeFiltersPropsSchema, description: "Removable active URL filters" },
     PageFilter: {
       props: pageFilterPropsSchema,
       description: "A controlled filter backed by one declared page parameter",
@@ -419,12 +438,10 @@ const catalog = defineCatalog(schema, {
 
 interface RuntimeDeclarations {
   queries: Record<string, CompiledQuery>;
-  visualizations: Record<string, CompiledVisualization>;
 }
 
 const RuntimeContext = createContext<RuntimeDeclarations>({
   queries: {},
-  visualizations: {},
 });
 
 const RouteOutletContext = createContext<ReactNode>(null);
@@ -854,6 +871,38 @@ function usePageFilterOptions(props: PageFilterProps): {
   }, [props.options, query, result.error, result.rows, source]);
 }
 
+function ActiveFilters({ props }: { props: ActiveFiltersProps }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const [error, setError] = useState<string>();
+  const search = runtime?.context.search as Record<string, unknown> | undefined;
+  const active = props.filters.flatMap((filter) => {
+    const value = search?.[filter.parameter];
+    return typeof value === "string" && value !== "" ? [{ ...filter, value }] : [];
+  });
+  if (active.length === 0) return null;
+
+  function remove(parameters: string[]) {
+    setError(undefined);
+    void runtime?.dispatch({ type: "updateSearch", remove: parameters })
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+  }
+
+  return <div className="dp-active-filters" role="group" aria-label={props.label}>
+    <span className="dp-active-filters-label">{props.label}</span>
+    {active.map(({ parameter, label, value }) => (
+      <button className="dp-filter-chip" key={parameter} type="button"
+        aria-label={`${props.removeLabel} ${label}: ${value}`}
+        onClick={() => remove([parameter])}>
+        <span>{label}: <strong>{value}</strong></span>
+        <span aria-hidden="true">×</span>
+      </button>
+    ))}
+    <button className="dp-filter-clear" type="button"
+      onClick={() => remove(active.map(({ parameter }) => parameter))}>{props.clearLabel}</button>
+    {error ? <span className="dp-error" role="alert">{error}</span> : null}
+  </div>;
+}
+
 function PageFilter({ props }: { props: PageFilterProps }) {
   const runtime = useContext(ActionRuntimeContext);
   const id = useId();
@@ -1061,8 +1110,16 @@ function ForEach({
     return <div className="dp-error" role="alert">ForEach items must resolve to an array</div>;
   }
 
+  const filters = (props.filters ?? []).map((filter) => ({
+    ...filter,
+    value: resolveValueExpression(filter.value, parentRuntime?.context ?? {}),
+  })).filter(({ value }) => value !== "" && value !== null && value !== undefined);
+  const filtered = filters.length === 0 ? items : items.filter((item) => filters.every((filter) => {
+    const actual = readResultPath(item, [filter.field]);
+    return filter.match === "includes" ? Array.isArray(actual) && actual.includes(filter.value) : actual === filter.value;
+  }));
   const usedKeys = new Set<string>();
-  return <>{items.map((item, index) => {
+  return <>{filtered.map((item, index) => {
     let key = `index:${index}`;
     if (props.itemKey) {
       const candidate = readResultPath(item, props.itemKey);
@@ -1164,11 +1221,16 @@ function VegaVisualization({
   visualization,
   query,
 }: {
-  visualization: CompiledVisualization;
+  visualization: ChartProps & { renderer: "vega" | "vega-lite" };
   query: CompiledQuery;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const runtime = useContext(ActionRuntimeContext);
+  const clickRuntime = useRef(runtime);
+  clickRuntime.current = runtime;
+  const [clickError, setClickError] = useState<string>();
   const { rows, error } = useGraphqlRows(visualization.data, query);
+  const action = visualization.onMarkClick;
 
   useEffect(() => {
     if (!container.current || !rows) return;
@@ -1176,22 +1238,34 @@ function VegaVisualization({
     let view: Awaited<ReturnType<typeof embed>>["view"] | undefined;
     container.current.replaceChildren();
 
-    embed(container.current, {
-      ...visualization.spec,
-      data: { values: rows },
-    } as VisualizationSpec, {
+    const mode = visualization.renderer === "vega" ? "vega" : "vega-lite";
+    const spec = visualization.spec;
+    const data = mode === "vega" && Array.isArray(spec.data)
+      ? spec.data.map((dataset) => dataset?.name === "source" ? { ...dataset, values: rows } : dataset)
+      : { values: rows };
+    embed(container.current, { ...spec, data } as VisualizationSpec, {
+        mode,
         actions: false,
         renderer: "svg",
     }).then((result) => {
-      if (active) view = result.view;
-      else result.view.finalize();
+      if (!active) {
+        result.view.finalize();
+        return;
+      }
+      view = result.view;
+      if (action) view.addEventListener("click", (_event, item) => {
+        const drilldown = item?.datum?.drilldown;
+        if (!drilldown || !clickRuntime.current) return;
+        void clickRuntime.current.dispatch(action, { mark: { drilldown } })
+          .catch((reason: unknown) => setClickError(reason instanceof Error ? reason.message : String(reason)));
+      });
     });
 
     return () => {
       active = false;
       view?.finalize();
     };
-  }, [rows, visualization.spec]);
+  }, [rows, visualization.spec, visualization.renderer, action]);
 
   if (rows?.length === 0) {
     return <EmptyState props={{ message: "No data available for this chart." }} />;
@@ -1200,25 +1274,22 @@ function VegaVisualization({
   return (
     <div className="dp-visualization-frame">
       {!rows && !error ? <div className="dp-status">Loading data…</div> : null}
-      {error ? <div className="dp-error" role="alert">{error}</div> : null}
+      {error || clickError ? <div className="dp-error" role="alert">{error ?? clickError}</div> : null}
       <div className="dp-visualization" ref={container} />
     </div>
   );
 }
 
-function TaskTrackerVisualization({
-  visualization,
-  query,
-}: {
-  visualization: CompiledVisualization;
-  query: CompiledQuery;
-}) {
+function TaskTracker({ props }: { props: ChartProps }) {
   const runtime = useContext(ActionRuntimeContext);
-  const { rows, error } = useGraphqlRows(visualization.data, query);
+  const { queries } = useContext(RuntimeContext);
+  const query = queries[props.data.queryId];
+  const { rows, error } = useGraphqlRows(props.data, query);
+  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.data.queryId}</div>;
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (!rows) return <div className="dp-status">Loading task tracker…</div>;
   if (rows.length === 0) return <EmptyState props={{ message: "No tasks to display." }} />;
-  const spec = visualization.spec as {
+  const spec = props.spec as {
     rowHeight?: number;
     initialTaskWidth?: number;
     timelineDayWidth?: number;
@@ -1254,7 +1325,7 @@ function TaskTrackerVisualization({
   }
 
   return (
-    <TaskTracker
+    <TaskTrackerView
       records={taskRecords}
       rowHeight={spec.rowHeight}
       initialTaskWidth={spec.initialTaskWidth}
@@ -1822,27 +1893,19 @@ function TodoItems({ props }: { props: { emptyMessage: string } }) {
   );
 }
 
-function Visualization({ props }: { props: { visualizationId: string } }) {
-  const { queries, visualizations } = useContext(RuntimeContext);
-  const visualization = visualizations[props.visualizationId];
-  if (!visualization) {
-    return (
-      <div className="dp-error" role="alert">
-        Unknown visualization: {props.visualizationId}
-      </div>
-    );
-  }
-  const query = queries[visualization.data.queryId];
-  if (!query) {
-    return (
-      <div className="dp-error" role="alert">
-        Unknown query: {visualization.data.queryId}
-      </div>
-    );
-  }
-  return visualization.renderer === "task-tracker"
-    ? <TaskTrackerVisualization visualization={visualization} query={query} />
-    : <VegaVisualization visualization={visualization} query={query} />;
+function Chart({ props, renderer }: { props: ChartProps; renderer: "vega" | "vega-lite" }) {
+  const { queries } = useContext(RuntimeContext);
+  const query = queries[props.data.queryId];
+  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.data.queryId}</div>;
+  return <VegaVisualization visualization={{ ...props, renderer }} query={query} />;
+}
+
+function Vega({ props }: { props: ChartProps }) {
+  return <Chart props={props} renderer="vega" />;
+}
+
+function VegaLite({ props }: { props: ChartProps }) {
+  return <Chart props={props} renderer="vega-lite" />;
 }
 
 const { registry } = defineRegistry(catalog, {
@@ -1854,7 +1917,9 @@ const { registry } = defineRegistry(catalog, {
     NavigationItem,
     Main,
     Card,
-    Visualization,
+    TaskTracker,
+    Vega,
+    VegaLite,
     DataTable,
     Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton,
     UploadQueue,
@@ -1862,6 +1927,7 @@ const { registry } = defineRegistry(catalog, {
     Query,
     Text,
     ForEach,
+    ActiveFilters,
     PageFilter,
     PageDateRangeFilter,
     Form,
@@ -1894,7 +1960,6 @@ function InterfaceRenderer({
   return (
     <RuntimeContext.Provider value={{
       queries: resource.queries,
-      visualizations: resource.visualizations,
     }}>
       <ActionRuntimeContext.Provider value={actionRuntime}>
         <RouteOutletContext.Provider value={outlet}>

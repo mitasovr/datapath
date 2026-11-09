@@ -10,7 +10,7 @@ function resource(elements: Record<string, unknown>, root = "list"): CompiledRes
   return {
     id: "foreach",
     queries: {},
-    visualizations: {},
+
     interface: { root, elements } as CompiledResource["interface"],
   };
 }
@@ -134,4 +134,30 @@ test("publishes the safe project resource catalog and navigates by resource id",
   await vi.waitFor(() => {
     expect(navigateResource).toHaveBeenCalledWith("reports", "/", "push");
   });
+});
+
+test("filters rows by exact value and array membership", () => {
+  render(<ResourceRenderer resource={resource({
+    list: {
+      type: "ForEach",
+      props: {
+        items: [
+          { title: "Fuel in EUR", currency: "EUR", tags: ["Fuel", "Travel"] },
+          { title: "Fuel in USD", currency: "USD", tags: ["Fuel"] },
+          { title: "Fuel delivery", currency: "EUR", tags: ["Fuel delivery"] },
+        ],
+        as: "row",
+        filters: [
+          { field: "currency", value: "EUR" },
+          { field: "tags", value: "Fuel", match: "includes" },
+          { field: "unused", value: "" },
+        ],
+      },
+      children: ["title"],
+    },
+    title: { type: "Text", props: { value: { $context: ["row", "title"] } }, children: [] },
+  })} />);
+  expect(screen.getByText("Fuel in EUR")).toBeTruthy();
+  expect(screen.queryByText("Fuel in USD")).toBeNull();
+  expect(screen.queryByText("Fuel delivery")).toBeNull();
 });

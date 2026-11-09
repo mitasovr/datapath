@@ -253,7 +253,6 @@ def compile_frontend_resource(resource_directory: Path, index):
     resource_id = index["id"]
     interfaces = index.get("interfaces", [])
     queries = index.get("queries", [])
-    visualizations = index.get("visualizations", [])
     entrypoint = index.get("entrypoint", {})
     interface_entry = find_entry(
         interfaces, entrypoint.get("interface"), "interface", resource_id
@@ -264,9 +263,16 @@ def compile_frontend_resource(resource_directory: Path, index):
         require_identifier(interface_id, "Interface id")
         if interface_id in compiled_interfaces:
             raise ValueError(f"Duplicate interface id in resource {resource_id}: {interface_id}")
-        compiled_interface = read_json(
-            resolve_inside(resource_directory, entry["file"])
-        )
+        interface_path = resolve_inside(resource_directory, entry["file"])
+        compiled_interface = read_json(interface_path)
+        for element in compiled_interface["elements"].values():
+            if element["type"] in {"Vega", "VegaLite", "TaskTracker"}:
+                props = element["props"]
+                reference = props.get("spec", {}).get("$file")
+                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
+                    raise ValueError(f"{element['type']} requires a relative spec.$file")
+                relative = interface_path.parent.relative_to(resource_directory) / reference
+                props["spec"] = read_json(resolve_inside(resource_directory, relative))
         issues = validate_interface_action_context(compiled_interface)
         if issues:
             raise ValueError(issues[0].message)
@@ -300,34 +306,11 @@ def compile_frontend_resource(resource_directory: Path, index):
                 )
             compiled_queries[query_id]["smokeVariables"] = entry["smokeVariables"]
 
-    compiled_visualizations = {}
-    for entry in visualizations:
-        visualization_id = entry.get("id")
-        require_identifier(visualization_id, "Visualization id")
-        declaration_path = resolve_inside(resource_directory, entry["file"])
-        declaration = read_json(declaration_path)
-        if declaration.get("id") != visualization_id:
-            raise ValueError(
-                f"Visualization id mismatch in resource {resource_id}: {visualization_id}"
-            )
-        query_id = declaration.get("data", {}).get("queryId")
-        if query_id not in compiled_queries:
-            raise ValueError(
-                f"Visualization {visualization_id} references unknown query {query_id}"
-            )
-        spec_reference = declaration.get("spec", {}).get("$file")
-        if not isinstance(spec_reference, str):
-            raise ValueError(f"Visualization {visualization_id} requires spec.$file")
-        compiled = dict(declaration)
-        compiled["spec"] = read_json(resolve_inside(declaration_path.parent, spec_reference))
-        compiled_visualizations[visualization_id] = compiled
-
     compiled = {
         "id": resource_id,
         "interface": compiled_interfaces[interface_entry["id"]],
         "interfaces": compiled_interfaces,
         "queries": compiled_queries,
-        "visualizations": compiled_visualizations,
     }
     if compiled_routes is not None:
         compiled["routes"] = compiled_routes
@@ -338,7 +321,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     index = read_json(resource_directory / "index.json")
     allowed = {
         "version", "id", "entrypoint", "interfaces", "queries", "routing",
-        "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "visualizations", "steampipe",
+        "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "steampipe",
         "sql", "hasura",
     }
     unsupported = sorted(set(index) - allowed)

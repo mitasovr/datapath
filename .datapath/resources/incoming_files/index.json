@@ -29,6 +29,5 @@
     "data-types/extracted_field_event.json",
     "data-types/file_event.json"
   ],
-  "hasura": "hasura/subgraph.json",
-  "visualizations": []
+  "hasura": "hasura/subgraph.json"
 }

@@ -15,7 +15,7 @@ function resource(): CompiledResource {
   return {
     id: "filters",
     queries: {},
-    visualizations: {},
+
     interface: { root: "main", elements: {} },
     interfaces: {
       filters: {
@@ -183,4 +183,36 @@ test("uses the shared default policy and reports incompatible declarations", () 
 
   expect((screen.getByLabelText("Interval") as HTMLSelectElement).value).toBe("24h");
   expect(screen.getByRole("alert").textContent).toContain('"archived" must be string');
+});
+
+test("shows only active filters and removes them independently", async () => {
+  window.history.replaceState(null, "", "/filters?query=router&day=2026-11-03&other=keep");
+  const spec = resource();
+  const elements = spec.interfaces!.filters.elements;
+  elements.main.children.push("active");
+  elements.active = {
+    type: "ActiveFilters",
+    props: {
+      label: "Active filters",
+      removeLabel: "Remove",
+      clearLabel: "Clear all",
+      filters: [
+        { parameter: "query", label: "Search" },
+        { parameter: "day", label: "Day" },
+        { parameter: "createdFrom", label: "Created from" },
+      ],
+    },
+    children: [],
+  };
+  render(<ResourceRenderer resource={spec} />);
+
+  const search = screen.getByRole("button", { name: "Remove Search: router" });
+  expect(screen.getByRole("button", { name: "Remove Day: 2026-11-03" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Remove Created from/ })).toBeNull();
+  fireEvent.click(search);
+  await waitFor(() => expect(window.location.search).toBe("?day=2026-11-03&other=keep"));
+  expect(screen.queryByRole("button", { name: /Remove Search/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  await waitFor(() => expect(window.location.search).toBe("?other=keep"));
+  expect(screen.queryByRole("group", { name: "Active filters" })).toBeNull();
 });
