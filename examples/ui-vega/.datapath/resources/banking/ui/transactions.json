@@ -162,7 +162,11 @@
               ]
             }
           }
-        ]
+        ],
+        "calendarFilter": {
+          "parameter": "bankingPeriod",
+          "field": "analytics_day"
+        }
       },
       "children": [
         "row"
@@ -1685,6 +1689,7 @@
         "as": "tagChoices"
       },
       "children": [
+        "interval-filter",
         "query"
       ]
     },
@@ -2435,6 +2440,33 @@
           {
             "parameter": "flow",
             "label": "Раздел"
+          }
+        ]
+      },
+      "children": []
+    },
+    "interval-filter": {
+      "type": "PageFilter",
+      "props": {
+        "label": "Период",
+        "control": "select",
+        "parameter": "bankingPeriod",
+        "options": [
+          {
+            "value": "all",
+            "label": "Весь период"
+          },
+          {
+            "value": "week",
+            "label": "Текущая неделя"
+          },
+          {
+            "value": "month",
+            "label": "Текущий месяц"
+          },
+          {
+            "value": "quarter",
+            "label": "Текущий квартал"
           }
         ]
       },

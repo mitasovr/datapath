@@ -4,7 +4,7 @@
     "id": "home",
     "interface": "layout",
     "children": [
-      {"id": "analytics", "path": "analytics", "interface": "analytics"},
+      {"id": "analytics", "path": "analytics", "interface": "analytics", "search": {"bankingPeriod": {"type": "enum", "values": ["all", "week", "month", "quarter"], "default": "all"}}},
       {"id": "tags", "path": "tags", "interface": "tag_list"},
       {"id": "tagLinks", "path": "tag-links", "interface": "tag_links"},
       {"id": "uploads", "path": "uploads", "interface": "uploads"},
@@ -23,6 +23,7 @@
         "path": "transactions",
         "interface": "transactions",
         "search": {
+          "bankingPeriod": {"type": "enum", "values": ["all", "week", "month", "quarter"], "default": "all"},
           "category": {"type": "string", "default": ""},
           "day": {"type": "string", "default": ""},
           "month": {"type": "string", "default": ""},

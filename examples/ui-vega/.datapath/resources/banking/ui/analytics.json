@@ -7,6 +7,7 @@
         "title": "Доходы и расходы"
       },
       "children": [
+        "interval-filter",
         "period-help",
         "dashboard",
         "spending-ridges",
@@ -16,7 +17,7 @@
     "period-help": {
       "type": "Text",
       "props": {
-        "value": "Выберите месяц на графике, чтобы обновить сводку и разбивку. Двойной щелчок по графику вернёт весь период. Нажмите на расход, продавца или движение средств, чтобы открыть операции."
+        "value": "Выберите месяц на графике, чтобы обновить сводку и разбивку. Двойной щелчок по графику снимет выбор месяца. Нажмите на расход, продавца или движение средств, чтобы открыть операции."
       },
       "children": []
     },
@@ -46,6 +47,10 @@
               ]
             }
           }
+        },
+        "calendarFilter": {
+          "parameter": "bankingPeriod",
+          "field": "day"
         }
       },
       "children": []
@@ -83,7 +88,38 @@
               ]
             }
           }
+        },
+        "calendarFilter": {
+          "parameter": "bankingPeriod",
+          "field": "day"
         }
+      },
+      "children": []
+    },
+    "interval-filter": {
+      "type": "PageFilter",
+      "props": {
+        "label": "Период",
+        "control": "select",
+        "parameter": "bankingPeriod",
+        "options": [
+          {
+            "value": "all",
+            "label": "Весь период"
+          },
+          {
+            "value": "week",
+            "label": "Текущая неделя"
+          },
+          {
+            "value": "month",
+            "label": "Текущий месяц"
+          },
+          {
+            "value": "quarter",
+            "label": "Текущий квартал"
+          }
+        ]
       },
       "children": []
     }
