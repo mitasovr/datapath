@@ -19,6 +19,7 @@ import React, {
 import { defineCatalog } from "@json-render/core";
 import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import { schema } from "@json-render/react/schema";
+import { calendarPeriod, containsCalendarDay } from "./calendar-period.js";
 import embed, { type VisualizationSpec } from "vega-embed";
 import { v5 as uuidv5 } from "uuid";
 import { z } from "zod";
@@ -122,10 +123,16 @@ const declarativeActionSchema = z.union([
   z.object({ type: z.literal("refreshQueries"), queryIds: z.array(z.string().min(1)).min(1).optional() }).strict(),
 ]);
 
+const calendarFilterSchema = z.object({
+  parameter: z.string().min(1),
+  field: z.string().min(1),
+});
+
 const chartPropsSchema = z.object({
   spec: z.record(z.string(), z.unknown()),
   data: graphqlDataSourceSchema,
   onMarkClick: navigateActionSchema.optional(),
+  calendarFilter: calendarFilterSchema.optional(),
 });
 
 type ChartProps = z.infer<typeof chartPropsSchema>;
@@ -182,6 +189,7 @@ const forEachPropsSchema = z.object({
   as: z.string().min(1),
   indexAs: z.string().min(1).optional(),
   itemKey: z.array(z.string().min(1)).min(1).optional(),
+  calendarFilter: calendarFilterSchema.optional(),
   filters: z.array(z.object({
     field: z.string().min(1),
     value: z.unknown(),
@@ -1114,10 +1122,16 @@ function ForEach({
     ...filter,
     value: resolveValueExpression(filter.value, parentRuntime?.context ?? {}),
   })).filter(({ value }) => value !== "" && value !== null && value !== undefined);
-  const filtered = filters.length === 0 ? items : items.filter((item) => filters.every((filter) => {
-    const actual = readResultPath(item, [filter.field]);
-    return filter.match === "includes" ? Array.isArray(actual) && actual.includes(filter.value) : actual === filter.value;
-  }));
+  const periodFilter = props.calendarFilter;
+  const search = parentRuntime?.context.search as Record<string, unknown> | undefined;
+  const range = periodFilter && calendarPeriod(search?.[periodFilter.parameter]);
+  const filtered = filters.length === 0 && !range ? items : items.filter((item) => {
+    if (range && periodFilter && !containsCalendarDay(range, readResultPath(item, [periodFilter.field]))) return false;
+    return filters.every((filter) => {
+      const actual = readResultPath(item, [filter.field]);
+      return filter.match === "includes" ? Array.isArray(actual) && actual.includes(filter.value) : actual === filter.value;
+    });
+  });
   const usedKeys = new Set<string>();
   return <>{filtered.map((item, index) => {
     let key = `index:${index}`;
@@ -1229,7 +1243,17 @@ function VegaVisualization({
   const clickRuntime = useRef(runtime);
   clickRuntime.current = runtime;
   const [clickError, setClickError] = useState<string>();
-  const { rows, error } = useGraphqlRows(visualization.data, query);
+  const { rows: queryRows, error } = useGraphqlRows(visualization.data, query);
+  const search = runtime?.context.search as Record<string, unknown> | undefined;
+  const periodFilter = visualization.calendarFilter;
+  const period = periodFilter && search?.[periodFilter.parameter];
+  const field = periodFilter?.field;
+  const rows = useMemo(() => {
+    const range = calendarPeriod(period);
+    return range && field
+      ? queryRows?.filter((row) => containsCalendarDay(range, readResultPath(row, [field])))
+      : queryRows;
+  }, [queryRows, period, field]);
   const action = visualization.onMarkClick;
 
   useEffect(() => {
