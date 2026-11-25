@@ -1,0 +1,98 @@
+{
+  "root": "details1",
+  "elements": {
+    "details1": {
+      "type": "Details",
+      "props": {
+        "label": "Catalog",
+        "open": {
+          "$eq": [
+            {
+              "$context": [
+                "route",
+                "id"
+              ]
+            },
+            "home"
+          ]
+        }
+      },
+      "children": [
+        "query2"
+      ]
+    },
+    "query2": {
+      "type": "Query",
+      "props": {
+        "queryId": "physical",
+        "endpoint": "/graphql",
+        "resultSelector": [
+          "data",
+          "records"
+        ],
+        "as": "catalog",
+        "variables": {
+          "where": {
+            "kind": {
+              "_eq": "table"
+            }
+          }
+        }
+      },
+      "children": [
+        "foreach3"
+      ]
+    },
+    "foreach3": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "catalog"
+          ]
+        },
+        "as": "dataset",
+        "itemKey": [
+          "table_name"
+        ]
+      },
+      "children": [
+        "text5",
+        "actionbutton6"
+      ]
+    },
+    "actionbutton6": {
+      "type": "ActionButton",
+      "props": {
+        "label": "Открыть",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "browse",
+            "params": {
+              "table": {
+                "$context": [
+                  "dataset",
+                  "table_name"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "text5": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "dataset",
+            "table_name"
+          ]
+        }
+      },
+      "children": []
+    }
+  }
+}

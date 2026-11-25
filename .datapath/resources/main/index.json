@@ -4,7 +4,9 @@
   "entrypoint": {
     "interface": "main"
   },
-  "routing": {"file": "routes.json"},
+  "routing": {
+    "file": "routes.json"
+  },
   "interfaces": [
     {
       "id": "main",
@@ -15,16 +17,39 @@
     {
       "id": "task_timeline",
       "file": "graphql/task-timeline.graphql",
-      "smokeVariables": {"limit": 1}
+      "smokeVariables": {
+        "limit": 1
+      }
     }
   ],
   "storage": {
     "driver": "sqlite",
     "path": "project-tasks.sqlite",
     "views": [
-      {"id": "task_timeline", "file": "storage/task-timeline.sql"}
+      {
+        "id": "task_timeline",
+        "file": "storage/task-timeline.sql"
+      },
+      {
+        "id": "task_browser_events",
+        "file": "storage/task-browser-events.sql"
+      },
+      {
+        "id": "task_browser_state",
+        "file": "storage/task-browser-state.sql"
+      },
+      {
+        "id": "task_browser_snapshot",
+        "file": "storage/task-browser-snapshot.sql"
+      },
+      {
+        "id": "browse_table",
+        "file": "storage/browse_table.sql"
+      }
     ]
   },
-  "dataTypes": ["data-types/task_event.json"],
+  "dataTypes": [
+    "data-types/task_event.json"
+  ],
   "hasura": "hasura/subgraph.json"
 }

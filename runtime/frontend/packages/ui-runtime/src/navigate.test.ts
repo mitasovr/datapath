@@ -14,6 +14,7 @@ const routes: RouteTree = {
   root: {
     id: "root",
     interface: "layout",
+    search: { column: { type: "array", items: { type: "string" } } },
     children: [
       { id: "home", index: true, interface: "home" },
       { id: "todos", path: "todos", interface: "todos" },
@@ -86,6 +87,23 @@ describe("createNavigateActionHandler", () => {
       "/todos/task%2F1?empty=&filters=%7B%22a%22%3A%22first%22%2C%22z%22%3Atrue%7D&page=2&query=hello+world&tags=%5B%22open%22%2C%22late%22%5D#edit%20form",
       "replace",
     );
+  });
+
+  test.each([
+    [[], []],
+    [["id", "[]"], ["id", "[]"]],
+  ])("writes declared array search values as repeated query parameters (%j)", async (column, expected) => {
+    const { navigate, router } = routerSpyAt("?column=previous&column=other&foreign=keep");
+    const dispatcher = new ActionDispatcher({
+      navigate: createNavigateActionHandler(routes, router),
+    });
+
+    await dispatcher.dispatch({ type: "navigate", to: { route: "todos", search: { column } } }, {});
+
+    const [url] = navigate.mock.calls[0]!;
+    const search = new URL(url, "http://localhost").searchParams;
+    expect(search.getAll("column")).toEqual(expected);
+    expect(search.get("foreign")).toBe("keep");
   });
 
   test.each([

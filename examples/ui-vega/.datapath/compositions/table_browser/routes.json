@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "root": {
+    "id": "home",
+    "interface": "home",
+    "search": {
+      "browseSort": {
+        "type": "string",
+        "default": "row_id"
+      },
+      "browseDirection": {
+        "type": "enum",
+        "values": [
+          "asc",
+          "desc"
+        ],
+        "default": "asc"
+      },
+      "column": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "browsePage": {
+        "type": "integer",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 2147483647
+      },
+      "pageSize": {
+        "type": "enum",
+        "values": [
+          "2",
+          "5",
+          "10",
+          "25",
+          "50",
+          "100"
+        ],
+        "default": "25"
+      },
+      "record": {
+        "type": "string",
+        "default": ""
+      },
+      "rawRow": {
+        "type": "string",
+        "default": ""
+      },
+      "filterRecord": {
+        "type": "string",
+        "default": ""
+      },
+      "filterColumn": {
+        "type": "string",
+        "default": ""
+      },
+      "filterValue": {
+        "type": "string",
+        "default": ""
+      },
+      "pageSort": {
+        "type": "string",
+        "default": ""
+      },
+      "pageDirection": {
+        "type": "string",
+        "default": ""
+      },
+      "pageFilter": {
+        "type": "string",
+        "default": ""
+      },
+      "pageSizeAtNavigation": {
+        "type": "string",
+        "default": ""
+      },
+      "pageFilterColumn": {
+        "type": "string",
+        "default": ""
+      },
+      "pageFilterValue": {
+        "type": "string",
+        "default": ""
+      },
+      "browseOrder": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "browseFilters": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "hiddenColumn": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      }
+    },
+    "children": [
+      {
+        "id": "browse_tasks",
+        "path": "sources/tasks/:table",
+        "interface": "main_tasks"
+      }
+    ]
+  }
+}

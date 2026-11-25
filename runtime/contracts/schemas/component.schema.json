@@ -138,6 +138,9 @@
       "properties": {
         "title": {
           "type": "string"
+        },
+        "focusOnMount": {
+          "type": "boolean"
         }
       }
     },
@@ -509,7 +512,8 @@
               "match": {
                 "enum": [
                   "equals",
-                  "includes"
+                  "includes",
+                  "notEquals"
                 ]
               }
             }
@@ -926,7 +930,11 @@
     "tableProps": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "density": {
+          "const": "compact"
+        }
+      },
       "required": []
     },
     "tableHeadProps": {
@@ -944,7 +952,11 @@
     "tableRowProps": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {},
+      "properties": {
+        "selected": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        }
+      },
       "required": []
     },
     "tableHeaderProps": {
@@ -971,6 +983,56 @@
             "datetime",
             "link"
           ]
+        },
+        "selected": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "expanded": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "actionLabel": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "actionHint": {
+          "type": "string"
+        },
+        "action": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "form": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "focusKey": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
         }
       },
       "required": []
@@ -1020,6 +1082,12 @@
               }
             }
           }
+        },
+        "pressed": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "disabled": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
         }
       }
     },
@@ -1029,6 +1097,44 @@
       "properties": {
         "label": {
           "type": "string"
+        },
+        "open": {
+          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
+        },
+        "onToggle": {
+          "$ref": "https://datapath.local/schemas/action.schema.json",
+          "x-datapath-action-context": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "route": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "parameters": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "search": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resource": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "resources": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "form": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
         }
       },
       "required": [
@@ -1268,6 +1374,28 @@
           "minLength": 1
         }
       }
+    },
+    "toolbarProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
+    "actionGroupProps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label"
+      ]
     }
   },
   "type": "object",
@@ -1288,6 +1416,7 @@
         "Main",
         "Card",
         "DataTable",
+        "TableBrowser",
         "TodoList",
         "Query",
         "Text",
@@ -1319,7 +1448,9 @@
         "Vega",
         "VegaLite",
         "TaskTracker",
-        "ActiveFilters"
+        "ActiveFilters",
+        "Toolbar",
+        "ActionGroup"
       ]
     },
     "props": {
@@ -1522,6 +1653,43 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/forEachProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableBrowser"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "tableAliases": {
+                "type": "object",
+                "propertyNames": {"minLength": 1},
+                "additionalProperties": {"type": "string", "minLength": 1}
+              },
+              "recordKeyColumns": {
+                "type": "object",
+                "propertyNames": {"minLength": 1},
+                "additionalProperties": {"type": "string", "minLength": 1}
+              },
+              "queryPrefix": {
+                "type": "string",
+                "minLength": 1
+              },
+              "browseRoute": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         }
       }
@@ -1916,6 +2084,38 @@
                 "minLength": 1
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "ActionGroup"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/actionGroupProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "Toolbar"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/toolbarProps"
           }
         }
       }

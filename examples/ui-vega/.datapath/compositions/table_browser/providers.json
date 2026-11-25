@@ -1,0 +1,10 @@
+{
+  "tasks": {
+    "label": "Каталог таблиц · Таск-трекер",
+    "graphqlPrefix": "main__tasks__",
+    "tableBoolExp": "Main__Tasks__BrowseTableBoolExp",
+    "tableAliases": {
+      "project_tasks": "task_events"
+    }
+  }
+}

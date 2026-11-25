@@ -15,6 +15,22 @@ The runtime is a universal compiler and executor for file-based declarations. It
 
 A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. There is no administrative UI or control panel.
 
+## Runtime ownership
+
+Resources run on a shared Datapath runtime supplied by the platform. Resource
+developers have access only to their resource project and the published
+interfaces of the installed runtime. Access to runtime source code, internal
+services, deployment configuration, and release controls belongs to the
+platform maintainers.
+
+Implement resource features using the installed runtime's supported
+declarations and interfaces. For example, declare a resource-owned SQL view
+and a Hasura model, then query the model through the shared `/graphql`
+endpoint. A new endpoint, operation in a runtime-supplied connector, or UI
+primitive is a platform capability that maintainers design and release
+separately. Resource developers can use it once the installed runtime exposes
+it.
+
 ## Resource data locations
 
 Durable data belongs to a resource, not to a runtime instance. The project may
@@ -644,6 +660,18 @@ For Vega-Lite, Datapath supplies the top-level data.
 вычисляются из одного `search` context. Таблица не сортирует строки локально.
 Пример полной декларации: `banking/ui/transactions.json` в `examples/ui-vega`.
 
+Для переключения раскладки и уровня данных ресурс может объединить кнопки в
+`ActionGroup` и разместить группы внутри `Toolbar`. Кнопка получает `pressed`
+из параметра маршрута и вызывает `updateSearch` при выборе. Свойство `disabled`
+задаёт недоступное действие, например переход за границу страницы.
+
+У составной таблицы `TableRow.selected` выделяет текущую строку.
+`TableCell.action` делает само значение кнопкой, доступной с клавиатуры.
+Для раскрытия истории передайте также `actionLabel`, `expanded` и при
+необходимости `selected`. Источником этих значений служат те же координаты
+записи и поля, по которым страница загружает историю. Изменение URL через
+кнопку «Назад» восстанавливает визуальное состояние.
+
 Общие выражения значений дополнены операторами:
 
 - `$eq: [left, right]` — строгое сравнение значений;
@@ -656,6 +684,10 @@ enum маршрута. GraphQL variables остаются структуриро
 динамически собранным текстом запроса. При равных значениях задавайте дополнительные
 ключи сортировки. Текущая SQLite-сортировка размещает null перед значениями при
 `asc` и после значений при `desc`.
+
+В [проекте браузера таблиц для drilldown](131-table-browser.md) описано, как
+переиспользовать одну страницу для обычных таблиц и журналов разных ресурсов
+через общую dbt-модель ячеек с восстановлением исходных строк и колонок.
 
 ## Contract between skills and runtime
 

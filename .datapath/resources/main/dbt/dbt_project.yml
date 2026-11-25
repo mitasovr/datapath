@@ -1,0 +1,13 @@
+name: task_browser
+version: '1.0'
+config-version: 2
+profile: task_browser
+
+vars:
+  physical_browser_tables:
+    task_events:
+      source: [journal, task_events]
+      key: [uuid]
+    task_browser_snapshot:
+      source: [journal, task_browser_snapshot]
+      key: [uuid]

@@ -1,0 +1,7 @@
+version: 2
+sources:
+  - name: journal
+    schema: main
+    tables:
+      - name: task_events
+      - name: task_browser_snapshot
