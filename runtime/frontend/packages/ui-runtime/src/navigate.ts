@@ -6,6 +6,7 @@ import {
   type RouterAdapter,
   type RuntimeRouteNode,
 } from "./router.js";
+import { composeSearchParameterDeclarations, writeSearchParameters } from "./search-params.js";
 
 export class NavigationError extends Error {
   constructor(message: string) {
@@ -128,16 +129,23 @@ function buildNavigateUrl(
     const expected = chain.at(-1) as RuntimeRouteNode;
     return runtime.resourceId === expected.resourceId;
   });
-  if (!resolvedTarget) {
+  if (!resolved || !resolvedTarget) {
     throw new NavigationError(
       `Route ${JSON.stringify(routeId)} does not resolve from generated path ${JSON.stringify(pathname)}`,
     );
   }
 
-  const query = new URLSearchParams(baseSearch);
+  const declarations = composeSearchParameterDeclarations(resolved.routes);
+  let query = new URLSearchParams(baseSearch);
   for (const key of Object.keys(search).sort()) {
-    query.delete(key);
-    query.set(key, searchValue(search[key]));
+    const declaration = Object.hasOwn(declarations, key) ? declarations[key] : undefined;
+    const value = search[key];
+    if (declaration?.type === "array" && Array.isArray(value)) {
+      query = writeSearchParameters({ [key]: declaration }, { [key]: value }, query);
+    } else {
+      query.delete(key);
+      query.set(key, searchValue(value));
+    }
   }
   const serializedSearch = query.toString();
   const suffix = hash === undefined

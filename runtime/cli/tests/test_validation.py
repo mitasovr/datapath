@@ -727,6 +727,74 @@ class ValidationTest(unittest.TestCase):
             self.assertIn("props.action.to.params.todoId.$context", errors[0].message)
             self.assertIn("row", errors[0].message)
 
+    def test_accepts_default_and_provider_table_browser_props(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser",
+                "elements": {
+                    "browser": {"type": "TableBrowser", "props": {}, "children": []},
+                    "provider-browser": {
+                        "type": "TableBrowser",
+                        "props": {
+                            "queryPrefix": "catalog", "browseRoute": "catalog-browser",
+                            "tableAliases": {"archive": "archive_events"},
+                            "recordKeyColumns": {"archive_events": "event_ref"},
+                        },
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_rejects_obsolete_table_browser_journal_configuration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            props = {"wideTableMap": {"events": "tasks"}, "journalTables": ["tasks"],
+                     "wideRecordFields": {"events": "uuid"}, "catalogExcludedTables": ["archive"],
+                     "eventFieldColumns": {"events": ["title"]}}
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser", "elements": {
+                    "browser": {"type": "TableBrowser", "props": props, "children": []},
+                },
+            })
+            report = validate_project(project)
+            for key in props:
+                self.assertTrue(any(key in item.message for item in report.diagnostics), key)
+
+    def test_rejects_invalid_physical_table_mapping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser", "elements": {"browser": {
+                    "type": "TableBrowser", "props": {"tableAliases": {"legacy": ""}, "recordKeyColumns": {"": "ref"}}, "children": [],
+                }},
+            })
+            report = validate_project(project)
+            self.assertTrue(any("tableAliases" in item.message for item in report.diagnostics))
+            self.assertTrue(any("recordKeyColumns" in item.message for item in report.diagnostics))
+
+    def test_rejects_empty_table_browser_query_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser",
+                "elements": {
+                    "browser": {
+                        "type": "TableBrowser",
+                        "props": {"queryPrefix": ""},
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertTrue(any("queryPrefix" in item.message for item in report.diagnostics))
+
     def test_accepts_open_row_fields_in_data_table_row_action(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))

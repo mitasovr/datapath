@@ -1,0 +1,17 @@
+{
+  "root": "main0",
+  "elements": {
+    "main0": {
+      "type": "Main",
+      "props": {},
+      "children": [
+        "outlet7"
+      ]
+    },
+    "outlet7": {
+      "type": "Outlet",
+      "props": {},
+      "children": []
+    }
+  }
+}
