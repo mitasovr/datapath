@@ -98,8 +98,11 @@ test("resets scoped column selections when switching physical tables", async () 
   fixture("sample", "?column=key&column=payload&hiddenColumn=payload&foreign=keep");
   await screen.findByRole("button", { name: /Строки со значением alpha/ });
   expect(grid().getByRole("button", { name: "Показать колонку payload" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "sample_empty" }));
+  const header = () => screen.getByRole("heading", { level: 1 }).parentElement!;
+  expect(within(header()).getByText("TABLE")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "sample_empty VIEW" }));
   await screen.findByText("По выбранным параметрам строк нет.");
+  expect(within(header()).getByText("VIEW")).toBeTruthy();
   for (const column of columns) {
     expect(grid().getByRole("button", { name: `Скрыть колонку ${column}` })).toBeTruthy();
   }

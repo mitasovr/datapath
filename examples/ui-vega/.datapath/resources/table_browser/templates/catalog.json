@@ -58,6 +58,7 @@
       },
       "children": [
         "text5",
+        "relationType",
         "actionbutton6"
       ]
     },
@@ -89,6 +90,18 @@
           "$context": [
             "dataset",
             "table_name"
+          ]
+        }
+      },
+      "children": []
+    },
+    "relationType": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "dataset",
+            "relation_type"
           ]
         }
       },

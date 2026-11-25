@@ -71,6 +71,7 @@
       },
       "children": [
         "tasks__text5",
+        "tasks__relationType",
         "tasks__actionbutton6"
       ]
     },
@@ -102,6 +103,18 @@
           "$context": [
             "dataset",
             "table_name"
+          ]
+        }
+      },
+      "children": []
+    },
+    "tasks__relationType": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "dataset",
+            "relation_type"
           ]
         }
       },

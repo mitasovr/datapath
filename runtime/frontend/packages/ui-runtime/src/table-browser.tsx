@@ -269,15 +269,18 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   return <section className="dp-table-browser" lang="ru" aria-label="Браузер таблиц">
     <div className="tb-workspace">
       {(catalog?.data?.length ?? 0) > 1 && <nav className="tb-table-nav" aria-label="Таблицы">
-        {catalog?.data?.map(({ table_name }) => {
+        {catalog?.data?.map(({ table_name, relation_type }) => {
           const selected = table_name === tableName;
           return <button key={table_name} className="tb-table-tab" type="button" aria-current={selected ? "page" : undefined}
             onClick={() => { if (!selected) navigateTable(table_name); }}>
             <span className="tb-nav-copy"><strong>{table_name}</strong></span>
+            <span data-object-type={relation_type}>{relation_type.toUpperCase()}</span>
           </button>;
         })}
       </nav>}
-      <header className="tb-heading"><div className="tb-title-line"><h1>{tableName}</h1></div></header>
+      <header className="tb-heading"><div className="tb-title-line"><h1>{tableName}</h1>
+        {object && <span data-object-type={object.relation_type}>{object.relation_type.toUpperCase()}</span>}
+      </div></header>
       {errors.map(message => <p key={message} role="alert">{message}</p>)}
       {!catalog?.data && !catalog?.error && <p role="status">Загрузка каталога…</p>}
       {catalog?.data && !object && <p>Таблица не найдена в каталоге.</p>}
