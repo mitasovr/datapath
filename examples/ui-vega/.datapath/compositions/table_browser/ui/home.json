@@ -1,0 +1,111 @@
+{
+  "root": "main0",
+  "elements": {
+    "main0": {
+      "type": "Main",
+      "props": {},
+      "children": [
+        "tasks__details1",
+        "outlet7"
+      ]
+    },
+    "outlet7": {
+      "type": "Outlet",
+      "props": {},
+      "children": []
+    },
+    "tasks__details1": {
+      "type": "Details",
+      "props": {
+        "label": "Каталог таблиц · Таск-трекер",
+        "open": {
+          "$eq": [
+            {
+              "$context": [
+                "route",
+                "id"
+              ]
+            },
+            "home"
+          ]
+        }
+      },
+      "children": [
+        "tasks__query2"
+      ]
+    },
+    "tasks__query2": {
+      "type": "Query",
+      "props": {
+        "queryId": "tasks__physical",
+        "endpoint": "/graphql",
+        "resultSelector": [
+          "data",
+          "records"
+        ],
+        "as": "catalog",
+        "variables": {
+          "where": {
+            "kind": {
+              "_eq": "table"
+            }
+          }
+        }
+      },
+      "children": [
+        "tasks__foreach3"
+      ]
+    },
+    "tasks__foreach3": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "catalog"
+          ]
+        },
+        "as": "dataset",
+        "itemKey": [
+          "table_name"
+        ]
+      },
+      "children": [
+        "tasks__text5",
+        "tasks__actionbutton6"
+      ]
+    },
+    "tasks__actionbutton6": {
+      "type": "ActionButton",
+      "props": {
+        "label": "Открыть",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "browse_tasks",
+            "params": {
+              "table": {
+                "$context": [
+                  "dataset",
+                  "table_name"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "tasks__text5": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "dataset",
+            "table_name"
+          ]
+        }
+      },
+      "children": []
+    }
+  }
+}

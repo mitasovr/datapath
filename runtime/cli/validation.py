@@ -26,8 +26,8 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
-    "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton",
+    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
+    "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput", "MatchPreview",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
     "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems",
@@ -814,6 +814,19 @@ def validate_resource(resource: Path, report: Report):
                     spec_path = resolve_inside(resource, str(relative), report, path)
                     if spec_path:
                         validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
+            if component == "TableBrowser":
+                string_props = {"queryPrefix", "browseRoute"}
+                mapping_props = {"tableAliases", "recordKeyColumns"}
+                reject_unknown(props, string_props | mapping_props, path, report, "TableBrowser props")
+                for key in sorted(mapping_props & props.keys()):
+                    mapping = props[key]
+                    if not isinstance(mapping, dict) or any(
+                        not name or not isinstance(target, str) or not target for name, target in mapping.items()
+                    ):
+                        report.error("DP071", path, f"TableBrowser {key} must map non-empty names to non-empty names.")
+                for key in sorted(string_props & props.keys()):
+                    if not isinstance(props[key], str) or not props[key]:
+                        report.error("DP071", path, f"TableBrowser {key} must be a non-empty string.")
             if component == "DataTable":
                 if props.get("queryId") not in queries:
                     report.error("DP027", path, f"Unknown table query: {props.get('queryId')!r}")

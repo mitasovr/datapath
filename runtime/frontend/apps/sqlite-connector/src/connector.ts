@@ -100,6 +100,34 @@ function decodeArray(value: unknown, field: string, element: JsonArrayElement): 
   return parsed;
 }
 
+type Equality = { column: string; value: string | number };
+
+function equalityFilters(predicate: unknown, available: Set<string>): Equality[] {
+  if (typeof predicate !== "object" || predicate === null || Array.isArray(predicate)) {
+    throw new Error("Invalid query predicate");
+  }
+  const expression = predicate as Record<string, unknown>;
+  if (expression.type === "and") {
+    if (!Array.isArray(expression.expressions)) throw new Error("Invalid conjunction");
+    return expression.expressions.flatMap(child => equalityFilters(child, available));
+  }
+  const column = expression.column as Record<string, unknown> | undefined;
+  const value = expression.value as Record<string, unknown> | undefined;
+  if (
+    expression.type !== "binary_comparison_operator"
+    || expression.operator !== "_eq"
+    || column?.type !== "column"
+    || typeof column.name !== "string"
+    || !available.has(column.name)
+    || (Array.isArray(column.path) && column.path.length > 0)
+    || value?.type !== "scalar"
+    || (typeof value.value !== "string" && typeof value.value !== "number")
+  ) {
+    throw new Error("Only direct scalar equality predicates are supported");
+  }
+  return [{ column: column.name, value: value.value }];
+}
+
 export async function query(collections: Collection[], body: unknown) {
   if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error("NDC query must be an object");
   const request = body as Record<string, unknown>;
@@ -120,25 +148,6 @@ export async function query(collections: Collection[], body: unknown) {
     }
     return { alias, column: field.column, element: arrayElement(collection.jsonArrayColumns, field.column) };
   });
-  const predicate = query.predicate as Record<string, unknown> | undefined;
-  let equality: { column: string; value: string | number } | undefined;
-  if (predicate) {
-    const column = predicate.column as Record<string, unknown> | undefined;
-    const value = predicate.value as Record<string, unknown> | undefined;
-    if (
-      predicate.type !== "binary_comparison_operator"
-      || predicate.operator !== "_eq"
-      || column?.type !== "column"
-      || typeof column.name !== "string"
-      || !available.has(column.name)
-      || (Array.isArray(column.path) && column.path.length > 0)
-      || value?.type !== "scalar"
-      || (typeof value.value !== "string" && typeof value.value !== "number")
-    ) {
-      throw new Error("Only direct scalar equality predicates are supported");
-    }
-    equality = { column: column.name, value: value.value };
-  }
   const orderBy = query.order_by as { elements?: Array<Record<string, unknown>> } | undefined;
   const ordering = (orderBy?.elements ?? []).map((element) => {
     const target = element.target as Record<string, unknown> | undefined;
@@ -151,7 +160,11 @@ export async function query(collections: Collection[], body: unknown) {
   });
 
   let statement = collection.database.selectFrom(collection.name).select([...new Set(selections.map(({ column }) => column))]);
-  if (equality) statement = statement.where(equality.column, "=", equality.value);
+  if (query.predicate != null) {
+    for (const filter of equalityFilters(query.predicate, available)) {
+      statement = statement.where(filter.column, "=", filter.value);
+    }
+  }
   for (const order of ordering) statement = statement.orderBy(order.column, order.direction);
   const limit = naturalNumber(query.limit, "limit");
   const offset = naturalNumber(query.offset, "offset");

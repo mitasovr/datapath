@@ -29,6 +29,10 @@
     {
       "path": "/Users/roman/projects/datapath/.datapath/resources/incoming_files",
       "prefix": "incoming-files"
+    },
+    {
+      "path": "compositions/table_browser",
+      "prefix": "tables"
     }
   ]
 }
