@@ -5,27 +5,34 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 RESOURCE_ROOT = REPOSITORY_ROOT / ".datapath/resources/main"
-VISUALIZATION_PATH = RESOURCE_ROOT / "visualizations/project-gantt.json"
+RESOURCE_INDEX_PATH = RESOURCE_ROOT / "index.json"
 SPEC_PATH = RESOURCE_ROOT / "visualizations/project-gantt.task-tracker.json"
 QUERY_PATH = RESOURCE_ROOT / "graphql/task-timeline.graphql"
-SQL_PATH = RESOURCE_ROOT / "storage/task-timeline.sql"
+SQL_PATH = RESOURCE_ROOT / "dbt/models/task_timeline.sql"
 TRACKER_DOCUMENTATION_PATH = REPOSITORY_ROOT / "docs/15-project-task-tracker.md"
 TRACKER_SKILL_PATH = REPOSITORY_ROOT / ".agents/skills/project-task-tracker/SKILL.md"
 
 
 class TaskTrackerResourceTest(unittest.TestCase):
     def test_visualization_uses_the_task_tracker_renderer(self) -> None:
-        visualization = json.loads(VISUALIZATION_PATH.read_text(encoding="utf-8"))
+        resource = json.loads(RESOURCE_INDEX_PATH.read_text(encoding="utf-8"))
+        entrypoint = resource["entrypoint"]["interface"]
+        interface_path = RESOURCE_ROOT / next(
+            interface["file"] for interface in resource["interfaces"] if interface["id"] == entrypoint
+        )
+        interface = json.loads(interface_path.read_text(encoding="utf-8"))
+        tracker = interface["elements"]["gantt"]
         specification = json.loads(SPEC_PATH.read_text(encoding="utf-8"))
 
-        self.assertEqual(visualization["renderer"], "task-tracker")
+        self.assertEqual(tracker["type"], "TaskTracker")
+        self.assertEqual(tracker["props"]["data"]["queryId"], "task_timeline")
         self.assertEqual(
-            visualization["data"]["resultPath"],
+            tracker["props"]["data"]["resultPath"],
             ["data", "main__tasks__task_timeline"],
         )
         self.assertEqual(
-            visualization["spec"],
-            {"$file": "project-gantt.task-tracker.json"},
+            (interface_path.parent / tracker["props"]["spec"]["$file"]).resolve(),
+            SPEC_PATH,
         )
         self.assertGreater(specification["rowHeight"], 0)
         self.assertGreater(specification["initialTaskWidth"], 0)

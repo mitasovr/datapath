@@ -26,7 +26,7 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserQuery", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput", "MatchPreview",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
@@ -123,6 +123,27 @@ def require_identifier(value, label, path, report):
 def reject_unknown(value, allowed, path, report, label):
     for key in sorted(set(value) - set(allowed)):
         report.error("DP060", path, f"Unknown {label} field: {key}")
+
+
+def validate_table_browser_query(props, path, report):
+    mode = props.get("mode")
+    if mode not in ("discover", "query"):
+        report.error("DP072", path, "TableBrowserQuery mode must be discover or query.")
+        return
+    allowed = {"mode", "as"}
+    if mode == "query":
+        allowed |= {"resource", "table", "variables"}
+        for name in sorted({"resource", "table"} & props.keys()):
+            value = props.get(name)
+            if not ((isinstance(value, str) and value) or (isinstance(value, dict) and value)):
+                report.error("DP072", path, f"TableBrowserQuery {name} must be a non-empty string or expression.")
+        if "variables" in props and not isinstance(props["variables"], dict):
+            report.error("DP072", path, "TableBrowserQuery variables must be an object or expression.")
+    for name in sorted(props.keys() - allowed):
+        report.error("DP072", path, f"TableBrowserQuery {name} is not valid for {mode} mode.")
+    alias = props.get("as")
+    if (mode == "discover" or "as" in props) and (not isinstance(alias, str) or not alias):
+        report.error("DP072", path, "TableBrowserQuery as must be a non-empty string.")
 
 
 def validate_parameter_bindings(value, path, report, label):
@@ -648,11 +669,11 @@ def validate_resource(resource: Path, report: Report):
 
     storage = index.get("storage")
     data_types = index.get("dataTypes", [])
-    if storage is not None:
+    if "storage" in index:
         if not isinstance(storage, dict):
             report.error("DP060", index_file, "storage must be an object.")
         else:
-            reject_unknown(storage, {"driver", "path", "views"}, index_file, report, "storage")
+            reject_unknown(storage, {"driver", "path"}, index_file, report, "storage")
             if storage.get("driver") != "sqlite":
                 report.error("DP060", index_file, "storage.driver must be sqlite.")
             storage_path = storage.get("path")
@@ -667,102 +688,82 @@ def validate_resource(resource: Path, report: Report):
                     "DP060", index_file,
                     "storage.path must be a safe relative POSIX path.",
                 )
-            validate_file_entries(storage.get("views", []), "storage views", resource, index_file, report)
+            dbt_project = resolve_inside(resource, "dbt/dbt_project.yml", report, index_file)
+            if dbt_project and not dbt_project.is_file():
+                report.error("DP060", index_file, "SQLite storage requires dbt/dbt_project.yml.")
     if not isinstance(data_types, list):
         report.error("DP060", index_file, "dataTypes must be an array.")
         data_types = []
     if data_types and not isinstance(storage, dict):
         report.error("DP060", index_file, "A resource with dataTypes must declare storage.")
-    view_entries = storage.get("views", []) if isinstance(storage, dict) else []
-    storage_view_ids = [
-        view.get("id") for view in view_entries if isinstance(view, dict)
-    ] if isinstance(view_entries, list) else []
-    for view in view_entries if isinstance(view_entries, list) else []:
-        if not isinstance(view, dict) or "jsonArrayColumns" not in view:
-            continue
-        json_arrays = view["jsonArrayColumns"]
-        if not isinstance(json_arrays, (list, dict)):
-            report.error("DP060", index_file, "Storage view jsonArrayColumns must be an array or object.")
-            continue
-        valid = [require_identifier(column, "JSON array column", index_file, report) for column in json_arrays]
-        if all(valid) and len(set(json_arrays)) != len(json_arrays):
-            report.error("DP060", index_file, "Duplicate JSON array columns in storage view.")
-        if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
-            report.error("DP060", index_file, "JSON array element types must be json or text.")
     seen_data_types = set()
     source_instance_bindings = []
-    for relative in data_types:
-        declaration_path = resolve_inside(resource, relative, report, index_file)
-        if not declaration_path:
-            continue
-        declaration = read_json(declaration_path, report)
+    for declaration in data_types:
         if not isinstance(declaration, dict):
+            report.error("DP060", index_file, "Each data type must be an inline object.")
             continue
         reject_unknown(
             declaration,
             {"type", "schema", "table", "sourceInstance", "writeCheck"},
-            declaration_path,
+            index_file,
             report,
             "data type",
         )
         data_type = declaration.get("type")
-        if require_identifier(data_type, "Data type", declaration_path, report):
+        if require_identifier(data_type, "Data type", index_file, report):
             if data_type in seen_data_types:
-                report.error("DP008", declaration_path, f"Duplicate data type: {data_type}")
+                report.error("DP008", index_file, f"Duplicate data type: {data_type}")
             seen_data_types.add(data_type)
-        require_identifier(declaration.get("table"), "Data type table", declaration_path, report)
+        require_identifier(declaration.get("table"), "Data type table", index_file, report)
         if "writeCheck" in declaration:
-            check = declaration["writeCheck"]
-            if not isinstance(check, str) or check not in storage_view_ids:
-                report.error(
-                    "DP060", declaration_path, "writeCheck must name a declared storage view."
-                )
+            require_identifier(declaration["writeCheck"], "writeCheck", index_file, report)
         binding = declaration.get("sourceInstance")
-        if binding is not None:
+        if "sourceInstance" in declaration:
             if not isinstance(binding, dict):
-                report.error("DP060", declaration_path, "sourceInstance must be an object.")
+                report.error("DP060", index_file, "sourceInstance must be an object.")
             else:
                 reject_unknown(
                     binding,
                     {"type", "idField", "snapshotFields"},
-                    declaration_path,
+                    index_file,
                     report,
                     "sourceInstance",
                 )
                 source_type = binding.get("type")
-                require_identifier(source_type, "Source instance type", declaration_path, report)
+                valid_source = require_identifier(source_type, "Source instance type", index_file, report)
                 require_identifier(
                     binding.get("idField"),
                     "Source instance id field",
-                    declaration_path,
+                    index_file,
                     report,
                 )
                 snapshot_fields = binding.get("snapshotFields")
                 if not isinstance(snapshot_fields, dict) or not snapshot_fields:
                     report.error(
                         "DP060",
-                        declaration_path,
+                        index_file,
                         "sourceInstance.snapshotFields must be a non-empty object.",
                     )
                 else:
                     for target, source in snapshot_fields.items():
                         require_identifier(
-                            target, "Source instance snapshot target", declaration_path, report
+                            target, "Source instance snapshot target", index_file, report
                         )
                         require_identifier(
-                            source, "Source instance snapshot source", declaration_path, report
+                            source, "Source instance snapshot source", index_file, report
                         )
-                source_instance_bindings.append((declaration_path, source_type))
-        schema_path = resolve_inside(resource, declaration.get("schema"), report, declaration_path)
+                if valid_source:
+                    source_instance_bindings.append(source_type)
+        schema_path = resolve_inside(resource, declaration.get("schema"), report, index_file)
         if schema_path:
             schema = read_json(schema_path, report)
             if not isinstance(schema, dict):
                 report.error("DP060", schema_path, "Data type schema must be an object.")
-    for declaration_path, source_type in source_instance_bindings:
+    for source_type in source_instance_bindings:
         if source_type not in seen_data_types:
             report.error(
                 "DP060",
-                declaration_path,
+                index_file,
                 f"sourceInstance refers to unknown data type: {source_type}",
             )
 
@@ -814,6 +815,8 @@ def validate_resource(resource: Path, report: Report):
                     spec_path = resolve_inside(resource, str(relative), report, path)
                     if spec_path:
                         validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
+            if component == "TableBrowserQuery":
+                validate_table_browser_query(props, path, report)
             if component == "TableBrowser":
                 string_props = {"queryPrefix", "browseRoute"}
                 mapping_props = {"tableAliases", "recordKeyColumns"}
@@ -984,13 +987,11 @@ def validate_project(project: Path):
             )
         else:
             resource_prefixes.add(prefix)
-        relative = entry.get("path") if isinstance(entry, dict) else None
-        if isinstance(relative, str) and Path(relative).is_absolute():
-            resource = Path(relative).resolve()
-        else:
-            resource = resolve_inside(project, relative, report, project / "project.json")
-        if not resource:
+        reference = entry.get("path")
+        if not isinstance(reference, str) or not reference:
+            report.error("DP003", project / "project.json", "File reference must be a non-empty string.")
             continue
+        resource = (project / reference).resolve()
         declaration = validate_resource(resource, report)
         if not declaration:
             continue

@@ -12,6 +12,33 @@
         "file": {"type": "string", "minLength": 1}
       }
     },
+    "dataTypeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "schema", "table"],
+      "properties": {
+        "type": {"$ref": "#/$defs/storageIdentifier"},
+        "schema": {"type": "string", "minLength": 1},
+        "table": {"$ref": "#/$defs/storageIdentifier"},
+        "writeCheck": {"$ref": "#/$defs/storageIdentifier"},
+        "sourceInstance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "idField", "snapshotFields"],
+          "properties": {
+            "type": {"$ref": "#/$defs/storageIdentifier"},
+            "idField": {"$ref": "#/$defs/storageIdentifier"},
+            "snapshotFields": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+              "additionalProperties": {"$ref": "#/$defs/storageIdentifier"}
+            }
+          }
+        }
+      }
+    },
+    "storageIdentifier": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
     "queryEntry": {
       "type": "object",
       "additionalProperties": false,
@@ -99,11 +126,10 @@
         "path": {
           "type": "string",
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
-        },
-        "views": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}}
+        }
       }
     },
-    "dataTypes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "dataTypes": {"type": "array", "items": {"$ref": "#/$defs/dataTypeEntry"}},
     "extractionFormats": {"type": "array", "items": {"$ref": "#/$defs/extractionFormatEntry"}},
     "sourceFormats": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
     "stableContracts": {"type": "array", "items": {"$ref": "#/$defs/stableContractEntry"}},

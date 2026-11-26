@@ -3,6 +3,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql, model_views
+
 BANKING = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
 
 
@@ -10,9 +12,8 @@ class BankingTimeTest(unittest.TestCase):
     def test_all_statement_mappings_use_sofia_time(self):
         with sqlite3.connect(":memory:") as db:
             db.execute("CREATE TABLE bank_statement_imports(uuid, subject_id, provider_id, source_instance_id, tables, statement_times)")
-            manifest = json.loads((BANKING / "index.json").read_text())
-            for view in manifest["storage"]["views"]:
-                db.execute(f'CREATE VIEW "{view["id"]}" AS ' + (BANKING / view["file"]).read_text())
+            for name in model_views(BANKING):
+                db.execute(f'CREATE VIEW "{name}" AS ' + model_sql(BANKING, name))
             for view, source in [
                 ("bulgarian_statement_transactions_v1", "Transactions"),
                 ("icard_web_history_pdf_transactions_v1", "icard-web-history-pdf"),

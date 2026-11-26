@@ -5,10 +5,22 @@
     "interface": "banking"
   },
   "interfaces": [
-    {"id": "analytics", "file": "ui/analytics.json"},
-    {"id": "tag_list", "file": "ui/tag-list.json"},
-    {"id": "tag_links", "file": "ui/tag-links.json"},
-    {"id": "uploads", "file": "ui/uploads.json"},
+    {
+      "id": "analytics",
+      "file": "ui/analytics.json"
+    },
+    {
+      "id": "tag_list",
+      "file": "ui/tag-list.json"
+    },
+    {
+      "id": "tag_links",
+      "file": "ui/tag-links.json"
+    },
+    {
+      "id": "uploads",
+      "file": "ui/uploads.json"
+    },
     {
       "id": "banking",
       "file": "ui/banking.json"
@@ -42,12 +54,30 @@
     "file": "routes.json"
   },
   "queries": [
-    {"id": "sankey_evidence", "file": "graphql/sankey-evidence.graphql"},
-    {"id": "analytics_breakdown", "file": "graphql/analytics-breakdown.graphql"},
-    {"id": "tag_rule_list", "file": "graphql/tag-rule-list.graphql"},
-    {"id": "tag_choices", "file": "graphql/tag-choices.graphql"},
-    {"id": "tag_list", "file": "graphql/tag-list.graphql"},
-    {"id": "tag_links", "file": "graphql/tag-links.graphql"},
+    {
+      "id": "sankey_evidence",
+      "file": "graphql/sankey-evidence.graphql"
+    },
+    {
+      "id": "analytics_breakdown",
+      "file": "graphql/analytics-breakdown.graphql"
+    },
+    {
+      "id": "tag_rule_list",
+      "file": "graphql/tag-rule-list.graphql"
+    },
+    {
+      "id": "tag_choices",
+      "file": "graphql/tag-choices.graphql"
+    },
+    {
+      "id": "tag_list",
+      "file": "graphql/tag-list.graphql"
+    },
+    {
+      "id": "tag_links",
+      "file": "graphql/tag-links.graphql"
+    },
     {
       "id": "source_instances",
       "file": "graphql/source-instances.graphql"
@@ -74,60 +104,45 @@
   "hasura": "hasura/subgraph.json",
   "storage": {
     "driver": "sqlite",
-    "path": "banking.sqlite",
-    "views": [
-      {"id": "analytics_breakdown", "file": "storage/analytics-breakdown.sql"},
-      {"id": "sankey_evidence", "file": "storage/sankey-evidence.sql"},
-      {"id": "tag_write_violations", "file": "storage/tag-write-violations.sql"},
-      {"id": "transactions_analytics_context", "file": "storage/transactions-analytics-context.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text", "analytics_categories": "text"}},
-      {"id": "transactions_tagged", "file": "storage/transactions-tagged.sql", "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text"}},
-      {"id": "tag_state_history", "file": "storage/tag-state-history.sql"},
-      {"id": "transaction_tag_assignments", "file": "storage/transaction-tag-assignments.sql", "jsonArrayColumns": {"group_tag_ids": "text"}},
-      {"id": "tags_current", "file": "storage/tags-current.sql"},
-      {"id": "tag_rules_current", "file": "storage/tag-rules-current.sql"},
-      {"id": "tag_rule_list", "file": "storage/tag-rule-list.sql"},
-      {"id": "tag_links_current", "file": "storage/tag-links-current.sql"},
-      {"id": "bank_delimited_transactions_v1", "file": "storage/bank_delimited_transactions.sql"},
-      {
-        "id": "bank_statement_sofia_times",
-        "file": "storage/bank-statement-sofia-times.sql"
-      },
-      {
-        "id": "bulgarian_statement_transactions_v1",
-        "file": "storage/bulgarian-statement-transactions-v1.sql"
-      },
-      {
-        "id": "source_import_history",
-        "file": "storage/source-import-history.sql"
-      },
-      {
-        "id": "source_instances",
-        "file": "storage/source-instances.sql"
-      },
-      {
-        "id": "transactions_stable",
-        "file": "storage/transactions-stable.sql"
-      },
-      {
-        "id": "transaction_file_labels",
-        "file": "storage/transaction-file-labels.sql"
-      },
-      {
-        "id": "icard_web_history_pdf_transactions_v1",
-        "file": "storage/icard_web_history_pdf_transactions_v1.sql"
-      },
-      {
-        "id": "icard_mobile_monthly_pdf_transactions_v1",
-        "file": "storage/icard_mobile_monthly_pdf_transactions_v1.sql"
-      }
-    ]
+    "path": "banking.sqlite"
   },
   "dataTypes": [
-    "data-types/bank_statement_import.json",
-    "data-types/bank_source_instance.json",
-    "data-types/tag_event.json",
-    "data-types/tag_rule_event.json",
-    "data-types/tag_link_event.json"
+    {
+      "type": "bank_statement_import",
+      "schema": "schemas/bank-statement-import.schema.json",
+      "table": "bank_statement_imports",
+      "sourceInstance": {
+        "type": "bank_source_instance",
+        "idField": "source_instance_id",
+        "snapshotFields": {
+          "provider_id": "provider_id",
+          "subject_id": "subject_id"
+        }
+      }
+    },
+    {
+      "type": "bank_source_instance",
+      "schema": "schemas/bank-source-instance.schema.json",
+      "table": "bank_source_instances"
+    },
+    {
+      "type": "bank_tag_event",
+      "schema": "schemas/tag-event.schema.json",
+      "table": "tag_events",
+      "writeCheck": "tag_write_violations"
+    },
+    {
+      "type": "bank_tag_rule_event",
+      "schema": "schemas/tag-rule-event.schema.json",
+      "table": "tag_rule_events",
+      "writeCheck": "tag_write_violations"
+    },
+    {
+      "type": "bank_tag_link_event",
+      "schema": "schemas/tag-link-event.schema.json",
+      "table": "tag_link_events",
+      "writeCheck": "tag_write_violations"
+    }
   ],
   "extractionFormats": [
     {
@@ -163,7 +178,10 @@
     }
   ],
   "sourceFormats": [
-      {"id": "bank_delimited_transactions", "file": "formats/bank_delimited_transactions.json"},
+    {
+      "id": "bank_delimited_transactions",
+      "file": "formats/bank_delimited_transactions.json"
+    },
     {
       "id": "bulgarian_debit_credit_statement_xls",
       "file": "formats/bulgarian-debit-credit-statement-xls.json"
@@ -185,7 +203,10 @@
     }
   ],
   "contractAssertions": [
-      {"id": "bank_delimited_transactions", "file": "assertions/bank_delimited_transactions.json"},
+    {
+      "id": "bank_delimited_transactions",
+      "file": "assertions/bank_delimited_transactions.json"
+    },
     {
       "id": "bulgarian_statement_transactions_v1",
       "file": "assertions/bulgarian-statement-transactions-v1.json"
@@ -200,7 +221,10 @@
     }
   ],
   "contractMappings": [
-      {"id": "bank_delimited_transactions", "file": "mappings/bank_delimited_transactions.json"},
+    {
+      "id": "bank_delimited_transactions",
+      "file": "mappings/bank_delimited_transactions.json"
+    },
     {
       "id": "bulgarian_statement_transactions",
       "file": "mappings/bulgarian-statement-transactions.json"

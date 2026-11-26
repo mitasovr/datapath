@@ -1,15 +1,10 @@
 # Datapath SQLite table browser
 
 Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite dbt project. Call
-`datapath_browse.physical_table(var('physical_browser_tables'))` in the
-resource's `browse_table` model.
-
-The registry uses the exact names of published SQLite tables or views as keys.
-Each entry declares a dbt `source` pair or `model` name and a list of physical
-`key` columns whose full tuple uniquely identifies a row. The registered
-relation must exist when dbt compiles the browser model. A resource compiling a
-SQLite view for runtime publication can create empty source tables and views
-from its declarations before compilation.
+`{{ datapath_browse.browse('todo_list', 'uuid') }}` once per relation in
+`browse_table.sql`, separating calls with SQL `union all`. Pass a dbt model
+name or a relation returned by `source()`, and a column name or a list of
+columns forming a unique key. The catalog uses the physical relation name.
 
 The model returns `table` rows with physical DDL and row counts, `column` rows
 with SQLite names, zero-based ordinals, and declared types, and `cell` rows with
@@ -19,3 +14,14 @@ Cell values travel as text, with SQL nulls preserved, blobs in hexadecimal, and
 numbers encoded without losing SQLite precision. The model exposes every
 visible column, including generated SQLite columns, for each registered
 relation.
+
+## Persistent SQLite tables
+
+For a table that receives Form API writes, create a dbt SQL model configured
+with `{{ config(materialized='datapath_table') }}`. Its body contains SQLite
+column definitions. On repeat runs the materialization compares the declared
+column names, types, nullability, defaults, primary-key positions and hidden
+flags with the existing table. The comparison ignores column order and keeps
+existing rows. Other resource models can reference the table with `ref()`.
+
+[Form API table contract](../../../../docs/16-form-api.md#sqlite-contract-for-resource-authors)

@@ -105,8 +105,45 @@
           "type": "string"
         },
         "default": []
+      },
+      "layout": {
+        "type": "enum",
+        "values": [
+          "physical",
+          "wide"
+        ],
+        "default": "physical"
+      },
+      "pivotRow": {
+        "type": "string",
+        "default": ""
+      },
+      "pivotField": {
+        "type": "string",
+        "default": ""
+      },
+      "pivotVersion": {
+        "type": "string",
+        "default": ""
+      },
+      "pivotValue": {
+        "type": "string",
+        "default": ""
+      },
+      "pivotOrder": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": []
       }
     },
-    "children": []
+    "children": [
+      {
+        "id": "browse",
+        "path": "sources/:resource/:table",
+        "interface": "browse"
+      }
+    ]
   }
 }

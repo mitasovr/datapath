@@ -23,15 +23,15 @@
       "prefix": "inventory"
     },
     {
-      "path": "/Users/roman/projects/datapath/.datapath/resources/main",
+      "path": "../../../.datapath/resources/main",
       "prefix": "main"
     },
     {
-      "path": "/Users/roman/projects/datapath/.datapath/resources/incoming_files",
+      "path": "../../../.datapath/resources/incoming_files",
       "prefix": "incoming-files"
     },
     {
-      "path": "compositions/table_browser",
+      "path": "resources/table_browser",
       "prefix": "tables"
     }
   ]

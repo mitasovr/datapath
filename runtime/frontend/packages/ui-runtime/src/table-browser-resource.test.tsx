@@ -85,13 +85,59 @@ function grid() {
   return within(screen.getByRole("table", { name: "Строки таблицы" }));
 }
 
-test("shows the physical columns of an empty view without mode controls or a synthetic row header", async () => {
+test("shows the physical columns of an empty view with wide mode unavailable until roles are configured", async () => {
   const requests = fixture("sample_empty");
   await screen.findByText("По выбранным параметрам строк нет.");
   expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label"))).toEqual(columns);
   expect(screen.queryByRole("group", { name: "Раскладка таблицы" })).toBeNull();
   expect(screen.getByText("CREATE VIEW sample_empty AS SELECT ...")).toBeTruthy();
   expect(requests.every(({ query }) => query.includes("fixture_provider__physical"))).toBe(true);
+});
+
+test("configures distinct wide roles in column headers and retains them across layout changes", async () => {
+  fixture("sample", "?pageSize=2");
+  await screen.findByText("alpha");
+  expect(screen.queryByRole("button", { name: "Широкая" })).toBeNull();
+  for (const [column, role] of [["group", "row"], ["key", "field"], ["amount", "version"], ["payload", "value"]]) {
+    fireEvent.change(grid().getByRole("combobox", { name: `Роль колонки ${column}` }), { target: { value: role } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Широкая" }));
+  await screen.findByRole("columnheader", { name: "epsilon" });
+  expect(grid().getAllByRole("row")).toHaveLength(3);
+  expect((screen.getByRole("button", { name: "Следующая страница" }) as HTMLButtonElement).disabled).toBe(true);
+  const search = new URLSearchParams(location.search);
+  expect(search.get("layout")).toBe("wide");
+  expect(search.get("pivotRow")).toBe("group");
+  fireEvent.click(screen.getByRole("button", { name: "Физическая" }));
+  await screen.findByText("alpha");
+  expect((grid().getByRole("combobox", { name: "Роль колонки group" }) as HTMLSelectElement).value).toBe("row");
+  fireEvent.click(screen.getByRole("button", { name: "sample_empty VIEW" }));
+  await screen.findByText("По выбранным параметрам строк нет.");
+  for (const key of ["pivotRow", "pivotField", "pivotVersion", "pivotValue", "pivotOrder"]) {
+    expect(new URLSearchParams(location.search).get(key) ?? "").toBe("");
+  }
+  expect(screen.queryByRole("group", { name: "Раскладка таблицы" })).toBeNull();
+});
+
+test("restores wide layout and anchor from the URL, filters source rows, and persists wide column order", async () => {
+  const filter = encodeURIComponent(JSON.stringify(["group", "A"]));
+  const sort = encodeURIComponent(JSON.stringify(["amount", "asc"]));
+  fixture("sample", `?layout=wide&pivotRow=group&pivotField=key&pivotVersion=amount&pivotValue=payload&pivotOrder=beta&browseFilters=${filter}&browseOrder=${sort}&rawRow=key-3`);
+  const headers = () => grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label"));
+  await screen.findByRole("columnheader", { name: "beta" });
+  expect(headers()).toEqual(["group", "beta", "delta", "alpha"]);
+  expect(grid().getByText("A").closest("tr")?.getAttribute("aria-current")).toBe("true");
+  expect(grid().getByText("NULL")).toBeTruthy();
+  fireEvent.click(grid().getByRole("button", { name: "Переместить колонку alpha влево" }));
+  expect(headers()).toEqual(["group", "beta", "alpha", "delta"]);
+  expect(new URLSearchParams(location.search).getAll("pivotOrder")).toEqual(["beta", "alpha", "delta"]);
+});
+
+test("falls back to physical layout for stale and duplicate wide roles in the URL", async () => {
+  fixture("sample", "?layout=wide&pivotRow=group&pivotField=group&pivotVersion=missing&pivotValue=payload");
+  await screen.findByText("alpha");
+  expect(screen.getByRole("table", { name: "Строки таблицы" }).getAttribute("data-layout")).toBe("physical");
+  expect(screen.queryByRole("button", { name: "Широкая" })).toBeNull();
 });
 
 test("resets scoped column selections when switching physical tables", async () => {

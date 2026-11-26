@@ -183,6 +183,21 @@ fn rejects_unknown_props_for_every_registered_component() {
 }
 
 #[test]
+fn validates_table_browser_discovery_and_query_modes() {
+    let validator = component_validator();
+    for props in [
+        json!({"mode":"discover","as":"providers"}),
+        json!({"mode":"query","as":"records"}),
+        json!({"mode":"query","resource":{"$context":["parameters","resource"]},
+               "table":{"$context":["parameters","table"]},"as":"records"}),
+    ] {
+        assert!(validator.is_valid(&component("TableBrowserQuery", props)));
+    }
+    assert!(!validator.is_valid(&component("TableBrowserQuery",
+        json!({"mode":"discover"}))));
+}
+
+#[test]
 fn accepts_nonempty_table_browser_provider_props() {
     let validator = component_validator();
     assert!(validator.is_valid(&component(

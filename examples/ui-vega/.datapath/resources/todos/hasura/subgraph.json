@@ -1,36 +1,242 @@
 {
   "name": "todos",
-  "graphql": {"scope": "list"},
+  "graphql": {
+    "scope": "list"
+  },
   "objects": [
     {
       "kind": "DataConnectorLink",
       "version": "v1",
       "definition": {
         "name": "todos_db",
-        "url": {"singleUrl": {"value": "http://sqlite-connector:3000/ndc/todos"}},
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/todos"
+          }
+        },
         "headers": {},
         "schema": {
           "version": "v0.2",
-          "capabilities": {"version": "0.2.4", "capabilities": {"query": {}, "mutation": {}, "relationships": null}},
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
           "schema": {
             "scalar_types": {
-              "text": {"representation": {"type": "string"}, "aggregate_functions": {}, "comparison_operators": {"_eq": {"type": "equal"}}, "extraction_functions": {}},
-              "int": {"representation": {"type": "int32"}, "aggregate_functions": {}, "comparison_operators": {"_eq": {"type": "equal"}}, "extraction_functions": {}}
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
             },
             "object_types": {
               "todo_list_state": {
                 "fields": {
-                  "uuid": {"type": {"type": "named", "name": "text"}},
-                  "title": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "done": {"type": {"type": "named", "name": "int"}},
-                  "deleted": {"type": {"type": "named", "name": "int"}},
-                  "created_at": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}},
-                  "updated_at": {"type": {"type": "nullable", "underlying_type": {"type": "named", "name": "text"}}}
+                  "uuid": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "title": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "done": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  },
+                  "deleted": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  },
+                  "created_at": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "updated_at": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "browse_table": {
+                "fields": {
+                  "kind": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "table_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "column_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "column_ordinal": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  },
+                  "declared_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_ordinal": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  },
+                  "cell_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "cell_value": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "relation_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "relation_sql": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_count": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  }
                 },
                 "foreign_keys": {}
               }
             },
-            "collections": [{"name": "todo_list_state", "arguments": {}, "type": "todo_list_state", "uniqueness_constraints": {"uuid": {"unique_columns": ["uuid"]}}}],
+            "collections": [
+              {
+                "name": "todo_list_state",
+                "arguments": {},
+                "type": "todo_list_state",
+                "uniqueness_constraints": {
+                  "uuid": {
+                    "unique_columns": [
+                      "uuid"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "browse_table",
+                "arguments": {},
+                "type": "browse_table",
+                "uniqueness_constraints": {}
+              }
+            ],
             "functions": [],
             "procedures": []
           }
@@ -40,12 +246,20 @@
     {
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
-      "definition": {"dataConnectorName": "todos_db", "dataConnectorScalarType": "text", "representation": "String"}
+      "definition": {
+        "dataConnectorName": "todos_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
     },
     {
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
-      "definition": {"dataConnectorName": "todos_db", "dataConnectorScalarType": "int", "representation": "Int"}
+      "definition": {
+        "dataConnectorName": "todos_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
     },
     {
       "kind": "ObjectType",
@@ -53,26 +267,72 @@
       "definition": {
         "name": "todo_list_state",
         "fields": [
-          {"name": "uuid", "type": "String!"},
-          {"name": "title", "type": "String"},
-          {"name": "done", "type": "Int!"},
-          {"name": "deleted", "type": "Int!"},
-          {"name": "created_at", "type": "String"},
-          {"name": "updated_at", "type": "String"}
-        ],
-        "graphql": {"typeName": "TodoListItem"},
-        "dataConnectorTypeMapping": [{
-          "dataConnectorName": "todos_db",
-          "dataConnectorObjectType": "todo_list_state",
-          "fieldMapping": {
-            "uuid": {"column": {"name": "uuid"}},
-            "title": {"column": {"name": "title"}},
-            "done": {"column": {"name": "done"}},
-            "deleted": {"column": {"name": "deleted"}},
-            "created_at": {"column": {"name": "created_at"}},
-            "updated_at": {"column": {"name": "updated_at"}}
+          {
+            "name": "uuid",
+            "type": "String!"
+          },
+          {
+            "name": "title",
+            "type": "String"
+          },
+          {
+            "name": "done",
+            "type": "Int!"
+          },
+          {
+            "name": "deleted",
+            "type": "Int!"
+          },
+          {
+            "name": "created_at",
+            "type": "String"
+          },
+          {
+            "name": "updated_at",
+            "type": "String"
           }
-        }]
+        ],
+        "graphql": {
+          "typeName": "TodoListItem"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "todos_db",
+            "dataConnectorObjectType": "todo_list_state",
+            "fieldMapping": {
+              "uuid": {
+                "column": {
+                  "name": "uuid"
+                }
+              },
+              "title": {
+                "column": {
+                  "name": "title"
+                }
+              },
+              "done": {
+                "column": {
+                  "name": "done"
+                }
+              },
+              "deleted": {
+                "column": {
+                  "name": "deleted"
+                }
+              },
+              "created_at": {
+                "column": {
+                  "name": "created_at"
+                }
+              },
+              "updated_at": {
+                "column": {
+                  "name": "updated_at"
+                }
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -81,14 +341,36 @@
       "definition": {
         "name": "todo_list_state",
         "objectType": "todo_list_state",
-        "source": {"dataConnectorName": "todos_db", "collection": "todo_list_state"},
+        "source": {
+          "dataConnectorName": "todos_db",
+          "collection": "todo_list_state"
+        },
         "orderableFields": [
-          {"fieldName": "created_at", "orderByDirections": {"enableAll": true}},
-          {"fieldName": "updated_at", "orderByDirections": {"enableAll": true}}
+          {
+            "fieldName": "created_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "updated_at",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
         ],
         "graphql": {
-          "selectUniques": [{"queryRootField": "todo_by_id", "uniqueIdentifier": ["uuid"]}],
-          "selectMany": {"queryRootField": "todo_list"},
+          "selectUniques": [
+            {
+              "queryRootField": "todo_by_id",
+              "uniqueIdentifier": [
+                "uuid"
+              ]
+            }
+          ],
+          "selectMany": {
+            "queryRootField": "todo_list"
+          },
           "orderByExpressionType": "TodoListOrderBy"
         }
       }
@@ -98,13 +380,446 @@
       "version": "v1",
       "definition": {
         "typeName": "todo_list_state",
-        "permissions": [{"role": "reader", "output": {"allowedFields": ["uuid", "title", "done", "deleted", "created_at", "updated_at"]}}]
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "uuid",
+                "title",
+                "done",
+                "deleted",
+                "created_at",
+                "updated_at"
+              ]
+            }
+          }
+        ]
       }
     },
     {
       "kind": "ModelPermissions",
       "version": "v1",
-      "definition": {"modelName": "todo_list_state", "permissions": [{"role": "reader", "select": {"filter": null}}]}
+      "definition": {
+        "modelName": "todo_list_state",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "trace_text_comparison",
+        "operand": {
+          "scalar": {
+            "type": "String",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "String!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "todos_db",
+                "dataConnectorScalarType": "text",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "TraceStringComparison"
+        }
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "trace_int_comparison",
+        "operand": {
+          "scalar": {
+            "type": "Int",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "Int!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "todos_db",
+                "dataConnectorScalarType": "int",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "TraceIntComparison"
+        }
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "browse_table",
+        "fields": [
+          {
+            "name": "kind",
+            "type": "String"
+          },
+          {
+            "name": "table_name",
+            "type": "String"
+          },
+          {
+            "name": "column_name",
+            "type": "String"
+          },
+          {
+            "name": "column_ordinal",
+            "type": "Int"
+          },
+          {
+            "name": "declared_type",
+            "type": "String"
+          },
+          {
+            "name": "row_key",
+            "type": "String"
+          },
+          {
+            "name": "row_ordinal",
+            "type": "Int"
+          },
+          {
+            "name": "cell_type",
+            "type": "String"
+          },
+          {
+            "name": "cell_value",
+            "type": "String"
+          },
+          {
+            "name": "relation_type",
+            "type": "String"
+          },
+          {
+            "name": "relation_sql",
+            "type": "String"
+          },
+          {
+            "name": "row_count",
+            "type": "Int"
+          }
+        ],
+        "graphql": {
+          "typeName": "BrowseTable"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "todos_db",
+            "dataConnectorObjectType": "browse_table",
+            "fieldMapping": {
+              "kind": {
+                "column": {
+                  "name": "kind"
+                }
+              },
+              "table_name": {
+                "column": {
+                  "name": "table_name"
+                }
+              },
+              "column_name": {
+                "column": {
+                  "name": "column_name"
+                }
+              },
+              "column_ordinal": {
+                "column": {
+                  "name": "column_ordinal"
+                }
+              },
+              "declared_type": {
+                "column": {
+                  "name": "declared_type"
+                }
+              },
+              "row_key": {
+                "column": {
+                  "name": "row_key"
+                }
+              },
+              "row_ordinal": {
+                "column": {
+                  "name": "row_ordinal"
+                }
+              },
+              "cell_type": {
+                "column": {
+                  "name": "cell_type"
+                }
+              },
+              "cell_value": {
+                "column": {
+                  "name": "cell_value"
+                }
+              },
+              "relation_type": {
+                "column": {
+                  "name": "relation_type"
+                }
+              },
+              "relation_sql": {
+                "column": {
+                  "name": "relation_sql"
+                }
+              },
+              "row_count": {
+                "column": {
+                  "name": "row_count"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "browse_table",
+        "objectType": "browse_table",
+        "source": {
+          "dataConnectorName": "todos_db",
+          "collection": "browse_table"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "browse_table"
+          },
+          "selectUniques": [],
+          "orderByExpressionType": "BrowseTableOrderBy"
+        },
+        "orderableFields": [
+          {
+            "fieldName": "kind",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "table_name",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "column_name",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "column_ordinal",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "declared_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_key",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_ordinal",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "cell_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "cell_value",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "relation_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "relation_sql",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_count",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "filterExpressionType": "BrowseTableBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "browse_table",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "kind",
+                "table_name",
+                "column_name",
+                "column_ordinal",
+                "declared_type",
+                "row_key",
+                "row_ordinal",
+                "cell_type",
+                "cell_value",
+                "relation_type",
+                "relation_sql",
+                "row_count"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "browse_table",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "BrowseTableBoolExp",
+        "operand": {
+          "object": {
+            "type": "browse_table",
+            "comparableFields": [
+              {
+                "fieldName": "kind",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "table_name",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "column_name",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "column_ordinal",
+                "booleanExpressionType": "trace_int_comparison"
+              },
+              {
+                "fieldName": "declared_type",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "row_key",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "row_ordinal",
+                "booleanExpressionType": "trace_int_comparison"
+              },
+              {
+                "fieldName": "cell_type",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "cell_value",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "relation_type",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "relation_sql",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "row_count",
+                "booleanExpressionType": "trace_int_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "BrowseTableBoolExp"
+        }
+      }
     }
   ]
 }
