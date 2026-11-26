@@ -1,5 +1,0 @@
-{
-  "type": "inventory_import",
-  "schema": "schemas/import.json",
-  "table": "inventory_imports"
-}

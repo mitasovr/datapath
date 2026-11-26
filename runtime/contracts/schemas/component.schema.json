@@ -3,6 +3,37 @@
   "$id": "https://datapath.local/schemas/component.schema.json",
   "title": "Datapath built-in UI component",
   "$defs": {
+    "tableBrowserQueryName": {
+      "anyOf": [
+        {"type": "string", "minLength": 1},
+        {"type": "object", "minProperties": 1}
+      ]
+    },
+    "tableBrowserQueryProps": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["mode", "as"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"const": "discover"},
+            "as": {"type": "string", "minLength": 1}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["mode"],
+          "additionalProperties": false,
+          "properties": {
+            "mode": {"const": "query"},
+            "resource": {"$ref": "#/$defs/tableBrowserQueryName"},
+            "table": {"$ref": "#/$defs/tableBrowserQueryName"},
+            "variables": {"type": "object"},
+            "as": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
     "columnSize": {
       "type": "string",
       "pattern": "^\\d+(?:\\.\\d+)?(?:px|%)$"
@@ -1417,6 +1448,7 @@
         "Card",
         "DataTable",
         "TableBrowser",
+        "TableBrowserQuery",
         "TodoList",
         "Query",
         "Text",
@@ -1653,6 +1685,22 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/forEachProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableBrowserQuery"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "$ref": "#/$defs/tableBrowserQueryProps"
           }
         }
       }

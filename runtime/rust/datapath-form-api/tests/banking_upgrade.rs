@@ -1,10 +1,11 @@
+mod common;
+
 use datapath_data_contracts::{
     ContractMappingRegistry, StableContractRegistry, TRANSACTION_V1_SCHEMA,
 };
 use datapath_form_api::{
     load_contract_assertion_registry, ContractPipelineRegistries, RegistryDataType, RegistryStorage,
 };
-use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{collections::HashMap, fs, path::PathBuf};
 
@@ -17,9 +18,10 @@ fn migrates_populated_banking_database_once_and_rolls_back_failed_commit() {
     let resource = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../examples/ui-vega/.datapath/resources/banking");
     let read = |file: &str| fs::read_to_string(resource.join(file)).unwrap();
-    fs::create_dir(root.path().join("banking")).unwrap();
-    let db = Connection::open(root.path().join("banking/banking.sqlite")).unwrap();
-    db.execute_batch(
+    let db = common::provision_database(
+        root.path(),
+        "banking",
+        "banking.sqlite",
         "CREATE TABLE bank_statement_imports (
             uuid TEXT, statement_times TEXT, statement_timezone TEXT,
             subject_id TEXT, provider_id TEXT, source_instance_id TEXT, tables TEXT
@@ -27,24 +29,13 @@ fn migrates_populated_banking_database_once_and_rolls_back_failed_commit() {
          CREATE TABLE bank_source_instances (provider_id TEXT, statement_timezone TEXT);
          INSERT INTO bank_source_instances VALUES ('icard', NULL), ('other', NULL);
          CREATE TABLE bank_import_migrations (id TEXT PRIMARY KEY);",
-    )
-    .unwrap();
-    for (view, file) in [
-        ("bank_statement_sofia_times", "bank-statement-sofia-times"),
-        (
-            "bulgarian_statement_transactions_v1",
-            "bulgarian-statement-transactions-v1",
-        ),
-        (
-            "bank_delimited_transactions_v1",
-            "bank_delimited_transactions",
-        ),
+    );
+    for model in [
+        "bank_statement_sofia_times",
+        "bulgarian_statement_transactions_v1",
+        "bank_delimited_transactions_v1",
     ] {
-        db.execute_batch(&format!(
-            "CREATE VIEW {view} AS {}",
-            read(&format!("storage/{file}.sql"))
-        ))
-        .unwrap();
+        common::create_view(&db, model, &common::banking_model(model));
     }
     let rows = json!([{
         "occurredAt": LOCAL_TIME, "transactionType": "POS Payment",
@@ -102,7 +93,6 @@ fn migrates_populated_banking_database_once_and_rolls_back_failed_commit() {
                 storage: RegistryStorage {
                     driver: "sqlite".into(),
                     path: "banking.sqlite".into(),
-                    views: vec![],
                 },
             },
         )]),

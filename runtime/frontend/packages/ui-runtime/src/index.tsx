@@ -1,3 +1,7 @@
+import { discoverBrowserProviders, selectBrowserProvider, type BrowserProvider } from "./browser-discovery.js";
+import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
+import type { ReadPhysicalRecords } from "./table-browser-query.js";
+export { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import { TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
 import { UploadQueue } from "./upload-queue.js";
 import { sqliteLike } from "./like.js";
@@ -327,6 +331,19 @@ const catalog = defineCatalog(schema, {
         focusOnMount: z.boolean().optional(),
       }),
       description: "A titled content surface",
+    },
+    TableBrowserQuery: {
+      props: z.discriminatedUnion("mode", [
+        z.object({ mode: z.literal("discover"), as: z.string().min(1) }).strict(),
+        z.object({
+          mode: z.literal("query"),
+          resource: z.unknown().optional(),
+          table: z.unknown().optional(),
+          variables: z.unknown().optional(),
+          as: z.string().min(1).optional(),
+        }).strict(),
+      ]),
+      description: "Published table-browser providers and their physical records",
     },
     TableBrowser: {
       props: z.object({
@@ -1373,6 +1390,129 @@ function VegaVisualization({
   );
 }
 
+type TableBrowserQueryProps =
+  | { mode: "discover"; as: string }
+  | { mode: "query"; resource?: unknown; table?: unknown; variables?: unknown; as?: string };
+
+const BrowserProvidersContext = createContext<BrowserProvider[] | undefined>(undefined);
+const BrowserReadContext = createContext<{ field: string; read: ReadPhysicalRecords; table?: string } | undefined>(undefined);
+
+function BrowserContextValue({ name, value, children }: PropsWithChildren<{ name: string; value: unknown }>) {
+  const parent = useContext(ActionRuntimeContext);
+  const localContext = { [name]: value };
+  const runtime: ActionRuntimeValue = {
+    context: { ...parent?.context, ...localContext },
+    searchParameters: parent?.searchParameters ?? {},
+    dispatch: (action, context) => parent
+      ? parent.dispatch(action, { ...localContext, ...context })
+      : Promise.reject(new Error("Action runtime is unavailable")),
+  };
+  return <ActionRuntimeContext.Provider value={runtime}>{children}</ActionRuntimeContext.Provider>;
+}
+
+function BrowserProviders({ children }: { children: (providers: BrowserProvider[]) => ReactNode }) {
+  const inherited = useContext(BrowserProvidersContext);
+  const identifiers = useContext(GraphqlResourceIdsContext);
+  const revision = useQueryRefresh(undefined);
+  const request = useMemo(() => ({}), [identifiers, revision]);
+  const [settled, setSettled] = useState<{ request: object; providers?: BrowserProvider[]; error?: string }>();
+  useEffect(() => {
+    if (inherited) return;
+    const controller = new AbortController();
+    discoverBrowserProviders(controller.signal, "/graphql", identifiers).then(
+      providers => {
+        if (!controller.signal.aborted) setSettled({ request, providers });
+      },
+      error => {
+        if (!controller.signal.aborted) setSettled({ request, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [inherited, request]);
+
+  const result = settled?.request === request ? settled : undefined;
+  const providers = inherited ?? result?.providers;
+  if (providers) return <BrowserProvidersContext.Provider value={providers}>{children(providers)}</BrowserProvidersContext.Provider>;
+  if (result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
+  return <div className="dp-loading">Загрузка источников…</div>;
+}
+
+function browserQueryInput(props: Extract<TableBrowserQueryProps, { mode: "query" }>, context: ActionContext) {
+  const resource = resolveValueExpression(props.resource, context);
+  const table = resolveValueExpression(props.table, context);
+  const variables = z.record(z.string(), z.unknown()).parse(resolveValueExpression(props.variables ?? {}, context));
+  if (resource !== undefined && (typeof resource !== "string" || !resource)) throw new Error("Укажите источник таблиц.");
+  if (table !== undefined && (typeof table !== "string" || !table)) throw new Error("Укажите имя таблицы.");
+  if (table !== undefined) {
+    const where = z.record(z.string(), z.unknown()).parse(variables.where ?? {});
+    variables.where = { ...where, table_name: { _eq: table } };
+  }
+  return { resource, table, variables: JSON.stringify(variables) };
+}
+
+function BrowserRecords({ provider, table, variables, as, loadRecords, children }: PropsWithChildren<{
+  provider: BrowserProvider; table?: string; variables: string; as?: string; loadRecords: boolean;
+}>) {
+  const revision = useQueryRefresh(undefined);
+  const read = useMemo<ReadPhysicalRecords>(() => async <Row,>(input: Record<string, unknown>, signal: AbortSignal) => {
+    const value = await fetchGraphqlValue("/graphql", provider.document, input, ["data", "records"], signal);
+    if (!Array.isArray(value)) throw new Error(`Источник ${provider.id} не вернул список.`);
+    return value as Row[];
+  }, [provider.document, provider.id, revision]);
+  const request = useMemo(() => ({}), [read, variables, loadRecords]);
+  const [settled, setSettled] = useState<{ request: object; records?: unknown[]; error?: string }>();
+  useEffect(() => {
+    if (!loadRecords) return;
+    const controller = new AbortController();
+    read(JSON.parse(variables), controller.signal).then(
+      records => {
+        if (!controller.signal.aborted) setSettled({ request, records });
+      },
+      error => {
+        if (!controller.signal.aborted) setSettled({ request, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [request]);
+
+  const result = settled?.request === request ? settled : undefined;
+  if (loadRecords && result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
+  if (loadRecords && !result?.records) return <div className="dp-loading">Загрузка записей…</div>;
+  return <BrowserReadContext.Provider value={{ field: provider.field, read, table }}>
+    {loadRecords && as ? <BrowserContextValue name={as} value={result?.records}>{children}</BrowserContextValue> : children}
+  </BrowserReadContext.Provider>;
+}
+
+function TableBrowserQuery({ props, children }: PropsWithChildren<{ props: TableBrowserQueryProps }>) {
+  const runtime = useContext(ActionRuntimeContext);
+  if (props.mode === "discover") return <BrowserProviders>{providers =>
+    <BrowserContextValue name={props.as} value={providers}>
+      {providers.length === 0 && <div className="dp-empty">Таблицы не опубликованы.</div>}
+      {children}
+    </BrowserContextValue>
+  }</BrowserProviders>;
+
+  let input;
+  try {
+    input = browserQueryInput(props, runtime?.context ?? {});
+  } catch (error) {
+    return <div className="dp-error" role="alert">{error instanceof Error ? error.message : String(error)}</div>;
+  }
+  return <BrowserProviders>{providers => {
+    const provider = selectBrowserProvider(providers, input.resource);
+    if (!provider) {
+      const message = input.resource
+        ? `Источник таблиц ${input.resource} недоступен.`
+        : providers.length > 0 ? "Выберите источник таблиц." : "Доступных источников таблиц нет.";
+      return <div className="dp-error" role="alert">{message}</div>;
+    }
+    return <BrowserRecords provider={provider} table={input.table} variables={input.variables}
+      as={props.as} loadRecords={props.as !== undefined || props.variables !== undefined}>
+      {children}
+    </BrowserRecords>;
+  }}</BrowserProviders>;
+}
+
 function TableBrowser({ props }: { props: {
   queryPrefix?: string;
   browseRoute?: string;
@@ -1381,6 +1521,7 @@ function TableBrowser({ props }: { props: {
 } }) {
   const runtime = useContext(ActionRuntimeContext);
   const { queries } = useContext(RuntimeContext);
+  const scoped = useContext(BrowserReadContext);
   const queryId = (props.queryPrefix ?? "") + "physical";
   const revision = useQueryRefresh(queryId);
   const query = queries[queryId];
@@ -1390,7 +1531,8 @@ function TableBrowser({ props }: { props: {
     if (!Array.isArray(value)) throw new Error(`Запрос ${queryId} не вернул список`);
     return value as Row[];
   }, [queryId, query, revision]);
-  const table = (runtime?.context.parameters as { table?: string } | undefined)?.table;
+  const parameters = runtime?.context.parameters as { table?: string; resource?: string } | undefined;
+  const table = scoped?.table ?? parameters?.table;
   const [error, setError] = useState<string>();
   if (typeof table !== "string" || !runtime) return null;
   function dispatch(action: DeclarativeAction) {
@@ -1400,9 +1542,11 @@ function TableBrowser({ props }: { props: {
     });
   }
   return <TableBrowserView
+    key={scoped?.field}
     table={table}
     search={runtime.context.search as TableBrowserSearch}
-    read={read}
+    read={scoped?.read ?? read}
+    navigationResource={scoped ? parameters?.resource : undefined}
     browseRoute={props.browseRoute ?? "browse"}
     tableAliases={props.tableAliases}
     recordKeyColumns={props.recordKeyColumns}
@@ -2143,7 +2287,7 @@ const { registry } = defineRegistry(catalog, {
     NavigationItem,
     Main,
     Card,
-    TaskTracker, TableBrowser,
+    TaskTracker, TableBrowser, TableBrowserQuery,
     Vega,
     VegaLite,
     DataTable,

@@ -1,3 +1,5 @@
+mod common;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -29,7 +31,10 @@ fn banking_resource() -> PathBuf {
         .join("../../../examples/ui-vega/.datapath/resources/banking")
 }
 
-fn todo_registry() -> DataTypeRegistry {
+fn todo_registry(root: &std::path::Path) -> DataTypeRegistry {
+    common::provision_database(root, "todos", "todos.sqlite",
+        "CREATE TABLE IF NOT EXISTS todo_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, field TEXT NOT NULL, value TEXT);",
+    );
     HashMap::from([(
         "todo_action".into(),
         RegistryDataType {
@@ -39,7 +44,6 @@ fn todo_registry() -> DataTypeRegistry {
             storage: RegistryStorage {
                 driver: "sqlite".into(),
                 path: "todos.sqlite".into(),
-                views: vec![],
             },
             write_check: None,
             source_instance: None,
@@ -57,7 +61,10 @@ fn todo_registry() -> DataTypeRegistry {
     )])
 }
 
-fn banking_registry() -> DataTypeRegistry {
+fn banking_registry(root: &std::path::Path) -> DataTypeRegistry {
+    common::provision_database(root, "banking", "banking.sqlite",
+        "CREATE TABLE IF NOT EXISTS bank_imports (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, tables TEXT NOT NULL);",
+    );
     HashMap::from([(
         "bank_statement_import".into(),
         RegistryDataType {
@@ -67,7 +74,6 @@ fn banking_registry() -> DataTypeRegistry {
             storage: RegistryStorage {
                 driver: "sqlite".into(),
                 path: "banking.sqlite".into(),
-                views: vec![],
             },
             write_check: None,
             source_instance: None,
@@ -201,7 +207,10 @@ fn banking_xls_format_extracts_synthetic_debit_and_credit_rows() {
     assert_eq!(extraction.records[1]["creditCurrency"], "EUR");
 }
 
-fn pdf_registry() -> DataTypeRegistry {
+fn pdf_registry(root: &std::path::Path) -> DataTypeRegistry {
+    common::provision_database(root, "incoming_files", "incoming-files.sqlite",
+        "CREATE TABLE IF NOT EXISTS pdf_imports (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, documents TEXT NOT NULL);",
+    );
     HashMap::from([(
         "pdf_import".into(),
         RegistryDataType {
@@ -211,7 +220,6 @@ fn pdf_registry() -> DataTypeRegistry {
             storage: RegistryStorage {
                 driver: "sqlite".into(),
                 path: "incoming-files.sqlite".into(),
-                views: vec![],
             },
             write_check: None,
             source_instance: None,
@@ -245,7 +253,20 @@ fn pdf_registry() -> DataTypeRegistry {
     )])
 }
 
-fn extracted_pdf_registry() -> DataTypeRegistry {
+fn extracted_pdf_registry(root: &std::path::Path) -> DataTypeRegistry {
+    common::provision_database(
+        root,
+        "incoming_files",
+        "incoming-files.sqlite",
+        "CREATE TABLE IF NOT EXISTS pdf_imports (
+            uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, documents TEXT NOT NULL,
+            source_instance_id TEXT, provider_id TEXT, subject_id TEXT
+         );
+         CREATE TABLE IF NOT EXISTS file_source_instances (
+            uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL,
+            name TEXT NOT NULL, provider_id TEXT NOT NULL, subject_id TEXT NOT NULL
+         );",
+    );
     HashMap::from([
         (
             "pdf_import".into(),
@@ -256,7 +277,6 @@ fn extracted_pdf_registry() -> DataTypeRegistry {
                 storage: RegistryStorage {
                     driver: "sqlite".into(),
                     path: "incoming-files.sqlite".into(),
-                    views: vec![],
                 },
                 write_check: None,
                 source_instance: Some(RegistrySourceInstanceBinding {
@@ -290,7 +310,6 @@ fn extracted_pdf_registry() -> DataTypeRegistry {
                 storage: RegistryStorage {
                     driver: "sqlite".into(),
                     path: "incoming-files.sqlite".into(),
-                    views: vec![],
                 },
                 write_check: None,
                 source_instance: None,
@@ -378,7 +397,7 @@ async fn json_body(response: axum::response::Response) -> Value {
 #[tokio::test]
 async fn serves_health_and_persists_single_and_batch_json() {
     let root = TempDir::new().unwrap();
-    let app = build_router(todo_registry(), root.path()).unwrap();
+    let app = build_router(todo_registry(root.path()), root.path()).unwrap();
     let health = app
         .clone()
         .oneshot(
@@ -431,7 +450,7 @@ async fn serves_health_and_persists_single_and_batch_json() {
 #[tokio::test]
 async fn maps_input_and_validation_failures_to_stable_http_errors() {
     let root = TempDir::new().unwrap();
-    let app = build_router(todo_registry(), root.path()).unwrap();
+    let app = build_router(todo_registry(root.path()), root.path()).unwrap();
     for (content_type, body, status, code, index) in [
         ("text/plain", "x", 415, "unsupported_content_type", None),
         ("application/json", "{", 400, "malformed_body", None),
@@ -466,7 +485,7 @@ async fn maps_input_and_validation_failures_to_stable_http_errors() {
 #[tokio::test]
 async fn rejects_json_bodies_larger_than_one_mib() {
     let root = TempDir::new().unwrap();
-    let app = build_router(todo_registry(), root.path()).unwrap();
+    let app = build_router(todo_registry(root.path()), root.path()).unwrap();
     let response = app
         .clone()
         .oneshot(
@@ -612,7 +631,7 @@ fn native_pdf_with_content(content: &str) -> Vec<u8> {
 #[tokio::test]
 async fn parses_pdf_through_processing_core_and_stores_after_validation() {
     let root = TempDir::new().unwrap();
-    let app = build_router(pdf_registry(), root.path()).unwrap();
+    let app = build_router(pdf_registry(root.path()), root.path()).unwrap();
     let boundary = "datapath-pdf-boundary";
     let response = app
         .clone()
@@ -650,9 +669,12 @@ async fn parses_pdf_through_processing_core_and_stores_after_validation() {
 #[tokio::test]
 async fn known_pdf_is_matched_extracted_and_persisted_synchronously() {
     let root = TempDir::new().unwrap();
-    let app =
-        build_router_with_processing(extracted_pdf_registry(), root.path(), known_pdf_formats())
-            .unwrap();
+    let app = build_router_with_processing(
+        extracted_pdf_registry(root.path()),
+        root.path(),
+        known_pdf_formats(),
+    )
+    .unwrap();
     let boundary = "known-pdf";
     let response = app
         .clone()
@@ -732,7 +754,7 @@ async fn known_pdf_is_matched_extracted_and_persisted_synchronously() {
 #[tokio::test]
 async fn attention_endpoint_is_read_only_safe_and_distinguishes_unavailable() {
     let root = TempDir::new().unwrap();
-    let unavailable = build_router(extracted_pdf_registry(), root.path()).unwrap();
+    let unavailable = build_router(extracted_pdf_registry(root.path()), root.path()).unwrap();
     let response = unavailable
         .oneshot(
             Request::get("/api/processing/attention")
@@ -743,9 +765,12 @@ async fn attention_endpoint_is_read_only_safe_and_distinguishes_unavailable() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-    let app =
-        build_router_with_processing(extracted_pdf_registry(), root.path(), FormatRegistry::new())
-            .unwrap();
+    let app = build_router_with_processing(
+        extracted_pdf_registry(root.path()),
+        root.path(),
+        FormatRegistry::new(),
+    )
+    .unwrap();
     let empty = app
         .clone()
         .oneshot(
@@ -808,7 +833,7 @@ async fn attention_endpoint_is_read_only_safe_and_distinguishes_unavailable() {
 #[tokio::test]
 async fn selected_attention_context_exposes_only_authoring_artifacts_read_only() {
     let root = TempDir::new().unwrap();
-    let unavailable = build_router(extracted_pdf_registry(), root.path()).unwrap();
+    let unavailable = build_router(extracted_pdf_registry(root.path()), root.path()).unwrap();
     let response = unavailable
         .oneshot(
             Request::get("/api/processing/context?jobId=00000000-0000-0000-0000-000000000000")
@@ -819,9 +844,12 @@ async fn selected_attention_context_exposes_only_authoring_artifacts_read_only()
         .unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 
-    let app =
-        build_router_with_processing(extracted_pdf_registry(), root.path(), FormatRegistry::new())
-            .unwrap();
+    let app = build_router_with_processing(
+        extracted_pdf_registry(root.path()),
+        root.path(),
+        FormatRegistry::new(),
+    )
+    .unwrap();
     let boundary = "context-pdf";
     let upload = app
         .clone()
@@ -951,8 +979,12 @@ async fn selected_attention_context_exposes_only_authoring_artifacts_read_only()
 #[tokio::test]
 async fn rejects_a_multi_file_bank_form_before_adopting_any_file() {
     let root = TempDir::new().unwrap();
-    let app = build_router_with_processing(banking_registry(), root.path(), FormatRegistry::new())
-        .unwrap();
+    let app = build_router_with_processing(
+        banking_registry(root.path()),
+        root.path(),
+        FormatRegistry::new(),
+    )
+    .unwrap();
     let boundary = "bank-multi-file";
     let mut body = multipart_body(
         boundary,
@@ -970,14 +1002,20 @@ async fn rejects_a_multi_file_bank_form_before_adopting_any_file() {
         .clone()
         .oneshot(
             Request::post("/api/forms")
-                .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-    assert_eq!(json_body(response).await["code"], "multiple_statement_files");
+    assert_eq!(
+        json_body(response).await["code"],
+        "multiple_statement_files"
+    );
     let response = app
         .oneshot(
             Request::get("/api/processing/uploads?resourceId=banking")
@@ -992,9 +1030,12 @@ async fn rejects_a_multi_file_bank_form_before_adopting_any_file() {
 #[tokio::test]
 async fn unknown_pdf_is_queued_and_repeated_content_is_idempotent() {
     let root = TempDir::new().unwrap();
-    let app =
-        build_router_with_processing(extracted_pdf_registry(), root.path(), FormatRegistry::new())
-            .unwrap();
+    let app = build_router_with_processing(
+        extracted_pdf_registry(root.path()),
+        root.path(),
+        FormatRegistry::new(),
+    )
+    .unwrap();
     let request = |boundary: &str| {
         Request::post("/api/forms")
             .header(
@@ -1047,7 +1088,9 @@ async fn ambiguous_pdf_is_queued_with_candidates() {
             Some(json!({"type": "array"})),
         )
         .unwrap();
-    let app = build_router_with_processing(extracted_pdf_registry(), root.path(), formats).unwrap();
+    let app =
+        build_router_with_processing(extracted_pdf_registry(root.path()), root.path(), formats)
+            .unwrap();
     let boundary = "ambiguous-pdf";
     let response = app
         .oneshot(
@@ -1085,7 +1128,9 @@ async fn matched_output_schema_rejection_persists_nothing() {
             Some(json!({"type": "array", "minItems": 1})),
         )
         .unwrap();
-    let app = build_router_with_processing(extracted_pdf_registry(), root.path(), formats).unwrap();
+    let app =
+        build_router_with_processing(extracted_pdf_registry(root.path()), root.path(), formats)
+            .unwrap();
     let boundary = "rejected-known-pdf";
     let response = app
         .oneshot(
@@ -1121,7 +1166,7 @@ async fn matched_output_schema_rejection_persists_nothing() {
 #[tokio::test]
 async fn pdf_validation_failure_does_not_store_the_original() {
     let root = TempDir::new().unwrap();
-    let app = build_router(pdf_registry(), root.path()).unwrap();
+    let app = build_router(pdf_registry(root.path()), root.path()).unwrap();
     let boundary = "datapath-invalid-pdf-field";
     let response = app
         .oneshot(
@@ -1156,7 +1201,7 @@ async fn pdf_validation_failure_does_not_store_the_original() {
 #[tokio::test]
 async fn parses_xlsx_multipart_and_stores_the_original_after_validation() {
     let root = TempDir::new().unwrap();
-    let app = build_router(banking_registry(), root.path()).unwrap();
+    let app = build_router(banking_registry(root.path()), root.path()).unwrap();
     let boundary = "datapath-boundary";
     let response = app
         .oneshot(
@@ -1196,7 +1241,7 @@ async fn parses_xlsx_multipart_and_stores_the_original_after_validation() {
 async fn known_xlsx_table_is_matched_extracted_and_persisted_synchronously() {
     let root = TempDir::new().unwrap();
     let app = build_router_with_processing(
-        extracted_pdf_registry(),
+        extracted_pdf_registry(root.path()),
         root.path(),
         known_spreadsheet_formats(),
     )
@@ -1233,7 +1278,7 @@ async fn known_xlsx_table_is_matched_extracted_and_persisted_synchronously() {
 async fn multipart_resolves_source_snapshot_and_rejects_unknown_or_conflicting_identity() {
     let root = TempDir::new().unwrap();
     let app = build_router_with_processing(
-        extracted_pdf_registry(),
+        extracted_pdf_registry(root.path()),
         root.path(),
         known_spreadsheet_formats(),
     )
@@ -1395,7 +1440,7 @@ async fn extraction_match_does_not_bypass_the_semantic_registry() {
     }))
     .unwrap();
     let app = build_router_with_processing_registries(
-        extracted_pdf_registry(),
+        extracted_pdf_registry(root.path()),
         root.path(),
         known_spreadsheet_formats(),
         semantics,
@@ -1487,7 +1532,7 @@ async fn resume_endpoint_rechecks_revision_and_replays_the_selected_job() {
     }))
     .unwrap();
     let app = build_router_with_processing_registries(
-        extracted_pdf_registry(),
+        extracted_pdf_registry(root.path()),
         root.path(),
         known_spreadsheet_formats(),
         semantics,
@@ -1565,11 +1610,8 @@ async fn resume_endpoint_rechecks_revision_and_replays_the_selected_job() {
 #[tokio::test]
 async fn resolved_source_replays_equivalent_multipart_from_completed_canonical_job() {
     let root = TempDir::new().unwrap();
-    let mut registry = extracted_pdf_registry();
-    registry.get_mut("pdf_import").unwrap().storage.views = vec![datapath_form_api::RegistryView {
-        name: "spreadsheet_transactions_v1".into(),
-        query: "SELECT 'transactions/v1' AS contract, imports.uuid AS id, json_object('source_file_sha256', json_extract(rows.value, '$._datapath.sourceFileSha256'), 'source_format_id', 'spreadsheet-statement', 'source_format_version', '1.0.0', 'source_table_id', json_extract(rows.value, '$._datapath.sourceTableId'), 'source_row_index', json_extract(rows.value, '$._datapath.physicalRowIndex')) AS provenance, imports.subject_id AS subject_id, imports.provider_id AS provider_id, '2026-10-30T04:46:00Z' AS occurred_at, CAST(json_extract(rows.value, '$.amount') AS REAL) AS value, 'EUR' AS currency, 'synthetic-key-1' AS unique_key, json_extract(rows.value, '$.description') AS description FROM pdf_imports AS imports JOIN json_each(imports.documents) AS rows".into(),
-    }];
+    let registry = extracted_pdf_registry(root.path());
+    provision_spreadsheet_views(root.path());
     let semantics = datapath_data_contracts::SemanticRegistry::from_value(json!({
         "version": 1, "formats": [{"id": "spreadsheet-statement", "version": "1.0.0", "tables": [{
             "role": "transactions", "min": 1, "max": 2, "schema": {"type": "object"}
@@ -1848,7 +1890,8 @@ fn a_new_process_resumes_form_publication_from_the_durable_envelope() {
     drop(queue);
 
     let queue = FileQueue::new(root.path().join("processing")).unwrap();
-    let runtime = FormRuntime::from_registry(root.path(), extracted_pdf_registry()).unwrap();
+    let runtime =
+        FormRuntime::from_registry(root.path(), extracted_pdf_registry(root.path())).unwrap();
     let semantics = datapath_data_contracts::SemanticRegistry::from_value(json!({
         "version": 1,
         "formats": [{
@@ -1906,7 +1949,8 @@ fn mapping_needs_confirmation_stops_resumed_form_before_raw_or_stable_publicatio
         "version": 1, "type": "pdf_import", "fileField": "documents",
         "fields": {"type": "pdf_import"}, "source": {"mediaType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
     }), 1_001).unwrap();
-    let runtime = FormRuntime::from_registry(root.path(), extracted_pdf_registry()).unwrap();
+    let runtime =
+        FormRuntime::from_registry(root.path(), extracted_pdf_registry(root.path())).unwrap();
     let semantics = datapath_data_contracts::SemanticRegistry::from_value(json!({
         "version": 1, "formats": [{"id": "spreadsheet-statement", "version": "1.0.0", "tables": [{
             "role": "transactions", "min": 1, "max": 2, "schema": {"type": "object"}
@@ -2000,35 +2044,37 @@ async fn csv_and_tsv_publish_through_http_and_worker_without_replay_duplicates()
     .await;
 }
 
+const SPREADSHEET_TRANSACTIONS_SQL: &str = "SELECT 'transactions/v1' AS contract, imports.uuid AS id, json_object('source_file_sha256', json_extract(rows.value, '$._datapath.sourceFileSha256'), 'source_format_id', 'spreadsheet-statement', 'source_format_version', '1.0.0', 'source_table_id', json_extract(rows.value, '$._datapath.sourceTableId'), 'source_row_index', json_extract(rows.value, '$._datapath.physicalRowIndex')) AS provenance, imports.subject_id AS subject_id, imports.provider_id AS provider_id, '2026-10-30T04:46:00Z' AS occurred_at, CAST(json_extract(rows.value, '$.amount') AS REAL) AS value, 'EUR' AS currency, 'synthetic-key-1' AS unique_key, json_extract(rows.value, '$.description') AS description FROM pdf_imports AS imports JOIN json_each(imports.documents) AS rows";
+
+fn provision_spreadsheet_views(root: &std::path::Path) {
+    let db = common::provision_database(root, "incoming_files", "incoming-files.sqlite", "");
+    common::create_view(
+        &db,
+        "spreadsheet_transactions_v1",
+        SPREADSHEET_TRANSACTIONS_SQL,
+    );
+    common::create_view(
+        &db,
+        "tags_current",
+        "SELECT NULL AS tag_id, NULL AS name WHERE 0",
+    );
+    common::create_view(
+        &db, "transaction_tag_assignments",
+        "SELECT provider_id, subject_id, unique_key, 'unmatched' AS merchant_status, NULL AS merchant_tag_id, '[]' AS merchant_matches, '[]' AS rule_matches, '[]' AS group_tag_ids FROM transactions_stable",
+    );
+    for model in [
+        "transactions_stable",
+        "transaction_file_labels",
+        "transactions_tagged",
+    ] {
+        common::create_view(&db, model, &common::banking_model(model));
+    }
+}
+
 async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8], table_id: &str) {
     let root = TempDir::new().unwrap();
-    let mut registry = extracted_pdf_registry();
-    registry.get_mut("pdf_import").unwrap().storage.views = vec![datapath_form_api::RegistryView {
-        name: "spreadsheet_transactions_v1".into(),
-        query: "SELECT 'transactions/v1' AS contract, imports.uuid AS id, json_object('source_file_sha256', json_extract(rows.value, '$._datapath.sourceFileSha256'), 'source_format_id', 'spreadsheet-statement', 'source_format_version', '1.0.0', 'source_table_id', json_extract(rows.value, '$._datapath.sourceTableId'), 'source_row_index', json_extract(rows.value, '$._datapath.physicalRowIndex')) AS provenance, imports.subject_id AS subject_id, imports.provider_id AS provider_id, '2026-10-30T04:46:00Z' AS occurred_at, CAST(json_extract(rows.value, '$.amount') AS REAL) AS value, 'EUR' AS currency, 'synthetic-key-1' AS unique_key, json_extract(rows.value, '$.description') AS description FROM pdf_imports AS imports JOIN json_each(imports.documents) AS rows".into(),
-    }];
-    registry.get_mut("pdf_import").unwrap().storage.views.push(datapath_form_api::RegistryView {
-        name: "transactions_stable".into(),
-        query: include_str!("../../../../examples/ui-vega/.datapath/resources/banking/storage/transactions-stable.sql").into(),
-    });
-    registry.get_mut("pdf_import").unwrap().storage.views.push(datapath_form_api::RegistryView {
-        name: "transaction_file_labels".into(),
-        query: include_str!("../../../../examples/ui-vega/.datapath/resources/banking/storage/transaction-file-labels.sql").into(),
-    });
-    registry.get_mut("pdf_import").unwrap().storage.views.extend([
-        datapath_form_api::RegistryView {
-            name: "tags_current".into(),
-            query: "SELECT NULL AS tag_id, NULL AS name WHERE 0".into(),
-        },
-        datapath_form_api::RegistryView {
-            name: "transaction_tag_assignments".into(),
-            query: "SELECT provider_id, subject_id, unique_key, 'unmatched' AS merchant_status, NULL AS merchant_tag_id, '[]' AS merchant_matches, '[]' AS rule_matches, '[]' AS group_tag_ids FROM transactions_stable".into(),
-        },
-        datapath_form_api::RegistryView {
-            name: "transactions_tagged".into(),
-            query: include_str!("../../../../examples/ui-vega/.datapath/resources/banking/storage/transactions-tagged.sql").into(),
-        },
-    ]);
+    let registry = extracted_pdf_registry(root.path());
+    provision_spreadsheet_views(root.path());
     let queue = FileQueue::new(root.path().join("processing")).unwrap();
     let job = queue
         .adopt_bytes_in_context(
@@ -2145,6 +2191,8 @@ async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8
         )
         .unwrap();
     let http_root = TempDir::new().unwrap();
+    extracted_pdf_registry(http_root.path());
+    provision_spreadsheet_views(http_root.path());
     let http_runtime = FormRuntime::from_registry(http_root.path(), registry.clone()).unwrap();
     let source = http_runtime
         .submit(json!({
@@ -2282,8 +2330,7 @@ async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8
     assert!(payload["unique_key"].as_str().unwrap().starts_with("txfp:"));
     // A rejected raw import remains available for diagnosis but cannot leak
     // into the snapshot or poison a later valid import.
-    let query = &registry["pdf_import"].storage.views[0].query;
-    let query = query.replace(
+    let query = SPREADSHEET_TRANSACTIONS_SQL.replace(
         "'EUR' AS currency",
         "CASE WHEN imports.subject_id = 'invalid' THEN 'INVALID' ELSE 'EUR' END AS currency",
     );
@@ -2443,7 +2490,7 @@ async fn verify_tabular_publication(name: &str, media_type: &str, contents: &[u8
 #[tokio::test]
 async fn parses_binary_xls_multipart_through_the_shared_processing_core() {
     let root = TempDir::new().unwrap();
-    let app = build_router(banking_registry(), root.path()).unwrap();
+    let app = build_router(banking_registry(root.path()), root.path()).unwrap();
     let boundary = "datapath-xls-boundary";
     let response = app
         .oneshot(
@@ -2482,7 +2529,7 @@ async fn parses_binary_xls_multipart_through_the_shared_processing_core() {
 #[tokio::test]
 async fn multipart_errors_do_not_store_originals() {
     let root = TempDir::new().unwrap();
-    let app = build_router(banking_registry(), root.path()).unwrap();
+    let app = build_router(banking_registry(root.path()), root.path()).unwrap();
     for (field, name, contents) in [
         ("tables", "statement.pdf", b"not a spreadsheet".as_slice()),
         ("unexpected", "statement.xlsx", workbook_bytes().as_slice()),
@@ -2521,7 +2568,11 @@ async fn multipart_errors_do_not_store_originals() {
 fn loads_the_compiled_registry_file_used_by_the_runtime() {
     let root = TempDir::new().unwrap();
     let path = root.path().join("data-types.json");
-    fs::write(&path, serde_json::to_vec(&todo_registry()).unwrap()).unwrap();
+    fs::write(
+        &path,
+        serde_json::to_vec(&todo_registry(root.path())).unwrap(),
+    )
+    .unwrap();
 
     let loaded = load_registry(&path).unwrap();
 
@@ -2658,7 +2709,7 @@ async fn known_pdf_records_reach_semantic_matching() {
     }))
     .unwrap();
     let app = datapath_form_api::build_router_with_processing_registries(
-        extracted_pdf_registry(),
+        extracted_pdf_registry(root.path()),
         root.path(),
         known_pdf_formats(),
         semantics,
@@ -2704,24 +2755,18 @@ async fn known_pdf_records_reach_semantic_matching() {
     );
 }
 
-fn banking_tag_registry(types: &[&str]) -> HashMap<String, RegistryDataType> {
+fn banking_tag_registry(types: &[&str]) -> DataTypeRegistry {
     let resource = banking_resource();
     let manifest: Value =
         serde_json::from_slice(&fs::read(resource.join("index.json")).unwrap()).unwrap();
-    let views: Vec<_> = manifest["storage"]["views"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|view| datapath_form_api::RegistryView {
-            name: view["id"].as_str().unwrap().to_owned(),
-            query: fs::read_to_string(resource.join(view["file"].as_str().unwrap())).unwrap(),
-        })
-        .collect();
+    let declarations = manifest["dataTypes"].as_array().unwrap();
     let mut registry = HashMap::new();
-    for name in types {
-        let path = resource.join(format!("data-types/{name}_event.json"));
-        let declaration: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-        let type_name = declaration["type"].as_str().unwrap().to_owned();
+    for &name in types {
+        let declaration = declarations
+            .iter()
+            .find(|declaration| declaration["type"] == name)
+            .unwrap();
+        let type_name = name.to_owned();
         let schema_path = resource.join(declaration["schema"].as_str().unwrap());
         registry.insert(
             type_name.clone(),
@@ -2732,7 +2777,6 @@ fn banking_tag_registry(types: &[&str]) -> HashMap<String, RegistryDataType> {
                 storage: RegistryStorage {
                     driver: "sqlite".into(),
                     path: "banking.sqlite".into(),
-                    views: views.clone(),
                 },
                 source_instance: None,
                 write_check: declaration["writeCheck"].as_str().map(str::to_owned),
@@ -2746,7 +2790,25 @@ fn banking_tag_registry(types: &[&str]) -> HashMap<String, RegistryDataType> {
 #[tokio::test]
 async fn banking_tag_batch_creates_rule_and_rejects_a_cycle_atomically() {
     let root = TempDir::new().unwrap();
-    let registry = banking_tag_registry(&["tag", "tag_rule", "tag_link"]);
+    let registry = banking_tag_registry(&[
+        "bank_tag_event",
+        "bank_tag_rule_event",
+        "bank_tag_link_event",
+    ]);
+    let db = common::provision_database(root.path(), "banking", "banking.sqlite", "");
+    for table in ["tag_events", "tag_rule_events", "tag_link_events"] {
+        let columns = common::banking_model(table);
+        db.execute_batch(&format!("CREATE TABLE {table} ({columns})"))
+            .unwrap();
+    }
+    for model in [
+        "tags_current",
+        "tag_rules_current",
+        "tag_links_current",
+        "tag_write_violations",
+    ] {
+        common::create_view(&db, model, &common::banking_model(model));
+    }
     let app = build_router(registry, root.path()).unwrap();
     let submit = |body: Value| {
         app.clone().oneshot(

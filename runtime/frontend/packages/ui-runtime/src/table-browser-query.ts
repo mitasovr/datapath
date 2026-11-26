@@ -16,7 +16,7 @@ export interface PhysicalColumn {
 
 type CellType = "null" | "integer" | "real" | "text" | "blob";
 
-interface PhysicalCell {
+export interface PhysicalCell {
   column_name: string;
   column_ordinal: number;
   row_key: string;
@@ -192,6 +192,10 @@ function compare(left: string | number | bigint | null, right: string | number |
 }
 
 const storageOrder: Record<CellType, number> = { null: 0, integer: 1, real: 1, text: 2, blob: 3 };
+
+export function comparePhysicalCells(left: PhysicalCell, right: PhysicalCell) {
+  return storageOrder[left.cell_type] - storageOrder[right.cell_type] || compare(readValue(left), readValue(right));
+}
 
 export function applyPhysicalOperations(
   rows: PhysicalRow[], sorts: readonly TableSort[], filters: readonly TableFilter[], record: string, recordKeyColumn?: string,

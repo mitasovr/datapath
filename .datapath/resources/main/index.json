@@ -24,32 +24,14 @@
   ],
   "storage": {
     "driver": "sqlite",
-    "path": "project-tasks.sqlite",
-    "views": [
-      {
-        "id": "task_timeline",
-        "file": "storage/task-timeline.sql"
-      },
-      {
-        "id": "task_browser_events",
-        "file": "storage/task-browser-events.sql"
-      },
-      {
-        "id": "task_browser_state",
-        "file": "storage/task-browser-state.sql"
-      },
-      {
-        "id": "task_browser_snapshot",
-        "file": "storage/task-browser-snapshot.sql"
-      },
-      {
-        "id": "browse_table",
-        "file": "storage/browse_table.sql"
-      }
-    ]
+    "path": "project-tasks.sqlite"
   },
   "dataTypes": [
-    "data-types/task_event.json"
+    {
+      "type": "project_task_event",
+      "schema": "schemas/task-event.schema.json",
+      "table": "task_events"
+    }
   ],
   "hasura": "hasura/subgraph.json"
 }

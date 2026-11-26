@@ -1,0 +1,9 @@
+version: 2
+sources:
+  - name: publication
+    schema: main
+    tables:
+      - name: published_transactions
+      - name: transaction_import_files
+      - name: transaction_publication_inputs
+      - name: transaction_publication_sources

@@ -3,6 +3,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql
+
 RESOURCE = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
 
 
@@ -31,11 +33,8 @@ class BankingAnalyticsTest(unittest.TestCase):
                 ("2026-11-02", "USD", -7, "POS Payment", "bank", "unmatched", None, '["none"]'),
                 ("2026-11-02", "EUR", -999, "Card payment", "acceptance-bank-a", "unmatched", None, '[]'),
             ])
-            manifest = json.loads((RESOURCE / "index.json").read_text())
-            view = next((v["file"] for v in manifest["storage"]["views"] if v["id"] == "analytics_breakdown"), None)
-            self.assertIsNotNone(view)
             db.execute("CREATE VIEW transactions_analytics_context AS "
-                       + (RESOURCE / "storage/transactions-analytics-context.sql").read_text())
+                       + model_sql(RESOURCE, "transactions_analytics_context"))
             fuel_context = db.execute("""
                 SELECT analytics_day, analytics_month, analytics_merchant, analytics_flow,
                        analytics_categories
@@ -43,7 +42,7 @@ class BankingAnalyticsTest(unittest.TestCase):
             """).fetchall()
             self.assertEqual(fuel_context[0][:4], ("2026-10-02", "2026-10", "Shell", "Расходы"))
             self.assertEqual(set(json.loads(fuel_context[0][4])), {"Fuel", "Travel"})
-            db.execute("CREATE VIEW analytics_breakdown AS " + (RESOURCE / view).read_text())
+            db.execute("CREATE VIEW analytics_breakdown AS " + model_sql(RESOURCE, "analytics_breakdown"))
             rows = db.execute("""
                 SELECT month, currency, flow, category, merchant, sum(amount)
                 FROM analytics_breakdown GROUP BY 1,2,3,4,5 ORDER BY 1,2,3,4,5

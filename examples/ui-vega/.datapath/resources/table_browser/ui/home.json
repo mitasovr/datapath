@@ -1,16 +1,194 @@
 {
-  "root": "main0",
+  "root": "main",
   "elements": {
-    "main0": {
+    "main": {
       "type": "Main",
       "props": {},
       "children": [
-        "outlet7"
+        "discover"
       ]
     },
-    "outlet7": {
+    "discover": {
+      "type": "TableBrowserQuery",
+      "props": {
+        "mode": "discover",
+        "as": "resources"
+      },
+      "children": [
+        "catalog",
+        "outlet"
+      ]
+    },
+    "catalog": {
+      "type": "Details",
+      "props": {
+        "label": "Каталог таблиц",
+        "open": {
+          "$eq": [
+            {
+              "$context": [
+                "route",
+                "id"
+              ]
+            },
+            "home"
+          ]
+        }
+      },
+      "children": [
+        "resources"
+      ]
+    },
+    "resources": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "resources"
+          ]
+        },
+        "as": "source",
+        "itemKey": [
+          "id"
+        ]
+      },
+      "children": [
+        "resourceLabel",
+        "tableQuery"
+      ]
+    },
+    "resourceLabel": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "source",
+            "id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "tableQuery": {
+      "type": "TableBrowserQuery",
+      "props": {
+        "mode": "query",
+        "resource": {
+          "$context": [
+            "source",
+            "id"
+          ]
+        },
+        "variables": {
+          "where": {
+            "kind": {
+              "_eq": "table"
+            }
+          }
+        },
+        "as": "tables"
+      },
+      "children": [
+        "emptyTables",
+        "tables"
+      ]
+    },
+    "tables": {
+      "type": "ForEach",
+      "props": {
+        "items": {
+          "$context": [
+            "tables"
+          ]
+        },
+        "as": "table",
+        "itemKey": [
+          "table_name"
+        ]
+      },
+      "children": [
+        "tableName",
+        "relationType",
+        "openTable"
+      ]
+    },
+    "tableName": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "table",
+            "table_name"
+          ]
+        }
+      },
+      "children": []
+    },
+    "relationType": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "table",
+            "relation_type"
+          ]
+        }
+      },
+      "children": []
+    },
+    "openTable": {
+      "type": "ActionButton",
+      "props": {
+        "label": "Открыть",
+        "action": {
+          "type": "navigate",
+          "to": {
+            "route": "browse",
+            "params": {
+              "resource": {
+                "$context": [
+                  "source",
+                  "id"
+                ]
+              },
+              "table": {
+                "$context": [
+                  "table",
+                  "table_name"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "children": []
+    },
+    "outlet": {
       "type": "Outlet",
       "props": {},
+      "children": []
+    },
+    "emptyTables": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$if": [
+            {
+              "$eq": [
+                {
+                  "$context": [
+                    "tables",
+                    "length"
+                  ]
+                },
+                0
+              ]
+            },
+            "Таблицы не опубликованы.",
+            null
+          ]
+        }
+      },
       "children": []
     }
   }

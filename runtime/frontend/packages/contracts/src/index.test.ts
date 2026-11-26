@@ -21,6 +21,29 @@ describe("declaration contracts", () => {
     expect(value.routing?.file).toBe("routes.json");
   });
 
+  test("accepts inline SQLite data types and rejects legacy declarations", () => {
+    const manifest = {
+      version: 1,
+      id: "events",
+      entrypoint: { interface: "main" },
+      interfaces: [{ id: "main", file: "ui/main.json" }],
+      queries: [],
+      storage: { driver: "sqlite", path: "events.sqlite" },
+      dataTypes: [{
+        type: "event",
+        schema: "schemas/event.json",
+        table: "events",
+        writeCheck: "violations",
+      }],
+    };
+    expect(resourceManifestSchema.parse(manifest).dataTypes).toEqual(manifest.dataTypes);
+    expect(resourceManifestSchema.safeParse({ ...manifest, dataTypes: ["event.json"] }).success).toBe(false);
+    expect(resourceManifestSchema.safeParse({
+      ...manifest,
+      storage: { ...manifest.storage, views: [] },
+    }).success).toBe(false);
+  });
+
   test("rejects legacy cross-resource declarations", () => {
     expect(() => resourceManifestSchema.parse({
       version: 1,

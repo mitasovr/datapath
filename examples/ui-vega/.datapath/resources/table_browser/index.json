@@ -11,6 +11,11 @@
     {
       "id": "home",
       "file": "ui/home.json"
+    },
+    {
+      "id": "browse",
+      "file": "ui/browse.json"
     }
-  ]
+  ],
+  "queries": []
 }

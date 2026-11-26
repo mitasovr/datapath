@@ -231,6 +231,21 @@ export function validateRouteTree(
   return issues;
 }
 
+const storageIdentifierSchema = z.string().regex(/^[a-z][a-z0-9_]*$/);
+const dataTypeEntrySchema = z.object({
+  type: storageIdentifierSchema,
+  schema: z.string().min(1),
+  table: storageIdentifierSchema,
+  writeCheck: storageIdentifierSchema.optional(),
+  sourceInstance: z.object({
+    type: storageIdentifierSchema,
+    idField: storageIdentifierSchema,
+    snapshotFields: z.record(storageIdentifierSchema, storageIdentifierSchema).refine(
+      (fields) => Object.keys(fields).length > 0,
+    ),
+  }).strict().optional(),
+}).strict();
+
 export const resourceManifestSchema = z.object({
   version: z.literal(1),
   id: z.string().min(1),
@@ -246,9 +261,8 @@ export const resourceManifestSchema = z.object({
   storage: z.object({
     driver: z.literal("sqlite"),
     path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/),
-    views: z.array(fileEntrySchema).optional(),
-  }).optional(),
-  dataTypes: z.array(z.string().min(1)).optional(),
+  }).strict().optional(),
+  dataTypes: z.array(dataTypeEntrySchema).optional(),
   steampipe: z.string().min(1).optional(),
   sql: z.array(z.string().min(1)).optional(),
   hasura: z.string().min(1).optional(),

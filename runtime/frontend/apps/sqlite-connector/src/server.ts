@@ -4,12 +4,13 @@ import { resolve, sep } from "node:path";
 import { capabilities, openDatabase, query, schema, type Collection, type JsonArrayColumns } from "./connector.js";
 
 const MAX_BODY_BYTES = 1024 * 1024;
-const DEFAULT_REGISTRY = "/runtime/data-types.json";
+const DEFAULT_REGISTRY = "/runtime/sqlite-collections.json";
 const DEFAULT_STORAGE_ROOT = "/data";
 
 interface RegistryEntry {
   resourceId: string;
-  storage: { driver: "sqlite"; path: string; views?: Array<{ name: string; jsonArrayColumns?: JsonArrayColumns }> };
+  collections: Array<{ name: string; jsonArrayColumns?: JsonArrayColumns }>;
+  storage: { driver: "sqlite"; path: string };
 }
 
 type Registry = Record<string, RegistryEntry>;
@@ -31,7 +32,7 @@ async function readJson(request: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
 
-function prepareResources(registry: Registry, storageRoot: string) {
+export function prepareResources(registry: Registry, storageRoot: string) {
   const databases = new Map<string, ReturnType<typeof openDatabase>>();
   const resources = new Map<string, Map<string, Collection>>();
   for (const entry of Object.values(registry)) {
@@ -45,7 +46,7 @@ function prepareResources(registry: Registry, storageRoot: string) {
       databases.set(path, database);
     }
     const collections = resources.get(entry.resourceId) ?? new Map<string, Collection>();
-    for (const view of entry.storage.views ?? []) collections.set(view.name, { name: view.name, database, jsonArrayColumns: view.jsonArrayColumns });
+    for (const view of entry.collections) collections.set(view.name, { name: view.name, database, jsonArrayColumns: view.jsonArrayColumns });
     resources.set(entry.resourceId, collections);
   }
   return { resources, close: () => Promise.all([...databases.values()].map((database) => database.destroy())) };
@@ -54,7 +55,7 @@ function prepareResources(registry: Registry, storageRoot: string) {
 export function startServer(
   port = Number(process.env.PORT ?? 3000),
   host = "0.0.0.0",
-  registry = JSON.parse(readFileSync(process.env.DATA_TYPE_REGISTRY_PATH ?? DEFAULT_REGISTRY, "utf8")) as Registry,
+  registry = JSON.parse(readFileSync(process.env.SQLITE_COLLECTION_REGISTRY_PATH ?? DEFAULT_REGISTRY, "utf8")) as Registry,
   storageRoot = process.env.STORAGE_ROOT ?? DEFAULT_STORAGE_ROOT,
 ) {
   const runtime = prepareResources(registry, storageRoot);

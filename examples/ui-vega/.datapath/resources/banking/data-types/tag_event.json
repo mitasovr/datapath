@@ -1,6 +1,0 @@
-{
-  "type": "bank_tag_event",
-  "schema": "schemas/tag-event.schema.json",
-  "table": "tag_events",
-  "writeCheck": "tag_write_violations"
-}

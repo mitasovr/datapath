@@ -1423,7 +1423,7 @@ button.dp-navigation-item:hover {
   font-weight: 650;
 }
 
-.dp-table-browser :is(.tb-control, .tb-field select, .tb-field input) {
+.dp-table-browser :is(.tb-control, .tb-field select, .tb-field input, .tb-pivot-role) {
   min-height: 34px;
   max-width: 100%;
   padding: 5px 9px;
@@ -1441,6 +1441,30 @@ button.dp-navigation-item:hover {
 
 .dp-table-browser .tb-control:disabled {
   opacity: .48;
+}
+
+.dp-table-browser :is(.tb-layout-toggle, .tb-wide-order) {
+  display: flex;
+  gap: 4px;
+}
+
+.dp-table-browser .tb-layout-toggle button[aria-pressed="true"] {
+  background: var(--tb-recess);
+  border-color: var(--tb-muted);
+}
+
+.dp-table-browser .tb-pivot-role {
+  width: 100%;
+  margin-top: 3px;
+}
+
+.dp-table-browser .tb-wide-order {
+  margin-top: 4px;
+}
+
+.dp-table-browser .tb-wide-order .tb-control {
+  min-height: 24px;
+  padding-block: 0;
 }
 
 .dp-table-browser .tb-filter-toggle {
@@ -1540,6 +1564,11 @@ button.dp-navigation-item:hover {
   overflow-x: auto;
 }
 
+.dp-table-browser .tb-grid-wrap:has(> .tb-grid[data-layout]) {
+  max-height: 75dvh;
+  overflow: auto;
+}
+
 .dp-table-browser .tb-grid {
   width: 100%;
   border-collapse: collapse;
@@ -1571,7 +1600,9 @@ button.dp-navigation-item:hover {
 }
 
 .dp-table-browser .tb-grid[data-layout] thead th {
-  position: relative;
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding-inline-end: 14px;
 }
 
@@ -1672,11 +1703,15 @@ button.dp-navigation-item:hover {
 }
 
 .dp-table-browser .tb-grid[data-layout] .tb-cell-value {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.4;
+  padding-block: 0;
 }
 
 .dp-table-browser :is(.tb-filter-value, .tb-row-link) {
@@ -1794,11 +1829,11 @@ button.dp-navigation-item:hover {
 
 @media (pointer: coarse) {
   .dp-table-browser :is(.tb-control, .tb-field select, .tb-field input, .tb-sort-column, .tb-toggle-column,
-    .tb-applied-filters button, .tb-row-link, .tb-filter-value) {
+    .tb-applied-filters button, .tb-row-link, .tb-filter-value, .tb-pivot-role, .tb-wide-order .tb-control) {
     min-height: 44px;
   }
 
-  .dp-table-browser .tb-field :is(select, input) {
+  .dp-table-browser :is(.tb-field select, .tb-field input, .tb-pivot-role) {
     font-size: 16px;
   }
 

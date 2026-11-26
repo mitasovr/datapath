@@ -101,7 +101,7 @@ def validate_interface_action_context(interface: object) -> list[ActionContextIs
                 continue
             visited.add(parent_id)
             parent = elements.get(parent_id)
-            if isinstance(parent, dict) and parent.get("type") in {"Query", "ForEach"}:
+            if isinstance(parent, dict) and parent.get("type") in {"Query", "ForEach", "TableBrowserQuery"}:
                 props = parent.get("props")
                 alias = props.get("as") if isinstance(props, dict) else None
                 if isinstance(alias, str) and alias:

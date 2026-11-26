@@ -10,6 +10,7 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 
 def main():
+    sys.path.insert(0, str(REPOSITORY))
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     for directory in (

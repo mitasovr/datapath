@@ -40,3 +40,14 @@ python3 runtime/data/scripts/manage.py stop
 ```
 
 Pass another project explicitly with `--project /absolute/path/to/.datapath`.
+
+## SQLite resource deployment
+
+Install dbt Core with the SQLite adapter on the host that runs `datapath`.
+The verified combination is dbt Core 1.11.17 and dbt-sqlite 1.10.0 on Python 3.12.
+For example, create a Python virtual environment, then run
+`python -m pip install dbt-core==1.11.17 dbt-sqlite==1.10.0` inside it.
+Expose its `dbt` on PATH or set `DATAPATH_DBT` to the absolute executable.
+User commands installed under `~/.local/bin` are also detected.
+At startup the CLI runs dbt against each resource database before starting services.
+The deployed dbt projects are part of the compiled snapshot.

@@ -21,7 +21,7 @@ use datapath_data_contracts::{
 use datapath_extract::{FormatRegistry, RegistryStatus, TableInput};
 pub use datapath_form_core::{
     load_registry, DataTypeRegistry, RegistryBuildError as BuildError, RegistryDataType,
-    RegistryLoadError, RegistrySourceInstanceBinding, RegistryStorage, RegistryView,
+    RegistryLoadError, RegistrySourceInstanceBinding, RegistryStorage,
 };
 use datapath_form_core::{FormError, FormRuntime};
 use datapath_processing_core::{

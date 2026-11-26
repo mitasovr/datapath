@@ -9,6 +9,7 @@ import {
   usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows,
   type PhysicalColumn, type PhysicalRow, type PhysicalTable, type ReadPhysicalRecords,
 } from "./table-browser-query.js";
+import { buildWideTable } from "./table-browser-wide.js";
 
 export interface TableBrowserSearch {
   browseSort?: string;
@@ -30,6 +31,32 @@ export interface TableBrowserSearch {
   pageSizeAtNavigation?: string;
   pageFilterColumn?: string;
   pageFilterValue?: string;
+  layout?: "physical" | "wide";
+  pivotRow?: string;
+  pivotField?: string;
+  pivotVersion?: string;
+  pivotValue?: string;
+  pivotOrder?: string[];
+}
+
+const pivotRoles = {
+  row: { key: "pivotRow", label: "Идентификатор строки" },
+  field: { key: "pivotField", label: "Имя поля" },
+  version: { key: "pivotVersion", label: "Версия" },
+  value: { key: "pivotValue", label: "Значение" },
+} as const;
+const pivotRoleNames = Object.keys(pivotRoles) as (keyof typeof pivotRoles)[];
+type PivotRole = keyof typeof pivotRoles;
+
+function readPivotRoles(search: TableBrowserSearch, columns?: PhysicalColumn[]) {
+  const { pivotRow: row, pivotField: field, pivotVersion: version, pivotValue: value } = search;
+  if (row && field && version && value) {
+    const assigned = [row, field, version, value];
+    if (new Set(assigned).size === assigned.length
+      && assigned.every(field => columns?.some(column => column.column_name === field))) {
+      return { row, field, version, value };
+    }
+  }
 }
 
 function readPair(input: string): [string, string, unknown?, unknown?] | undefined {
@@ -122,11 +149,14 @@ function ResizeHandle({ label, width, onResize }: { label: string; width: number
     }} />;
 }
 
-function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColumn, sortColumn, resizeColumn, filterCell, selectRow }: {
+function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColumn, sortColumn, resizeColumn, filterCell,
+  selectRow, roleFor, assignRole }: {
   rows: PhysicalRow[]; columns: PhysicalColumn[]; anchor?: string;
   hidden: ReadonlySet<string>; widths?: ReadonlyMap<string, number>; sorts: TableSort[];
   toggleColumn: (id: string) => void; sortColumn: (id: string) => void; resizeColumn: (id: string, width: number) => void;
   filterCell: (filter: TableFilter) => void; selectRow: (key: string) => void;
+  roleFor: (column: string) => PivotRole | undefined;
+  assignRole: (column: string, role: PivotRole | "") => void;
 }) {
   const firstVisible = columns.find(column => !hidden.has(column.column_name))?.column_name;
   const headings = columns.map(({ column_name: id }) => ({
@@ -142,6 +172,11 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
         aria-sort={primaryDirection === "asc" ? "ascending" : primaryDirection === "desc" ? "descending" : undefined}>
         <TableColumnControls label={id} columnId={id} sorts={sorts} collapsed={collapsed}
           onSort={() => sortColumn(id)} onToggleVisibility={() => toggleColumn(id)}><code>{id}</code></TableColumnControls>
+        {!collapsed && <select className="tb-pivot-role" aria-label={`Роль колонки ${id}`}
+          value={roleFor(id) ?? ""} onChange={event => assignRole(id, event.currentTarget.value as PivotRole | "")}>
+          <option value="">Без роли</option>
+          {pivotRoleNames.map(role => <option key={role} value={role}>{pivotRoles[role].label}</option>)}
+        </select>}
         {!collapsed && <ResizeHandle label={id} width={width} onResize={next => resizeColumn(id, next)} />}
       </th>;
     })}</tr></thead>
@@ -168,10 +203,51 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
   </table></div>;
 }
 
-const pageSizes = ["2", "5", "10", "25", "50", "100"];
+function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
+  fields: string[]; rows: ReturnType<typeof buildWideTable>["rows"]; rowColumn: string; anchor?: string;
+  moveField: (index: number, direction: -1 | 1) => void;
+}) {
+  return <div className="tb-grid-wrap"><table className="tb-grid" data-layout="wide"
+    style={{ width: (fields.length + 1) * 160 }} aria-label="Строки таблицы">
+    <colgroup><col style={{ width: 160 }} />{fields.map(field => <col key={field} style={{ width: 160 }} />)}</colgroup>
+    <thead><tr>
+      <th scope="col" aria-label={rowColumn} title={rowColumn}><code className="tb-column-label">{rowColumn}</code></th>
+      {fields.map((field, index) => {
+        const label = field || '""';
+        const left = `Переместить колонку ${label} влево`;
+        const right = `Переместить колонку ${label} вправо`;
+        return <th scope="col" key={field} aria-label={label} title={label}>
+          <code className="tb-column-label">{label}</code>
+          <div className="tb-wide-order">
+            <button type="button" className="tb-control" aria-label={left} title={left}
+              disabled={index === 0} onClick={() => moveField(index, -1)}>←</button>
+            <button type="button" className="tb-control" aria-label={right} title={right}
+              disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>→</button>
+          </div>
+        </th>;
+      })}
+    </tr></thead>
+    <tbody>{rows.map(row => {
+      const selected = row.key === anchor;
+      return <tr key={row.key} aria-current={selected || undefined} className={selected ? "is-focus" : undefined}>
+        <th scope="row"><span className="tb-cell-value" title={formatCell(row.id)}>{formatCell(row.id)}</span></th>
+        {fields.map(field => {
+          const cell = row.cells.get(field);
+          const value = cell ? formatCell(cell) : undefined;
+          return <td key={field} title={value} className={cell?.cell_type === "null" ? "tb-sql-null" : undefined}>
+            <span className="tb-cell-value">{value}</span>
+          </td>;
+        })}
+      </tr>;
+    })}</tbody>
+  </table></div>;
+}
 
-export function TableBrowserView({ table, search, read, browseRoute, tableAliases, recordKeyColumns, dispatch, error }: {
-  table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; browseRoute: string;
+const pageSizes = ["2", "5", "10", "25", "50", "100"];
+const emptyWideFields: string[] = [];
+
+export function TableBrowserView({ table, search, read, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource }: {
+  navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; browseRoute: string;
   tableAliases?: Record<string, string>; recordKeyColumns?: Record<string, string>;
   dispatch: (action: DeclarativeAction) => void; error?: string;
 }) {
@@ -181,6 +257,9 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   const object = catalog?.data?.find(candidate => candidate.table_name === tableName);
   const columnScan = usePhysicalColumns(read, object?.table_name);
   const columns = columnScan?.data;
+  const roles = useMemo(() => readPivotRoles(search, columns),
+    [columns, search.pivotRow, search.pivotField, search.pivotVersion, search.pivotValue]);
+  const layout = search.layout === "wide" && roles ? "wide" : "physical";
   const update = (set: Partial<TableBrowserSearch>) => dispatch({ type: "updateSearch", set, history: "push" });
   const [widths, setWidths] = useState(new Map<string, ReadonlyMap<string, number>>());
   function resizeColumn(column: string, width: number) {
@@ -206,12 +285,16 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   const anchorKey = search.rawRow || search.record;
   const anchorRecordColumn = search.rawRow ? undefined : recordKeyColumn;
   const recordFilter = search.filterRecord ?? "";
-  const scanAll = Boolean(sorts.length || filters.length || recordFilter);
+  const scanAll = layout === "wide" || Boolean(sorts.length || filters.length || recordFilter);
   const lookup = !scanAll && (!explicitPage || !search.rawRow) ? anchorKey : undefined;
   const located = usePhysicalAnchor(read, object, lookup, anchorRecordColumn);
   const allRows = usePhysicalRows(read, scanAll ? object : undefined, columns, 0);
   const ordered = useMemo(() => allRows?.data && applyPhysicalOperations(allRows.data, sorts, filters, recordFilter, recordKeyColumn),
     [allRows?.data, sorts, filters, recordFilter, recordKeyColumn]);
+  const wide = useMemo(
+    () => layout === "wide" && ordered && roles ? buildWideTable(ordered, roles, search.pivotOrder ?? emptyWideFields) : undefined,
+    [layout, ordered, roles, search.pivotOrder],
+  );
   let anchorIndex = located?.data?.index ?? -1;
   if (anchorKey && ordered) {
     anchorIndex = ordered.findIndex(row => row.key === anchorKey);
@@ -219,7 +302,12 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
       anchorIndex = ordered.findIndex(row => matchesNativeRecord(row, anchorKey, anchorRecordColumn));
     }
   }
-  const total = scanAll ? ordered?.length : object?.row_count;
+  const physicalAnchor = ordered?.[anchorIndex];
+  if (wide && roles && physicalAnchor) {
+    const id = physicalAnchor.cells.get(roles.row);
+    anchorIndex = wide.rows.findIndex(row => row.id.cell_type === id?.cell_type && row.id.cell_value === id.cell_value);
+  }
+  const total = layout === "wide" ? wide?.rows.length : scanAll ? ordered?.length : object?.row_count;
   const lastPage = Math.max(1, Math.ceil((total ?? 0) / size));
   const page = explicitPage ? Math.min(lastPage, explicitPage) : 1 + Math.floor(Math.max(0, anchorIndex) / size);
   const start = (page - 1) * size;
@@ -227,7 +315,9 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   const locating = Boolean(lookup && located?.data === undefined && !located?.error && !explicitPage);
   const pageRows = usePhysicalRows(read, scanAll || locating ? undefined : object, columns, start, count);
   const rows = scanAll ? ordered?.slice(start, start + size) : pageRows?.data;
-  const anchor = ordered?.[anchorIndex]?.key ?? located?.data?.key ?? anchorKey;
+  const wideRows = wide?.rows.slice(start, start + size);
+  const visibleCount = layout === "wide" ? wideRows?.length : rows?.length;
+  const anchor = physicalAnchor?.key ?? located?.data?.key ?? anchorKey;
   const hidden = new Set(search.hiddenColumn);
   const selectedColumns = search.column;
   if (selectedColumns?.length && columns) {
@@ -256,11 +346,34 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
     update({ filterColumn: "", filterValue: "", rawRow: "", record: "", browsePage: 0,
       browseFilters: writeFilters([...filters.filter(current => current.field !== filter.field), filter]) });
   }
+  function assignRole(column: string, role: PivotRole | "") {
+    const set: Partial<TableBrowserSearch> = { layout: "physical", browsePage: 0 };
+    for (const name of pivotRoleNames) {
+      const { key } = pivotRoles[name];
+      if (name === role) set[key] = column;
+      else if (search[key] === column) set[key] = "";
+    }
+    if (set.pivotField !== undefined && set.pivotField !== search.pivotField) set.pivotOrder = [];
+    update(set);
+  }
+  function moveField(index: number, direction: -1 | 1) {
+    if (!wide) return;
+    const fields = [...wide.fields];
+    const next = index + direction;
+    const field = fields[index];
+    const neighbor = fields[next];
+    if (field === undefined || neighbor === undefined) return;
+    fields[index] = neighbor;
+    fields[next] = field;
+    const visibleFields = new Set(wide.fields);
+    update({ pivotOrder: [...fields, ...(search.pivotOrder ?? []).filter(field => !visibleFields.has(field))] });
+  }
   function navigateTable(next: string) {
-    dispatch({ type: "navigate", to: { route: browseRoute, params: { table: next }, search: {
+    dispatch({ type: "navigate", to: { route: browseRoute, params: { ...(navigationResource ? { resource: navigationResource } : {}), table: next }, search: {
       browseSort: "row_id", browseDirection: "asc", browseOrder: [], browseFilters: [], hiddenColumn: [], column: [],
       browsePage: 0, pageSize: "25", record: "", rawRow: "", filterRecord: "", filterColumn: "", filterValue: "",
       pageSort: "", pageDirection: "", pageFilter: "", pageSizeAtNavigation: "", pageFilterColumn: "", pageFilterValue: "",
+      layout: "physical", pivotRow: "", pivotField: "", pivotVersion: "", pivotValue: "", pivotOrder: [],
     } } });
   }
   const rowError = allRows?.error ?? pageRows?.error;
@@ -287,6 +400,12 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
       {object && !columns && !columnScan?.error && <p role="status">Загрузка схемы…</p>}
       {object && columns && <section className="tb-browser-panel" aria-label="Данные таблицы">
         <div className="tb-toolbar">
+          {roles && <div className="tb-layout-toggle" role="group" aria-label="Раскладка таблицы">
+            <button type="button" className="tb-control" aria-pressed={layout === "physical"}
+              onClick={() => { if (layout !== "physical") update({ layout: "physical", browsePage: 0 }); }}>Физическая</button>
+            <button type="button" className="tb-control" aria-pressed={layout === "wide"}
+              onClick={() => { if (layout !== "wide") update({ layout: "wide", browsePage: 0 }); }}>Широкая</button>
+          </div>}
           <label className="tb-field">
             <span>Строк на странице</span>
             <select value={pageSize} onChange={event => update({ pageSize: event.currentTarget.value, browsePage: 0 })}>
@@ -299,13 +418,17 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
             Снять фильтр по ключу записи
           </button>}
         </div>
-        {!rows && !rowError && <p role="status">Загрузка строк…</p>}
-        {rows?.length === 0 && <div className="tb-empty"><p>По выбранным параметрам строк нет.</p></div>}
-        <BrowserGrid rows={rows ?? []} columns={columns} anchor={anchor} hidden={hidden} widths={widths.get(tableName)}
-          sorts={sorts} sortColumn={sortColumn} toggleColumn={toggleColumn} resizeColumn={resizeColumn}
-          filterCell={filterCell} selectRow={key => update({ ...pageContext, rawRow: key, record: "", browsePage: page })} />
-        {Boolean(rows?.length) && <footer className="tb-pager-bar">
-          <span>Строки {start + 1}–{start + rows!.length}</span>
+        {visibleCount === undefined && !rowError && <p role="status">Загрузка строк…</p>}
+        {visibleCount === 0 && <div className="tb-empty"><p>По выбранным параметрам строк нет.</p></div>}
+        {layout === "wide" && roles
+          ? <WideGrid fields={wide?.fields ?? []} rows={wideRows ?? []} rowColumn={roles.row}
+              anchor={wide?.rows[anchorIndex]?.key} moveField={moveField} />
+          : <BrowserGrid rows={rows ?? []} columns={columns} anchor={anchor} hidden={hidden} widths={widths.get(tableName)}
+              sorts={sorts} sortColumn={sortColumn} toggleColumn={toggleColumn} resizeColumn={resizeColumn}
+              roleFor={column => pivotRoleNames.find(role => search[pivotRoles[role].key] === column)} assignRole={assignRole}
+              filterCell={filterCell} selectRow={key => update({ ...pageContext, rawRow: key, record: "", browsePage: page })} />}
+        {Boolean(visibleCount) && <footer className="tb-pager-bar">
+          <span>Строки {start + 1}–{start + visibleCount!}</span>
           <div className="tb-pager-controls" role="group" aria-label="Пагинация">
             <button type="button" className="tb-control" aria-label="Предыдущая страница" disabled={page <= 1}
               onClick={() => update({ ...pageContext, browsePage: page - 1 })}>‹</button>

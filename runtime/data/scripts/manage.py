@@ -16,6 +16,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from dbt_storage import deploy_resource
+
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parents[1]
@@ -394,6 +396,15 @@ def compile_resources(project: Path, compiled: Path):
     run(command)
 
 
+def deploy_storage(project, state, overrides):
+    compiled = state / "compiled"
+    if (compiled / "dbt").is_dir():
+        roots = resource_data_roots(project, state)
+        roots.update(overrides or {})
+        for resource_id, (_, database) in storage_databases(compiled, roots).items():
+            deploy_resource(compiled / "dbt" / resource_id, database)
+
+
 def build_metadata(compose, state, environment):
     connector_directory = state / "connector"
     connector_directory.mkdir(parents=True, exist_ok=True)
@@ -501,6 +512,7 @@ def smoke_test(env_file, compiled):
 def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None):
     if compile:
         compile_resources(project, state / "compiled")
+    deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
     print("Building and starting the shared Steampipe service...")
@@ -547,6 +559,39 @@ def backup_sqlite(source, destination):
             origin.backup(copy)
 
 
+def storage_databases(compiled, roots):
+    databases = {}
+    for manifest in sorted((compiled / "dbt").glob("*/storage.json")):
+        resource_id = manifest.parent.name
+        root = roots[resource_id]
+        path = Path(json.loads(manifest.read_text())["path"])
+        database = (root / path).resolve()
+        if path.is_absolute() or ".." in path.parts or root not in database.parents:
+            raise ValueError(f"SQLite path escapes resource storage: {resource_id}/{path}")
+        databases[resource_id] = (path, database)
+    return databases
+
+
+def previous_storage_roots(state, current_roots):
+    manifest = state / "storage.compose.json"
+    if not manifest.is_file():
+        return current_roots
+    mounts = json.loads(manifest.read_text())["services"]["form-api"]["volumes"]
+    return {
+        **current_roots,
+        **{Path(mount["target"]).name: Path(mount["source"]).resolve() for mount in mounts},
+    }
+
+
+def restore_promotion_databases(database_backups):
+    for database, snapshot in database_backups.items():
+        if snapshot is not None:
+            backup_sqlite(snapshot, database)
+        else:
+            for suffix in ("", "-journal", "-wal", "-shm"):
+                database.with_name(database.name + suffix).unlink(missing_ok=True)
+
+
 def promote_runtime(project, state, instance):
     candidate = state.parent / f".{state.name}-candidate"
     candidate_instance = f"{instance}-candidate"
@@ -566,18 +611,22 @@ def promote_runtime(project, state, instance):
     )
     set_environment_value(candidate_env, "DATAPATH_GRAPHQL_PORT", available_port())
 
-    banking_root = resource_data_roots(project, state).get("banking") if (project / "project.json").is_file() else None
-    banking_db = banking_root / "banking.sqlite" if banking_root else None
+    compile_resources(project, candidate / "compiled")
+    active_roots = resource_data_roots(project, state)
+    old_roots = previous_storage_roots(state, active_roots)
+    old_databases = storage_databases(state / "compiled", old_roots)
+    candidate_databases = storage_databases(candidate / "compiled", active_roots)
     candidate_storage = {}
-    if banking_db is not None:
-        candidate_bank = candidate / "candidate-banking"
-        candidate_storage["banking"] = candidate_bank
-        if banking_db.is_file():
-            backup_sqlite(banking_db, candidate_bank / banking_db.name)
+    isolated_roots = {}
+    for resource_id, (path, database) in candidate_databases.items():
+        root = isolated_roots.setdefault(active_roots[resource_id], candidate / "storage" / resource_id)
+        candidate_storage[resource_id] = root
+        if database.is_file() and not (root / path).exists():
+            backup_sqlite(database, root / path)
 
     try:
         print("Starting isolated candidate runtime...")
-        start_runtime(project, candidate, candidate_instance, **({"storage_overrides": candidate_storage} if candidate_storage else {}))
+        start_runtime(project, candidate, candidate_instance, compile=False, storage_overrides=candidate_storage)
         stop_runtime(candidate, candidate_instance, "down")
     except Exception:
         try:
@@ -593,31 +642,40 @@ def promote_runtime(project, state, instance):
     print("Candidate passed health checks; promoting it to the active runtime...")
     stop_runtime(state, instance)
     swapped = []
-    banking_backup = backup / "banking.sqlite"
+    database_backups = {}
+    active_start_attempted = False
     try:
-        if banking_db is not None and banking_db.is_file():
-            backup_sqlite(banking_db, banking_backup)
+        databases = sorted({
+            database for entries in (old_databases, candidate_databases)
+            for _, database in entries.values()
+        })
+        for index, database in enumerate(databases):
+            snapshot = None
+            if database.is_file():
+                snapshot = backup / "databases" / f"{index}.sqlite"
+                backup_sqlite(database, snapshot)
+            database_backups[database] = snapshot
         for name in promoted_names:
             active_path = state / name
             if active_path.exists():
                 active_path.replace(backup / name)
             swapped.append(name)
             (candidate / name).replace(active_path)
-        start_runtime(project, state, instance, compile=False)
+        active_start_attempted = True
+        start_runtime(project, state, instance, compile=False, storage_overrides=active_roots)
     except Exception as promotion_error:
         print("Active runtime failed after promotion; restoring the previous snapshot...", file=sys.stderr)
-        try:
+        if active_start_attempted:
             stop_runtime(state, instance)
-        except RuntimeError:
-            pass
+            restore_promotion_databases(database_backups)
         for name in swapped:
             remove_tree(state / name)
             previous = backup / name
             if previous.exists():
                 previous.replace(state / name)
-        if banking_backup.is_file():
-            backup_sqlite(banking_backup, banking_db)
-        start_runtime(project, state, instance, compile=False)
+        start_runtime(project, state, instance, compile=False, storage_overrides=old_roots)
+        remove_tree(backup)
+        remove_tree(candidate)
         raise RuntimeError("Candidate promotion failed; previous runtime was restored") from promotion_error
     remove_tree(backup)
     remove_tree(candidate)

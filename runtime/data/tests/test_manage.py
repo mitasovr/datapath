@@ -43,7 +43,9 @@ class PromoteRuntimeTest(unittest.TestCase):
                     ).read_text() == '{"version": 1}'
                     self.candidate_side_effect(target)
 
-            with patch.object(manage, "start_runtime", side_effect=start_runtime), \
+            with patch.object(manage, "compile_resources"), \
+                    patch.object(manage, "resource_data_roots", return_value={}), \
+                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
                     patch.object(manage, "stop_runtime"), \
                     patch.object(manage, "available_port", return_value=43281):
                 manage.promote_runtime(Path("project"), state, "test")
@@ -67,7 +69,9 @@ class PromoteRuntimeTest(unittest.TestCase):
                 if active_starts == 1:
                     raise RuntimeError("new runtime failed")
 
-            with patch.object(manage, "start_runtime", side_effect=start_runtime), \
+            with patch.object(manage, "compile_resources"), \
+                    patch.object(manage, "resource_data_roots", return_value={}), \
+                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
                     patch.object(manage, "stop_runtime"), \
                     patch.object(manage, "available_port", return_value=43281):
                 with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
@@ -78,45 +82,102 @@ class PromoteRuntimeTest(unittest.TestCase):
             self.assertEqual(active_starts, 2)
 
 
-    def test_banking_candidate_migrates_a_copy_and_failed_promotion_restores_database(self):
+    def test_candidate_isolates_all_storage_and_failed_promotion_restores_databases(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             state = self.create_active_state(root)
             project = root / "project"
             project.mkdir()
-            (project / "project.json").write_text("{}")
-            banking = root / "banking"
-            banking.mkdir()
-            database = banking / "banking.sqlite"
-            with closing(sqlite3.connect(database)) as db:
-                db.executescript("CREATE TABLE marker(value); INSERT INTO marker VALUES ('old');")
+            (project / "project.json").write_text(json.dumps({
+                "id": "test",
+                "resources": [
+                    {"path": "resources/" + resource_id, "data": {"path": str(root / resource_id)}}
+                    for resource_id in ("banking", "tasks", "new_resource")
+                ],
+            }))
+            paths = {
+                "banking": "banking.sqlite",
+                "tasks": "nested/tasks.sqlite",
+                "new_resource": "new.sqlite",
+            }
+
+            def write_storage_snapshots(compiled, resource_ids):
+                for resource_id in resource_ids:
+                    path = paths[resource_id]
+                    storage = {"driver": "sqlite", "path": path}
+                    snapshot = compiled / "dbt" / resource_id / "storage.json"
+                    snapshot.parent.mkdir(parents=True)
+                    snapshot.write_text(json.dumps(storage))
+                    resource = project / "resources" / resource_id
+                    resource.mkdir(parents=True, exist_ok=True)
+                    (resource / "index.json").write_text(json.dumps({
+                        "id": resource_id, "storage": storage,
+                    }))
+
+            existing = ("banking", "tasks")
+            write_storage_snapshots(state / "compiled", existing)
+            databases = {name: root / name / path for name, path in paths.items()}
+
+            def write(path, value):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with closing(sqlite3.connect(path)) as db:
+                    db.executescript("CREATE TABLE IF NOT EXISTS marker(value); DELETE FROM marker;")
+                    db.execute("INSERT INTO marker VALUES (?)", (value,))
+                    db.commit()
 
             def read(path):
                 with closing(sqlite3.connect(path)) as db:
                     return db.execute("SELECT value FROM marker").fetchone()[0]
 
-            def migrate(path):
-                with closing(sqlite3.connect(path)) as db:
-                    db.executescript("UPDATE marker SET value='new';")
+            for name in existing:
+                write(databases[name], f"original {name}")
+
+            def compile_resources(_project, compiled):
+                write_storage_snapshots(compiled, paths)
+
+            checked_candidate = False
+            checked_rollback = False
 
             def start_runtime(_project, target, _instance, **kwargs):
+                nonlocal checked_candidate, checked_rollback
                 if target != state:
                     self.candidate_side_effect(target)
-                    candidate_db = kwargs["storage_overrides"]["banking"] / database.name
-                    migrate(candidate_db)
-                    self.assertEqual(read(database), "old")
+                    overrides = kwargs["storage_overrides"]
+                    self.assertEqual(overrides.keys(), paths.keys())
+                    for name, path in paths.items():
+                        isolated = overrides[name] / path
+                        if name in existing:
+                            self.assertEqual(read(isolated), f"original {name}")
+                        else:
+                            self.assertFalse(isolated.exists())
+                        write(isolated, "candidate")
+                    for name in existing:
+                        self.assertEqual(read(databases[name]), f"original {name}")
+                    self.assertFalse(databases["new_resource"].exists())
+                    checked_candidate = True
                 elif (state / "compiled/value.txt").read_text() == "candidate":
-                    migrate(database)
+                    for database in databases.values():
+                        write(database, "failed active start")
+                    new_db_journal.touch()
                     raise RuntimeError("candidate failed after migration")
+                else:
+                    for name in existing:
+                        self.assertEqual(read(databases[name]), f"original {name}")
+                    self.assertFalse(databases["new_resource"].exists())
+                    self.assertFalse(new_db_journal.exists())
+                    checked_rollback = True
 
-            with patch.object(manage, "resource_data_roots", return_value={"banking": banking}), \
+            new_db = databases["new_resource"]
+            new_db_journal = new_db.with_name(new_db.name + "-journal")
+            with patch.object(manage, "compile_resources", side_effect=compile_resources), \
                     patch.object(manage, "start_runtime", side_effect=start_runtime), \
                     patch.object(manage, "stop_runtime"), \
                     patch.object(manage, "available_port", return_value=43281):
                 with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
                     manage.promote_runtime(project, state, "test")
 
-            self.assertEqual(read(database), "old")
+            self.assertTrue(checked_candidate)
+            self.assertTrue(checked_rollback)
 
 
 class RuntimeConfigurationTest(unittest.TestCase):

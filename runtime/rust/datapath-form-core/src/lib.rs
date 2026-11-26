@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use chrono::{SecondsFormat, Utc};
 use jsonschema::Validator;
 use rusqlite::types::Value as SqlValue;
-use rusqlite::{params_from_iter, Connection, OptionalExtension};
+use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension};
 use serde::de::{Error as DeError, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -21,14 +21,6 @@ pub struct DataTypeDefinition {
     pub resource_id: String,
     pub storage_path: String,
     pub schema: Value,
-}
-
-#[derive(Clone, Debug)]
-pub struct StorageViewDefinition {
-    pub resource_id: String,
-    pub storage_path: String,
-    pub name: String,
-    pub query: String,
 }
 
 pub type DataTypeRegistry = HashMap<String, RegistryDataType>;
@@ -61,14 +53,6 @@ pub struct RegistrySourceInstanceBinding {
 pub struct RegistryStorage {
     pub driver: String,
     pub path: String,
-    #[serde(default)]
-    pub views: Vec<RegistryView>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct RegistryView {
-    pub name: String,
-    pub query: String,
 }
 
 #[derive(Debug, Error)]
@@ -259,7 +243,6 @@ impl FormRuntime {
             }
         }
         let mut definitions = Vec::with_capacity(registry.len());
-        let mut views = Vec::new();
         let mut checks = Vec::new();
         for (key, entry) in registry {
             if key != entry.type_name {
@@ -273,27 +256,8 @@ impl FormRuntime {
             }
             if let Some(check) = entry.write_check {
                 validate_identifier(&check, "write check")?;
-                if !entry.storage.views.iter().any(|view| view.name == check) {
-                    return Err(FormError::new(
-                        "invalid_resource",
-                        format!("Write check {check} references an undeclared view"),
-                    )
-                    .into());
-                }
                 checks.push((entry.type_name.clone(), check));
             }
-            views.extend(
-                entry
-                    .storage
-                    .views
-                    .iter()
-                    .map(|view| StorageViewDefinition {
-                        resource_id: entry.resource_id.clone(),
-                        storage_path: entry.storage.path.clone(),
-                        name: view.name.clone(),
-                        query: view.query.clone(),
-                    }),
-            );
             definitions.push(DataTypeDefinition {
                 type_name: entry.type_name,
                 table: entry.table,
@@ -302,13 +266,16 @@ impl FormRuntime {
                 schema: entry.schema,
             });
         }
-        let mut runtime = Self::new_with_views(storage_root, definitions, views)?;
+        let mut runtime = Self::new(storage_root, definitions)?;
+        let storage = runtime.storage.get_mut().expect("new storage mutex");
         for (type_name, check) in checks {
-            runtime
+            let definition = runtime
                 .definitions
                 .get_mut(&type_name)
-                .expect("compiled type")
-                .write_check = Some(check);
+                .expect("compiled type");
+            let connection = storage.get(&definition.storage).expect("compiled storage");
+            validate_write_check(connection, &check)?;
+            definition.write_check = Some(check);
         }
         Ok(runtime)
     }
@@ -317,23 +284,9 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         definitions: Vec<DataTypeDefinition>,
     ) -> Result<Self, FormError> {
-        Self::new_with_views(storage_root, definitions, Vec::new())
-    }
-
-    pub fn new_with_views(
-        storage_root: impl AsRef<Path>,
-        definitions: Vec<DataTypeDefinition>,
-        views: Vec<StorageViewDefinition>,
-    ) -> Result<Self, FormError> {
         let storage_root = storage_root.as_ref();
-        fs::create_dir_all(storage_root).map_err(storage_error)?;
         let mut prepared = HashMap::new();
         let mut storage = HashMap::<StorageKey, Connection>::new();
-
-        for view in &views {
-            validate_identifier(&view.resource_id, "resource")?;
-            validate_identifier(&view.name, "view")?;
-        }
 
         for definition in definitions {
             validate_identifier(&definition.type_name, "data type")?;
@@ -355,21 +308,15 @@ impl FormRuntime {
                 path: definition.storage_path.clone(),
             };
             if !storage.contains_key(&key) {
-                if let Some(parent) = database_path.parent() {
-                    fs::create_dir_all(parent).map_err(storage_error)?;
-                }
-                let connection = Connection::open(&database_path).map_err(storage_error)?;
-                for view in views.iter().filter(|view| {
-                    view.resource_id == key.resource_id && view.storage_path == key.path
-                }) {
-                    connection
-                        .execute_batch(&format!("DROP VIEW IF EXISTS \"{}\"", view.name))
-                        .map_err(storage_error)?;
-                }
+                let connection =
+                    Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                        .map_err(|error| {
+                            storage_error(format!("{}: {error}", database_path.display()))
+                        })?;
                 storage.insert(key.clone(), connection);
             }
             let columns = schema_columns(&definition.schema)?;
-            ensure_table(
+            validate_table(
                 storage.get(&key).expect("storage was inserted"),
                 &definition.table,
                 &columns,
@@ -387,27 +334,6 @@ impl FormRuntime {
                     write_check: None,
                 },
             );
-        }
-
-        for view in views {
-            let key = StorageKey {
-                resource_id: view.resource_id,
-                path: view.storage_path,
-            };
-            let connection = storage.get_mut(&key).ok_or_else(|| {
-                FormError::new(
-                    "invalid_resource",
-                    format!("View {} references unknown storage", view.name),
-                )
-            })?;
-            let transaction = connection.transaction().map_err(storage_error)?;
-            transaction
-                .execute_batch(&format!(
-                    "DROP VIEW IF EXISTS \"{}\"; CREATE VIEW \"{}\" AS {}",
-                    view.name, view.name, view.query
-                ))
-                .map_err(storage_error)?;
-            transaction.commit().map_err(storage_error)?;
         }
 
         Ok(Self {
@@ -635,67 +561,93 @@ fn schema_sql_type(property: &Value) -> Result<(&'static str, bool), FormError> 
     Ok((sql_type, nullable))
 }
 
-fn ensure_table(connection: &Connection, table: &str, columns: &[Column]) -> Result<(), FormError> {
-    let mut declarations = vec![
-        "\"uuid\" TEXT PRIMARY KEY NOT NULL".to_owned(),
-        "\"created_at\" TEXT NOT NULL".to_owned(),
-    ];
-    declarations.extend(columns.iter().map(|column| {
-        format!(
-            "\"{}\" {}{}",
-            column.name,
-            column.sql_type,
-            if column.required { " NOT NULL" } else { "" }
+fn validate_table(
+    connection: &Connection,
+    table: &str,
+    columns: &[Column],
+) -> Result<(), FormError> {
+    let is_table = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema
+             WHERE name = ?1 AND type = 'table' AND sql GLOB 'CREATE TABLE *')",
+            [table],
+            |row| row.get::<_, bool>(0),
         )
-    }));
-    connection
-        .execute_batch(&format!(
-            "CREATE TABLE IF NOT EXISTS \"{table}\" ({})",
-            declarations.join(", ")
-        ))
         .map_err(storage_error)?;
+    let mismatch =
+        |reason: &str| FormError::new("invalid_resource", format!("Form table {table}: {reason}"));
+    if !is_table {
+        return Err(mismatch("expected an existing SQLite table"));
+    }
 
-    let expected = std::iter::once("uuid")
-        .chain(std::iter::once("created_at"))
-        .chain(columns.iter().map(|column| column.name.as_str()))
-        .collect::<HashSet<_>>();
-    let existing = connection
-        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
-        .map_err(storage_error)?
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(storage_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(storage_error)?;
-    let existing_names = existing.iter().map(String::as_str).collect::<HashSet<_>>();
+    let mut expected = HashMap::from([
+        ("uuid", ("TEXT", true, 1)),
+        ("created_at", ("TEXT", true, 0)),
+    ]);
     for column in columns {
-        if existing_names.contains(column.name.as_str()) {
-            continue;
+        if expected
+            .insert(&column.name, (column.sql_type, column.required, 0))
+            .is_some()
+        {
+            return Err(mismatch(&format!("reserved column {}", column.name)));
         }
-        if column.required {
-            return Err(FormError::new(
+    }
+    let mut statement = connection
+        .prepare("SELECT name, type, [notnull], pk, hidden FROM pragma_table_xinfo(?1, 'main')")
+        .map_err(storage_error)?;
+    let mut rows = statement.query([table]).map_err(storage_error)?;
+    while let Some(row) = rows.next().map_err(storage_error)? {
+        let name: String = row.get(0).map_err(storage_error)?;
+        let Some((sql_type, required, primary_key)) = expected.remove(name.as_str()) else {
+            return Err(mismatch(&format!("unexpected column {name}")));
+        };
+        let actual_type: String = row.get(1).map_err(storage_error)?;
+        let actual_required: bool = row.get(2).map_err(storage_error)?;
+        let actual_primary_key: i64 = row.get(3).map_err(storage_error)?;
+        let hidden: i64 = row.get(4).map_err(storage_error)?;
+        if !actual_type.eq_ignore_ascii_case(sql_type)
+            || actual_required != required
+            || actual_primary_key != primary_key
+            || hidden != 0
+        {
+            return Err(mismatch(&format!(
+                "column {name} does not match expected {sql_type}, not-null={required}, primary-key position={primary_key}"
+            )));
+        }
+    }
+    if !expected.is_empty() {
+        let mut missing = expected.keys().copied().collect::<Vec<_>>();
+        missing.sort_unstable();
+        return Err(mismatch(&format!(
+            "missing columns: {}",
+            missing.join(", ")
+        )));
+    }
+    Ok(())
+}
+
+fn validate_write_check(connection: &Connection, check: &str) -> Result<(), FormError> {
+    let is_view = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name = ?1 AND type = 'view')",
+            [check],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(storage_error)?;
+    if !is_view {
+        return Err(FormError::new(
+            "invalid_resource",
+            format!("Write check {check}: expected an existing SQLite view"),
+        ));
+    }
+    connection
+        .prepare(&format!("SELECT message FROM \"{check}\" LIMIT 0"))
+        .map_err(|error| {
+            FormError::new(
                 "invalid_resource",
-                format!(
-                    "Cannot add required column {} to existing table {table}",
-                    column.name
-                ),
-            ));
-        }
-        connection
-            .execute_batch(&format!(
-                "ALTER TABLE \"{table}\" ADD COLUMN \"{}\" {}",
-                column.name, column.sql_type
-            ))
-            .map_err(storage_error)?;
-    }
-    for column in existing {
-        if expected.contains(column.as_str()) {
-            continue;
-        }
-        validate_identifier(&column, "stored column")?;
-        connection
-            .execute_batch(&format!("ALTER TABLE \"{table}\" DROP COLUMN \"{column}\""))
-            .map_err(storage_error)?;
-    }
+                format!("Write check {check}: cannot read the message column: {error}"),
+            )
+        })?;
     Ok(())
 }
 

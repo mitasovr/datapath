@@ -2,6 +2,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql, model_views
+
 RESOURCE = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
 
 
@@ -17,7 +19,7 @@ class BankingSankeyTest(unittest.TestCase):
         """)
         self.db.execute("CREATE TABLE transactions_stable(provider_id, subject_id, unique_key, details, account_hint, card_hint)")
         self.db.execute("CREATE VIEW sankey_evidence AS " +
-                        (RESOURCE / "storage/sankey-evidence.sql").read_text())
+                        model_sql(RESOURCE, "sankey_evidence"))
 
     def add(self, key, amount, kind, *, subject="roman", currency="EUR",
             day="2026-10-01", description="", details="", categories='["Food"]',
@@ -28,6 +30,20 @@ class BankingSankeyTest(unittest.TestCase):
                          "Расходы" if amount < 0 else "Доходы", categories))
         self.db.execute("INSERT INTO transactions_stable VALUES (?,?,?,?,?,?)",
                         (provider, subject, key, details, None, None))
+
+    def test_sankey_resolves_the_full_view_dependency_chain(self):
+        with sqlite3.connect(":memory:") as connection:
+            connection.executescript("""
+                CREATE TABLE published_transactions(
+                    provider_id, subject_id, unique_key, occurred_at, value, currency, merchant, payload_json);
+                CREATE TABLE transaction_publication_sources(provider_id, subject_id, unique_key, sha256, format_id);
+                CREATE TABLE transaction_import_files(provider_id, subject_id, sha256, filename);
+            """)
+            for name in ("tag_events", "tag_rule_events", "tag_link_events"):
+                connection.execute(f"CREATE TABLE {name} ({model_sql(RESOURCE, name)})")
+            for name in model_views(RESOURCE):
+                connection.execute(f"CREATE VIEW {name} AS {model_sql(RESOURCE, name)}")
+            self.assertEqual(connection.execute("SELECT * FROM sankey_evidence").fetchall(), [])
 
     def test_mirrored_balance_transfer_preserves_direction_once(self):
         details = "REF, EUR Salary, Savings, exchange info"

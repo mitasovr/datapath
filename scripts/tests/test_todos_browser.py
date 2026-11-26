@@ -1,0 +1,35 @@
+import json
+from pathlib import Path
+import sqlite3
+import unittest
+
+from scripts.sqlite_test_support import build_resource, model_sql
+
+
+RESOURCE = Path(__file__).resolve().parents[2] / "examples/ui-vega/.datapath/resources/todos"
+
+
+class TodosBrowserTest(unittest.TestCase):
+    def test_event_and_state_catalog_and_cells(self):
+        db = build_resource(self, RESOURCE)
+        catalog = "select table_name, relation_type, row_count from browse_table where kind='table' order by table_name"
+        self.assertEqual(db.execute(catalog).fetchall(), [("todo_list", "table", 0), ("todo_list_state", "view", 0)])
+        db.executemany("insert into todo_list(uuid, created_at, task_uuid, field, value) values(?,?,?,?,?)", [
+            ("a", "1", None, "title", "First"), ("b", "2", "a", "title", "Second")])
+        self.assertEqual(db.execute(catalog).fetchall(), [("todo_list", "table", 2), ("todo_list_state", "view", 1)])
+        self.assertEqual(db.execute("select cell_value from browse_table where table_name='todo_list_state' and column_name='title' and kind='cell'").fetchone(), ("Second",))
+        self.assertEqual(db.execute("select count(distinct row_key) from browse_table where table_name='todo_list' and kind='cell'").fetchone(), (2,))
+
+    def test_write_check_requires_creation_event_for_updates(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("create table todo_list(uuid text primary key, task_uuid text, field text, value text)")
+        index = json.loads((RESOURCE / "index.json").read_text())
+        action = index["dataTypes"][0]
+        db.execute("create view violations as " + model_sql(RESOURCE, action["writeCheck"]))
+        self.assertEqual(db.execute("select message from violations").fetchall(), [])
+        db.execute("insert into todo_list(uuid, task_uuid, field, value) values ('a', null, 'title', 'First')")
+        db.execute("insert into todo_list(uuid, task_uuid, field, value) values ('b', 'a', 'done', '1')")
+        self.assertEqual(db.execute("select message from violations").fetchall(), [])
+        db.execute("insert into todo_list(uuid, task_uuid, field, value) values ('c', 'missing', 'title', 'Rename')")
+        self.assertIn("missing", db.execute("select message from violations").fetchone()[0])

@@ -3,6 +3,8 @@ import json
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql
+
 RESOURCE = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
 
 
@@ -32,7 +34,7 @@ class MerchantRulesTest(unittest.TestCase):
         self.db.execute("CREATE TABLE transaction_file_labels (provider_id TEXT, subject_id TEXT, unique_key TEXT, source_files TEXT)")
         for name in ("tags_current", "tag_rules_current", "tag_links_current",
                      "transaction_tag_assignments", "transactions_tagged"):
-            self.db.execute(f"CREATE VIEW {name} AS " + (RESOURCE / f"storage/{name.replace('_', '-')}.sql").read_text())
+            self.db.execute(f"CREATE VIEW {name} AS " + model_sql(RESOURCE, name))
 
     def rows(self):
         return {r["unique_key"]: dict(r) for r in self.db.execute("SELECT * FROM transactions_tagged")}

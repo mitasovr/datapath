@@ -118,8 +118,9 @@ The normal resource-local files are:
   index.json
   ui/<interface>.json
   schemas/<data-type>.schema.json
-  data-types/<data-type>.json
-  storage/<read-model>.sql
+  dbt/dbt_project.yml
+  dbt/packages.yml
+  dbt/models/<table-or-view>.sql
   graphql/<query>.graphql
   hasura/subgraph.json
 ```
@@ -128,9 +129,8 @@ Declare their relationships in `index.json`:
 
 - `entrypoint.interface` selects an id from `interfaces`.
 - `queries` indexes each GraphQL document used by UI components.
-- `storage` declares `driver: "sqlite"`, a resource-relative database `path`,
-  and optional SQL views. Keep the path portable; never write an absolute path.
-- `dataTypes` lists data-type declaration files.
+- `storage` declares `driver: "sqlite"`, a resource-relative database `path`. Keep the path portable; never write an absolute path.
+- `dataTypes` contains inline declarations with `type`, `schema`, `table` and optional `writeCheck`.
 - `hasura` points to the resource-owned OpenDD declaration.
 - `visualizations` remains an array even when the resource has none.
 
@@ -148,18 +148,20 @@ storage:
 }
 ```
 
-The form posts JSON to `/api/forms`. It must include a string `type` matching the
-data-type declaration. The Form API validates the complete payload against the
-referenced JSON Schema, removes only `type`, inserts the remaining properties
-into `table`, and returns the transformed request payload for debugging. The
-storage layer creates the table from the schema and supplies `uuid` and
-`created_at`; therefore these two names are reserved and must not be declared as
-payload properties.
+The Form API validates the request, maps properties by exact name and supplies
+`uuid TEXT PRIMARY KEY NOT NULL` and `created_at TEXT NOT NULL`. Reserve these
+names for the runtime. Author the physical SQLite columns in a dbt model using
+`datapath_table`, the profile `datapath_sqlite` and the shared package
+`datapath_browse`. The runtime checks the actual table before accepting writes.
+Mark a required property NOT NULL only when its schema excludes null. Use
+INTEGER for integers and booleans, REAL for numbers and TEXT for strings,
+arrays and objects. Include all schema properties except the discriminator
+`type`. An optional `writeCheck` names a dbt view returning one text `message`
+per violation; any row rolls back the whole submission.
 
-Table creation is additive only for a database that does not yet contain the
-table. Changing a JSON Schema does not migrate an existing SQLite table. Treat
-schema evolution and existing-data migration as an explicit compatibility task;
-do not assume restarting the resource alters stored columns.
+Select Hasura models, fields, role permissions and relationships from actual
+consumer queries. Run a query under the consumer role after deployment.
+A view used only for Form API integrity checks needs no GraphQL model.
 
 Use JSON Schema Draft 2020-12 and make action variants explicit. In particular:
 

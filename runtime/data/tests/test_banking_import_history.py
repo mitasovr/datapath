@@ -2,10 +2,12 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql
+
 
 class BankingImportHistoryTest(unittest.TestCase):
     def test_projects_safe_filenames_and_publication_status(self):
-        storage = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking/storage"
+        resource = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
         with sqlite3.connect(":memory:") as db:
             db.executescript("""
                 CREATE TABLE bank_statement_imports(uuid, source_instance_id, created_at, provider_id, subject_id, tables);
@@ -20,7 +22,7 @@ class BankingImportHistoryTest(unittest.TestCase):
                   ('retained','source','date','bank','owner','[]'),
                   ('unbound',NULL,'date','bank','owner','[]');
             """)
-            db.execute("CREATE VIEW source_import_history AS " + (storage / "source-import-history.sql").read_text())
+            db.execute("CREATE VIEW source_import_history AS " + model_sql(resource, "source_import_history"))
             rows = db.execute("SELECT uuid, source_files, publication_status FROM source_import_history ORDER BY uuid").fetchall()
             self.assertEqual(rows, [
                 ('legacy', None, 'Published'),

@@ -40,6 +40,54 @@ The runtime owns two storage columns:
 Resource schemas must not declare those names. `type` is the runtime-wide data
 type discriminator and is not stored as a user column.
 
+## SQLite contract for resource authors
+
+Declare the target in the resource's `index.json`:
+
+```json
+{
+  "storage": {"driver": "sqlite", "path": "todos.sqlite"},
+  "dataTypes": [{
+    "type": "todo_action",
+    "schema": "schemas/todo-action.schema.json",
+    "table": "todo_list",
+    "writeCheck": "todo_write_violations"
+  }]
+}
+```
+
+The resource's dbt project lives in `dbt/` and uses the `datapath_sqlite` profile.
+For a persistent form table, import the shared local package
+`{{ env_var('DATAPATH_DBT_PACKAGES_ROOT') }}/datapath_browse` in `packages.yml`.
+A table model contains the SQLite column definitions. For `todo_list.sql`:
+
+```sql
+{{ config(materialized='datapath_table') }}
+
+uuid TEXT PRIMARY KEY NOT NULL,
+created_at TEXT NOT NULL,
+field TEXT NOT NULL,
+task_uuid TEXT,
+value TEXT
+```
+
+Create one writable column for each top-level schema property except `type`, using
+the exact property name. The table also requires the two runtime columns shown
+above. Integer and boolean properties use `INTEGER` (false/true become 0/1).
+Numbers use `REAL`; strings, arrays and objects use `TEXT` (containers are
+JSON-encoded). A string enum can omit the explicit type. A property is
+`NOT NULL` when it is both required and excludes null. Missing optional values
+and explicit nulls are written as SQL NULL. For Todos, `value` is required in
+the request but permits null. Column order is immaterial. Validation compares
+the complete set of columns, their types, primary key and nullability.
+
+Use dbt views with `ref()` dependencies for projections. A deployment creates
+missing persistent tables, checks existing columns, and builds views before
+the Form API opens its database. Form API validates the table and optional
+check view at startup. Incompatible definitions require a resource change or
+an explicit database reset. Ordinary restarts preserve form rows. The project
+author declares each GraphQL model and its reader permissions independently.
+
 ## Request bodies
 
 ### One entity
@@ -288,7 +336,7 @@ change route parameters or reload the document.
 
 ## SQLite write checks
 
-A data type may set `writeCheck` to the ID of a declared SQLite storage view
+A data type may set `writeCheck` to the name of a dbt-managed SQLite view
 in its own resource. The view returns a text column named `message`, with one
 row for each violation. The Form API runs the check after all records in the
 submission have been inserted and before committing. A violation returns

@@ -9,13 +9,30 @@
       "id": "todos",
       "file": "ui/todos.json"
     },
-    {"id": "layout", "file": "ui/layout.json"},
-    {"id": "list", "file": "ui/list.json"},
-    {"id": "create", "file": "ui/create.json"},
-    {"id": "details", "file": "ui/details.json"},
-    {"id": "edit", "file": "ui/edit.json"}
+    {
+      "id": "layout",
+      "file": "ui/layout.json"
+    },
+    {
+      "id": "list",
+      "file": "ui/list.json"
+    },
+    {
+      "id": "create",
+      "file": "ui/create.json"
+    },
+    {
+      "id": "details",
+      "file": "ui/details.json"
+    },
+    {
+      "id": "edit",
+      "file": "ui/edit.json"
+    }
   ],
-  "routing": {"file": "routes.json"},
+  "routing": {
+    "file": "routes.json"
+  },
   "queries": [
     {
       "id": "todo_list",
@@ -24,21 +41,22 @@
     {
       "id": "todo_by_id",
       "file": "graphql/todo-by-id.graphql",
-      "smokeVariables": {"todoId": "00000000-0000-0000-0000-000000000000"}
+      "smokeVariables": {
+        "todoId": "00000000-0000-0000-0000-000000000000"
+      }
     }
   ],
   "hasura": "hasura/subgraph.json",
   "storage": {
     "driver": "sqlite",
-    "path": "todos.sqlite",
-    "views": [
-      {
-        "id": "todo_list_state",
-        "file": "storage/todo-list-state.sql"
-      }
-    ]
+    "path": "todos.sqlite"
   },
   "dataTypes": [
-    "data-types/todo_action.json"
+    {
+      "type": "todo_action",
+      "schema": "schemas/todo-action.schema.json",
+      "table": "todo_list",
+      "writeCheck": "todo_write_violations"
+    }
   ]
 }
