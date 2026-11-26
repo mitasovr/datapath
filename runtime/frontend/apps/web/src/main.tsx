@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ResourceRenderer } from "@datapath/ui-runtime";
+import { GraphqlResourceIdsContext, ResourceRenderer } from "@datapath/ui-runtime";
 import type { RouterAdapter } from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
@@ -68,23 +68,25 @@ function RuntimeApplication() {
   if (!resource) {
     return <div className="dp-error" role="alert">Unknown runtime resource: {location.entry.id}</div>;
   }
-  return <ResourceRenderer
-    resource={resource}
-    resources={resources}
-    projectResources={index.resources.map((entry) => ({
-      id: entry.id,
-      isDefault: entry.isDefault,
-      label: entry.label,
-    }))}
-    navigateResource={(resourceId, internalUrl, history) => {
-      const target = index.resources.find((entry) => entry.id === resourceId);
-      if (!target) throw new Error(`Unknown runtime resource: ${resourceId}`);
-      const method = history === "replace" ? "replaceState" : "pushState";
-      window.history[method](null, "", projectUrl(target, internalUrl));
-      notifyLocationChange();
-    }}
-    router={router}
-  />;
+  return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
+    <ResourceRenderer
+      resource={resource}
+      resources={resources}
+      projectResources={index.resources.map((entry) => ({
+        id: entry.id,
+        isDefault: entry.isDefault,
+        label: entry.label,
+      }))}
+      navigateResource={(resourceId, internalUrl, history) => {
+        const target = index.resources.find((entry) => entry.id === resourceId);
+        if (!target) throw new Error(`Unknown runtime resource: ${resourceId}`);
+        const method = history === "replace" ? "replaceState" : "pushState";
+        window.history[method](null, "", projectUrl(target, internalUrl));
+        notifyLocationChange();
+      }}
+      router={router}
+    />
+  </GraphqlResourceIdsContext.Provider>;
 }
 
 createRoot(document.getElementById("root")!).render(

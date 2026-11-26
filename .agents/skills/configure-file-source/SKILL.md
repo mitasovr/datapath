@@ -90,7 +90,7 @@ mapping decision, not to override an invalid schema or break a tie.
 
 When a compatible contract exists, create:
 
-- a resource-owned SQLite staging view registered in `storage.views`;
+- a resource-owned SQLite staging view declared as a dbt model;
 - a versioned `contractMappings` declaration recording source and target
   versions, target-field mappings, confidence, assumptions, and diagnostics;
 - the required `contractAssertions` for non-null and scoped uniqueness rules.

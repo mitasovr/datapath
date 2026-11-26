@@ -48,6 +48,9 @@ class CompileResourcesTest(unittest.TestCase):
 
     def create_resource(self, project: Path, resource_id: str, connection_name: str):
         resource = project / "resources" / resource_id
+        dbt_project = resource / "dbt/dbt_project.yml"
+        dbt_project.parent.mkdir(parents=True)
+        dbt_project.write_text(f"name: {resource_id}\nversion: '1.0'\nconfig-version: 2\n")
         self.write_json(
             resource / "index.json",
             {
@@ -57,7 +60,11 @@ class CompileResourcesTest(unittest.TestCase):
                     {"id": f"{resource_id}_event", "file": "schemas/event.json"},
                 ],
                 "storage": {"driver": "sqlite", "path": f"{resource_id}.sqlite"},
-                "dataTypes": ["data-types/event.json"],
+                "dataTypes": [{
+                    "type": f"{resource_id}_event",
+                    "schema": "schemas/event.json",
+                    "table": f"{resource_id}_events",
+                }],
                 "steampipe": "steampipe/plugin.json",
                 "sql": ["sql/view.sql"],
                 "hasura": "hasura/subgraph.json",
@@ -66,14 +73,6 @@ class CompileResourcesTest(unittest.TestCase):
         self.write_json(
             resource / "schemas/event.json",
             {"type": "object", "properties": {"type": {"const": f"{resource_id}_event"}}},
-        )
-        self.write_json(
-            resource / "data-types/event.json",
-            {
-                "type": f"{resource_id}_event",
-                "schema": "schemas/event.json",
-                "table": f"{resource_id}_events",
-            },
         )
         self.write_json(
             resource / "steampipe/plugin.json",
@@ -101,6 +100,9 @@ class CompileResourcesTest(unittest.TestCase):
 
     def create_sqlite_resource(self, project: Path, resource_id: str):
         resource = project / "resources" / resource_id
+        dbt_project = resource / "dbt/dbt_project.yml"
+        dbt_project.parent.mkdir(parents=True)
+        dbt_project.write_text(f"name: {resource_id}\nversion: '1.0'\nconfig-version: 2\n")
         self.write_json(
             resource / "index.json",
             {
@@ -110,7 +112,11 @@ class CompileResourcesTest(unittest.TestCase):
                     {"id": f"{resource_id}_event", "file": "schemas/event.json"},
                 ],
                 "storage": {"driver": "sqlite", "path": f"{resource_id}.sqlite"},
-                "dataTypes": ["data-types/event.json"],
+                "dataTypes": [{
+                    "type": f"{resource_id}_event",
+                    "schema": "schemas/event.json",
+                    "table": f"{resource_id}_events",
+                }],
                 "hasura": "hasura/subgraph.json",
             },
         )
@@ -119,19 +125,11 @@ class CompileResourcesTest(unittest.TestCase):
             {"type": "object", "properties": {"type": {"const": f"{resource_id}_event"}}},
         )
         self.write_json(
-            resource / "data-types/event.json",
-            {
-                "type": f"{resource_id}_event",
-                "schema": "schemas/event.json",
-                "table": f"{resource_id}_events",
-            },
-        )
-        self.write_json(
             resource / "hasura/subgraph.json",
             {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
         )
 
-    def test_compiles_form_write_check_only_for_declared_storage_view(self):
+    def test_compiles_inline_data_type_and_write_check(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             project = root / ".datapath"
@@ -141,21 +139,75 @@ class CompileResourcesTest(unittest.TestCase):
                 "resources": [{"path": "resources/todo", "prefix": "todo"}],
             })
             self.create_resource(project, "todo", "test_connection")
-            resource = project / "resources/todo"
-            declaration = resource / "data-types/event.json"
-            event = json.loads(declaration.read_text())
-            event["writeCheck"] = "invalid_todos"
-            self.write_json(declaration, event)
-            with self.assertRaisesRegex(ValueError, "writeCheck"):
-                compile_project(project, output)
-            manifest = resource / "index.json"
+            manifest = project / "resources/todo/index.json"
             index = json.loads(manifest.read_text())
-            index["storage"]["views"] = [{"id": "invalid_todos", "file": "sql/check.sql"}]
+            event = index["dataTypes"][0]
+            event["writeCheck"] = "invalid_todos"
             self.write_json(manifest, index)
-            (resource / "sql/check.sql").write_text("SELECT 'invalid' AS message WHERE 0")
             compile_project(project, output)
             registry = json.loads((output / "form-api/data-types.json").read_text())
-            self.assertEqual(registry["todo_event"]["writeCheck"], "invalid_todos")
+            entry = registry["todo_event"]
+            self.assertEqual(entry["writeCheck"], "invalid_todos")
+            self.assertEqual(entry["storage"], {"driver": "sqlite", "path": "todo.sqlite"})
+
+            for key, invalid, error in [
+                ("writeCheck", "invalid todos", "writeCheck"),
+                ("schema", "../event.json", "escapes resource directory"),
+            ]:
+                with self.subTest(key=key):
+                    index["dataTypes"] = [dict(event, **{key: invalid})]
+                    self.write_json(manifest, index)
+                    with self.assertRaisesRegex(ValueError, error):
+                        compile_project(project, output)
+
+            index["dataTypes"] = ["data-types/event.json"]
+            self.write_json(manifest, index)
+            with self.assertRaisesRegex(ValueError, "data type"):
+                compile_project(project, output)
+
+    def test_compiles_sqlite_collections_from_authored_connector_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary) / ".datapath"
+            output = Path(temporary) / "compiled"
+            self.write_json(project / "project.json", {
+                "version": 1, "id": "test-project", "defaultResource": "banking",
+                "resources": [{"path": "resources/banking", "prefix": "banking"}],
+            })
+            self.create_sqlite_resource(project, "banking")
+            resource = project / "resources/banking"
+            index = json.loads((resource / "index.json").read_text())
+            del index["dataTypes"]
+            self.write_json(resource / "index.json", index)
+            ndc_fields = {
+                name: {"type": {"type": "array", "element_type": {
+                    "type": "named", "name": element,
+                }}}
+                for name, element in [("tags", "text"), ("matches", "json")]
+            }
+            self.write_json(resource / "hasura/subgraph.json", {
+                "name": "banking", "graphql": {"scope": "test"},
+                "objects": [{"kind": "DataConnectorLink", "definition": {
+                    "name": "banking_db",
+                    "url": {"singleUrl": {
+                        "value": "http://sqlite-connector:3000/ndc/banking",
+                    }},
+                    "schema": {"schema": {
+                        "collections": [{"name": "transactions", "type": "transaction_row"}],
+                        "object_types": {"transaction_row": {"fields": ndc_fields}},
+                    }},
+                }}],
+            })
+            compile_project(project, output)
+            self.assertEqual(json.loads((output / "form-api/sqlite-collections.json").read_text()), {
+                "banking": {
+                    "resourceId": "banking",
+                    "storage": {"driver": "sqlite", "path": "banking.sqlite"},
+                    "collections": [{
+                        "name": "transactions",
+                        "jsonArrayColumns": {"tags": "text", "matches": "json"},
+                    }],
+                },
+            })
 
     def test_compiles_extraction_formats_into_a_deterministic_registry(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -383,19 +435,11 @@ output: {mode: records, schema: {file: statement-output.json}}
             self.create_sqlite_resource(project, "banking")
             resource = project / "resources/banking"
             index = json.loads((resource / "index.json").read_text())
-            index["storage"]["views"] = [{
-                "id": "bank_a_transactions_v1",
-                "file": "storage/bank-a-transactions-v1.sql",
-            }]
             index["contractMappings"] = [{
                 "id": "bank_a_transactions",
                 "file": "mappings/bank-a-transactions.json",
             }]
             self.write_json(resource / "index.json", index)
-            (resource / "storage/bank-a-transactions-v1.sql").parent.mkdir(parents=True, exist_ok=True)
-            (resource / "storage/bank-a-transactions-v1.sql").write_text(
-                "select occurred_at, -debit as value, currency from raw_transactions"
-            )
             declaration = {
                 "id": "bank_a_transactions",
                 "version": "1",
@@ -743,6 +787,10 @@ output: {mode: records, schema: {file: statement-output.json}}
                 },
             )
 
+            # Data-only resources can own GraphQL fields under a different subgraph name.
+            self.write_json(project / "resources/trends/hasura/subgraph.json", {
+                "name": "metrics", "graphql": {"scope": "aggregates"}, "objects": [],
+            })
             compile_project(project, output)
 
             self.assertEqual(
@@ -758,7 +806,12 @@ output: {mode: records, schema: {file: statement-output.json}}
                 all(connection["plugin"] == "hackernews@1.2.0" for connection in connections)
             )
             subgraphs = json.loads((output / "hasura/subgraphs.json").read_text())
-            self.assertEqual([subgraph["name"] for subgraph in subgraphs], ["news", "trends"])
+            self.assertEqual([subgraph["name"] for subgraph in subgraphs], ["metrics", "news"])
+            frontend = json.loads((output / "frontend/index.json").read_text())
+            self.assertEqual(frontend["graphqlResources"], {
+                "metrics__aggregates__": {"id": "trends", "scope": "aggregates"},
+                "news__test__": {"id": "news", "scope": "test"},
+            })
             sql = (output / "steampipe/bootstrap.sql").read_text()
             self.assertIn("public.news_view", sql)
             self.assertIn("public.trends_view", sql)

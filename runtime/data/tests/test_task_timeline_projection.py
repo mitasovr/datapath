@@ -2,9 +2,11 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql
+
 
 ROOT = Path(__file__).resolve().parents[3]
-VIEW_SQL = ROOT / ".datapath/resources/main/storage/task-timeline.sql"
+RESOURCE = ROOT / ".datapath/resources/main"
 
 
 class TaskTimelineProjectionTests(unittest.TestCase):
@@ -30,7 +32,7 @@ class TaskTimelineProjectionTests(unittest.TestCase):
                 ("status", "2026-01-01T00:00:02.000Z", "child", "status", "in_progress"),
             ],
         )
-        connection.execute(f"create view task_timeline as {VIEW_SQL.read_text()}")
+        connection.execute("create view task_timeline as " + model_sql(RESOURCE, "task_timeline"))
 
         rows = connection.execute(
             """

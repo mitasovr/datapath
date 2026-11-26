@@ -8,6 +8,7 @@ import re
 import shutil
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 from frontend_snapshot import write_frontend_snapshot
 
 
@@ -578,59 +579,51 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
 
     storage = index.get("storage")
     compiled_storage = None
-    if isinstance(storage, dict):
-        storage_path = storage.get("path")
+    if "storage" in index:
+        if not isinstance(storage, dict) or set(storage) != {"driver", "path"}:
+            raise ValueError(f"Resource {resource_id} storage must declare only driver and path")
+        if storage["driver"] != "sqlite":
+            raise ValueError(f"Resource {resource_id} storage driver must be sqlite")
+        storage_path = storage["path"]
         if (
             not isinstance(storage_path, str)
             or not SAFE_RELATIVE_PATH.fullmatch(storage_path)
             or any(part in ("", ".", "..") for part in storage_path.split("/"))
         ):
             raise ValueError(f"Resource {resource_id} has an invalid storage path")
-        compiled_storage = {
-            "driver": storage.get("driver"),
-            "path": storage_path,
-            "views": [],
-        }
-        for view in storage.get("views", []):
-            view_id = view.get("id")
-            require_identifier(view_id, "Storage view id")
-            json_arrays = view.get("jsonArrayColumns", [])
-            if not isinstance(json_arrays, (list, dict)):
-                raise ValueError(f"Storage view {view_id} jsonArrayColumns must be an array or object")
-            if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
-                raise ValueError(f"Storage view {view_id} has unsupported JSON array element types")
-            for column in json_arrays:
-                require_identifier(column, "JSON array column")
-            if len(set(json_arrays)) != len(json_arrays):
-                raise ValueError(f"Storage view {view_id} has duplicate JSON array columns")
-            compiled_storage["views"].append({
-                **({"jsonArrayColumns": json_arrays} if json_arrays else {}),
-                "name": view_id,
-                "query": resolve_inside(resource_directory, view["file"]).read_text().strip(),
-            })
-    for relative in index.get("dataTypes", []):
-        declaration_path = resolve_inside(resource_directory, relative)
-        declaration = read_json(declaration_path)
+        resolve_inside(resource_directory, "dbt/dbt_project.yml")
+        compiled_storage = {"driver": "sqlite", "path": storage_path}
+
+    declarations = index.get("dataTypes", [])
+    if not isinstance(declarations, list):
+        raise ValueError(f"Resource {resource_id} dataTypes must be an array")
+    for declaration in declarations:
+        if not isinstance(declaration, dict) or set(declaration) - {
+            "type", "table", "schema", "writeCheck", "sourceInstance"
+        }:
+            raise ValueError(f"Resource {resource_id} has an invalid inline data type declaration")
         data_type = declaration.get("type")
         require_identifier(data_type, "Data type")
         table = declaration.get("table")
         require_identifier(table, "Data type table")
         schema_reference = declaration.get("schema")
-        if not isinstance(schema_reference, str):
+        if not isinstance(schema_reference, str) or not schema_reference:
             raise ValueError(f"Data type {data_type} requires schema")
-        if not isinstance(storage, dict):
+        if compiled_storage is None:
             raise ValueError(f"Resource {resource_id} requires storage for data types")
+        schema = read_json(resolve_inside(resource_directory, schema_reference))
+        if not isinstance(schema, dict):
+            raise ValueError(f"Data type {data_type} schema must be an object")
         compiled_data_type = {
             "type": data_type,
             "table": table,
             "resourceId": resource_id,
             "storage": compiled_storage,
-            "schema": read_json(resolve_inside(resource_directory, schema_reference)),
+            "schema": schema,
         }
         if "writeCheck" in declaration:
             check = declaration["writeCheck"]
-            if not any(check == view["name"] for view in compiled_storage["views"]):
-                raise ValueError(f"Data type {data_type} writeCheck must name a declared storage view")
+            require_identifier(check, f"Data type {data_type} writeCheck")
             compiled_data_type["writeCheck"] = check
         if "sourceInstance" in declaration:
             binding = declaration["sourceInstance"]
@@ -685,7 +678,51 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         if not isinstance(subgraph.get("objects"), list):
             raise ValueError(f"Hasura subgraph {name} must contain an objects array")
         contribution["subgraph"] = subgraph
+    if compiled_storage is not None:
+        contribution["sqliteCollections"] = {
+            "resourceId": resource_id,
+            "storage": compiled_storage,
+            "collections": sqlite_collections(resource_id, contribution["subgraph"]),
+        }
     return contribution
+
+
+def sqlite_collections(resource_id, subgraph):
+    collections = {}
+    for item in subgraph["objects"] if subgraph else []:
+        if item.get("kind") != "DataConnectorLink":
+            continue
+        definition = item["definition"]
+        url = definition.get("url", {}).get("singleUrl", {}).get("value")
+        if not isinstance(url, str):
+            continue
+        endpoint = urlsplit(url)
+        if endpoint.hostname != "sqlite-connector" or endpoint.path != f"/ndc/{resource_id}":
+            continue
+        schema = definition["schema"]["schema"]
+        for collection in schema["collections"]:
+            name = collection["name"]
+            require_identifier(name, "SQLite collection name")
+            fields = schema["object_types"][collection["type"]]["fields"]
+            array_columns = {}
+            for field, column in fields.items():
+                column_type = column["type"]
+                if column_type["type"] == "nullable":
+                    column_type = column_type["underlying_type"]
+                if column_type["type"] != "array":
+                    continue
+                require_identifier(field, "SQLite JSON array column")
+                element = column_type["element_type"]
+                if element["type"] != "named" or element["name"] not in ("text", "json"):
+                    raise ValueError(f"SQLite collection {name}.{field} requires a text or json array")
+                array_columns[field] = element["name"]
+            entry = {"name": name}
+            if array_columns:
+                entry["jsonArrayColumns"] = array_columns
+            if name in collections and collections[name] != entry:
+                raise ValueError(f"Conflicting declarations for SQLite collection {resource_id}.{name}")
+            collections[name] = entry
+    return [collections[name] for name in sorted(collections)]
 
 
 def validate_composition(subgraphs):
@@ -734,6 +771,7 @@ def emit_compiled(
     sql_entries = []
     schemas = {}
     data_types = {}
+    sqlite_registry = {}
     extraction_formats = []
     source_formats = []
     stable_contracts = []
@@ -759,6 +797,8 @@ def emit_compiled(
             if name in data_types:
                 raise ValueError(f"Duplicate data type: {name}")
             data_types[name] = data_type
+        if "sqliteCollections" in contribution:
+            sqlite_registry[resource_id] = contribution["sqliteCollections"]
         extraction_formats.extend(contribution.get("extractionFormats", []))
         source_formats.extend(contribution.get("sourceFormats", []))
         stable_contracts.extend(contribution.get("stableContracts", []))
@@ -830,6 +870,10 @@ def emit_compiled(
     )
     (frontend_output / "index.json").write_text(json.dumps({
         "defaultResource": default_resource,
+        "graphqlResources": {
+            f"{subgraph['name']}__{subgraph['graphql']['scope']}__": {"id": contribution["resource"]["id"], "scope": subgraph["graphql"]["scope"]}
+            for contribution in contributions if (subgraph := contribution["subgraph"])
+        },
         "resources": [
             {
                 "id": resource["id"],
@@ -853,6 +897,9 @@ def emit_compiled(
     )
     (form_api_output / "data-types.json").write_text(
         json.dumps({name: data_types[name] for name in sorted(data_types)}, indent=2) + "\n"
+    )
+    (form_api_output / "sqlite-collections.json").write_text(
+        json.dumps(sqlite_registry, indent=2, sort_keys=True) + "\n"
     )
     extraction_registry = json.dumps({
             "version": 1,
@@ -981,6 +1028,19 @@ def compile_project(project_directory: Path, output_directory: Path):
             "prefixes": prefixes,
         },
     )
+
+    snapshot = output_directory / "dbt"
+    if snapshot.exists():
+        shutil.rmtree(snapshot)
+    for entry in manifest["resources"]:
+        resource = (project_directory / entry["path"]).resolve()
+        index = json.loads((resource / "index.json").read_text())
+        storage = index.get("storage")
+        if storage and storage["driver"] == "sqlite":
+            target = snapshot / index["id"]
+            shutil.copytree(resource / "dbt", target / "dbt",
+                            ignore=shutil.ignore_patterns("target", "logs", "dbt_packages"))
+            (target / "storage.json").write_text(json.dumps(storage))
 
 
 def main():

@@ -15,10 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 @unittest.skipUnless(os.environ.get("DATAPATH_DBT"), "requires SQLite dbt")
 class TableBrowserDbtTest(unittest.TestCase):
     def test_build_discovers_physical_columns_and_preserves_sqlite_values(self):
-        tables = {
-            'MiXed " Rows': {"source": ["physical", "mixed_rows"], "key": ["first key", "last key"]},
-            "Empty View": {"model": "empty_view", "key": ["id"]},
-        }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             resource = root / "resource"
@@ -27,7 +23,6 @@ class TableBrowserDbtTest(unittest.TestCase):
             (resource / "dbt/dbt_project.yml").write_text(json.dumps({
                 "name": "fixture", "version": "1.0", "config-version": 2, "profile": "pipeline",
                 "models": {"fixture": {"+tags": ["normalize"]}},
-                "vars": {"physical_browser_tables": tables},
             }))
             (resource / "dbt/packages.yml").write_text(
                 "packages:\n  - local: \"{{ env_var('DATAPATH_DBT_PACKAGES_ROOT') }}/datapath_browse\"\n"
@@ -43,7 +38,8 @@ class TableBrowserDbtTest(unittest.TestCase):
                 "select cast(1 as integer) as id, 'unused' as label where 0"
             )
             (models / "browse_table.sql").write_text(
-                "{{ datapath_browse.physical_table(var('physical_browser_tables')) }}"
+                "{{ datapath_browse.browse(source('physical', 'mixed_rows'), ['first key', 'last key']) }}\n"
+                "union all\n{{ datapath_browse.browse('empty_view', 'id') }}"
             )
             database = root / "data.sqlite"
             with closing(sqlite3.connect(database)) as connection, connection:
@@ -71,6 +67,8 @@ class TableBrowserDbtTest(unittest.TestCase):
                     cwd=resource / "dbt", env=env, capture_output=True, text=True,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            macros = json.loads((models.parent / "target/manifest.json").read_text())["macros"]
+            self.assertNotIn("macro.datapath_browse.physical_table", set(macros))
             with closing(sqlite3.connect(database)) as connection:
                 relation = 'MiXed " Rows'
                 tables = connection.execute(

@@ -3,6 +3,8 @@ import sqlite3
 import unittest
 from pathlib import Path
 
+from scripts.sqlite_test_support import model_sql, model_views
+
 RESOURCE = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/banking"
 
 
@@ -12,16 +14,13 @@ class TransactionTagJournalTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         manifest = json.loads((RESOURCE / "index.json").read_text())
         for name in ("tag", "tag_rule", "tag_link"):
-            path = f"data-types/{name}_event.json"
-            self.assertIn(path, manifest["dataTypes"])
-            entry = json.loads((RESOURCE / path).read_text())
+            entry = next(item for item in manifest["dataTypes"] if item["type"] == f"bank_{name}_event")
             schema = json.loads((RESOURCE / entry["schema"]).read_text())
             self.assertEqual(schema["properties"]["type"]["const"], entry["type"])
             columns = [key for key in schema["properties"] if key != "type"]
             self.db.execute(f"CREATE TABLE {entry['table']} (uuid, created_at, {', '.join(columns)})")
-        views = {view["id"]: view["file"] for view in manifest["storage"]["views"]}
         for name in ("tags_current", "tag_rules_current", "tag_links_current", "tag_write_violations", "tag_state_history", "transaction_tag_assignments"):
-            self.db.execute(f"CREATE VIEW {name} AS " + (RESOURCE / views[name]).read_text())
+            self.db.execute(f"CREATE VIEW {name} AS " + model_sql(RESOURCE, name))
 
     def test_operation_types_and_uncategorized_rules(self):
         self.db.executescript("""
@@ -171,7 +170,7 @@ class TransactionTagJournalTest(unittest.TestCase):
         self.assertEqual(json.loads(rows[1][3]), [])
         self.assertEqual(json.loads(rows[2][3]), ['fuel', 'travel'])
         self.assertEqual({m['rule_id'] for m in json.loads(rows[2][4])}, {'r1', 'r3'})
-        self.db.execute("CREATE VIEW transactions_tagged AS " + (RESOURCE / "storage/transactions-tagged.sql").read_text())
+        self.db.execute("CREATE VIEW transactions_tagged AS " + model_sql(RESOURCE, "transactions_tagged"))
         projected = self.db.execute("""
             SELECT unique_key, merchant, merchant_original, merchant_rule_status, tag_labels
             FROM transactions_tagged ORDER BY unique_key
@@ -295,7 +294,6 @@ class TagListPageTest(unittest.TestCase):
 class ActiveRuleListTest(unittest.TestCase):
     def test_shows_both_shell_patterns_and_omits_deleted_rules(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
-        views = {view["id"]: view["file"] for view in manifest["storage"]["views"]}
         with sqlite3.connect(":memory:") as db:
             db.executescript("""
                 CREATE TABLE tag_events(uuid, created_at, tag_id, field, value);
@@ -310,7 +308,7 @@ class ActiveRuleListTest(unittest.TestCase):
                   ('4','2026-01-02','c','OLD%','shell','icard','1');
             """)
             for name in ("tags_current", "tag_rules_current", "tag_rule_list"):
-                db.execute(f"CREATE VIEW {name} AS " + (RESOURCE / views[name]).read_text())
+                db.execute(f"CREATE VIEW {name} AS " + model_sql(RESOURCE, name))
             self.assertEqual(db.execute(
                 "SELECT pattern, tag_name FROM tag_rule_list ORDER BY pattern"
             ).fetchall(), [("SHELL BELI BREZI%", "Shell"), ("SHELL OPALCHENSKA%", "Shell")])
@@ -322,11 +320,10 @@ class ActiveRuleListTest(unittest.TestCase):
         self.assertTrue({"merchant_rules", "merchant_rule_history"}.isdisjoint(
             query["id"] for query in manifest["queries"]))
         for name in ("graphql/merchant-rules.graphql", "graphql/merchant-rule-history.graphql",
-                     "storage/merchant-rule-history.sql"):
+                     "dbt/models/merchant_rule_history.sql"):
             self.assertFalse((RESOURCE / name).exists(), name)
-        self.assertNotIn("merchant_rule_history", views)
-        self.assertNotIn("merchant_rules_current", views)
-        self.assertNotIn("data-types/merchant_rule_event.json", manifest["dataTypes"])
+        self.assertTrue({"merchant_rule_history", "merchant_rules_current"}.isdisjoint(model_views(RESOURCE)))
+        self.assertNotIn("merchant_rule_event", {item["type"] for item in manifest["dataTypes"]})
         subgraph = json.loads((RESOURCE / "hasura/subgraph.json").read_text())
         model_names = {o["definition"]["name"] for o in subgraph["objects"] if o["kind"] == "Model"}
         self.assertTrue({"merchant_rules", "merchant_rule_history"}.isdisjoint(model_names))

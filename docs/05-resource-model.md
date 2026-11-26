@@ -397,7 +397,7 @@ operations outside the resource.
 recognized source format to a stable contract and a SQLite staging view. Each
 entry points to a JSON declaration containing the source and target identities,
 view id, confidence, explicit target-field mappings, assumptions, and
-diagnostics. The SQL itself remains a normal file in `storage.views`; expressions
+diagnostics. The SQL itself remains a dbt view model in the resource; expressions
 inside the mapping declaration are audit metadata and are never executed as a
 second SQL path.
 
@@ -767,3 +767,11 @@ supergraph composition before activating the common GraphQL endpoint.
 - static GraphQL result typing beyond explicit `resultPath` mappings;
 - expansion of visualization adapters;
 - migration between declaration versions.
+
+## Выбор моделей для Hasura
+
+Начните с запросов потребителя ресурса. Для каждого экрана, отчёта или внешнего GraphQL-запроса определите нужные таблицы или представления, поля результата, фильтры, сортировку и роль чтения. Автор ресурса описывает выбранные модели и разрешения в subgraph, указанном в `index.json`. Создание таблицы в SQLite само по себе не публикует её через Hasura.
+
+В Todos список задач читает `todo_list_state`, а браузер таблиц читает `browse_table`. Журнал `todo_list` доступен браузеру внутри этой модели. Проверочное представление `todo_write_violations` читает Form API внутри транзакции. Этим потребителям достаточно двух GraphQL-моделей.
+
+Если клиенту нужен вложенный запрос, объявите связь в subgraph ресурса. Выберите тип связи по кардинальности, укажите исходные и целевые поля, проверьте уникальность цели для связи с одним объектом и доступ роли к целевым полям. Сохраняйте имена корневых полей, которыми уже пользуются клиенты. Проверьте декларации через `datapath validate`, затем выполните реальный запрос под ролью потребителя, включая переход по связи, если она нужна.

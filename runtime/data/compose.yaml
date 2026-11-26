@@ -82,8 +82,7 @@ services:
       context: ../..
       dockerfile: runtime/frontend/apps/sqlite-connector/Dockerfile
     environment:
-      DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
-      EXTRACTION_FORMAT_REGISTRY_PATH: /runtime/extraction-formats.json
+      SQLITE_COLLECTION_REGISTRY_PATH: /runtime/sqlite-collections.json
       STORAGE_ROOT: /data
     volumes:
       - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
