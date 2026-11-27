@@ -1,5 +1,0 @@
-{
-  "type": "bank_source_instance",
-  "schema": "schemas/bank-source-instance.schema.json",
-  "table": "bank_source_instances"
-}

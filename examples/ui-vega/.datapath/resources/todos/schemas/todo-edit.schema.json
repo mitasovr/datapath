@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "row_id", "field", "version", "source"],
+  "properties": {
+    "type": {"const": "todo_edit"},
+    "row_id": {"type": "string", "minLength": 1},
+    "field": {"type": "string", "minLength": 1},
+    "version": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"},
+    "source": {"type": "string", "minLength": 1},
+    "value_json": {"type": ["string", "null"]},
+    "override": {"type": ["string", "null"], "enum": [null, "", "set", "release"]}
+  },
+  "if": {"required": ["override"], "properties": {"override": {"const": "release"}}},
+  "then": {"properties": {"value_json": {"type": "null"}}},
+  "else": {"required": ["value_json"], "properties": {"value_json": {"type": "string"}}}
+}

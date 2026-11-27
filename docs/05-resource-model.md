@@ -15,6 +15,22 @@ The runtime is a universal compiler and executor for file-based declarations. It
 
 A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. There is no administrative UI or control panel.
 
+## Runtime ownership
+
+Resources run on a shared Datapath runtime supplied by the platform. Resource
+developers have access only to their resource project and the published
+interfaces of the installed runtime. Access to runtime source code, internal
+services, deployment configuration, and release controls belongs to the
+platform maintainers.
+
+Implement resource features using the installed runtime's supported
+declarations and interfaces. For example, declare a resource-owned SQL view
+and a Hasura model, then query the model through the shared `/graphql`
+endpoint. A new endpoint, operation in a runtime-supplied connector, or UI
+primitive is a platform capability that maintainers design and release
+separately. Resource developers can use it once the installed runtime exposes
+it.
+
 ## Resource data locations
 
 Durable data belongs to a resource, not to a runtime instance. The project may
@@ -333,84 +349,16 @@ remains the only source of truth even while the available option set changes.
 
 Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
-### PDF extraction formats
+### File imports
 
-`extractionFormats` registers reusable PDF-to-table extraction declarations.
-Each entry names the extraction DSL and its output JSON Schema. An active format
-also records versioned runtime/provider metadata and one or more golden fixtures:
+Form API passes uploaded spreadsheets and delimited files as ordered tables
+with column names and cell values. PDF uploads provide a document layout.
+The selected data type owns the payload schema and the SQLite destination.
+A resource can use dbt models to interpret the stored payload and expose
+queryable rows. The Inventory example projects CSV rows from its
+`inventory_imports` table into `inventory_items`.
 
-```json
-{
-  "extractionFormats": [
-    {
-      "id": "bank_statement_pdf",
-      "file": "extraction/bank-statement/format.yaml",
-      "schema": "extraction/bank-statement/schema.json",
-      "metadata": "extraction/bank-statement/metadata.json",
-      "fixtures": [
-        {
-          "id": "monthly_statement",
-          "input": "extraction/bank-statement/fixtures/monthly.layout.json",
-          "expected": "extraction/bank-statement/fixtures/monthly.expected.json"
-        }
-      ]
-    }
-  ]
-}
-```
-
-Fixture input is redacted or synthetic normalized Layout IR produced from a
-representative PDF; it preserves format-significant headers and geometry but
-not user content. The unchanged original remains governed by source storage and
-queue retention and is replayed separately during source acceptance. The
-compiler resolves every path inside the resource, embeds metadata and fixture
-JSON in `processing/extraction-formats.json`, and calculates a digest over the
-complete declaration. The Rust format registry validates metadata,
-compiles the DSL, replays each fixture in isolation, validates the output
-schema, and enforces the declared minimum quality before making the format
-available for matching. A mismatch prevents registry activation.
-
-The project-local `author-pdf-extraction-format` skill defines the agent
-workflow for unknown, ambiguous, or broken PDFs. The resulting resource remains
-declarative; inspection, comparison, debug rendering, and replay are Rust CLI
-operations outside the resource.
-
-### Contract mappings
-
-`contractMappings` registers versioned, auditable decisions that connect a
-recognized source format to a stable contract and a SQLite staging view. Each
-entry points to a JSON declaration containing the source and target identities,
-view id, confidence, explicit target-field mappings, assumptions, and
-diagnostics. The SQL itself remains a normal file in `storage.views`; expressions
-inside the mapping declaration are audit metadata and are never executed as a
-second SQL path.
-
-Only one active mapping for a source-format/contract pair can be selected
-automatically. Proposals, mappings requiring confirmation, multiple active
-candidates, contract validation failures, and relational assertion failures all
-block activation. The compiler emits the deterministic registry as
-`processing/contract-mappings.json`.
-
-Source-format identity and source-instance identity are separate. A format
-describes reusable file structure and must not embed the current user, family
-member, bank, account connection, or uploaded file. A resource may store those
-values as an ordinary Form API entity and open uploads from that entity's
-routed page. The importing data type declares `sourceInstance` with the source
-data type, id field, and snapshot field mapping. The client submits only the
-stable instance UUID; Form API resolves provider and subject from durable
-storage and snapshots them into the raw import row. Consequently the same format
-and mapping can serve several family members, while transaction reconciliation
-keeps provider and subject as explicit deduplication boundaries. An upload
-without that snapshot remains reviewable instead of receiving fabricated
-identity.
-
-The project-local `configure-file-source` skill composes these declarations for
-one explicitly selected unknown file or `needs_agent` queue item. It reuses the
-same extraction and checkpoint path as Form API and the worker, delegates PDF
-layout authoring to `author-pdf-extraction-format`, and activates a mapping only
-after source matching, contract validation, assertions, and non-agent replay
-all succeed. Queue discovery is deliberately separate and cannot start source
-authoring silently in an unrelated session.
+See [Form API](16-form-api.md) for request shapes and limits.
 
 ## Source and derived files
 
@@ -644,6 +592,18 @@ For Vega-Lite, Datapath supplies the top-level data.
 вычисляются из одного `search` context. Таблица не сортирует строки локально.
 Пример полной декларации: `banking/ui/transactions.json` в `examples/ui-vega`.
 
+Для переключения раскладки и уровня данных ресурс может объединить кнопки в
+`ActionGroup` и разместить группы внутри `Toolbar`. Кнопка получает `pressed`
+из параметра маршрута и вызывает `updateSearch` при выборе. Свойство `disabled`
+задаёт недоступное действие, например переход за границу страницы.
+
+У составной таблицы `TableRow.selected` выделяет текущую строку.
+`TableCell.action` делает само значение кнопкой, доступной с клавиатуры.
+Для раскрытия истории передайте также `actionLabel`, `expanded` и при
+необходимости `selected`. Источником этих значений служат те же координаты
+записи и поля, по которым страница загружает историю. Изменение URL через
+кнопку «Назад» восстанавливает визуальное состояние.
+
 Общие выражения значений дополнены операторами:
 
 - `$eq: [left, right]` — строгое сравнение значений;
@@ -656,6 +616,10 @@ enum маршрута. GraphQL variables остаются структуриро
 динамически собранным текстом запроса. При равных значениях задавайте дополнительные
 ключи сортировки. Текущая SQLite-сортировка размещает null перед значениями при
 `asc` и после значений при `desc`.
+
+В [проекте браузера таблиц для drilldown](131-table-browser.md) описано, как
+переиспользовать одну страницу для обычных таблиц и журналов разных ресурсов
+через общую dbt-модель ячеек с восстановлением исходных строк и колонок.
 
 ## Contract between skills and runtime
 
@@ -735,3 +699,11 @@ supergraph composition before activating the common GraphQL endpoint.
 - static GraphQL result typing beyond explicit `resultPath` mappings;
 - expansion of visualization adapters;
 - migration between declaration versions.
+
+## Выбор моделей для Hasura
+
+Начните с запросов потребителя ресурса. Для каждого экрана, отчёта или внешнего GraphQL-запроса определите нужные таблицы или представления, поля результата, фильтры, сортировку и роль чтения. Автор ресурса описывает выбранные модели и разрешения в subgraph, указанном в `index.json`. Создание таблицы в SQLite само по себе не публикует её через Hasura.
+
+В Todos список задач читает `todo_list_state`, а браузер таблиц читает `browse_table`. Журнал `todo_list` доступен браузеру внутри этой модели. Проверочное представление `todo_write_violations` читает Form API внутри транзакции. Этим потребителям достаточно двух GraphQL-моделей.
+
+Если клиенту нужен вложенный запрос, объявите связь в subgraph ресурса. Выберите тип связи по кардинальности, укажите исходные и целевые поля, проверьте уникальность цели для связи с одним объектом и доступ роли к целевым полям. Сохраняйте имена корневых полей, которыми уже пользуются клиенты. Проверьте декларации через `datapath validate`, затем выполните реальный запрос под ролью потребителя, включая переход по связи, если она нужна.

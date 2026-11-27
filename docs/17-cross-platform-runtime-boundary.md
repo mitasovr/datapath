@@ -165,67 +165,11 @@ adapters do not generate `container_uuid`, `record_uuid`, field events, queue
 transitions, or deletion semantics. Portable spreadsheet and delimited-text
 parsers produce the same normalized result type.
 
-Known document formats are compiled into a shared Rust format registry. Matching
-uses only declared required, optional, and prohibited text observations; a
-format without an explicit matcher uses its complete declared column-header set
-as a fallback signature. The registry never resolves a tie by registration
-order: no candidate is `unknown_format`, and equal best candidates are
-`ambiguous_format`. Only an unambiguous winner may run its Layout IR mapping and
-resolved output JSON Schema.
-
-A resource publishes known formats through `extractionFormats` in `index.json`.
-Each entry has a declaration-local `id`, a resource-relative extraction DSL
-`file`, and a resource-relative output JSON `schema`. Active formats additionally
-carry versioned runtime/provider metadata and golden fixtures. Compilation
-rejects paths outside the resource and emits the portable
-`compiled/processing/extraction-formats.json` registry. Every entry contains the
-raw DSL, resolved schema, metadata, normalized Layout IR fixtures and
-expectations, resource
-identity, and a deterministic digest of all declared inputs. Consumers load
-this artifact through `FormatRegistry::from_compiled_json`; that boundary
-validates metadata, compiles every DSL, and replays fixtures in isolation before
-the format becomes available for matching.
-
-Semantic source matching is a separate boundary. Resources publish strict
-`sourceFormats` JSON declarations that assign extracted tables to roles such as
-`transaction_history`. Each role owns a Draft 2020-12 JSON Schema plus minimum
-and maximum cardinality. The compiler emits
-`compiled/processing/source-formats.json`; `SemanticRegistry` consumes only an
-`ExtractedDataset`, requires every table to have exactly one valid role
-assignment, and reports deterministic `no_match`, `matched`, or `ambiguous`
-results. This registry never decides how PDF text is extracted and never uses
-probabilistic confidence.
-
-Target resources publish versioned `stableContracts`; compilation resolves
-their JSON Schemas into `compiled/processing/stable-contracts.json`. A staging
-view is read as JSON rows for the submitted import UUID and validated before
-completion. Diagnostics identify the contract, view, row, instance path, and
-schema path. Accepted normalized inputs are stored with the publication and
-reconciled once in Rust across bank and owner scopes. SQLite commits the
-validated rows and mapping revision together. GraphQL reads the resulting
-`published_transactions` snapshot through the stable view. Failed imports keep
-their raw rows for diagnosis and leave the public snapshot intact.
-
-The processing receipt reports `storageMode: "snapshot"` and `validatedRows`.
-Mapping changes apply to subsequently processed imports. Existing raw imports
-from the former live-view path require a verified backfill before switching an
-existing deployment to snapshot reads.
-
-Validated PDF extraction records are projected into named semantic tables before
-matching. The original layout remains a separate processing artifact. The iCard
-XLS and PDF mappings opt into the `transaction_type` reconciliation anchor for
-formats that describe the same operation with different text. The key still
-includes provider, subject, timestamp, amount, and currency. Distinct bank
-references and repeated rows within a source retain separate occurrences.
-The representative prefers bank references and then the richer details field.
-This policy matches exact normalized signatures and does not infer matches
-between different timestamps or amounts.
-
-Cross-row invariants are declared separately through `contractAssertions`.
-The initial explicit capability is `sqlite` with typed `non_null` and `unique`
-assertions; arbitrary SQL is not accepted. Identifiers are validated before
-quoted SQL is generated, uniqueness may include scope columns, and violations
-block publication instead of being hidden through filtering or `DISTINCT`.
+Desktop Form API accepts file parts on `POST /api/forms`. The bridge
+uses the shared parsers and submits the parsed values to the same storage
+runtime used by JSON requests. Resource JSON Schemas specify which payloads
+are accepted. Resource SQL can map stored values into an application read
+model. See [Form API](16-form-api.md) for the upload contract.
 
 ## Shutdown contract
 

@@ -118,8 +118,9 @@ The normal resource-local files are:
   index.json
   ui/<interface>.json
   schemas/<data-type>.schema.json
-  data-types/<data-type>.json
-  storage/<read-model>.sql
+  dbt/dbt_project.yml
+  dbt/packages.yml
+  dbt/models/<table-or-view>.sql
   graphql/<query>.graphql
   hasura/subgraph.json
 ```
@@ -128,9 +129,8 @@ Declare their relationships in `index.json`:
 
 - `entrypoint.interface` selects an id from `interfaces`.
 - `queries` indexes each GraphQL document used by UI components.
-- `storage` declares `driver: "sqlite"`, a resource-relative database `path`,
-  and optional SQL views. Keep the path portable; never write an absolute path.
-- `dataTypes` lists data-type declaration files.
+- `storage` declares `driver: "sqlite"`, a resource-relative database `path`. Keep the path portable; never write an absolute path.
+- `dataTypes` contains inline declarations with `type`, `schema`, `table` and optional `writeCheck`.
 - `hasura` points to the resource-owned OpenDD declaration.
 - `visualizations` remains an array even when the resource has none.
 
@@ -148,18 +148,19 @@ storage:
 }
 ```
 
-The form posts JSON to `/api/forms`. It must include a string `type` matching the
-data-type declaration. The Form API validates the complete payload against the
-referenced JSON Schema, removes only `type`, inserts the remaining properties
-into `table`, and returns the transformed request payload for debugging. The
-storage layer creates the table from the schema and supplies `uuid` and
-`created_at`; therefore these two names are reserved and must not be declared as
-payload properties.
+The Form API validates the request, maps properties by exact name and supplies
+`uuid TEXT PRIMARY KEY NOT NULL` and `created_at TEXT NOT NULL`. Reserve these
+names for the runtime. Author the physical SQLite columns in a dbt model using
+`datapath_table`, the profile `datapath_sqlite` and the shared package
+`datapath_browse`. The runtime checks the actual table before accepting writes.
+Mark a required property NOT NULL only when its schema excludes null. Use
+INTEGER for integers and booleans, REAL for numbers and TEXT for strings,
+arrays and objects. Include all schema properties except the discriminator
+`type`. An optional `writeCheck` names a dbt view returning `uuid` and text `message` per violation. For a single object, a violation for its UUID rolls back the write to that destination. Legacy message-only views check the entire relation.
 
-Table creation is additive only for a database that does not yet contain the
-table. Changing a JSON Schema does not migrate an existing SQLite table. Treat
-schema evolution and existing-data migration as an explicit compatibility task;
-do not assume restarting the resource alters stored columns.
+Select Hasura models, fields, role permissions and relationships from actual
+consumer queries. Run a query under the consumer role after deployment.
+A view used only for Form API integrity checks needs no GraphQL model.
 
 Use JSON Schema Draft 2020-12 and make action variants explicit. In particular:
 
@@ -194,15 +195,13 @@ query again so the database read model, rather than optimistic local state,
 remains authoritative. Verify create, update, reload, empty state, and error
 behavior in the running UI.
 
-For file ingestion, use a declared `FileInput`. The form automatically switches
-to `multipart/form-data`; each uploaded file field is replaced with the tables
-returned by its registered parser before JSON Schema validation. The current
-spreadsheet parser accepts XLSX. It treats each non-empty worksheet as one table,
-removes leading empty rows and columns, promotes the first remaining row to the
-`columns` array, and returns the remaining cells in `rows`. This normalization is
-spreadsheet-specific and must not be assumed for CSV, JSON, PDF, or other future
-parsers. Original files are stored only after the transformed payload validates,
-and table source metadata carries their resource-relative stored path.
+For file ingestion, declare a named `FileInput`. Each uploaded file replaces
+its own field in the POST. CSV, TSV, XLS and XLSX produce `{meta,tables}`;
+PDF produces `{meta,layout}`. Inspect representative parsed files to design
+the resource schema. Repeated files under one name produce an ordered array.
+Form API validates the full transformed object, tries every schema named by the optional type selector (all schemas when omitted),
+and stores the object in each destination that accepts it.
+See `docs/16-form-api.md` for the complete request and storage contracts.
 
 ## Model changes as an event journal
 
@@ -269,6 +268,34 @@ by source or connection. If no stable id exists, define a documented determinist
 key from stable source fields and acknowledge that source identity changes may
 orphan annotations. Enforce the key shape and allowed attribute events in JSON
 Schema just as for locally created entities.
+
+### Use the SQLite dbt journal macros
+
+Declare `datapath_browse` as a local dbt package from
+`DATAPATH_DBT_PACKAGES_ROOT`. The package README documents the full macro
+contracts and Todos shows the Form API wiring in its resource declarations.
+
+- Use `datapath_browse.wide('events', row_id='entity_id', field='field',
+  version='version', value='value', column_order=['title', 'done'])` for the
+  latest value per field. Reserve columns needed by the UI in `column_order`.
+  On a view, supply a unique `order_by` column to break ties.
+- When the resource receives wide snapshots, normalize them with
+  `datapath_browse.to_journal('snapshots', row_id='entity_id',
+  version='version', fields=['title', 'done'])`. It emits `row_id`, `field`,
+  `version`, `value_json`, and `override`. A SQL NULL snapshot cell becomes
+  JSON text `null`. Encode direct form edits in the same JSON representation.
+- For overrides, apply `datapath_browse.with_priority('events', row_id='row_id',
+  field='field', version='version', override='override')`. Declare ordinary
+  events (NULL or empty override), `set` (pin), and `release` in the write
+  schema. Enforce unique non-null versions per row and field across inputs.
+  Read all rows ordered by the original version for history. A pin wins until
+  released or superseded by a newer pin. For the wide view, filter to
+  `effective_version is not null` and use it as the version. `is_current`
+  identifies the winning event.
+
+Keep event examples in test fixtures, and submit resource data through the
+declared Form API types. Build against empty storage first and test ordinary
+writes, pin, newer ordinary writes, release, and history before publishing.
 
 ## Verify writable resources
 

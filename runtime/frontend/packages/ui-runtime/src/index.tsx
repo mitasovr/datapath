@@ -1,4 +1,8 @@
-import { UploadQueue } from "./upload-queue.js";
+import { discoverBrowserProviders, selectBrowserProvider, type BrowserProvider } from "./browser-discovery.js";
+import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
+import type { ReadPhysicalRecords } from "./table-browser-query.js";
+export { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
+import { TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
 import { sqliteLike } from "./like.js";
 import React, {
   Children,
@@ -193,7 +197,7 @@ const forEachPropsSchema = z.object({
   filters: z.array(z.object({
     field: z.string().min(1),
     value: z.unknown(),
-    match: z.enum(["equals", "includes"]).optional(),
+    match: z.enum(["equals", "includes", "notEquals"]).optional(),
   })).optional(),
 });
 
@@ -274,7 +278,6 @@ interface TodoItem {
   title: string;
   completed: boolean;
 }
-type FormPayload = Record<string, unknown>;
 
 const columnSizeSchema = z.string().regex(/^\d+(?:\.\d+)?(?:px|%)$/);
 const twoColumnLayoutPropsSchema = z.object({
@@ -323,8 +326,31 @@ const catalog = defineCatalog(schema, {
     Card: {
       props: z.object({
         title: z.string(),
+        focusOnMount: z.boolean().optional(),
       }),
       description: "A titled content surface",
+    },
+    TableBrowserQuery: {
+      props: z.discriminatedUnion("mode", [
+        z.object({ mode: z.literal("discover"), as: z.string().min(1) }).strict(),
+        z.object({
+          mode: z.literal("query"),
+          resource: z.unknown().optional(),
+          table: z.unknown().optional(),
+          variables: z.unknown().optional(),
+          as: z.string().min(1).optional(),
+        }).strict(),
+      ]),
+      description: "Published table-browser providers and their physical records",
+    },
+    TableBrowser: {
+      props: z.object({
+        queryPrefix: z.string().min(1).optional(),
+        browseRoute: z.string().min(1).optional(),
+        tableAliases: z.record(z.string().min(1), z.string().min(1)).optional(),
+        recordKeyColumns: z.record(z.string().min(1), z.string().min(1)).optional(),
+      }).strict(),
+      description: "An engineering workspace for published SQLite tables",
     },
     TaskTracker: { props: chartPropsSchema, description: "A GraphQL-backed task tracker" },
     Vega: { props: chartPropsSchema, description: "A native Vega chart" },
@@ -333,14 +359,25 @@ const catalog = defineCatalog(schema, {
       props: tablePropsSchema,
       description: "A table populated by a declared GraphQL operation",
     },
-    Table: { props: z.object({}), description: "A composable table" },
+    Table: { props: z.object({ density: z.literal("compact").optional() }), description: "A composable table" },
     TableHead: { props: z.object({}), description: "Table header group" },
     TableBody: { props: z.object({}), description: "Table body group" },
-    TableRow: { props: z.object({}), description: "Table row" },
+    TableRow: { props: z.object({ selected: z.unknown().optional() }), description: "Table row with optional selected state" },
     TableHeader: { props: z.object({ sort: z.unknown().optional() }), description: "Column header with controlled aria-sort" },
-    TableCell: { props: z.object({ value: z.unknown().optional(), format: z.enum(["text", "number", "datetime", "link"]).optional() }), description: "Table cell containing a value or child components" },
-    ActionButton: { props: z.object({ label: z.string(), action: declarativeActionSchema }), description: "Button dispatching a declared action" },
-    UploadQueue: { props: z.object({ resourceId: z.string().min(1) }), description: "Processing queue and extracted table preview" },
+    TableCell: {
+      props: z.object({
+        value: z.unknown().optional(), format: z.enum(["text", "number", "datetime", "link"]).optional(),
+        action: declarativeActionSchema.optional(), actionLabel: z.unknown().optional(), actionHint: z.string().optional(),
+        expanded: z.unknown().optional(), selected: z.unknown().optional(), focusKey: z.unknown().optional(),
+      }),
+      description: "Table cell containing a value, action or child components",
+    },
+    ActionButton: {
+      props: z.object({ label: z.string(), action: declarativeActionSchema, pressed: z.unknown().optional(), disabled: z.unknown().optional() }),
+      description: "Button dispatching a declared action",
+    },
+    Toolbar: { props: z.object({ label: z.string().optional() }), description: "Responsive group of controls" },
+    ActionGroup: { props: z.object({ label: z.string() }), description: "Labeled group of related action buttons" },
     TodoList: {
       props: todoListPropsSchema,
       description: "A todo list populated by a declared GraphQL operation",
@@ -389,7 +426,7 @@ const catalog = defineCatalog(schema, {
       }),
       description: "A labelled text input",
     },
-    Details: { props: z.object({ label: z.string() }), description: "Inline disclosure with declarative children" },
+    Details: { props: z.object({ label: z.string(), open: z.unknown().optional(), onToggle: declarativeActionSchema.optional() }), description: "Inline disclosure with declarative children" },
     SelectInput: { props: z.object({ name: z.string().min(1), label: z.string(), defaultValue: z.unknown().optional(), options: z.array(z.object({ value: z.string(), label: z.string() })).min(1).optional(), optionsFrom: z.unknown().optional() }).refine((props) => (props.options === undefined) !== (props.optionsFrom === undefined)), description: "Named select for declarative forms" },
     MatchPreview: { props: z.object({ items: z.unknown(), field: z.string(), matchType: z.unknown(), pattern: z.unknown(), scope: z.record(z.string(), z.unknown()).optional(), label: z.string().optional() }), description: "SQLite LIKE or literal preview over supplied complete data" },
     FileInput: {
@@ -597,11 +634,50 @@ function Main({ children }: PropsWithChildren) {
   return <main className="dp-main">{children}</main>;
 }
 
-function Card({ props, children }: PropsWithChildren<{ props: { title: string } }>) {
+const lastCellTrigger = new WeakMap<Document, HTMLButtonElement>();
+
+function restoreCardTrigger(card: HTMLElement, trigger: HTMLElement) {
+  const { ownerDocument } = card;
+  const key = trigger.dataset.focusKey;
+  function restore() {
+    const active = ownerDocument.activeElement;
+    if (active && active !== ownerDocument.body && !card.contains(active)) return true;
+    const target = trigger.isConnected ? trigger : key
+      ? Array.from(ownerDocument.querySelectorAll<HTMLButtonElement>(".dp-cell-action[data-focus-key]"))
+        .find(button => button.dataset.focusKey === key)
+      : undefined;
+    if (!target || target.getClientRects().length === 0) return false;
+    target.focus();
+    return true;
+  }
+  setTimeout(() => {
+    if (restore() || !key) return;
+    const observer = new MutationObserver(() => {
+      if (restore()) observer.disconnect();
+    });
+    observer.observe(ownerDocument.body, { childList: true, subtree: true });
+    setTimeout(() => observer.disconnect(), 2000);
+  }, 0);
+}
+
+function Card({ props, children }: PropsWithChildren<{ props: { title: string; focusOnMount?: boolean } }>) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const section = card.current;
+    const title = heading.current;
+    if (!props.focusOnMount || !section || !title) return;
+    const { ownerDocument } = section;
+    const active = ownerDocument.activeElement;
+    const trigger = active instanceof HTMLElement && active !== ownerDocument.body && !section.contains(active)
+      ? active : lastCellTrigger.get(ownerDocument);
+    title.focus();
+    if (trigger) return () => restoreCardTrigger(section, trigger);
+  }, [props.focusOnMount]);
   return (
-    <section className="dp-card">
+    <section className="dp-card" ref={card}>
       <header className="dp-card-header">
-        <h1>{props.title}</h1>
+        <h1 ref={heading} tabIndex={props.focusOnMount ? -1 : undefined}>{props.title}</h1>
       </header>
       <div className="dp-card-body">{children}</div>
     </section>
@@ -691,65 +767,71 @@ function useQueryRefresh(queryId: string | undefined) {
   return revision;
 }
 
-function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined) {
+async function fetchGraphqlValue(
+  endpoint: string, document: string, variables: Record<string, unknown> | undefined,
+  resultSelector: string[], signal: AbortSignal,
+) {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: document, variables }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(`GraphQL request failed with status ${response.status}`);
+  }
+  const payload: unknown = await response.json();
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    Array.isArray((payload as { errors?: unknown }).errors)
+  ) {
+    const firstError = (payload as { errors: Array<{ message?: string }> }).errors[0];
+    throw new Error(firstError?.message ?? "GraphQL returned an error");
+  }
+  const selected = readResultPath(payload, resultSelector);
+  if (selected === undefined) {
+    throw new Error(
+      `GraphQL resultSelector did not resolve a value: ${resultSelector.join(".")}`,
+    );
+  }
+  return selected;
+}
+
+function useGraphqlValue(data: QueryProps, query: CompiledQuery | undefined, currentRequestOnly = false) {
   const resolved = useGraphqlVariables(data);
-  const [value, setValue] = useState<unknown>();
-  const [loaded, setLoaded] = useState(false);
-  const [error, setError] = useState<string>();
   const refreshRevision = useQueryRefresh(query?.id);
+  const request = useMemo(() => ({}), [data.endpoint, data.resultSelector, query, resolved.identity, refreshRevision]);
+  const [settled, setSettled] = useState<{ request: object; value?: unknown; error?: string }>();
 
   useEffect(() => {
     if (!query) return;
     const abortController = new AbortController();
-    setValue(undefined);
-    setLoaded(false);
-    setError(undefined);
-
+    setSettled(undefined);
     if (resolved.error) {
-      setError(resolved.error);
+      setSettled({ request, error: resolved.error });
       return;
     }
 
     async function load() {
-      const response = await fetch(data.endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query!.document, variables: resolved.variables }),
-        signal: abortController.signal,
-      });
-      if (!response.ok) {
-        throw new Error(`GraphQL request failed with status ${response.status}`);
-      }
-      const payload: unknown = await response.json();
-      if (
-        typeof payload === "object" &&
-        payload !== null &&
-        Array.isArray((payload as { errors?: unknown }).errors)
-      ) {
-        const firstError = (payload as { errors: Array<{ message?: string }> }).errors[0];
-        throw new Error(firstError?.message ?? "GraphQL returned an error");
-      }
-      const selected = readResultPath(payload, data.resultSelector);
-      if (selected === undefined) {
-        throw new Error(
-          `GraphQL resultSelector did not resolve a value: ${data.resultSelector.join(".")}`,
-        );
-      }
+      const selected = await fetchGraphqlValue(
+        data.endpoint, query!.document, resolved.variables, data.resultSelector, abortController.signal,
+      );
       if (!abortController.signal.aborted) {
-        setValue(selected);
-        setLoaded(true);
+        setSettled({ request, value: selected });
       }
     }
 
     load().catch((reason: unknown) => {
       if (!abortController.signal.aborted) {
-        setError(reason instanceof Error ? reason.message : String(reason));
+        setSettled({ request, error: reason instanceof Error ? reason.message : String(reason) });
       }
     });
     return () => abortController.abort();
-  }, [data.endpoint, data.resultSelector, query, resolved.identity, refreshRevision]);
+  }, [request]);
 
-  return { value, loaded, error };
+  const result = !currentRequestOnly || settled?.request === request ? settled : undefined;
+  return { value: result?.value, loaded: result !== undefined && result.error === undefined, error: result?.error };
 }
 
 function Query({ props, children }: PropsWithChildren<{ props: QueryProps }>) {
@@ -1129,7 +1211,8 @@ function ForEach({
     if (range && periodFilter && !containsCalendarDay(range, readResultPath(item, [periodFilter.field]))) return false;
     return filters.every((filter) => {
       const actual = readResultPath(item, [filter.field]);
-      return filter.match === "includes" ? Array.isArray(actual) && actual.includes(filter.value) : actual === filter.value;
+      if (filter.match === "includes") return Array.isArray(actual) && actual.includes(filter.value);
+      return filter.match === "notEquals" ? actual !== filter.value : actual === filter.value;
     });
   });
   const usedKeys = new Set<string>();
@@ -1304,6 +1387,171 @@ function VegaVisualization({
   );
 }
 
+type TableBrowserQueryProps =
+  | { mode: "discover"; as: string }
+  | { mode: "query"; resource?: unknown; table?: unknown; variables?: unknown; as?: string };
+
+const BrowserProvidersContext = createContext<BrowserProvider[] | undefined>(undefined);
+const BrowserReadContext = createContext<{ field: string; read: ReadPhysicalRecords; table?: string } | undefined>(undefined);
+
+function BrowserContextValue({ name, value, children }: PropsWithChildren<{ name: string; value: unknown }>) {
+  const parent = useContext(ActionRuntimeContext);
+  const localContext = { [name]: value };
+  const runtime: ActionRuntimeValue = {
+    context: { ...parent?.context, ...localContext },
+    searchParameters: parent?.searchParameters ?? {},
+    dispatch: (action, context) => parent
+      ? parent.dispatch(action, { ...localContext, ...context })
+      : Promise.reject(new Error("Action runtime is unavailable")),
+  };
+  return <ActionRuntimeContext.Provider value={runtime}>{children}</ActionRuntimeContext.Provider>;
+}
+
+function BrowserProviders({ children }: { children: (providers: BrowserProvider[]) => ReactNode }) {
+  const inherited = useContext(BrowserProvidersContext);
+  const identifiers = useContext(GraphqlResourceIdsContext);
+  const revision = useQueryRefresh(undefined);
+  const request = useMemo(() => ({}), [identifiers, revision]);
+  const [settled, setSettled] = useState<{ request: object; providers?: BrowserProvider[]; error?: string }>();
+  useEffect(() => {
+    if (inherited) return;
+    const controller = new AbortController();
+    discoverBrowserProviders(controller.signal, "/graphql", identifiers).then(
+      providers => {
+        if (!controller.signal.aborted) setSettled({ request, providers });
+      },
+      error => {
+        if (!controller.signal.aborted) setSettled({ request, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [inherited, request]);
+
+  const result = settled?.request === request ? settled : undefined;
+  const providers = inherited ?? result?.providers;
+  if (providers) return <BrowserProvidersContext.Provider value={providers}>{children(providers)}</BrowserProvidersContext.Provider>;
+  if (result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
+  return <div className="dp-loading">Загрузка источников…</div>;
+}
+
+function browserQueryInput(props: Extract<TableBrowserQueryProps, { mode: "query" }>, context: ActionContext) {
+  const resource = resolveValueExpression(props.resource, context);
+  const table = resolveValueExpression(props.table, context);
+  const variables = z.record(z.string(), z.unknown()).parse(resolveValueExpression(props.variables ?? {}, context));
+  if (resource !== undefined && (typeof resource !== "string" || !resource)) throw new Error("Укажите источник таблиц.");
+  if (table !== undefined && (typeof table !== "string" || !table)) throw new Error("Укажите имя таблицы.");
+  if (table !== undefined) {
+    const where = z.record(z.string(), z.unknown()).parse(variables.where ?? {});
+    variables.where = { ...where, table_name: { _eq: table } };
+  }
+  return { resource, table, variables: JSON.stringify(variables) };
+}
+
+function BrowserRecords({ provider, table, variables, as, loadRecords, children }: PropsWithChildren<{
+  provider: BrowserProvider; table?: string; variables: string; as?: string; loadRecords: boolean;
+}>) {
+  const revision = useQueryRefresh(undefined);
+  const read = useMemo<ReadPhysicalRecords>(() => async <Row,>(input: Record<string, unknown>, signal: AbortSignal) => {
+    const value = await fetchGraphqlValue("/graphql", provider.document, input, ["data", "records"], signal);
+    if (!Array.isArray(value)) throw new Error(`Источник ${provider.id} не вернул список.`);
+    return value as Row[];
+  }, [provider.document, provider.id, revision]);
+  const request = useMemo(() => ({}), [read, variables, loadRecords]);
+  const [settled, setSettled] = useState<{ request: object; records?: unknown[]; error?: string }>();
+  useEffect(() => {
+    if (!loadRecords) return;
+    const controller = new AbortController();
+    read(JSON.parse(variables), controller.signal).then(
+      records => {
+        if (!controller.signal.aborted) setSettled({ request, records });
+      },
+      error => {
+        if (!controller.signal.aborted) setSettled({ request, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [request]);
+
+  const result = settled?.request === request ? settled : undefined;
+  if (loadRecords && result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
+  if (loadRecords && !result?.records) return <div className="dp-loading">Загрузка записей…</div>;
+  return <BrowserReadContext.Provider value={{ field: provider.field, read, table }}>
+    {loadRecords && as ? <BrowserContextValue name={as} value={result?.records}>{children}</BrowserContextValue> : children}
+  </BrowserReadContext.Provider>;
+}
+
+function TableBrowserQuery({ props, children }: PropsWithChildren<{ props: TableBrowserQueryProps }>) {
+  const runtime = useContext(ActionRuntimeContext);
+  if (props.mode === "discover") return <BrowserProviders>{providers =>
+    <BrowserContextValue name={props.as} value={providers}>
+      {providers.length === 0 && <div className="dp-empty">Таблицы не опубликованы.</div>}
+      {children}
+    </BrowserContextValue>
+  }</BrowserProviders>;
+
+  let input;
+  try {
+    input = browserQueryInput(props, runtime?.context ?? {});
+  } catch (error) {
+    return <div className="dp-error" role="alert">{error instanceof Error ? error.message : String(error)}</div>;
+  }
+  return <BrowserProviders>{providers => {
+    const provider = selectBrowserProvider(providers, input.resource);
+    if (!provider) {
+      const message = input.resource
+        ? `Источник таблиц ${input.resource} недоступен.`
+        : providers.length > 0 ? "Выберите источник таблиц." : "Доступных источников таблиц нет.";
+      return <div className="dp-error" role="alert">{message}</div>;
+    }
+    return <BrowserRecords provider={provider} table={input.table} variables={input.variables}
+      as={props.as} loadRecords={props.as !== undefined || props.variables !== undefined}>
+      {children}
+    </BrowserRecords>;
+  }}</BrowserProviders>;
+}
+
+function TableBrowser({ props }: { props: {
+  queryPrefix?: string;
+  browseRoute?: string;
+  tableAliases?: Record<string, string>;
+  recordKeyColumns?: Record<string, string>;
+} }) {
+  const runtime = useContext(ActionRuntimeContext);
+  const { queries } = useContext(RuntimeContext);
+  const scoped = useContext(BrowserReadContext);
+  const queryId = (props.queryPrefix ?? "") + "physical";
+  const revision = useQueryRefresh(queryId);
+  const query = queries[queryId];
+  const read = useMemo(() => async <Row,>(variables: Record<string, unknown>, signal: AbortSignal) => {
+    if (!query) throw new Error(`Не объявлен запрос ${queryId}`);
+    const value = await fetchGraphqlValue("/graphql", query.document, variables, ["data", "records"], signal);
+    if (!Array.isArray(value)) throw new Error(`Запрос ${queryId} не вернул список`);
+    return value as Row[];
+  }, [queryId, query, revision]);
+  const parameters = runtime?.context.parameters as { table?: string; resource?: string } | undefined;
+  const table = scoped?.table ?? parameters?.table;
+  const [error, setError] = useState<string>();
+  if (typeof table !== "string" || !runtime) return null;
+  function dispatch(action: DeclarativeAction) {
+    setError(undefined);
+    void runtime!.dispatch(action).catch((reason: unknown) => {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    });
+  }
+  return <TableBrowserView
+    key={scoped?.field}
+    table={table}
+    search={runtime.context.search as TableBrowserSearch}
+    read={scoped?.read ?? read}
+    navigationResource={scoped ? parameters?.resource : undefined}
+    browseRoute={props.browseRoute ?? "browse"}
+    tableAliases={props.tableAliases}
+    recordKeyColumns={props.recordKeyColumns}
+    dispatch={dispatch}
+    error={error}
+  />;
+}
+
 function TaskTracker({ props }: { props: ChartProps }) {
   const runtime = useContext(ActionRuntimeContext);
   const { queries } = useContext(RuntimeContext);
@@ -1386,28 +1634,113 @@ function formatCell(value: unknown, format: TableProps["columns"][number]["forma
   return String(value);
 }
 
-function Table({ children }: PropsWithChildren) { return <div className="dp-table-scroll"><table className="dp-table">{children}</table></div>; }
+const CompactTableContext = createContext(false);
+
+function Table({ props, children }: PropsWithChildren<{ props: { density?: "compact" } }>) {
+  const compact = props.density === "compact";
+  return <div className="dp-table-scroll">
+    <table className={compact ? "dp-table dp-table-compact" : "dp-table"}>
+      <CompactTableContext.Provider value={compact}>{children}</CompactTableContext.Provider>
+    </table>
+  </div>;
+}
 function TableHead({ children }: PropsWithChildren) { return <thead>{children}</thead>; }
 function TableBody({ children }: PropsWithChildren) { return <tbody>{children}</tbody>; }
-function TableRow({ children }: PropsWithChildren) { return <tr>{children}</tr>; }
+function TableRow({ props, children }: PropsWithChildren<{ props: { selected?: unknown } }>) {
+  const runtime = useContext(ActionRuntimeContext);
+  const selected = resolveValueExpression(props.selected, runtime?.context ?? {});
+  return <tr data-selected={selected === true ? true : undefined} aria-current={selected === true ? true : undefined}>{children}</tr>;
+}
 function TableHeader({ props, children }: PropsWithChildren<{ props: { sort?: unknown } }>) {
   const runtime = useContext(ActionRuntimeContext);
   const sort = resolveValueExpression(props.sort, runtime?.context ?? {});
   if (sort !== undefined && !["none", "ascending", "descending", "other"].includes(String(sort))) throw new Error("Invalid TableHeader sort");
   return <th scope="col" aria-sort={sort as "none" | "ascending" | "descending" | "other" | undefined}>{children}</th>;
 }
-function TableCell({ props, children }: PropsWithChildren<{ props: { value?: unknown; format?: TableProps["columns"][number]["format"] } }>) {
-  const runtime = useContext(ActionRuntimeContext);
-  return <td>{props.value !== undefined ? formatCell(resolveValueExpression(props.value, runtime?.context ?? {}), props.format) : children}</td>;
-}
-function ActionButton({ props }: { props: { label: string; action: DeclarativeAction } }) {
+function useControlAction() {
   const runtime = useContext(ActionRuntimeContext);
   const [error, setError] = useState<string>();
-  return <><button type="button" onClick={() => {
+  const dispatch = (action: DeclarativeAction) => {
     setError(undefined);
-    if (!runtime) { setError("Action runtime is unavailable"); return; }
-    void runtime.dispatch(props.action).catch((reason: unknown) => setError(String(reason)));
-  }}>{props.label}</button>{error ? <span role="alert">{error}</span> : null}</>;
+    if (!runtime) {
+      setError("Action runtime is unavailable");
+      return;
+    }
+    void runtime.dispatch(action).catch((reason: unknown) => setError(String(reason)));
+  };
+  return { context: runtime?.context ?? {}, dispatch, error };
+}
+
+function TableCell({ props, children }: PropsWithChildren<{ props: {
+  value?: unknown;
+  format?: TableProps["columns"][number]["format"];
+  action?: DeclarativeAction;
+  actionLabel?: unknown;
+  actionHint?: string;
+  expanded?: unknown;
+  selected?: unknown;
+  focusKey?: unknown;
+} }>) {
+  const { context, dispatch, error } = useControlAction();
+  const compact = useContext(CompactTableContext);
+  const value = resolveValueExpression(props.value, context);
+  const selected = resolveValueExpression(props.selected, context) === true;
+  if (!props.action) {
+    const formatted = formatCell(value, props.format);
+    return <td data-selected={selected || undefined} title={compact && typeof formatted === "string" && props.value !== undefined ? formatted : undefined}>
+      {props.value !== undefined ? formatted : children}
+    </td>;
+  }
+  const action = props.action;
+  const expanded = resolveValueExpression(props.expanded, context);
+  const formatted = formatCell(value, props.format === "link" ? "text" : props.format);
+  const label = resolveValueExpression(props.actionLabel, context);
+  const focusKey = resolveValueExpression(props.focusKey, context);
+  const accessibleName = props.actionHint
+    ? [props.actionHint, label, formatted].filter(part => part != null && part !== "").join(" ")
+    : typeof label === "string" ? label : undefined;
+  return <td data-selected={selected || undefined}>
+    <button
+      type="button"
+      className="dp-cell-action"
+      aria-label={accessibleName}
+      aria-expanded={typeof expanded === "boolean" ? expanded : undefined}
+      data-focus-key={focusKey === undefined ? undefined : JSON.stringify(focusKey)}
+      title={compact && typeof formatted === "string" ? formatted : undefined}
+      onClick={(event) => {
+        lastCellTrigger.set(event.currentTarget.ownerDocument, event.currentTarget);
+        dispatch(action);
+      }}
+    >
+      {props.value !== undefined ? <span className="dp-cell-action-value">{formatted}</span> : children}
+      {typeof expanded === "boolean" ? <span className="dp-disclosure-indicator" aria-hidden="true">⌄</span> : null}
+    </button>
+    {props.value !== undefined ? children : null}
+    {error ? <span role="alert">{error}</span> : null}
+  </td>;
+}
+
+function ActionButton({ props }: { props: { label: string; action: DeclarativeAction; pressed?: unknown; disabled?: unknown } }) {
+  const { context, dispatch, error } = useControlAction();
+  const pressed = resolveValueExpression(props.pressed, context);
+  const disabled = resolveValueExpression(props.disabled, context) === true;
+  return <>
+    <button
+      type="button"
+      aria-pressed={typeof pressed === "boolean" ? pressed : undefined}
+      disabled={disabled}
+      onClick={() => dispatch(props.action)}
+    >{props.label}</button>
+    {error ? <span role="alert">{error}</span> : null}
+  </>;
+}
+
+function Toolbar({ props, children }: PropsWithChildren<{ props: { label?: string } }>) {
+  return <div className="dp-toolbar" role={props.label ? "group" : undefined} aria-label={props.label}>{children}</div>;
+}
+
+function ActionGroup({ props, children }: PropsWithChildren<{ props: { label: string } }>) {
+  return <div className="dp-action-group" role="group" aria-label={props.label}>{children}</div>;
 }
 
 const interactiveDescendantSelector = [
@@ -1554,7 +1887,7 @@ function DataTable({ props }: { props: TableProps }) {
 
 interface TodoContextValue {
   items: TodoItem[];
-  submit: (payload: FormPayload) => void;
+  submit: () => void;
   toggle: (id: string) => Promise<void>;
   rename: (id: string, title: string) => Promise<boolean>;
   pending: Set<string>;
@@ -1637,11 +1970,10 @@ function Form({
         throw new Error(message);
       }
       if (typeof responsePayload !== "object" || responsePayload === null
-        || (groups.length === 0 && Array.isArray(responsePayload))
         || (groups.length > 0 && !Array.isArray(responsePayload))) {
-        throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must be a JSON object");
+        throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must contain a saved entity or destination results");
       }
-      if (!Array.isArray(responsePayload)) todoContext?.submit(responsePayload as FormPayload);
+      todoContext?.submit();
       if (props.onSuccess) {
         if (!actionRuntime) throw new Error("Action runtime is unavailable");
         await formRuntime!.dispatch(props.onSuccess, { response: responsePayload });
@@ -1672,8 +2004,18 @@ function Form({
   );
 }
 
-function Details({ props, children }: PropsWithChildren<{ props: { label: string } }>) {
-  return <details><summary>{props.label}</summary>{children}</details>;
+function Details({ props, children }: PropsWithChildren<{ props: { label: string; open?: unknown; onToggle?: DeclarativeAction } }>) {
+  const { context, dispatch, error } = useControlAction();
+  const open = resolveValueExpression(props.open, context);
+  return <details open={typeof open === "boolean" ? open : undefined}>
+    <summary onClick={(event) => {
+      if (!props.onToggle) return;
+      if (typeof open === "boolean") event.preventDefault();
+      dispatch(props.onToggle);
+    }}>{props.label}</summary>
+    {children}
+    {error ? <span role="alert">{error}</span> : null}
+  </details>;
 }
 
 type SelectOption = { value: string; label: string };
@@ -1941,12 +2283,11 @@ const { registry } = defineRegistry(catalog, {
     NavigationItem,
     Main,
     Card,
-    TaskTracker,
+    TaskTracker, TableBrowser, TableBrowserQuery,
     Vega,
     VegaLite,
     DataTable,
-    Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton,
-    UploadQueue,
+    Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton, Toolbar, ActionGroup,
     TodoList,
     Query,
     Text,

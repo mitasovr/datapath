@@ -3,6 +3,8 @@ import pathlib
 import sqlite3
 import unittest
 
+from scripts.sqlite_test_support import model_sql, model_views
+
 
 REPOSITORY_ROOT = pathlib.Path(__file__).resolve().parents[2]
 PROJECT_ROOT = REPOSITORY_ROOT / ".datapath"
@@ -24,13 +26,13 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         index = self.read_json("index.json")
         self.assertEqual(index["id"], "incoming_files")
         self.assertEqual(
-            index["dataTypes"],
-            ["data-types/extracted_field_event.json", "data-types/file_event.json"],
+            [entry["type"] for entry in index["dataTypes"]],
+            ["extracted_field_event", "file_event"],
         )
         self.assertEqual(index["storage"]["path"], "incoming-files.sqlite")
         self.assertTrue(
             {"extracted_field_history", "extracted_fields_current"}.issubset(
-                {view["id"] for view in index["storage"]["views"]}
+                model_views(RESOURCE_ROOT)
             )
         )
         self.assertTrue(
@@ -41,11 +43,11 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
 
     def test_resource_indexes_file_lifecycle_history_and_current_state(self):
         index = self.read_json("index.json")
-        view_ids = {view["id"] for view in index["storage"]["views"]}
+        view_ids = model_views(RESOURCE_ROOT)
         query_ids = {query["id"] for query in index["queries"]}
         self.assertTrue({"file_event_history", "file_state"}.issubset(view_ids))
         self.assertTrue({"file_event_history", "file_state"}.issubset(query_ids))
-        declaration = self.read_json("data-types/file_event.json")
+        declaration = next(entry for entry in self.read_json("index.json")["dataTypes"] if entry["type"] == "file_event")
         self.assertEqual(declaration, {
             "type": "file_event",
             "schema": "schemas/file-event.schema.json",
@@ -151,7 +153,7 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
 
     def test_resource_indexes_current_table_and_row_projections(self):
         index = self.read_json("index.json")
-        view_ids = {view["id"] for view in index["storage"]["views"]}
+        view_ids = model_views(RESOURCE_ROOT)
         query_ids = {query["id"] for query in index["queries"]}
         self.assertTrue(
             {"extracted_tables_current", "extracted_rows_current"}.issubset(view_ids)
@@ -165,7 +167,7 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         self.assertIn("row_order: asc", rows_query)
 
     def test_schema_requires_complete_addressable_field_events(self):
-        declaration = self.read_json("data-types/extracted_field_event.json")
+        declaration = next(entry for entry in self.read_json("index.json")["dataTypes"] if entry["type"] == "extracted_field_event")
         self.assertEqual(declaration["type"], "extracted_field_event")
         self.assertEqual(declaration["table"], "extracted_field_events")
         schema = self.read_json("schemas/extracted-field-event.schema.json")
@@ -183,9 +185,9 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         self.assertNotIn("maxLength", schema["properties"]["value"])
 
     def test_sql_preserves_history_order_and_hides_deleted_records(self):
-        history = (RESOURCE_ROOT / "storage/extracted-field-history.sql").read_text()
-        current = (RESOURCE_ROOT / "storage/extracted-fields-current.sql").read_text()
-        self.assertIn("FROM extracted_field_events", history)
+        history = model_sql(RESOURCE_ROOT, "extracted_field_history")
+        current = model_sql(RESOURCE_ROOT, "extracted_fields_current")
+        self.assertIn('FROM main."extracted_field_events"', history)
         self.assertIn("row_order", history)
         self.assertIn("field_order", history)
         self.assertIn("row_number() OVER", current)
@@ -223,8 +225,8 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         connection.executemany(
             "INSERT INTO extracted_field_events VALUES (?, ?, ?, ?, ?, ?)", events
         )
-        history_sql = (RESOURCE_ROOT / "storage/extracted-field-history.sql").read_text()
-        current_sql = (RESOURCE_ROOT / "storage/extracted-fields-current.sql").read_text()
+        history_sql = model_sql(RESOURCE_ROOT, "extracted_field_history")
+        current_sql = model_sql(RESOURCE_ROOT, "extracted_fields_current")
         connection.execute(f"CREATE VIEW extracted_field_history AS {history_sql}")
         connection.execute(f"CREATE VIEW extracted_fields_current AS {current_sql}")
         history = connection.execute(
@@ -271,8 +273,8 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
             ("e22", "2026-01-02T00:00:01Z", "file-b", "status", "received"),
         ]
         connection.executemany("INSERT INTO file_events VALUES (?, ?, ?, ?, ?)", events)
-        history_sql = (RESOURCE_ROOT / "storage/file-event-history.sql").read_text()
-        state_sql = (RESOURCE_ROOT / "storage/file-state.sql").read_text()
+        history_sql = model_sql(RESOURCE_ROOT, "file_event_history")
+        state_sql = model_sql(RESOURCE_ROOT, "file_state")
         connection.execute(f"CREATE VIEW file_event_history AS {history_sql}")
         connection.execute(f"CREATE VIEW file_state AS {state_sql}")
         self.assertEqual(
@@ -315,12 +317,8 @@ class ExtractedFieldResourceContractTests(unittest.TestCase):
         connection.executemany(
             "INSERT INTO extracted_field_events VALUES (?, ?, ?, ?, ?, ?)", events
         )
-        for view_name, file_name in (
-            ("extracted_fields_current", "extracted-fields-current.sql"),
-            ("extracted_rows_current", "extracted-rows-current.sql"),
-            ("extracted_tables_current", "extracted-tables-current.sql"),
-        ):
-            sql = (RESOURCE_ROOT / f"storage/{file_name}").read_text()
+        for view_name in ("extracted_fields_current", "extracted_rows_current", "extracted_tables_current"):
+            sql = model_sql(RESOURCE_ROOT, view_name)
             connection.execute(f"CREATE VIEW {view_name} AS {sql}")
         tables = connection.execute(
             "SELECT container_uuid, visible_row_count, field_count "

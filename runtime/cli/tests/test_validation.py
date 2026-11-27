@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-import sqlite3
+from shutil import copytree
 import sys
 import tempfile
 import unittest
@@ -42,107 +42,96 @@ class ValidationTest(unittest.TestCase):
         })
         return project
 
+    def test_project_resources_can_link_to_another_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            project = self.create_project(root)
+            manifest_path = project / "project.json"
+            manifest = json.loads(manifest_path.read_text())
+            linked = root / "shared/main"
+            linked.parent.mkdir()
+            (project / "resources/main").rename(linked)
+
+            for reference in ("../shared/main", str(linked)):
+                with self.subTest(reference=reference):
+                    manifest["resources"][0]["path"] = reference
+                    self.write_json(manifest_path, manifest)
+                    self.assertEqual(validate_project(project).errors, 0)
+
+            index_path = linked / "index.json"
+            index = json.loads(index_path.read_text())
+            (linked / "ui/main.json").rename(linked.parent / "outside.json")
+            index["interfaces"][0]["file"] = "../outside.json"
+            self.write_json(index_path, index)
+            report = validate_project(project)
+            self.assertIn("DP004", {item.code for item in report.diagnostics})
+
     def test_accepts_minimal_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = validate_project(self.create_project(Path(temporary)))
             self.assertEqual(report.errors, 0, report.diagnostics)
 
-    def test_accepts_write_check_only_for_a_declared_view(self):
+    def test_validates_inline_data_type_without_a_static_view_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
             resource = project / "resources/main"
             index_path = resource / "index.json"
             index = json.loads(index_path.read_text())
-            index["storage"] = {"driver": "sqlite", "path": "main.sqlite",
-                                "views": [{"id": "violations", "file": "check.sql"}]}
-            index["dataTypes"] = ["event.json"]
-            self.write_json(index_path, index)
-            (resource / "check.sql").write_text("SELECT 'invalid' AS message WHERE 0")
+            storage = {"driver": "sqlite", "path": "main.sqlite"}
+            index["storage"] = storage
+            dbt_project = resource / "dbt/dbt_project.yml"
+            dbt_project.parent.mkdir()
+            dbt_project.write_text("name: main\nversion: '1.0'\nconfig-version: 2\n")
             self.write_json(resource / "schema.json", {"type": "object"})
             event = {"type": "event", "table": "events", "schema": "schema.json",
                      "writeCheck": "violations"}
-            self.write_json(resource / "event.json", event)
+            index["dataTypes"] = [event]
+            self.write_json(index_path, index)
             report = validate_project(project)
             self.assertEqual(report.errors, 0, report.diagnostics)
-            self.write_json(resource / "event.json", dict(event, writeCheck="missing"))
-            self.assertTrue(any("declared storage view" in diagnostic.message
+
+            for data_types in [
+                ["event.json"],
+                [dict(event, writeCheck="invalid identifier")],
+                [dict(event, schema="../schema.json")],
+                [event, event],
+            ]:
+                with self.subTest(data_types=data_types):
+                    self.write_json(index_path, dict(index, dataTypes=data_types))
+                    self.assertGreater(validate_project(project).errors, 0)
+
+            dbt_project.unlink()
+            self.write_json(index_path, index)
+            self.assertTrue(any("dbt/dbt_project.yml" in diagnostic.message
                                 for diagnostic in validate_project(project).diagnostics))
+            dbt_project.write_text("name: main\nversion: '1.0'\nconfig-version: 2\n")
+            self.write_json(index_path, dict(index, storage=dict(storage, views=[])))
+            self.assertGreater(validate_project(project).errors, 0)
 
-    def test_validates_extraction_format_file_references(self):
+    def test_allows_same_form_type_in_distinct_resources(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["extractionFormats"] = [{
-                "id": "statement",
-                "file": "formats/statement.yaml",
-                "schema": "schemas/statement.json",
-                "metadata": "formats/metadata.json",
-                "fixtures": [{
-                    "id": "statement_page_1",
-                    "input": "formats/layout.json",
-                    "expected": "formats/expected.json",
-                }],
-            }]
-            self.write_json(resource / "index.json", index)
-            format_path = resource / "formats/statement.yaml"
-            format_path.parent.mkdir(parents=True)
-            format_path.write_text("version: 0\n")
-            self.write_json(resource / "schemas/statement.json", {"type": "array"})
-            self.write_json(resource / "formats/metadata.json", {"version": 1})
-            self.write_json(resource / "formats/layout.json", {"version": 0})
-            self.write_json(resource / "formats/expected.json", [])
+            manifest_path = project / "project.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["resources"].append({"path": "resources/other", "prefix": "other"})
+            self.write_json(manifest_path, manifest)
+            copytree(project / "resources/main", project / "resources/other")
+            for name in ("main", "other"):
+                resource = project / "resources" / name
+                index_path = resource / "index.json"
+                index = json.loads(index_path.read_text())
+                index.update({
+                    "id": name, "storage": {"driver": "sqlite", "path": f"{name}.sqlite"},
+                    "dataTypes": [{"type": "shared_event", "table": "events", "schema": "event.json"}],
+                })
+                self.write_json(index_path, index)
+                self.write_json(resource / "event.json", {"type": "object"})
+                dbt_project = resource / "dbt/dbt_project.yml"
+                dbt_project.parent.mkdir()
+                dbt_project.write_text(f"name: {name}\nversion: '1.0'\nconfig-version: 2\n")
 
             report = validate_project(project)
             self.assertEqual(report.errors, 0, report.diagnostics)
-
-            index["extractionFormats"][0]["file"] = "../escaped.yaml"
-            self.write_json(resource / "index.json", index)
-            report = validate_project(project)
-            self.assertGreater(report.errors, 0)
-
-            index["extractionFormats"][0]["file"] = "formats/statement.yaml"
-            index["extractionFormats"][0]["schema"] = "schemas/missing.json"
-            self.write_json(resource / "index.json", index)
-            report = validate_project(project)
-            self.assertGreater(report.errors, 0)
-
-            index["extractionFormats"] = [
-                {
-                    "id": "statement",
-                    "file": "formats/statement.yaml",
-                    "schema": "schemas/statement.json",
-                },
-                {
-                    "id": "statement",
-                    "file": "formats/statement.yaml",
-                    "schema": "schemas/statement.json",
-                },
-            ]
-            self.write_json(resource / "index.json", index)
-            report = validate_project(project)
-            self.assertGreater(report.errors, 0)
-
-    def test_validates_semantic_source_format_references(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["sourceFormats"] = [{
-                "id": "statement",
-                "file": "formats/statement.json",
-            }]
-            self.write_json(resource / "index.json", index)
-            self.write_json(resource / "formats/statement.json", {
-                "id": "statement",
-                "version": "1.0.0",
-                "tables": [],
-            })
-            self.assertEqual(validate_project(project).errors, 0)
-
-            index["sourceFormats"][0]["file"] = "../escaped.json"
-            self.write_json(resource / "index.json", index)
-            self.assertGreater(validate_project(project).errors, 0)
 
     def test_repository_project_is_ready_for_single_project_routing(self):
         project = CLI.parents[1] / ".datapath"
@@ -165,7 +154,6 @@ class ValidationTest(unittest.TestCase):
             project / "resources/main/ui/main.json",
             project / "resources/incoming_files/ui/incoming-files.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/dashboard/ui/dashboard.json",
-            CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking/ui/banking.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/layout.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/todos.json",
         ]
@@ -200,334 +188,12 @@ class ValidationTest(unittest.TestCase):
         report = validate_project(project)
         self.assertEqual(report.errors, 0, report.diagnostics)
 
-    def test_banking_source_instance_declarations_keep_identity_out_of_file_format(self):
-        resource = CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking"
-        index = json.loads((resource / "index.json").read_text())
-        self.assertIn("data-types/bank_source_instance.json", index["dataTypes"])
-        self.assertEqual(index["routing"], {"file": "routes.json"})
-        self.assertIn("source_import_history", {query["id"] for query in index["queries"]})
-        import_type = json.loads(
-            (resource / "data-types/bank_statement_import.json").read_text()
-        )
-        self.assertEqual(import_type["sourceInstance"], {
-            "type": "bank_source_instance",
-            "idField": "source_instance_id",
-            "snapshotFields": {
-                "provider_id": "provider_id",
-                "subject_id": "subject_id",
-            },
-        })
-
-        import_schema = json.loads(
-            (resource / "schemas/bank-statement-import.schema.json").read_text()
-        )
-        for field in ("source_instance_id", "provider_id", "subject_id"):
-            self.assertIn(field, import_schema["properties"])
-        self.assertNotIn("provider_id", import_schema["required"])
-        self.assertNotIn("subject_id", import_schema["required"])
-
-        mapping = json.loads(
-            (resource / "mappings/bulgarian-statement-transactions.json").read_text()
-        )
-        self.assertEqual(mapping["status"], "needs_confirmation")
-        self.assertEqual(
-            {diagnostic["code"] for diagnostic in mapping["diagnostics"]},
-            {"SUBJECT_REQUIRED", "PROVIDER_REQUIRED"},
-        )
-
-        view = (
-            resource / "storage/bulgarian-statement-transactions-v1.sql"
-        ).read_text()
-        self.assertIn("imports.subject_id,", view)
-        self.assertIn("imports.provider_id,", view)
-        self.assertRegex(view, r"\n  subject_id,\n  provider_id,")
-        self.assertNotIn("NULL AS subject_id", view)
-        self.assertNotIn("NULL AS provider_id", view)
-
-    def test_banking_transactions_ui_reads_only_the_published_stable_contract(self):
-        resource = CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking"
-        index = json.loads((resource / "index.json").read_text())
-
-        self.assertIn(
-            {"id": "transactions", "file": "ui/transactions.json"},
-            index["interfaces"],
-        )
-        self.assertIn(
-            {"id": "transactions", "file": "graphql/transactions.graphql"},
-            index["queries"],
-        )
-        self.assertIn(
-            {"id": "transactions_tagged", "file": "storage/transactions-tagged.sql",
-             "jsonArrayColumns": {"rule_matches": "json", "group_tag_ids": "text"}},
-            index["storage"]["views"],
-        )
-
-        routes = json.loads((resource / "routes.json").read_text())
-        transaction_route = next(
-            route for route in routes["root"]["children"]
-            if route["id"] == "transactions"
-        )
-        self.assertEqual(
-            {key: transaction_route[key] for key in ("id", "path", "interface")},
-            {"id": "transactions", "path": "transactions", "interface": "transactions"},
-        )
-
-        ui = json.loads((resource / "ui/transactions.json").read_text())
-        table = ui["elements"]["query"]
-        self.assertEqual(table["props"]["queryId"], "transactions")
-        self.assertEqual(
-            table["props"]["resultSelector"],
-            ["data", "banking__sources__transactions"],
-        )
-        fields = {child.removeprefix("cell-") for child in ui["elements"]["row"]["children"]}
-        self.assertEqual(
-            fields,
-            {"occurred_at", "value", "currency", "description", "merchant", "tags", "provider_id", "subject_id", "unique_key", "source_unique_key", "transaction_type", "source_files"},
-        )
-
-        query = (resource / "graphql/transactions.graphql").read_text()
-        view = (resource / "storage/transactions-tagged.sql").read_text()
-        self.assertIn("transactions_stable", view)
-        self.assertNotIn("published_transactions", view)
-        for private_field in ("payload_json", "provenance"):
-            self.assertNotIn(private_field, query)
-
-        source_ui = json.loads((resource / "ui/source.json").read_text())
-        import_children = source_ui["elements"]["import-form"]["children"]
-        import_names = {
-            source_ui["elements"][element]["props"].get("name")
-            for element in import_children
-        }
-        self.assertIn("source_instance_id", import_names)
-        self.assertNotIn("provider_id", import_names)
-        self.assertNotIn("subject_id", import_names)
-        self.assertIn("history", source_ui["elements"]["content"]["children"])
-        history = source_ui["elements"]["history"]
-        self.assertEqual(history["props"]["queryId"], "source_import_history")
-        self.assertEqual(
-            history["props"]["variables"]["sourceId"],
-            {"$context": ["source", "uuid"]},
-        )
-
-    def test_banking_uploads_offer_delimited_files_supported_by_the_runtime(self):
-        resource = CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking"
-        for name in ("banking.json", "source.json"):
-            with self.subTest(interface=name):
-                elements = json.loads((resource / "ui" / name).read_text())["elements"]
-                file = next(element for element in elements.values() if element["type"] == "FileInput")
-                self.assertTrue({".csv", ".tsv", ".xls", ".xlsx", ".pdf"} <= set(file["props"]["accept"].split(",")))
-                self.assertFalse(file["props"].get("multiple", False))
-
-    def test_icard_mapping_extracts_merchant_without_changing_description(self):
-        resource = CLI.parents[1] / "examples/ui-vega/.datapath/resources/banking"
-        declaration = json.loads(
-            (resource / "mappings/bulgarian-statement-transactions.json").read_text()
-        )
-        merchant_field = next(
-            field for field in declaration["fields"]
-            if field["target"] == "merchant"
-        )
-        self.assertEqual(merchant_field["sources"], ["transactionType", "description"])
-        mapping_sql = (
-            resource / "storage/bulgarian-statement-transactions-v1.sql"
-        ).read_text()
-        connection = sqlite3.connect(":memory:")
-        connection.execute(
-            "CREATE VIEW bank_statement_sofia_times AS "
-            + (resource / "storage/bank-statement-sofia-times.sql").read_text()
-        )
-        connection.execute(
-            """CREATE TABLE bank_statement_imports (
-                uuid TEXT,
-                source_instance_id TEXT,
-                provider_id TEXT,
-                subject_id TEXT,
-                tables TEXT,
-                statement_times TEXT
-            )"""
-        )
-        pos_description = (
-            "*1234, Example Transit  SAMPLE CITY         BGR, -2.00 EUR"
-        )
-        rows = [
-            {
-                "occurredAt": "30.10.2026 06:46",
-                "transactionType": "POS Payment",
-                "description": pos_description,
-                "details": "synthetic-details",
-                "debit": 2,
-                "debitCurrency": "EUR",
-                "_datapath": {
-                    "sourceFileSha256": "a" * 64,
-                    "sourceTableId": "statement",
-                    "physicalRowIndex": 1,
-                },
-            },
-            {
-                "occurredAt": "30.10.2026 07:46",
-                "transactionType": "Bank Transfer",
-                "description": "Synthetic transfer reference",
-                "details": "synthetic-details",
-                "credit": 10,
-                "creditCurrency": "EUR",
-                "_datapath": {
-                    "sourceFileSha256": "a" * 64,
-                    "sourceTableId": "statement",
-                    "physicalRowIndex": 2,
-                },
-            },
-        ]
-        connection.execute(
-            """INSERT INTO bank_statement_imports
-               (uuid, source_instance_id, provider_id, subject_id, tables)
-               VALUES (?, ?, ?, ?, ?)""",
-            ("import-1", "source-1", "icard", "person-1", json.dumps(rows)),
-        )
-
-        mapped = connection.execute(mapping_sql).fetchall()
-        columns = [item[0] for item in connection.execute(mapping_sql).description]
-        result = [dict(zip(columns, row)) for row in mapped]
-
-        self.assertEqual(result[0]["merchant"], "Example Transit  SAMPLE CITY         BGR")
-        self.assertEqual(result[0]["description"], pos_description)
-        self.assertEqual(result[0]["transaction_type"], "POS Payment")
-        self.assertIsNone(result[0]["source_unique_key"])
-        self.assertIsNone(result[1]["merchant"])
-        self.assertEqual(len(result), 2)
-
-        for kind, description, expected in [
-            ("Fee", "*1234, ATM cash withdrawal, -2.00 EUR", "ATM cash withdrawal"),
-            ("Cash withdrawal", "*1234, EXAMPLE_ATM1234       SAMPLE CITY  BGR, -100.00 EUR", "EXAMPLE_ATM1234       SAMPLE CITY  BGR"),
-            ("Online payment", "Purchase at*1234, example.com/shop   SAMPLE CITY  BGR, 5.00 EUR", "Purchase at*1234, example.com/shop   SAMPLE CITY  BGR"),
-            ("Refund", "Refund from card, EXAMPLE SHOP   SAMPLE CITY  BGR, 5.00 EUR", "Refund from card, EXAMPLE SHOP   SAMPLE CITY  BGR"),
-            ("Online payment", "*9435, Revolut**4516* Dublin IRL, -10.00 EUR", "Revolut**4516* Dublin IRL"),
-            ("Online payment", "*9435, SumUp *EBAG.BG Sofiia BGR, -41.44 EUR", "SumUp *EBAG.BG Sofiia BGR"),
-            ("Online payment", "*9435, Spotify P47B68FFB2 Stockholm SWE, -9.97 EUR", "Spotify P47B68FFB2 Stockholm SWE"),
-            ("POS Payment", "*6940, BILLA 253 07 SOFIA BGR, -13.96 EUR", "BILLA 253 07 SOFIA BGR"),
-            ("POS Payment", "*6940, BAUHAUS-440 SOFIA BGR, -15.35 EUR", "BAUHAUS-440 SOFIA BGR"),
-            ("POS Payment", '*1234, SHOP "Quoted", branch, -2.00 EUR', 'SHOP "Quoted", branch'),
-            ("POS Payment", "*1234,\tSHOP, -2.00 EUR", "SHOP"),
-            ("POS Payment", "*1234, SHOP", "SHOP"),
-            ("POS Payment", "*1234, SHOP,", "SHOP,"),
-            ("Utility Bills", "Example utility, -10.00 EUR", "Example utility"),
-            ("Internal Transfer", "Synthetic recipient, 10.00 EUR", None),
-            ("Received bank transfer", "Synthetic sender, 10.00 EUR", None),
-            ("Balance transfer", "Synthetic balance", None),
-        ]:
-            with self.subTest(kind=kind):
-                candidate = dict(rows[0], transactionType=kind, description=description)
-                connection.execute("UPDATE bank_statement_imports SET tables = ?", (json.dumps([candidate]),))
-                mapped = dict(zip(columns, connection.execute(mapping_sql).fetchone()))
-                self.assertEqual(mapped["merchant"], expected)
-                self.assertEqual(mapped["description"], description)
-        connection.execute("UPDATE bank_statement_imports SET tables = ?", (json.dumps(rows),))
-
-        for details, expected in [
-            ("CAPOS0123456ABCD, 1.0000, *1234, -2.00 EUR, 0.00 EUR", "CAPOS0123456ABCD"),
-            (" CACNP0123456ABCD , 1.0000", "CACNP0123456ABCD"),
-            ("CAATM0G12345ABCD, 1.0000", "CAATM0G12345ABCD"),
-            ("CARFD0123456ABCD, 1.0000", "CARFD0123456ABCD"),
-            ("MTIPS0123456ABCD, synthetic", "MTIPS0123456ABCD"),
-            ("MTIPR0123456ABCD, synthetic", "MTIPR0123456ABCD"),
-            ("MTBTS0123456ABC, synthetic", "MTBTS0123456ABC"),
-            ("MTBTR0123456ABCD, synthetic", "MTBTR0123456ABCD"),
-            ("MTSPPS123456ABCD, synthetic", "MTSPPS123456ABCD"),
-            ("MTSPUS123456ABCD, synthetic", "MTSPUS123456ABCD"),
-            ("-65.22 EUR, 0.00 EUR", None),
-            ("UNKNOWN123456789, synthetic", None),
-            ("CAPOS-short, synthetic", None),
-            ("CAPOS0123456ABC!, synthetic", None),
-            ("capos0123456abcd, synthetic", None),
-            ("", None),
-            (None, None),
-        ]:
-            with self.subTest(details=details):
-                candidate = dict(rows[0], details=details)
-                connection.execute("UPDATE bank_statement_imports SET tables = ?", (json.dumps([candidate]),))
-                mapped = dict(zip(columns, connection.execute(mapping_sql).fetchone()))
-                self.assertEqual(mapped["source_unique_key"], expected)
-                self.assertEqual(mapped["details"], details)
-        connection.execute("UPDATE bank_statement_imports SET tables = ?", (json.dumps(rows),))
-
-        # GraphQL reads the accepted publication; changing staging SQL
-        # must not change the published merchant until another publication.
-        rows.append(dict(rows[0], _datapath=dict(rows[0]["_datapath"], physicalRowIndex=3)))
-        connection.execute("UPDATE bank_statement_imports SET tables = ?", (json.dumps(rows),))
-        connection.execute("CREATE VIEW bulgarian_statement_transactions_v1 AS " + mapping_sql)
-        connection.execute(
-            "CREATE TABLE published_transactions(subject_id TEXT, provider_id TEXT, "
-            "occurred_at TEXT, value REAL, currency TEXT, unique_key TEXT, merchant TEXT, payload_json TEXT)"
-        )
-        def publish_fixture_rows(import_id):
-            for row in connection.execute(
-                "SELECT * FROM bulgarian_statement_transactions_v1 WHERE id = ?", (import_id,),
-            ):
-                mapped = dict(zip(columns, row))
-                connection.execute("INSERT INTO published_transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (
-                    *(mapped[k] for k in ("subject_id", "provider_id", "occurred_at", "value", "currency", "unique_key", "merchant")),
-                    json.dumps(mapped),
-                ))
-
-        publish_fixture_rows("import-1")
-        connection.execute("CREATE VIEW transactions_stable AS " + (resource / "storage/transactions-stable.sql").read_text())
-        connection.executescript("""
-            CREATE TABLE tag_events(uuid, created_at, tag_id, field, value);
-            CREATE TABLE tag_rule_events(uuid, created_at, rule_id, pattern, tag_id, provider_id, deleted, match_field);
-            CREATE TABLE tag_link_events(uuid, created_at, link_id, child_tag_id, parent_tag_id, deleted);
-            CREATE TABLE transaction_file_labels(provider_id, subject_id, unique_key, source_files);
-        """)
-        for name in ("tags_current", "tag_rules_current", "tag_links_current",
-                     "transaction_tag_assignments", "transactions_tagged"):
-            connection.execute(f"CREATE VIEW {name} AS " + (resource / f"storage/{name.replace('_', '-')}.sql").read_text())
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 3)
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged WHERE merchant = ?", (result[0]["merchant"],)).fetchone()[0], 2)
-        before = connection.execute("SELECT tables FROM bank_statement_imports ORDER BY uuid").fetchall()
-        connection.execute("DROP VIEW bulgarian_statement_transactions_v1")
-        connection.execute("CREATE VIEW bulgarian_statement_transactions_v1 AS " + mapping_sql.replace("END AS merchant", "END || ' updated' AS merchant"))
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged WHERE merchant = ?", (result[0]["merchant"] + ' updated',)).fetchone()[0], 0)
-        self.assertEqual(connection.execute("SELECT tables FROM bank_statement_imports ORDER BY uuid").fetchall(), before)
-        for import_id, provider, subject in [
-            ("import-3", "icard", "person-2"),
-            ("import-4", "another-bank", "person-1"),
-        ]:
-            connection.execute(
-                """INSERT INTO bank_statement_imports
-                   (uuid, source_instance_id, provider_id, subject_id, tables)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (import_id, import_id, provider, subject, json.dumps(rows)),
-            )
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 3)
-        publish_fixture_rows("import-3")
-        publish_fixture_rows("import-4")
-        self.assertEqual(connection.execute("SELECT count(*) FROM transactions_tagged").fetchone()[0], 9)
-
     def test_gateway_keeps_project_redirects_on_the_public_origin(self):
         nginx = (
             CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf"
         ).read_text()
 
         self.assertIn("absolute_redirect off;", nginx)
-
-    def test_gateway_proxies_processing_attention_to_form_api(self):
-        nginx = (
-            CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf"
-        ).read_text()
-
-        self.assertIn("location = /api/processing/attention {", nginx)
-        self.assertIn(
-            "proxy_pass http://form-api:3000/api/processing/attention;",
-            nginx,
-        )
-        self.assertIn("location = /api/processing/context {", nginx)
-        self.assertIn(
-            "proxy_pass http://form-api:3000/api/processing/context;",
-            nginx,
-        )
-        self.assertIn("location = /api/processing/resume {", nginx)
-        self.assertIn(
-            "proxy_pass http://form-api:3000/api/processing/resume;",
-            nginx,
-        )
 
     def test_requires_a_known_default_resource(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -726,6 +392,140 @@ class ValidationTest(unittest.TestCase):
             self.assertIn("navigation", errors[0].message)
             self.assertIn("props.action.to.params.todoId.$context", errors[0].message)
             self.assertIn("row", errors[0].message)
+
+    def test_accepts_table_browser_discovery_and_resource_query(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "discovery",
+                "elements": {
+                    "discovery": {
+                        "type": "TableBrowserQuery",
+                        "props": {"mode": "discover", "as": "resources"},
+                        "children": ["query", "implicit-query", "navigation"],
+                    },
+                    "query": {
+                        "type": "TableBrowserQuery",
+                        "props": {
+                            "mode": "query",
+                            "resource": {"$context": ["parameters", "resource"]},
+                            "table": {"$context": ["parameters", "table"]},
+                            "variables": {"limit": 10},
+                            "as": "records",
+                        },
+                        "children": [],
+                    },
+                    "implicit-query": {
+                        "type": "TableBrowserQuery",
+                        "props": {"mode": "query", "as": "records"},
+                        "children": [],
+                    },
+                    "navigation": {
+                        "type": "ActionButton",
+                        "props": {"label": "Open", "action": {
+                            "type": "navigate",
+                            "to": {"route": "details", "params": {
+                                "name": {"$context": ["resources", "first"]},
+                            }},
+                        }},
+                        "children": [],
+                    },
+                },
+            })
+            report = validate_project(project)
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_rejects_invalid_table_browser_query_modes_and_bindings(self):
+        for props, expected in (
+            ({}, "mode"),
+            ({"mode": "unsupported"}, "mode"),
+            ({"mode": "discover", "resource": "main"}, "resource"),
+            ({"mode": "discover"}, "as"),
+            ({"mode": "query", "resource": ""}, "resource"),
+            ({"mode": "query", "resource": {}}, "resource"),
+            ({"mode": "query", "resource": "main", "table": []}, "table"),
+            ({"mode": "query", "resource": "main", "variables": []}, "variables"),
+            ({"mode": "query", "resource": "main", "as": ""}, "as"),
+        ):
+            with self.subTest(props=props), tempfile.TemporaryDirectory() as temporary:
+                project = self.create_project(Path(temporary))
+                self.write_json(project / "resources/main/ui/main.json", {
+                    "root": "query",
+                    "elements": {
+                        "query": {"type": "TableBrowserQuery", "props": props, "children": []},
+                    },
+                })
+                report = validate_project(project)
+                self.assertTrue(any(expected in item.message and item.code == "DP072"
+                                    for item in report.diagnostics), report.diagnostics)
+
+    def test_accepts_default_and_provider_table_browser_props(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser",
+                "elements": {
+                    "browser": {"type": "TableBrowser", "props": {}, "children": []},
+                    "provider-browser": {
+                        "type": "TableBrowser",
+                        "props": {
+                            "queryPrefix": "catalog", "browseRoute": "catalog-browser",
+                            "tableAliases": {"archive": "archive_events"},
+                            "recordKeyColumns": {"archive_events": "event_ref"},
+                        },
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_rejects_obsolete_table_browser_journal_configuration(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            props = {"wideTableMap": {"events": "tasks"}, "journalTables": ["tasks"],
+                     "wideRecordFields": {"events": "uuid"}, "catalogExcludedTables": ["archive"],
+                     "eventFieldColumns": {"events": ["title"]}}
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser", "elements": {
+                    "browser": {"type": "TableBrowser", "props": props, "children": []},
+                },
+            })
+            report = validate_project(project)
+            for key in props:
+                self.assertTrue(any(key in item.message for item in report.diagnostics), key)
+
+    def test_rejects_invalid_physical_table_mapping(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser", "elements": {"browser": {
+                    "type": "TableBrowser", "props": {"tableAliases": {"legacy": ""}, "recordKeyColumns": {"": "ref"}}, "children": [],
+                }},
+            })
+            report = validate_project(project)
+            self.assertTrue(any("tableAliases" in item.message for item in report.diagnostics))
+            self.assertTrue(any("recordKeyColumns" in item.message for item in report.diagnostics))
+
+    def test_rejects_empty_table_browser_query_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            self.write_json(project / "resources/main/ui/main.json", {
+                "root": "browser",
+                "elements": {
+                    "browser": {
+                        "type": "TableBrowser",
+                        "props": {"queryPrefix": ""},
+                        "children": [],
+                    },
+                },
+            })
+
+            report = validate_project(project)
+
+            self.assertTrue(any("queryPrefix" in item.message for item in report.diagnostics))
 
     def test_accepts_open_row_fields_in_data_table_row_action(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -1291,41 +1091,6 @@ class ValidationTest(unittest.TestCase):
                 item.message for item in report.diagnostics if item.code == "DP064"
             )
             self.assertIn("Unknown PageFilter option query: 'missing'", messages)
-
-    def test_accepts_auditable_contract_mapping_declarations(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["contractMappings"] = [{
-                "id": "bank_a_transactions",
-                "file": "mappings/bank-a-transactions.json",
-            }]
-            self.write_json(resource / "index.json", index)
-            self.write_json(resource / "mappings/bank-a-transactions.json", {
-                "id": "bank_a_transactions",
-                "version": "1",
-                "status": "needs_confirmation",
-                "sourceFormat": {"id": "bank_a", "version": "1"},
-                "targetContract": {"id": "transactions", "version": "v1"},
-                "view": "bank_a_transactions_v1",
-                "confidence": 0.7,
-                "fields": [{
-                    "target": "value",
-                    "sources": ["amount"],
-                    "expression": "amount",
-                    "conversion": "signed amount",
-                }],
-                "assumptions": [],
-                "diagnostics": [{
-                    "code": "SIGN_NEEDS_CONFIRMATION",
-                    "message": "Confirm whether debit values are already negative",
-                }],
-            })
-
-            report = validate_project(project)
-
-            self.assertFalse(report.errors, report.diagnostics)
 
 
 if __name__ == "__main__":

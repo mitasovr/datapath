@@ -26,8 +26,8 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "UploadQueue", "TodoList", "Query", "Text", "ForEach",
-    "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton",
+    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
+    "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput", "MatchPreview",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
     "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems",
@@ -123,6 +123,27 @@ def require_identifier(value, label, path, report):
 def reject_unknown(value, allowed, path, report, label):
     for key in sorted(set(value) - set(allowed)):
         report.error("DP060", path, f"Unknown {label} field: {key}")
+
+
+def validate_table_browser_query(props, path, report):
+    mode = props.get("mode")
+    if mode not in ("discover", "query"):
+        report.error("DP072", path, "TableBrowserQuery mode must be discover or query.")
+        return
+    allowed = {"mode", "as"}
+    if mode == "query":
+        allowed |= {"resource", "table", "variables"}
+        for name in sorted({"resource", "table"} & props.keys()):
+            value = props.get(name)
+            if not ((isinstance(value, str) and value) or (isinstance(value, dict) and value)):
+                report.error("DP072", path, f"TableBrowserQuery {name} must be a non-empty string or expression.")
+        if "variables" in props and not isinstance(props["variables"], dict):
+            report.error("DP072", path, "TableBrowserQuery variables must be an object or expression.")
+    for name in sorted(props.keys() - allowed):
+        report.error("DP072", path, f"TableBrowserQuery {name} is not valid for {mode} mode.")
+    alias = props.get("as")
+    if (mode == "discover" or "as" in props) and (not isinstance(alias, str) or not alias):
+        report.error("DP072", path, "TableBrowserQuery as must be a non-empty string.")
 
 
 def validate_parameter_bindings(value, path, report, label):
@@ -426,7 +447,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "steampipe", "sql", "hasura"},
         index_file,
         report,
         "resource manifest",
@@ -449,181 +470,6 @@ def validate_resource(resource: Path, report: Report):
                 f"queries[{position}].smokeVariables must be an object.",
             )
     schemas = validate_file_entries(index.get("schemas", []), "schemas", resource, index_file, report)
-    validate_file_entries(
-        index.get("contractAssertions", []),
-        "contractAssertions",
-        resource,
-        index_file,
-        report,
-    )
-    contract_mappings = validate_file_entries(
-        index.get("contractMappings", []),
-        "contractMappings",
-        resource,
-        index_file,
-        report,
-    )
-    for mapping_id, mapping_path in contract_mappings.items():
-        declaration = read_json(mapping_path, report)
-        required = {
-            "id", "version", "status", "sourceFormat", "targetContract", "view",
-            "confidence", "fields", "assumptions", "diagnostics",
-        }
-        if (
-            not isinstance(declaration, dict)
-            or not required <= set(declaration) <= required | {"reconciliationAnchor"}
-            or declaration.get("reconciliationAnchor", "transaction_type") != "transaction_type"
-        ):
-            report.error("DP060", mapping_path, "Contract mapping has invalid fields.")
-            continue
-        if declaration.get("id") != mapping_id or not declaration.get("version"):
-            report.error("DP060", mapping_path, "Contract mapping identity is invalid.")
-        if declaration.get("status") not in {"proposal", "needs_confirmation", "active"}:
-            report.error("DP060", mapping_path, "Contract mapping status is invalid.")
-        confidence = declaration.get("confidence")
-        if (
-            isinstance(confidence, bool)
-            or not isinstance(confidence, (int, float))
-            or not 0 <= confidence <= 1
-        ):
-            report.error("DP060", mapping_path, "Contract mapping confidence must be between 0 and 1.")
-        for identity_name in ("sourceFormat", "targetContract"):
-            identity = declaration.get(identity_name)
-            if (
-                not isinstance(identity, dict)
-                or set(identity) != {"id", "version"}
-                or not isinstance(identity.get("id"), str)
-                or not identity["id"]
-                or not isinstance(identity.get("version"), str)
-                or not identity["version"]
-            ):
-                report.error("DP060", mapping_path, f"Contract mapping {identity_name} is invalid.")
-        require_identifier(declaration.get("view"), "Contract mapping view", mapping_path, report)
-        fields = declaration.get("fields")
-        targets = set()
-        if not isinstance(fields, list) or not fields:
-            report.error("DP060", mapping_path, "Contract mapping fields must be a non-empty array.")
-        else:
-            for position, field in enumerate(fields):
-                if (
-                    not isinstance(field, dict)
-                    or set(field) != {"target", "sources", "expression", "conversion"}
-                    or not isinstance(field.get("target"), str)
-                    or not field["target"]
-                    or field["target"] in targets
-                    or not isinstance(field.get("sources"), list)
-                    or not all(isinstance(value, str) and value for value in field["sources"])
-                    or not isinstance(field.get("expression"), str)
-                    or not field["expression"]
-                    or not isinstance(field.get("conversion"), str)
-                    or not field["conversion"]
-                ):
-                    report.error("DP060", mapping_path, f"Contract mapping field {position} is invalid.")
-                    continue
-                targets.add(field["target"])
-        assumptions = declaration.get("assumptions")
-        if not isinstance(assumptions, list) or not all(
-            isinstance(value, str) and value for value in assumptions
-        ):
-            report.error("DP060", mapping_path, "Contract mapping assumptions are invalid.")
-        if not isinstance(declaration.get("diagnostics"), list):
-            report.error("DP060", mapping_path, "Contract mapping diagnostics must be an array.")
-    extraction_formats = index.get("extractionFormats", [])
-    if not isinstance(extraction_formats, list):
-        report.error("DP060", index_file, "extractionFormats must be an array.")
-        extraction_formats = []
-    seen_extraction_formats = set()
-    for position, entry in enumerate(extraction_formats):
-        if not isinstance(entry, dict):
-            report.error("DP060", index_file, f"extractionFormats[{position}] must be an object.")
-            continue
-        reject_unknown(
-            entry, {"id", "file", "schema", "metadata", "fixtures"}, index_file, report,
-            f"extractionFormats[{position}]",
-        )
-        format_id = entry.get("id")
-        if require_identifier(format_id, "Extraction format id", index_file, report):
-            if format_id in seen_extraction_formats:
-                report.error("DP008", index_file, f"Duplicate extraction format: {format_id}")
-            seen_extraction_formats.add(format_id)
-        resolve_inside(resource, entry.get("file"), report, index_file)
-        schema_path = resolve_inside(resource, entry.get("schema"), report, index_file)
-        if schema_path:
-            schema = read_json(schema_path, report)
-            if not isinstance(schema, dict):
-                report.error("DP060", schema_path, "Extraction output schema must be an object.")
-        metadata_path = (
-            resolve_inside(resource, entry.get("metadata"), report, index_file)
-            if "metadata" in entry
-            else None
-        )
-        if metadata_path and not isinstance(read_json(metadata_path, report), dict):
-            report.error("DP060", metadata_path, "Extraction metadata must be an object.")
-        fixtures = entry.get("fixtures", [])
-        if not isinstance(fixtures, list):
-            report.error("DP060", index_file, f"extractionFormats[{position}].fixtures must be an array.")
-            fixtures = []
-        seen_fixtures = set()
-        for fixture_position, fixture in enumerate(fixtures):
-            label = f"extractionFormats[{position}].fixtures[{fixture_position}]"
-            if not isinstance(fixture, dict):
-                report.error("DP060", index_file, f"{label} must be an object.")
-                continue
-            reject_unknown(fixture, {"id", "input", "expected"}, index_file, report, label)
-            fixture_id = fixture.get("id")
-            if require_identifier(fixture_id, "Extraction fixture id", index_file, report):
-                if fixture_id in seen_fixtures:
-                    report.error("DP008", index_file, f"Duplicate extraction fixture: {fixture_id}")
-                seen_fixtures.add(fixture_id)
-            for key in ("input", "expected"):
-                fixture_path = resolve_inside(resource, fixture.get(key), report, index_file)
-                if fixture_path:
-                    read_json(fixture_path, report)
-    source_formats = index.get("sourceFormats", [])
-    if not isinstance(source_formats, list):
-        report.error("DP060", index_file, "sourceFormats must be an array.")
-        source_formats = []
-    seen_source_formats = set()
-    for position, entry in enumerate(source_formats):
-        if not isinstance(entry, dict):
-            report.error("DP060", index_file, f"sourceFormats[{position}] must be an object.")
-            continue
-        reject_unknown(entry, {"id", "file"}, index_file, report, f"sourceFormats[{position}]")
-        format_id = entry.get("id")
-        if require_identifier(format_id, "Source format id", index_file, report):
-            if format_id in seen_source_formats:
-                report.error("DP008", index_file, f"Duplicate source format: {format_id}")
-            seen_source_formats.add(format_id)
-        format_path = resolve_inside(resource, entry.get("file"), report, index_file)
-        if format_path:
-            declaration = read_json(format_path, report)
-            if not isinstance(declaration, dict):
-                report.error("DP060", format_path, "Source format declaration must be an object.")
-    stable_contracts = index.get("stableContracts", [])
-    if not isinstance(stable_contracts, list):
-        report.error("DP060", index_file, "stableContracts must be an array.")
-        stable_contracts = []
-    seen_contracts = set()
-    for position, entry in enumerate(stable_contracts):
-        if not isinstance(entry, dict):
-            report.error("DP060", index_file, f"stableContracts[{position}] must be an object.")
-            continue
-        reject_unknown(
-            entry, {"id", "version", "schema"}, index_file, report,
-            f"stableContracts[{position}]",
-        )
-        contract_id = entry.get("id")
-        contract_version = entry.get("version")
-        if require_identifier(contract_id, "Stable contract id", index_file, report):
-            identity = (contract_id, contract_version)
-            if identity in seen_contracts:
-                report.error("DP008", index_file, f"Duplicate stable contract: {identity}")
-            seen_contracts.add(identity)
-        if not isinstance(contract_version, str) or not contract_version:
-            report.error("DP060", index_file, f"stableContracts[{position}].version is required.")
-        schema_path = resolve_inside(resource, entry.get("schema"), report, index_file)
-        if schema_path and not isinstance(read_json(schema_path, report), dict):
-            report.error("DP060", schema_path, "Stable contract schema must be an object.")
     entrypoint = index.get("entrypoint")
     entrypoint_id = entrypoint.get("interface") if isinstance(entrypoint, dict) else None
     if entrypoint_id not in interfaces:
@@ -648,11 +494,11 @@ def validate_resource(resource: Path, report: Report):
 
     storage = index.get("storage")
     data_types = index.get("dataTypes", [])
-    if storage is not None:
+    if "storage" in index:
         if not isinstance(storage, dict):
             report.error("DP060", index_file, "storage must be an object.")
         else:
-            reject_unknown(storage, {"driver", "path", "views"}, index_file, report, "storage")
+            reject_unknown(storage, {"driver", "path"}, index_file, report, "storage")
             if storage.get("driver") != "sqlite":
                 report.error("DP060", index_file, "storage.driver must be sqlite.")
             storage_path = storage.get("path")
@@ -667,105 +513,39 @@ def validate_resource(resource: Path, report: Report):
                     "DP060", index_file,
                     "storage.path must be a safe relative POSIX path.",
                 )
-            validate_file_entries(storage.get("views", []), "storage views", resource, index_file, report)
+            dbt_project = resolve_inside(resource, "dbt/dbt_project.yml", report, index_file)
+            if dbt_project and not dbt_project.is_file():
+                report.error("DP060", index_file, "SQLite storage requires dbt/dbt_project.yml.")
     if not isinstance(data_types, list):
         report.error("DP060", index_file, "dataTypes must be an array.")
         data_types = []
     if data_types and not isinstance(storage, dict):
         report.error("DP060", index_file, "A resource with dataTypes must declare storage.")
-    view_entries = storage.get("views", []) if isinstance(storage, dict) else []
-    storage_view_ids = [
-        view.get("id") for view in view_entries if isinstance(view, dict)
-    ] if isinstance(view_entries, list) else []
-    for view in view_entries if isinstance(view_entries, list) else []:
-        if not isinstance(view, dict) or "jsonArrayColumns" not in view:
-            continue
-        json_arrays = view["jsonArrayColumns"]
-        if not isinstance(json_arrays, (list, dict)):
-            report.error("DP060", index_file, "Storage view jsonArrayColumns must be an array or object.")
-            continue
-        valid = [require_identifier(column, "JSON array column", index_file, report) for column in json_arrays]
-        if all(valid) and len(set(json_arrays)) != len(json_arrays):
-            report.error("DP060", index_file, "Duplicate JSON array columns in storage view.")
-        if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
-            report.error("DP060", index_file, "JSON array element types must be json or text.")
     seen_data_types = set()
-    source_instance_bindings = []
-    for relative in data_types:
-        declaration_path = resolve_inside(resource, relative, report, index_file)
-        if not declaration_path:
-            continue
-        declaration = read_json(declaration_path, report)
+    for declaration in data_types:
         if not isinstance(declaration, dict):
+            report.error("DP060", index_file, "Each data type must be an inline object.")
             continue
         reject_unknown(
             declaration,
-            {"type", "schema", "table", "sourceInstance", "writeCheck"},
-            declaration_path,
+            {"type", "schema", "table", "writeCheck"},
+            index_file,
             report,
             "data type",
         )
         data_type = declaration.get("type")
-        if require_identifier(data_type, "Data type", declaration_path, report):
+        if require_identifier(data_type, "Data type", index_file, report):
             if data_type in seen_data_types:
-                report.error("DP008", declaration_path, f"Duplicate data type: {data_type}")
+                report.error("DP008", index_file, f"Duplicate data type: {data_type}")
             seen_data_types.add(data_type)
-        require_identifier(declaration.get("table"), "Data type table", declaration_path, report)
+        require_identifier(declaration.get("table"), "Data type table", index_file, report)
         if "writeCheck" in declaration:
-            check = declaration["writeCheck"]
-            if not isinstance(check, str) or check not in storage_view_ids:
-                report.error(
-                    "DP060", declaration_path, "writeCheck must name a declared storage view."
-                )
-        binding = declaration.get("sourceInstance")
-        if binding is not None:
-            if not isinstance(binding, dict):
-                report.error("DP060", declaration_path, "sourceInstance must be an object.")
-            else:
-                reject_unknown(
-                    binding,
-                    {"type", "idField", "snapshotFields"},
-                    declaration_path,
-                    report,
-                    "sourceInstance",
-                )
-                source_type = binding.get("type")
-                require_identifier(source_type, "Source instance type", declaration_path, report)
-                require_identifier(
-                    binding.get("idField"),
-                    "Source instance id field",
-                    declaration_path,
-                    report,
-                )
-                snapshot_fields = binding.get("snapshotFields")
-                if not isinstance(snapshot_fields, dict) or not snapshot_fields:
-                    report.error(
-                        "DP060",
-                        declaration_path,
-                        "sourceInstance.snapshotFields must be a non-empty object.",
-                    )
-                else:
-                    for target, source in snapshot_fields.items():
-                        require_identifier(
-                            target, "Source instance snapshot target", declaration_path, report
-                        )
-                        require_identifier(
-                            source, "Source instance snapshot source", declaration_path, report
-                        )
-                source_instance_bindings.append((declaration_path, source_type))
-        schema_path = resolve_inside(resource, declaration.get("schema"), report, declaration_path)
+            require_identifier(declaration["writeCheck"], "writeCheck", index_file, report)
+        schema_path = resolve_inside(resource, declaration.get("schema"), report, index_file)
         if schema_path:
             schema = read_json(schema_path, report)
             if not isinstance(schema, dict):
                 report.error("DP060", schema_path, "Data type schema must be an object.")
-    for declaration_path, source_type in source_instance_bindings:
-        if source_type not in seen_data_types:
-            report.error(
-                "DP060",
-                declaration_path,
-                f"sourceInstance refers to unknown data type: {source_type}",
-            )
-
     for interface_id, path in interfaces.items():
         value = read_json(path, report)
         if not isinstance(value, dict):
@@ -814,6 +594,21 @@ def validate_resource(resource: Path, report: Report):
                     spec_path = resolve_inside(resource, str(relative), report, path)
                     if spec_path:
                         validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
+            if component == "TableBrowserQuery":
+                validate_table_browser_query(props, path, report)
+            if component == "TableBrowser":
+                string_props = {"queryPrefix", "browseRoute"}
+                mapping_props = {"tableAliases", "recordKeyColumns"}
+                reject_unknown(props, string_props | mapping_props, path, report, "TableBrowser props")
+                for key in sorted(mapping_props & props.keys()):
+                    mapping = props[key]
+                    if not isinstance(mapping, dict) or any(
+                        not name or not isinstance(target, str) or not target for name, target in mapping.items()
+                    ):
+                        report.error("DP071", path, f"TableBrowser {key} must map non-empty names to non-empty names.")
+                for key in sorted(string_props & props.keys()):
+                    if not isinstance(props[key], str) or not props[key]:
+                        report.error("DP071", path, f"TableBrowser {key} must be a non-empty string.")
             if component == "DataTable":
                 if props.get("queryId") not in queries:
                     report.error("DP027", path, f"Unknown table query: {props.get('queryId')!r}")
@@ -971,13 +766,11 @@ def validate_project(project: Path):
             )
         else:
             resource_prefixes.add(prefix)
-        relative = entry.get("path") if isinstance(entry, dict) else None
-        if isinstance(relative, str) and Path(relative).is_absolute():
-            resource = Path(relative).resolve()
-        else:
-            resource = resolve_inside(project, relative, report, project / "project.json")
-        if not resource:
+        reference = entry.get("path")
+        if not isinstance(reference, str) or not reference:
+            report.error("DP003", project / "project.json", "File reference must be a non-empty string.")
             continue
+        resource = (project / reference).resolve()
         declaration = validate_resource(resource, report)
         if not declaration:
             continue
