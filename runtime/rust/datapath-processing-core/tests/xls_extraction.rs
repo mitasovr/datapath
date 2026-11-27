@@ -10,25 +10,15 @@ fn extracts_binary_biff_xls_through_the_common_workbook_api() {
     let tables = extract_workbook(XLS_FIXTURE, 64 * 1024).unwrap();
 
     assert_eq!(tables.len(), 1);
-    assert_eq!(tables[0].name.as_deref(), Some("biff-statement-source"));
+    assert_eq!(tables[0].name, "biff-statement-source");
+    assert_eq!(tables[0].origin, Some((0, 0)));
     assert_eq!(
-        tables[0].columns,
-        ["Date", "Description", "Amount", "Posted"]
-    );
-    assert_eq!(tables[0].rows.len(), 2);
-    assert_eq!(
-        tables[0].rows[0],
-        json!(["2026-10-20", "Coffee", -4.5, "TRUE"])
-            .as_array()
-            .unwrap()
-            .clone()
-    );
-    assert_eq!(
-        tables[0].rows[1],
-        json!(["2026-10-21", "Salary", 2500, "FALSE"])
-            .as_array()
-            .unwrap()
-            .clone()
+        serde_json::to_value(&tables[0].rows).unwrap(),
+        json!([
+            ["Date", "Description", "Amount", "Posted"],
+            [{"type":"dateTime", "serial":46315.0, "components":[2026,10,20,0,0,0,0]}, "Coffee", -4.5, "TRUE"],
+            [{"type":"dateTime", "serial":46316.0, "components":[2026,10,21,0,0,0,0]}, "Salary", 2500, "FALSE"]
+        ])
     );
 }
 

@@ -24,6 +24,14 @@ class InventoryModelsTest(unittest.TestCase):
                 [{"sku": "A", "label": "Lamp", "quantity": "7"}],
                 upload([["A", "Lamp", "7"], ["B", "Notebook", "0"]]),
                 [upload([["C", "Marker", "2"]]), upload([["D", "Desk", "3"]])],
+                {
+                    "meta": {"fileName": "inventory.xlsx", "mediaType": "application/octet-stream"},
+                    "tables": [{
+                        "name": "Stock", "kind": "worksheet", "visibility": "visible",
+                        "origin": [0, 0], "formulas": [],
+                        "rows": [["SKU", "Item", "On hand"], ["E", "Chair", 4]],
+                    }],
+                },
             ]
             for index, items in enumerate(sample):
                 connection.execute(
@@ -33,7 +41,7 @@ class InventoryModelsTest(unittest.TestCase):
                 connection.execute(f"CREATE VIEW {model} AS " + model_sql(INVENTORY, model))
             self.assertEqual(
                 connection.execute("SELECT * FROM inventory_items ORDER BY sku").fetchall(),
-                [("A", "Lamp", 7), ("B", "Notebook", 0), ("C", "Marker", 2), ("D", "Desk", 3)],
+                [("A", "Lamp", 7), ("B", "Notebook", 0), ("C", "Marker", 2), ("D", "Desk", 3), ("E", "Chair", 4)],
             )
 
     def test_file_field_declares_its_sqlite_storage_types(self):
