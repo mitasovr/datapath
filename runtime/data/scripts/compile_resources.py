@@ -549,9 +549,10 @@ def emit_compiled(
             schemas[schema_id] = schema["schema"]
         for data_type in contribution.get("dataTypes", []):
             name = data_type["type"]
-            if name in data_types:
-                raise ValueError(f"Duplicate data type: {name}")
-            data_types[name] = data_type
+            declarations = data_types.setdefault(name, {})
+            if resource_id in declarations:
+                raise ValueError(f"Duplicate data type: {resource_id}:{name}")
+            declarations[resource_id] = data_type
         if "sqliteCollections" in contribution:
             sqlite_registry[resource_id] = contribution["sqliteCollections"]
         for plugin in contribution["plugins"]:
@@ -643,8 +644,13 @@ def emit_compiled(
     (form_api_output / "schemas.json").write_text(
         json.dumps({name: schemas[name] for name in sorted(schemas)}, indent=2) + "\n"
     )
+    form_registry = {}
+    for name, declarations in data_types.items():
+        for resource_id, declaration in declarations.items():
+            key = name if len(declarations) == 1 else f"{resource_id}:{name}"
+            form_registry[key] = declaration
     (form_api_output / "data-types.json").write_text(
-        json.dumps({name: data_types[name] for name in sorted(data_types)}, indent=2) + "\n"
+        json.dumps({key: form_registry[key] for key in sorted(form_registry)}, indent=2) + "\n"
     )
     (form_api_output / "sqlite-collections.json").write_text(
         json.dumps(sqlite_registry, indent=2, sort_keys=True) + "\n"

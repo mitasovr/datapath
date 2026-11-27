@@ -510,6 +510,48 @@ class CompileResourcesTest(unittest.TestCase):
             self.assertEqual(sorted(data_types), ["news_event", "trends_event"])
             self.assertEqual(data_types["news_event"]["storage"]["path"], "news.sqlite")
 
+    def test_scopes_colliding_form_types_to_their_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary) / ".datapath"
+            output = Path(temporary) / "compiled"
+            resources = ("alpha", "beta", "gamma")
+            self.write_json(project / "project.json", {
+                "version": 1, "id": "test", "defaultResource": "alpha",
+                "resources": [
+                    {"path": f"resources/{name}", "prefix": name} for name in resources
+                ],
+            })
+            for name in resources:
+                self.create_resource(project, name, name)
+                manifest = project / f"resources/{name}/index.json"
+                index = json.loads(manifest.read_text())
+                entry = index["dataTypes"][0]
+                if name != "gamma":
+                    entry["type"] = "shared_event"
+                self.write_json(manifest, index)
+                self.write_json(manifest.parent / entry["schema"], {
+                    "type": "object",
+                    "properties": {"type": {"const": entry["type"]}},
+                })
+
+            compile_project(project, output)
+
+            registry = json.loads((output / "form-api/data-types.json").read_text())
+            self.assertEqual(list(registry), ["alpha:shared_event", "beta:shared_event", "gamma_event"])
+            for name in resources:
+                type_name = "gamma_event" if name == "gamma" else "shared_event"
+                key = type_name if name == "gamma" else f"{name}:{type_name}"
+                self.assertEqual(registry[key]["resourceId"], name)
+                self.assertEqual(registry[key]["type"], type_name)
+                self.assertEqual(registry[key]["table"], f"{name}_events")
+
+            manifest = project / "resources/alpha/index.json"
+            index = json.loads(manifest.read_text())
+            index["dataTypes"].append(dict(index["dataTypes"][0], table="other_events"))
+            self.write_json(manifest, index)
+            with self.assertRaisesRegex(ValueError, "Duplicate data type: alpha:shared_event"):
+                compile_project(project, output)
+
     def test_compiles_a_sqlite_only_project_without_steampipe_plugins(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

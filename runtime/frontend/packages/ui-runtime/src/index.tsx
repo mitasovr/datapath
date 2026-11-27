@@ -278,7 +278,6 @@ interface TodoItem {
   title: string;
   completed: boolean;
 }
-type FormPayload = Record<string, unknown>;
 
 const columnSizeSchema = z.string().regex(/^\d+(?:\.\d+)?(?:px|%)$/);
 const twoColumnLayoutPropsSchema = z.object({
@@ -1888,7 +1887,7 @@ function DataTable({ props }: { props: TableProps }) {
 
 interface TodoContextValue {
   items: TodoItem[];
-  submit: (payload: FormPayload) => void;
+  submit: () => void;
   toggle: (id: string) => Promise<void>;
   rename: (id: string, title: string) => Promise<boolean>;
   pending: Set<string>;
@@ -1971,11 +1970,10 @@ function Form({
         throw new Error(message);
       }
       if (typeof responsePayload !== "object" || responsePayload === null
-        || (groups.length === 0 && Array.isArray(responsePayload))
         || (groups.length > 0 && !Array.isArray(responsePayload))) {
-        throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must be a JSON object");
+        throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must contain a saved entity or destination results");
       }
-      if (!Array.isArray(responsePayload)) todoContext?.submit(responsePayload as FormPayload);
+      todoContext?.submit();
       if (props.onSuccess) {
         if (!actionRuntime) throw new Error("Action runtime is unavailable");
         await formRuntime!.dispatch(props.onSuccess, { response: responsePayload });

@@ -590,33 +590,132 @@ fn selects_flat_form_types_and_retains_the_selector_in_the_response() {
     assert_eq!(error.code(), "schema_validation_failed");
 }
 
+fn fanout_runtime(
+    root: &TempDir,
+    alpha_check: Option<&str>,
+    beta_check: Option<&str>,
+) -> FormRuntime {
+    let registry = ["beta", "alpha"]
+        .into_iter()
+        .zip([beta_check, alpha_check])
+        .map(|(resource, check)| {
+            let mut sql = "CREATE TABLE events (
+                uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, message TEXT NOT NULL
+            );".to_owned();
+            if let Some(condition) = check {
+                sql.push_str(&format!(
+                    "CREATE VIEW violations AS SELECT uuid, 'rejected' AS message FROM main.events WHERE {condition};"
+                ));
+            }
+            provision(root, resource, "events.sqlite", &sql);
+            (
+                format!("{resource}:message"),
+                RegistryDataType {
+                    type_name: "message".into(),
+                    table: "events".into(),
+                    resource_id: resource.into(),
+                    storage: RegistryStorage { driver: "sqlite".into(), path: "events.sqlite".into() },
+                    write_check: check.map(|_| "violations".into()),
+                    schema: json!({"properties": {"message": {"type": "string"}}, "required": ["message"]}),
+                },
+            )
+        })
+        .collect();
+    FormRuntime::from_registry(root.path(), registry).unwrap()
+}
+
+fn event_count(root: &TempDir, resource: &str) -> i64 {
+    database(root, resource, "events.sqlite")
+        .query_row("SELECT count(*) FROM events", [], |row| row.get(0))
+        .unwrap()
+}
+
 #[test]
-fn rejects_ambiguous_flat_forms_and_identifies_the_matching_types() {
+fn routes_single_objects_to_all_schema_matches_in_resource_order() {
     let root = TempDir::new().unwrap();
+    let runtime = fanout_runtime(&root, None, None);
+    database(&root, "beta", "events.sqlite")
+        .pragma_update(None, "journal_mode", "WAL")
+        .unwrap();
+    for record in [
+        json!({"message": "inferred"}),
+        json!({"type": "message", "message": "explicit"}),
+    ] {
+        let saved = runtime.submit(record).unwrap();
+        assert_eq!(saved[0]["resourceId"], "alpha");
+        assert_eq!(saved[1]["resourceId"], "beta");
+        assert_eq!(saved[0]["entity"]["type"], "message");
+        assert!(saved[0]["entity"]["uuid"].is_string());
+        assert_ne!(saved[0]["entity"]["uuid"], saved[1]["entity"]["uuid"]);
+    }
+    assert_eq!(event_count(&root, "alpha"), 2);
+    assert_eq!(event_count(&root, "beta"), 2);
+}
+
+#[test]
+fn rolls_back_only_business_rejections_and_rejects_all_unmatched_submissions() {
+    let root = TempDir::new().unwrap();
+    let runtime = fanout_runtime(&root, Some("message = 'reject all'"), Some("1"));
+    let saved = runtime.submit(json!({"message": "one accepted"})).unwrap();
+    assert_eq!(saved["message"], "one accepted");
+    let err = runtime
+        .submit(json!({"message": "reject all"}))
+        .unwrap_err();
+    assert_eq!(err.code(), "no_matching_type");
+    assert_eq!(event_count(&root, "alpha"), 1);
+    assert_eq!(event_count(&root, "beta"), 0);
+}
+
+#[test]
+fn rolls_back_a_single_matching_target_rejected_by_its_write_check() {
+    let root = TempDir::new().unwrap();
+    let mut registry = todo_write_check_registry();
+    registry.get_mut("todo_action").unwrap().schema =
+        json!({"properties": {"type": {"const": "todo_action"}}});
     let db = provision(
         &root,
-        "audit",
-        "audit.sqlite",
-        "CREATE TABLE audit_events (
-        uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, message TEXT NOT NULL
-    )",
+        "todos",
+        "todos.sqlite",
+        "CREATE TABLE todo_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL);
+         CREATE VIEW invalid_todos AS SELECT uuid, 'rejected' AS message FROM todo_events;",
     );
-    let mut audit = audit_definition();
-    audit.schema = json!({"properties": {"message": {"type": "string"}}, "required": ["message"]});
-    let mut duplicate = audit.clone();
-    duplicate.type_name = "second_audit".into();
-    let runtime = FormRuntime::new(root.path(), vec![audit, duplicate]).unwrap();
-
-    let error = runtime.submit(json!({"message": "Ambiguous"})).unwrap_err();
-    assert_eq!(error.code(), "ambiguous_type");
-    assert_eq!(error.candidates(), ["audit_action", "second_audit"]);
-    assert!(error.to_string().contains("audit_action, second_audit"));
+    let runtime = FormRuntime::from_registry(root.path(), registry).unwrap();
+    let error = runtime.submit(json!({})).unwrap_err();
+    assert_eq!(error.code(), "no_matching_type");
+    assert_eq!(error.to_string(), "rejected");
     assert_eq!(
-        db.query_row("SELECT count(*) FROM audit_events", [], |row| row
+        db.query_row("SELECT count(*) FROM todo_events", [], |row| row
             .get::<_, i64>(0))
             .unwrap(),
         0
     );
+}
+
+#[test]
+fn rejects_cross_storage_batch_fanout_before_writing() {
+    let root = TempDir::new().unwrap();
+    let runtime = fanout_runtime(&root, None, None);
+    let error = runtime
+        .submit(json!([{"message": "no partial write"}]))
+        .unwrap_err();
+    assert_eq!(error.code(), "incompatible_storage");
+    assert_eq!(event_count(&root, "alpha"), 0);
+    assert_eq!(event_count(&root, "beta"), 0);
+}
+
+#[test]
+fn storage_failure_rolls_back_all_fanout_destinations() {
+    let root = TempDir::new().unwrap();
+    let runtime = fanout_runtime(&root, None, None);
+    database(&root, "beta", "events.sqlite").execute_batch(
+        "CREATE TRIGGER reject_insert BEFORE INSERT ON events BEGIN SELECT raise(ABORT, 'storage failure'); END;"
+    ).unwrap();
+    let err = runtime
+        .submit(json!({"message": "all roll back"}))
+        .unwrap_err();
+    assert_eq!(err.code(), "storage_unavailable");
+    assert_eq!(event_count(&root, "alpha"), 0);
+    assert_eq!(event_count(&root, "beta"), 0);
 }
 
 #[test]
@@ -652,4 +751,21 @@ fn scoped_write_checks_only_reject_violations_in_the_current_batch() {
             .unwrap(),
         2
     );
+}
+
+#[test]
+fn commit_failure_returns_receipts_only_for_committed_stores() {
+    let root = TempDir::new().unwrap();
+    let runtime = fanout_runtime(&root, None, None);
+    let beta_reader = database(&root, "beta", "events.sqlite");
+    beta_reader
+        .execute_batch("BEGIN; SELECT count(*) FROM events;")
+        .unwrap();
+
+    let saved = runtime
+        .submit(json!({"message": "alpha committed"}))
+        .unwrap();
+    assert_eq!(saved["message"], "alpha committed");
+    assert_eq!(event_count(&root, "alpha"), 1);
+    assert_eq!(event_count(&root, "beta"), 0);
 }
