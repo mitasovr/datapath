@@ -30,60 +30,118 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "name",
-              "columns",
-              "rows"
-            ],
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "columns": {
-                "const": [
-                  "SKU",
-                  "Item",
-                  "On hand"
-                ]
-              },
-              "rows": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "array",
-                  "minItems": 3,
-                  "items": false,
-                  "prefixItems": [
-                    {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "pattern": "^[0-9]{1,9}$"
-                        },
-                        {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 999999999
-                        }
-                      ]
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "columns",
+                  "rows"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "columns": {
+                    "const": [
+                      "SKU",
+                      "Item",
+                      "On hand"
+                    ]
+                  },
+                  "rows": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "$ref": "#/$defs/inventoryRow"
                     }
-                  ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "kind",
+                  "visibility",
+                  "origin",
+                  "rows",
+                  "formulas"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "worksheet"
+                  },
+                  "visibility": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "formulas": {
+                    "type": "array"
+                  },
+                  "rows": {
+                    "type": "array",
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "const": [
+                          "SKU",
+                          "Item",
+                          "On hand"
+                        ]
+                      }
+                    ],
+                    "items": {
+                      "$ref": "#/$defs/inventoryRow"
+                    }
+                  }
                 }
               }
-            }
+            ]
           }
         }
       }
+    },
+    "inventoryRow": {
+      "type": "array",
+      "minItems": 3,
+      "items": false,
+      "prefixItems": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9]{1,9}$"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999999999
+            }
+          ]
+        }
+      ]
     }
   },
   "type": "object",
@@ -97,7 +155,10 @@
       "const": "inventory_import"
     },
     "items": {
-      "type": ["object", "array"],
+      "type": [
+        "object",
+        "array"
+      ],
       "oneOf": [
         {
           "$ref": "#/$defs/spreadsheet"

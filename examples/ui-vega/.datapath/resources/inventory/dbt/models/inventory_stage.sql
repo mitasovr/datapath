@@ -16,6 +16,7 @@ SELECT json_extract(row.value, '$[0]') AS sku,
 FROM file_uploads AS file,
      json_each(file.value, '$.tables') AS sheet,
      json_each(sheet.value, '$.rows') AS row
+WHERE json_type(sheet.value, '$.columns') = 'array' OR row.key > 0
 
 UNION ALL
 
