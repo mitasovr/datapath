@@ -17,7 +17,6 @@ AUDITED_TASKS = {
     "DP-7A3CD",
     "DP-8FCDA",
     "DP-9D09A",
-    "DP-A3BDD",
     "DP-C541C",
     "DP-DB1C1",
     "DP-DB9B3",

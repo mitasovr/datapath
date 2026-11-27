@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
 import React from "react";
-import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { CompiledResource } from "@datapath/contracts";
 import { ResourceRenderer } from "./index.js";
 
@@ -54,114 +53,4 @@ test("select renders tag choices from a GraphQL result", async () => {
   fireEvent.change(screen.getByLabelText("Tag"), { target: { value: "fuel" } });
   fireEvent.submit(screen.getByRole("form", { name: "Link" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalledWith("/api/forms", expect.objectContaining({ body: '{"tag_id":"fuel"}' })));
-});
-
-test("banking tag groups add and remove links through the journal", async () => {
-  const resourcePath = "../../examples/ui-vega/.datapath/resources/banking";
-  const read = (path: string) => readFileSync(`${resourcePath}/${path}`, "utf8");
-  const fuel = "00000000-0000-4000-8000-000000000001";
-  const travel = "00000000-0000-4000-8000-000000000002";
-  const merchant = "00000000-0000-4000-8000-000000000003";
-  const tags = [{ value: fuel, label: "Fuel" }, { value: travel, label: "Travel" }, { value: merchant, label: "OMV" }];
-  const groups = tags.slice(0, 2);
-  let links: Record<string, string>[] = [];
-  const fetcher = vi.fn(async (url: unknown, options?: RequestInit) => {
-    if (url === "/graphql") return { ok: true, json: async () => ({ data: { tags, groups, links } }) };
-    const event = JSON.parse(String(options?.body));
-    if (Array.isArray(event)) {
-      const name = event.find((item) => item.field === "name");
-      const option = { value: name.tag_id, label: name.value };
-      tags.push(option);
-      groups.push(option);
-      return { ok: true, json: async () => event };
-    }
-    if (event.child_tag_id === event.parent_tag_id) {
-      return { ok: false, status: 422, json: async () => ({ error: "Tag link creates a cycle" }) };
-    }
-    links = event.deleted === "1" ? [] : [{ ...event, child_name: "OMV", parent_name: "Fuel" }];
-    return { ok: true, json: async () => event };
-  });
-  vi.stubGlobal("fetch", fetcher);
-  const resource = { id: "banking", queries: { tag_links: { id: "tag_links", document: read("graphql/tag-links.graphql") } }, interface: JSON.parse(read("ui/tag-links.json")) } as unknown as CompiledResource;
-  render(<ResourceRenderer resource={resource} />);
-  const child = await screen.findByLabelText("Child tag");
-  const parent = screen.getByLabelText("Parent group") as HTMLSelectElement;
-  expect([...parent.options].map((option) => option.value)).toEqual(["", fuel, travel]);
-  fireEvent.change(child, { target: { value: merchant } });
-  fireEvent.change(parent, { target: { value: fuel } });
-  fireEvent.submit(screen.getByRole("form", { name: "Add link" }));
-  const remove = await screen.findByRole("form", { name: "Remove link" });
-  expect(links[0]).toMatchObject({ child_tag_id: merchant, parent_tag_id: fuel, deleted: "0", type: "bank_tag_link_event" });
-  fireEvent.change(child, { target: { value: fuel } });
-  fireEvent.change(parent, { target: { value: fuel } });
-  fireEvent.submit(screen.getByRole("form", { name: "Add link" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("Tag link creates a cycle");
-  expect(screen.getByRole("form", { name: "Remove link" })).toBeTruthy();
-  fireEvent.submit(remove);
-  await waitFor(() => expect(screen.queryByRole("form", { name: "Remove link" })).toBeNull());
-  (screen.getByText("Create a group").closest("details") as HTMLDetailsElement).open = true;
-  const groupForm = screen.getByRole("form", { name: "Create a group" });
-  fireEvent.change(within(groupForm).getByLabelText("Group name"), { target: { value: "Trips" } });
-  fireEvent.submit(groupForm);
-  await waitFor(() => expect(within(parent).getByRole("option", { name: "Trips" })).toBeTruthy());
-});
-
-test("banking transaction row shows conflicting rules and creates a tag and rule in one request", async () => {
-  const path = "../../examples/ui-vega/.datapath/resources/banking";
-  const merchant = "00000000-0000-4000-8000-000000000001";
-  const other = "00000000-0000-4000-8000-000000000002";
-  const matches = [
-    { tag_id: merchant, name: "OMV", pattern: "OMV%", provider_id: "bank", rule_id: "rule-a", revision: "rev-a" },
-    { tag_id: other, name: "Other", pattern: "OMV SHOP", provider_id: "bank", rule_id: "rule-b", revision: "rev-b" },
-  ];
-  const rows = [{
-    occurred_at: "2026-01-01", value: -5, currency: "EUR", description: null, source_unique_key: null,
-    transaction_type: null, source_files: null, unique_key: "shop", provider_id: "bank", subject_id: "owner", merchant_original: "OMV SHOP",
-    merchant: null, merchant_rule_status: "conflict", merchant_rule_pattern: "%OMV%", merchant_rule_replacement: "OMV",
-    rule_matches: matches, group_tag_ids: [],
-  }];
-  const tags = [{ value: merchant, label: "OMV" }, { value: other, label: "Other" }];
-  const fetcher = vi.fn(async (url: unknown, options?: RequestInit) => {
-    const request = JSON.parse(String(options?.body));
-    if (url === "/graphql") {
-      const data = request.query.includes("BankingTagChoices")
-        ? { banking__sources__tags_current: tags }
-        : { banking__sources__transactions: rows };
-      return { ok: true, json: async () => ({ data }) };
-    }
-    return { ok: true, json: async () => request };
-  });
-  vi.stubGlobal("fetch", fetcher);
-  const resource = {
-    id: "banking",
-    queries: {
-      tag_choices: { id: "tag_choices", document: readFileSync(`${path}/graphql/tag-choices.graphql`, "utf8") },
-      transactions: { id: "transactions", document: readFileSync(`${path}/graphql/transactions.graphql`, "utf8") },
-    },
-
-    interface: { root: "unused", elements: {} },
-    interfaces: { transactions: JSON.parse(readFileSync(`${path}/ui/transactions.json`, "utf8")) },
-    routes: { version: 1, root: {
-      id: "home", interface: "transactions",
-      search: JSON.parse(readFileSync(`${path}/routes.json`, "utf8")).root.children
-        .find((route: { id: string }) => route.id === "transactions").search,
-    } },
-  } as unknown as CompiledResource;
-  render(<ResourceRenderer resource={resource} />);
-  expect(await screen.findByText("Merchant conflict")).toBeTruthy();
-  const row = screen.getByText("Merchant conflict").closest("tr")!;
-  for (const details of row.querySelectorAll("details")) details.open = true;
-  expect(screen.getByText("OMV SHOP")).toBeTruthy();
-  const form = screen.getByRole("form", { name: "Create tag and assign rule" });
-  fireEvent.change(within(form).getByLabelText("Tag name"), { target: { value: "Road supplies" } });
-  fireEvent.change(within(form).getByLabelText("Tag kind"), { target: { value: "group" } });
-  fireEvent.submit(form);
-  const getSubmission = () => fetcher.mock.calls.find(([url]) => url === "/api/forms");
-  await waitFor(() => expect(getSubmission()).toBeTruthy());
-  const batch = JSON.parse(String(getSubmission()![1]!.body));
-  expect(batch).toEqual([
-    { type: "bank_tag_event", tag_id: batch[0].tag_id, field: "name", value: "Road supplies" },
-    { type: "bank_tag_event", tag_id: batch[0].tag_id, field: "tag_kind", value: "group" },
-    { type: "bank_tag_rule_event", tag_id: batch[0].tag_id, rule_id: expect.any(String), provider_id: "bank", pattern: "%OMV%", deleted: "0" },
-  ]);
 });

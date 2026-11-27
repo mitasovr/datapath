@@ -20,22 +20,7 @@
         "type": {"$ref": "#/$defs/storageIdentifier"},
         "schema": {"type": "string", "minLength": 1},
         "table": {"$ref": "#/$defs/storageIdentifier"},
-        "writeCheck": {"$ref": "#/$defs/storageIdentifier"},
-        "sourceInstance": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["type", "idField", "snapshotFields"],
-          "properties": {
-            "type": {"$ref": "#/$defs/storageIdentifier"},
-            "idField": {"$ref": "#/$defs/storageIdentifier"},
-            "snapshotFields": {
-              "type": "object",
-              "minProperties": 1,
-              "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
-              "additionalProperties": {"$ref": "#/$defs/storageIdentifier"}
-            }
-          }
-        }
+        "writeCheck": {"$ref": "#/$defs/storageIdentifier"}
       }
     },
     "storageIdentifier": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
@@ -47,50 +32,6 @@
         "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
         "file": {"type": "string", "minLength": 1},
         "smokeVariables": {"type": "object"}
-      }
-    },
-    "extractionFormatEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "file", "schema"],
-      "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-        "file": {"type": "string", "minLength": 1},
-        "schema": {"type": "string", "minLength": 1},
-        "metadata": {"type": "string", "minLength": 1},
-        "fixtures": {
-          "type": "array",
-          "items": {"$ref": "#/$defs/extractionFixtureEntry"}
-        }
-      }
-    },
-    "extractionFixtureEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "input", "expected"],
-      "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-        "input": {"type": "string", "minLength": 1},
-        "expected": {"type": "string", "minLength": 1}
-      }
-    },
-    "sourceFormatEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "file"],
-      "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-        "file": {"type": "string", "minLength": 1}
-      }
-    },
-    "stableContractEntry": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["id", "version", "schema"],
-      "properties": {
-        "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
-        "version": {"type": "string", "minLength": 1},
-        "schema": {"type": "string", "minLength": 1}
       }
     }
   },
@@ -130,11 +71,6 @@
       }
     },
     "dataTypes": {"type": "array", "items": {"$ref": "#/$defs/dataTypeEntry"}},
-    "extractionFormats": {"type": "array", "items": {"$ref": "#/$defs/extractionFormatEntry"}},
-    "sourceFormats": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
-    "stableContracts": {"type": "array", "items": {"$ref": "#/$defs/stableContractEntry"}},
-    "contractAssertions": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
-    "contractMappings": {"type": "array", "items": {"$ref": "#/$defs/sourceFormatEntry"}},
     "steampipe": {"type": "string", "minLength": 1},
     "sql": {"type": "array", "items": {"type": "string", "minLength": 1}},
     "hasura": {"type": "string", "minLength": 1}

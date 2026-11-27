@@ -1,8 +1,0 @@
-query SourceImportHistory($sourceId: String!) {
-  banking__sources__source_import_history(where: {source_instance_id: {_eq: $sourceId}}, order_by: [{created_at: desc}]) {
-    uuid
-    created_at
-    source_files
-    publication_status
-  }
-}

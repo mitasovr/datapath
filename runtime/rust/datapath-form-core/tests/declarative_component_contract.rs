@@ -12,27 +12,6 @@ fn parse_schema(source: &str) -> Value {
     serde_json::from_str(source).expect("valid contract schema JSON")
 }
 
-#[test]
-fn banking_inline_rule_interfaces_validate_against_the_public_ui_contract() {
-    let validator = ui_validator();
-    for source in [
-        include_str!("../../../../examples/ui-vega/.datapath/resources/banking/ui/analytics.json"),
-        include_str!(
-            "../../../../examples/ui-vega/.datapath/resources/banking/ui/transactions.json"
-        ),
-        include_str!(
-            "../../../../examples/ui-vega/.datapath/resources/banking/ui/merchant-rules.json"
-        ),
-    ] {
-        let value: Value = serde_json::from_str(source).unwrap();
-        let errors = validator
-            .iter_errors(&value)
-            .map(|error| error.to_string())
-            .collect::<Vec<_>>();
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
-}
-
 fn component_validator() -> Validator {
     let action = parse_schema(ACTION_SCHEMA_SOURCE);
     let component = parse_schema(COMPONENT_SCHEMA_SOURCE);

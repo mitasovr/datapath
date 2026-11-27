@@ -1,6 +1,6 @@
 {{ config(materialized='view') }}
 
-SELECT DISTINCT 'Todo does not exist: ' || event.task_uuid AS message
+SELECT event.uuid, 'Todo does not exist: ' || event.task_uuid AS message
 FROM {{ ref('todo_list') }} AS event
 WHERE event.task_uuid IS NOT NULL
   AND NOT EXISTS (
@@ -10,4 +10,4 @@ WHERE event.task_uuid IS NOT NULL
       AND creation.field = 'title'
   )
 union all
-select message from {{ ref('todo_edit_violations') }}
+select uuid, message from {{ ref('todo_edit_violations') }}
