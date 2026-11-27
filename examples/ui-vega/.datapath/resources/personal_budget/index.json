@@ -9,6 +9,7 @@
   ],
   "routing": {"file": "routes.json"},
   "queries": [],
+  "hasura": "hasura/subgraph.json",
   "storage": {"driver": "sqlite", "path": "personal-budget.sqlite"},
   "dataTypes": [
     {
