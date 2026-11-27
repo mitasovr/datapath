@@ -44,3 +44,63 @@ distinct as SQLite identifiers, including the output row key. An optional
 A view reflects new rows and values immediately. SQLite fixes column names at
 build time: rerun dbt when new field names appear. Publish the result with
 `datapath_browse.browse('wide_model', 'entity_id')` in the resource's browser model.
+
+## A journal with overrides
+
+Use `datapath_browse.to_journal('imports', row_id='product_id', version='loaded_at')`
+to turn wide SQLite rows into `row_id, field, version, value_json, override`.
+The first argument can also be a dbt relation from `ref()` or `source()`.
+Pass `fields=['price', 'currency']` to select columns. By default all visible
+columns except the two keys are included. Columns are resolved at build time.
+Use `fields=[]` for an empty journal with the same output schema. Each input row represents a snapshot:
+a NULL cell emits the JSON text `null`. SQL strings, including JSON-looking
+strings, are encoded as JSON strings. SQLite's integer flag 1 becomes JSON 1.
+For logical booleans or structured values the resource can supply the intended
+JSON explicitly. BLOBs and infinities require a resource-specific conversion.
+
+Combine normalized external events and individual edits with `union all`.
+Each event must have a non-null version, unique per row and field across all
+sources. Use one comparable representation, e.g. fixed-width millisecond UTC
+timestamps. Keep the producer and event identity as additional history columns.
+Any producer may set or release an override.
+
+```sql
+{{ datapath_browse.with_priority('events', row_id='row_id', field='field',
+                                  version='version', override='override') }}
+```
+
+The first argument can also be a dbt relation. Supply the actual event column
+names and reserve `effective_version` and `is_current` for the macro output.
+The resource must validate override values and version uniqueness. The macro
+preserves the input columns and returns every event. The newest command per
+field controls eligibility.
+An active `set` wins even over a later ordinary value. After a `release` only
+ordinary events (`override` is NULL or empty) are eligible; the most recent
+wins. A set followed by release with no ordinary events has no winner.
+`effective_version` contains the original version of eligible events and SQL
+NULL on all others. `is_current` is 1 on the winner only. Use all rows sorted
+by the original version for history, including the rows after a pin.
+
+For a wide model, first filter the history in a dbt model with
+`where effective_version is not null`. Pass that model to `wide` with
+`version='effective_version'` and `value='value_json'`. The JSON text `null`
+and JSON empty string `""` are both valid winning values; a missing field
+produces SQL NULL. An entity with no eligible fields has no wide row.
+
+Todos supplies all events through `POST /api/forms`. The `todo_action` type
+appends to `todo_list`, using the API-assigned `created_at` as its version. The
+`todo_edit` type appends to `todo_edits` and accepts a fixed-width UTC version
+supplied by the caller. Use the creation event UUID as the row ID. Todos
+combines both tables in `todo_field_events` and checks for duplicate versions
+across both inputs. Example override request body:
+
+```json
+{"type":"todo_edit","row_id":"<task UUID>","field":"title","version":"2026-11-26T10:30:00.000Z","source":"reviewer","override":"set","value_json":"\"Reviewed title\""}
+```
+
+For release, use a later version, set `override` to `release` and omit
+`value_json`. For ordinary edits or pins, send JSON text produced by one JSON
+serialization of the logical value. The priority-aware projection is
+`todo_priority_wide`; the full history is `todo_field_history`. In the Todos
+details page select a field under **Field history**. The original journal and
+the existing Todos list retain their original read semantics.

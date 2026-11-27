@@ -44,6 +44,14 @@
       "smokeVariables": {
         "todoId": "00000000-0000-0000-0000-000000000000"
       }
+    },
+    {
+      "id": "todo_field_history",
+      "file": "graphql/todo-field-history.graphql",
+      "smokeVariables": {
+        "todoId": "00000000-0000-0000-0000-000000000000",
+        "field": "title"
+      }
     }
   ],
   "hasura": "hasura/subgraph.json",
@@ -57,6 +65,12 @@
       "schema": "schemas/todo-action.schema.json",
       "table": "todo_list",
       "writeCheck": "todo_write_violations"
+    },
+    {
+      "type": "todo_edit",
+      "schema": "schemas/todo-edit.schema.json",
+      "table": "todo_edits",
+      "writeCheck": "todo_edit_violations"
     }
   ]
 }
