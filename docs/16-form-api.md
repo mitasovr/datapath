@@ -15,11 +15,16 @@ their file-to-entity mapping.
 
 ## Entity contract
 
-A POST contains the resource properties at the top level. An optional string
-`type` selects a resource data type. Without it the runtime tries each
-registered schema and requires exactly one match. For older schemas that
-declare a `type` property, validation supplies the candidate discriminator.
-The selected type is included in successful responses.
+A single POST object can be stored by several resource data types. With an
+explicit `type`, the server evaluates every declaration with that name. Without a selector,
+the server evaluates every registered schema. A name is unique within its
+resource. For schemas that declare a `type` property, validation supplies the
+candidate discriminator during inference.
+
+Each schema match is a destination. Its optional `writeCheck` runs against the
+inserted row before commit. A violation discards that destination's write.
+A destination without a check accepts a schema-valid record when insertion
+succeeds. HTTP 201 means at least one destination accepted the object.
 
 ```json
 {
@@ -106,7 +111,12 @@ An `application/json` request may contain one complete entity:
 }
 ```
 
-The response is the persisted entity, including `uuid` and `created_at`.
+When one destination accepts the object, the response is the persisted entity,
+including `type`, `uuid` and `created_at`. When several accept it, the
+response is an array containing `{"resourceId": "...", "entity": {...}}`
+for each accepted destination. Each entity carries its own generated UUID.
+Results are ordered by resource ID and type. This also applies to a multipart
+object after its file fields are parsed.
 
 ### Entity batch
 
@@ -135,9 +145,11 @@ Every array element is already a complete entity. The HTTP API does not expand
 an envelope named `records`, `rows`, or `events`, and it does not infer shared
 domain fields.
 
-The server resolves and validates every entity before writing. A batch may
-target only one SQLite storage transaction. If validation, storage resolution,
-or insertion fails for any entity, the server writes none of them. A successful
+A JSON array is an atomic batch. Each element must resolve to one destination
+and all elements must share one SQLite database. Overlaps within a database
+return 422 `unsupported_batch_routing`. Crossing databases returns 422
+`incompatible_storage`. Send a single JSON object for multi-destination routing.
+If validation, storage resolution, or insertion fails for any entity, the server writes none of them. A successful
 response is an array in request order, with generated `uuid` and `created_at`
 on every entity.
 
@@ -211,12 +223,12 @@ change route parameters or reload the document.
 ## SQLite write checks
 
 A data type may set `writeCheck` to the name of a dbt-managed SQLite view
-in its own resource. Return `uuid` and a text `message` for each violating event. The runtime filters violations to the UUIDs inserted in this transaction. Legacy views exposing only `message` check the whole table. The Form API runs the check after all records in the
-submission have been inserted and before committing. A violation returns
-`constraint_violation` and rolls back the submission. A failed check query
-also rolls back the submission. Each check runs once per batch, even when
-several submitted types refer to the same view. All new records in a batch
-share one server timestamp.
+in its resource. Return the violating event's `uuid` and a text `message`.
+The runtime scopes the check to the submitted UUIDs. Legacy message-only
+views check the entire relation. For a single POST object, checks decide
+which destinations keep the record. If all candidates reject it, the API
+returns HTTP 422 with `no_matching_type`. A broken check query is a storage
+error. JSON batches use the transaction rules above.
 
 ## UUIDInput
 
@@ -292,8 +304,15 @@ property names, store non-journal entities, or define another identity model.
 
 ## Errors and atomicity
 
-A successful POST returns HTTP 201 after the SQLite transaction commits.
-Unsupported formats return 415. Schema failures, an unknown selector, no
-matching type and multiple matching types return 422. A failed database
-check rolls back every write in the submission. The response carries a
-machine-readable error code and a diagnostic message.
+A successful POST returns HTTP 201 after a write commits. Unsupported formats
+return 415. An unknown selector or an explicit schema validation failure returns
+422. An inferred object with zero matches, or a single object rejected by every
+candidate's write check, returns 422 with `no_matching_type`.
+
+Each SQLite database evaluates its views on its own connection. During routing,
+writes stay pending until all candidates have been evaluated. A storage error
+during insertion or check evaluation rolls back pending writes. Commits to
+separate database files are independent. On a commit error the server logs the
+affected resource, attempts the remaining commits, and returns only confirmed
+writes. If every commit fails, it returns a storage error. If the process or
+host stops during commit, some databases may already contain the submitted data.

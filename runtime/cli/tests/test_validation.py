@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from shutil import copytree
 import sys
 import tempfile
 import unittest
@@ -106,6 +107,31 @@ class ValidationTest(unittest.TestCase):
             dbt_project.write_text("name: main\nversion: '1.0'\nconfig-version: 2\n")
             self.write_json(index_path, dict(index, storage=dict(storage, views=[])))
             self.assertGreater(validate_project(project).errors, 0)
+
+    def test_allows_same_form_type_in_distinct_resources(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest_path = project / "project.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["resources"].append({"path": "resources/other", "prefix": "other"})
+            self.write_json(manifest_path, manifest)
+            copytree(project / "resources/main", project / "resources/other")
+            for name in ("main", "other"):
+                resource = project / "resources" / name
+                index_path = resource / "index.json"
+                index = json.loads(index_path.read_text())
+                index.update({
+                    "id": name, "storage": {"driver": "sqlite", "path": f"{name}.sqlite"},
+                    "dataTypes": [{"type": "shared_event", "table": "events", "schema": "event.json"}],
+                })
+                self.write_json(index_path, index)
+                self.write_json(resource / "event.json", {"type": "object"})
+                dbt_project = resource / "dbt/dbt_project.yml"
+                dbt_project.parent.mkdir()
+                dbt_project.write_text(f"name: {name}\nversion: '1.0'\nconfig-version: 2\n")
+
+            report = validate_project(project)
+            self.assertEqual(report.errors, 0, report.diagnostics)
 
     def test_repository_project_is_ready_for_single_project_routing(self):
         project = CLI.parents[1] / ".datapath"

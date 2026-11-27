@@ -156,7 +156,7 @@ names for the runtime. Author the physical SQLite columns in a dbt model using
 Mark a required property NOT NULL only when its schema excludes null. Use
 INTEGER for integers and booleans, REAL for numbers and TEXT for strings,
 arrays and objects. Include all schema properties except the discriminator
-`type`. An optional `writeCheck` names a dbt view returning `uuid` and text `message` per violation. A violation for a submitted UUID rolls back the whole submission. Legacy message-only views check the entire relation.
+`type`. An optional `writeCheck` names a dbt view returning `uuid` and text `message` per violation. For a single object, a violation for its UUID rolls back the write to that destination. Legacy message-only views check the entire relation.
 
 Select Hasura models, fields, role permissions and relationships from actual
 consumer queries. Run a query under the consumer role after deployment.
@@ -199,8 +199,8 @@ For file ingestion, declare a named `FileInput`. Each uploaded file replaces
 its own field in the POST. CSV, TSV, XLS and XLSX produce `{meta,tables}`;
 PDF produces `{meta,layout}`. Inspect representative parsed files to design
 the resource schema. Repeated files under one name produce an ordered array.
-Form API validates the full transformed object, chooses the explicit type or
-the single matching schema, then writes the resource table in one transaction.
+Form API validates the full transformed object, tries every schema named by the optional type selector (all schemas when omitted),
+and stores the object in each destination that accepts it.
 See `docs/16-form-api.md` for the complete request and storage contracts.
 
 ## Model changes as an event journal

@@ -245,35 +245,224 @@ async fn maps_input_and_validation_failures_to_stable_http_errors() {
 }
 
 #[tokio::test]
-async fn returns_sorted_candidate_types_for_ambiguous_submission() {
+async fn persists_implicit_matches_in_each_resource() {
     let root = TempDir::new().unwrap();
     let mut registry = todo_registry(root.path());
     let mut other = registry["todo_action"].clone();
     other.type_name = "other_action".into();
-    other.table = "other_events".into();
+    other.resource_id = "archive".into();
     other.schema["properties"]["type"]["const"] = json!("other_action");
     registry.insert(other.type_name.clone(), other);
-    common::provision_database(
-        root.path(), "todos", "todos.sqlite",
-        "CREATE TABLE other_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, field TEXT NOT NULL, value TEXT);",
+    let archive = common::provision_database(
+        root.path(), "archive", "todos.sqlite",
+        "CREATE TABLE todo_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, field TEXT NOT NULL, value TEXT);",
     );
     let app = build_router(registry, root.path()).unwrap();
     let response = app
         .oneshot(
             Request::post("/api/forms")
                 .header("content-type", "application/json")
-                .body(Body::from(r#"{"field":"title","value":"Ambiguous"}"#))
+                .body(Body::from(r#"{"field":"title","value":"Routed"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let response = json_body(response).await;
+    assert_eq!(response.as_array().unwrap().len(), 2);
+    let todos = Connection::open(root.path().join("todos/todos.sqlite")).unwrap();
+    for (resource, kind, db) in [
+        ("archive", "other_action", archive),
+        ("todos", "todo_action", todos),
+    ] {
+        let target = response
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|target| target["resourceId"] == resource)
+            .unwrap();
+        assert_eq!(target["entity"]["type"], kind);
+        let (uuid, value): (String, String) = db
+            .query_row("SELECT uuid, value FROM todo_events", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(target["entity"]["uuid"], uuid);
+        assert_eq!(value, "Routed");
+    }
+}
+
+#[tokio::test]
+async fn returns_no_matching_type_when_a_write_check_rejects_the_only_target() {
+    let root = TempDir::new().unwrap();
+    let mut registry = todo_registry(root.path());
+    registry.get_mut("todo_action").unwrap().write_check = Some("rejected".into());
+    let db = common::provision_database(
+        root.path(), "todos", "todos.sqlite",
+        "CREATE VIEW rejected AS SELECT uuid, 'Rejected title' AS message FROM todo_events WHERE value = 'Blocked';",
+    );
+    let app = build_router(registry, root.path()).unwrap();
+    let response = app
+        .oneshot(
+            Request::post("/api/forms")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    r#"{"type":"todo_action","field":"title","value":"Blocked"}"#,
+                ))
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let response = json_body(response).await;
-    assert_eq!(response["code"], "ambiguous_type");
-    assert_eq!(
-        response["candidates"],
-        json!(["other_action", "todo_action"])
+    assert_eq!(json_body(response).await["code"], "no_matching_type");
+    let count: i64 = db
+        .query_row("SELECT count(*) FROM todo_events", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn returns_an_entity_when_only_one_of_two_write_checks_accepts() {
+    let root = TempDir::new().unwrap();
+    let mut registry = todo_registry(root.path());
+    let original = registry.get_mut("todo_action").unwrap();
+    original.write_check = Some("rejected".into());
+    let mut other = original.clone();
+    other.type_name = "other_action".into();
+    other.table = "other_events".into();
+    other.write_check = Some("rejected_other".into());
+    other.schema["properties"]["type"]["const"] = json!("other_action");
+    registry.insert(other.type_name.clone(), other);
+    let db = common::provision_database(
+        root.path(), "todos", "todos.sqlite",
+        "CREATE TABLE other_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, field TEXT NOT NULL, value TEXT);
+         CREATE VIEW rejected AS SELECT uuid, 'Rejected title' AS message FROM todo_events WHERE value = 'Blocked';
+         CREATE VIEW rejected_other AS SELECT uuid, 'Rejected title' AS message FROM other_events;",
     );
+    let app = build_router(registry, root.path()).unwrap();
+    for (value, status) in [
+        ("Allowed", StatusCode::CREATED),
+        ("Blocked", StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/api/forms")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"field": "title", "value": value}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        let response = json_body(response).await;
+        if status == StatusCode::CREATED {
+            assert_eq!(response["type"], "todo_action");
+            assert_eq!(response["value"], value);
+        } else {
+            assert_eq!(response["code"], "no_matching_type");
+        }
+    }
+    let counts = db
+        .query_row(
+            "SELECT (SELECT count(*) FROM todo_events), (SELECT count(*) FROM other_events)",
+            [],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .unwrap();
+    assert_eq!(counts, (1, 0));
+}
+
+#[tokio::test]
+async fn rolls_back_an_accepted_target_when_another_target_has_a_storage_error() {
+    let root = TempDir::new().unwrap();
+    let mut registry = todo_registry(root.path());
+    let mut other = registry["todo_action"].clone();
+    other.type_name = "other_action".into();
+    other.resource_id = "zz_archive".into();
+    other.schema["properties"]["type"]["const"] = json!("other_action");
+    registry.insert(other.type_name.clone(), other);
+    let broken = common::provision_database(
+        root.path(), "zz_archive", "todos.sqlite",
+        "CREATE TABLE todo_events (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, field TEXT NOT NULL, value TEXT);",
+    );
+    let app = build_router(registry, root.path()).unwrap();
+    broken.execute_batch("DROP TABLE todo_events").unwrap();
+    let response = app
+        .oneshot(
+            Request::post("/api/forms")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"field":"title","value":"Roll back"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(json_body(response).await["code"], "storage_unavailable");
+    let todos = Connection::open(root.path().join("todos/todos.sqlite")).unwrap();
+    let count: i64 = todos
+        .query_row("SELECT count(*) FROM todo_events", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn routes_multipart_to_resources_with_the_same_explicit_type() {
+    let root = TempDir::new().unwrap();
+    let mut registry = spreadsheet_registry(root.path());
+    let mut other = registry.remove("spreadsheet_import").unwrap();
+    registry.insert("spreadsheets:spreadsheet_import".into(), other.clone());
+    other.resource_id = "backup".into();
+    registry.insert("backup:spreadsheet_import".into(), other);
+    let backup = common::provision_database(
+        root.path(), "backup", "spreadsheets.sqlite",
+        "CREATE TABLE bank_imports (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, tables TEXT NOT NULL);",
+    );
+    let app = build_router(registry, root.path()).unwrap();
+    let boundary = "explicit-multi-resource";
+    let response = app
+        .oneshot(
+            Request::post("/api/forms")
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(multipart_body(
+                    boundary,
+                    "tables",
+                    "stock.csv",
+                    "text/csv",
+                    b"name\r\nWidget\r\n",
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let response = json_body(response).await;
+    assert_eq!(response.as_array().unwrap().len(), 2);
+    let spreadsheets =
+        Connection::open(root.path().join("spreadsheets/spreadsheets.sqlite")).unwrap();
+    for (resource, db) in [("backup", backup), ("spreadsheets", spreadsheets)] {
+        let target = response
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|target| target["resourceId"] == resource)
+            .unwrap();
+        assert_eq!(target["entity"]["type"], "spreadsheet_import");
+        let (uuid, tables): (String, String) = db
+            .query_row("SELECT uuid, tables FROM bank_imports", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        let tables: Value = serde_json::from_str(&tables).unwrap();
+        assert_eq!(tables["tables"][0]["rows"], json!([["Widget"]]));
+        assert_eq!(target["entity"]["uuid"], uuid);
+        assert_eq!(target["entity"]["tables"], tables);
+    }
 }
 
 #[tokio::test]

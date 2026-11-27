@@ -32,7 +32,6 @@ struct HttpError {
     message: String,
     index: Option<usize>,
     field: Option<String>,
-    candidates: Vec<String>,
 }
 
 impl HttpError {
@@ -43,7 +42,6 @@ impl HttpError {
             message: message.into(),
             index: None,
             field: None,
-            candidates: Vec::new(),
         }
     }
 }
@@ -59,9 +57,6 @@ impl IntoResponse for HttpError {
         }
         if let Some(field) = self.field {
             body.insert("field".into(), Value::String(field));
-        }
-        if !self.candidates.is_empty() {
-            body.insert("candidates".into(), json!(self.candidates));
         }
         (self.status, Json(Value::Object(body))).into_response()
     }
@@ -138,7 +133,7 @@ fn core_error(error: FormError) -> HttpError {
     let status = match error.code() {
         "invalid_entity"
         | "unknown_type"
-        | "ambiguous_type"
+        | "unsupported_batch_routing"
         | "incompatible_storage"
         | "no_matching_type"
         | "schema_validation_failed"
@@ -151,7 +146,6 @@ fn core_error(error: FormError) -> HttpError {
         message: error.to_string(),
         index: error.index(),
         field: None,
-        candidates: error.candidates().to_vec(),
     }
 }
 
