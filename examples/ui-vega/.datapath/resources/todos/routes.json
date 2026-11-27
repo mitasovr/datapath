@@ -21,6 +21,9 @@
         "id": "todoDetails",
         "path": ":todoId",
         "interface": "details",
+        "search": {
+          "historyField": {"type": "enum", "values": ["title", "done", "deleted"], "default": "title"}
+        },
         "children": [
           {
             "id": "editTodo",

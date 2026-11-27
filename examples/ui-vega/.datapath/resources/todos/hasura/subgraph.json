@@ -215,6 +215,74 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "todo_field_history": {
+                "fields": {
+                  "event_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "row_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "field": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "version": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "value_json": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "override": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "source": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "effective_version": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "is_current": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -235,6 +303,18 @@
                 "arguments": {},
                 "type": "browse_table",
                 "uniqueness_constraints": {}
+              },
+              {
+                "name": "todo_field_history",
+                "arguments": {},
+                "type": "todo_field_history",
+                "uniqueness_constraints": {
+                  "event_id": {
+                    "unique_columns": [
+                      "event_id"
+                    ]
+                  }
+                }
               }
             ],
             "functions": [],
@@ -818,6 +898,207 @@
         },
         "graphql": {
           "typeName": "BrowseTableBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "todo_field_history",
+        "fields": [
+          {
+            "name": "event_id",
+            "type": "String!"
+          },
+          {
+            "name": "row_id",
+            "type": "String!"
+          },
+          {
+            "name": "field",
+            "type": "String!"
+          },
+          {
+            "name": "version",
+            "type": "String!"
+          },
+          {
+            "name": "value_json",
+            "type": "String"
+          },
+          {
+            "name": "override",
+            "type": "String"
+          },
+          {
+            "name": "source",
+            "type": "String!"
+          },
+          {
+            "name": "effective_version",
+            "type": "String"
+          },
+          {
+            "name": "is_current",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "TodoFieldHistory"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "todos_db",
+            "dataConnectorObjectType": "todo_field_history",
+            "fieldMapping": {
+              "event_id": {
+                "column": {
+                  "name": "event_id"
+                }
+              },
+              "row_id": {
+                "column": {
+                  "name": "row_id"
+                }
+              },
+              "field": {
+                "column": {
+                  "name": "field"
+                }
+              },
+              "version": {
+                "column": {
+                  "name": "version"
+                }
+              },
+              "value_json": {
+                "column": {
+                  "name": "value_json"
+                }
+              },
+              "override": {
+                "column": {
+                  "name": "override"
+                }
+              },
+              "source": {
+                "column": {
+                  "name": "source"
+                }
+              },
+              "effective_version": {
+                "column": {
+                  "name": "effective_version"
+                }
+              },
+              "is_current": {
+                "column": {
+                  "name": "is_current"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "todo_field_history",
+        "objectType": "todo_field_history",
+        "source": {
+          "dataConnectorName": "todos_db",
+          "collection": "todo_field_history"
+        },
+        "orderableFields": [
+          {
+            "fieldName": "version",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "graphql": {
+          "selectUniques": [],
+          "selectMany": {
+            "queryRootField": "todo_field_history"
+          },
+          "orderByExpressionType": "TodoFieldHistoryOrderBy"
+        },
+        "filterExpressionType": "TodoFieldHistoryBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "todo_field_history",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "event_id",
+                "row_id",
+                "field",
+                "version",
+                "value_json",
+                "override",
+                "source",
+                "effective_version",
+                "is_current"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "todo_field_history",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "TodoFieldHistoryBoolExp",
+        "operand": {
+          "object": {
+            "type": "todo_field_history",
+            "comparableFields": [
+              {
+                "fieldName": "row_id",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "field",
+                "booleanExpressionType": "trace_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "TodoFieldHistoryBoolExp"
         }
       }
     }

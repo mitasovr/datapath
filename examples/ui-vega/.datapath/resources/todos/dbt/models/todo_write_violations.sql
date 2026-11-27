@@ -9,3 +9,5 @@ WHERE event.task_uuid IS NOT NULL
       AND creation.task_uuid IS NULL
       AND creation.field = 'title'
   )
+union all
+select message from {{ ref('todo_edit_violations') }}
