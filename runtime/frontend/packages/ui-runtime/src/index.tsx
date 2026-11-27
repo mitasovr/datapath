@@ -3,7 +3,6 @@ import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import type { ReadPhysicalRecords } from "./table-browser-query.js";
 export { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import { TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
-import { UploadQueue } from "./upload-queue.js";
 import { sqliteLike } from "./like.js";
 import React, {
   Children,
@@ -380,7 +379,6 @@ const catalog = defineCatalog(schema, {
     },
     Toolbar: { props: z.object({ label: z.string().optional() }), description: "Responsive group of controls" },
     ActionGroup: { props: z.object({ label: z.string() }), description: "Labeled group of related action buttons" },
-    UploadQueue: { props: z.object({ resourceId: z.string().min(1) }), description: "Processing queue and extracted table preview" },
     TodoList: {
       props: todoListPropsSchema,
       description: "A todo list populated by a declared GraphQL operation",
@@ -2292,7 +2290,6 @@ const { registry } = defineRegistry(catalog, {
     VegaLite,
     DataTable,
     Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton, Toolbar, ActionGroup,
-    UploadQueue,
     TodoList,
     Query,
     Text,

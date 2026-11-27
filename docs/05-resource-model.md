@@ -349,84 +349,16 @@ remains the only source of truth even while the available option set changes.
 
 Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
 
-### PDF extraction formats
+### File imports
 
-`extractionFormats` registers reusable PDF-to-table extraction declarations.
-Each entry names the extraction DSL and its output JSON Schema. An active format
-also records versioned runtime/provider metadata and one or more golden fixtures:
+Form API passes uploaded spreadsheets and delimited files as ordered tables
+with column names and cell values. PDF uploads provide a document layout.
+The selected data type owns the payload schema and the SQLite destination.
+A resource can use dbt models to interpret the stored payload and expose
+queryable rows. The Inventory example projects CSV rows from its
+`inventory_imports` table into `inventory_items`.
 
-```json
-{
-  "extractionFormats": [
-    {
-      "id": "bank_statement_pdf",
-      "file": "extraction/bank-statement/format.yaml",
-      "schema": "extraction/bank-statement/schema.json",
-      "metadata": "extraction/bank-statement/metadata.json",
-      "fixtures": [
-        {
-          "id": "monthly_statement",
-          "input": "extraction/bank-statement/fixtures/monthly.layout.json",
-          "expected": "extraction/bank-statement/fixtures/monthly.expected.json"
-        }
-      ]
-    }
-  ]
-}
-```
-
-Fixture input is redacted or synthetic normalized Layout IR produced from a
-representative PDF; it preserves format-significant headers and geometry but
-not user content. The unchanged original remains governed by source storage and
-queue retention and is replayed separately during source acceptance. The
-compiler resolves every path inside the resource, embeds metadata and fixture
-JSON in `processing/extraction-formats.json`, and calculates a digest over the
-complete declaration. The Rust format registry validates metadata,
-compiles the DSL, replays each fixture in isolation, validates the output
-schema, and enforces the declared minimum quality before making the format
-available for matching. A mismatch prevents registry activation.
-
-The project-local `author-pdf-extraction-format` skill defines the agent
-workflow for unknown, ambiguous, or broken PDFs. The resulting resource remains
-declarative; inspection, comparison, debug rendering, and replay are Rust CLI
-operations outside the resource.
-
-### Contract mappings
-
-`contractMappings` registers versioned, auditable decisions that connect a
-recognized source format to a stable contract and a SQLite staging view. Each
-entry points to a JSON declaration containing the source and target identities,
-view id, confidence, explicit target-field mappings, assumptions, and
-diagnostics. The SQL itself remains a dbt view model in the resource; expressions
-inside the mapping declaration are audit metadata and are never executed as a
-second SQL path.
-
-Only one active mapping for a source-format/contract pair can be selected
-automatically. Proposals, mappings requiring confirmation, multiple active
-candidates, contract validation failures, and relational assertion failures all
-block activation. The compiler emits the deterministic registry as
-`processing/contract-mappings.json`.
-
-Source-format identity and source-instance identity are separate. A format
-describes reusable file structure and must not embed the current user, family
-member, bank, account connection, or uploaded file. A resource may store those
-values as an ordinary Form API entity and open uploads from that entity's
-routed page. The importing data type declares `sourceInstance` with the source
-data type, id field, and snapshot field mapping. The client submits only the
-stable instance UUID; Form API resolves provider and subject from durable
-storage and snapshots them into the raw import row. Consequently the same format
-and mapping can serve several family members, while transaction reconciliation
-keeps provider and subject as explicit deduplication boundaries. An upload
-without that snapshot remains reviewable instead of receiving fabricated
-identity.
-
-The project-local `configure-file-source` skill composes these declarations for
-one explicitly selected unknown file or `needs_agent` queue item. It reuses the
-same extraction and checkpoint path as Form API and the worker, delegates PDF
-layout authoring to `author-pdf-extraction-format`, and activates a mapping only
-after source matching, contract validation, assertions, and non-agent replay
-all succeed. Queue discovery is deliberately separate and cannot start source
-authoring silently in an unrelated session.
+See [Form API](16-form-api.md) for request shapes and limits.
 
 ## Source and derived files
 

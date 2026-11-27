@@ -9,7 +9,7 @@ RESOURCES = {
     "incoming_files": ROOT / ".datapath/resources/incoming_files",
     **{
         name: ROOT / "examples/ui-vega/.datapath/resources" / name
-        for name in ("banking", "inventory", "todos")
+        for name in ("inventory", "todos")
     },
 }
 

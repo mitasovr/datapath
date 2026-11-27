@@ -1476,7 +1476,6 @@
         "Details",
         "SelectInput",
         "MatchPreview",
-        "UploadQueue",
         "Vega",
         "VegaLite",
         "TaskTracker",
@@ -2106,32 +2105,6 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/matchPreviewProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "UploadQueue"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "resourceId"
-            ],
-            "properties": {
-              "resourceId": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
           }
         }
       }

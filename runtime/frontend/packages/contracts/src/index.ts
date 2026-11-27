@@ -237,13 +237,6 @@ const dataTypeEntrySchema = z.object({
   schema: z.string().min(1),
   table: storageIdentifierSchema,
   writeCheck: storageIdentifierSchema.optional(),
-  sourceInstance: z.object({
-    type: storageIdentifierSchema,
-    idField: storageIdentifierSchema,
-    snapshotFields: z.record(storageIdentifierSchema, storageIdentifierSchema).refine(
-      (fields) => Object.keys(fields).length > 0,
-    ),
-  }).strict().optional(),
 }).strict();
 
 export const resourceManifestSchema = z.object({

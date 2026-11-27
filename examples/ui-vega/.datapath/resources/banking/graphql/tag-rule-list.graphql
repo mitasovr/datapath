@@ -1,9 +1,0 @@
-query ActiveBankTagRules {
-  banking__sources__tag_rule_list(order_by: [{tag_name: asc}, {pattern: asc}, {rule_id: asc}]) {
-    match_field
-    pattern
-    tag_name
-    tag_kind
-    provider_id
-  }
-}

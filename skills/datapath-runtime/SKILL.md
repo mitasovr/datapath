@@ -36,7 +36,7 @@ instance and obtain its endpoint. Keep the instance name, project path, and
 endpoint together throughout authoring, validation, API calls, and replay.
 
 - Honor an instance explicitly selected by the user or unambiguously bound to
-  the current upload/queue context. Do not infer an instance from a bare job ID
+  the current upload context. Do not infer an instance from a filename
   or an assumed default port. An established selection persists for that task.
 - With one running instance and no explicit selection, use its bound project
   and tell the user which instance is targeted.
@@ -51,10 +51,8 @@ endpoint together throughout authoring, validation, API calls, and replay.
   is inconclusive. Investigate through the CLI; do not silently switch targets
   or start/stop/restart an instance to resolve selection.
 
-Search compiled format and stable-contract registries only for resources
-registered in that bound project's manifest, including explicitly linked
-external resource paths. Do not scan unrelated projects or other instances for
-contracts or assume that every resource table is a public stable contract.
+Use the bound project's resource data types and schemas for upload validation.
+Resource models project the stored form data for queries.
 
 Shareable page state (sorting, filters, pagination, and selected records) belongs
 to declared route query parameters. Change it through `updateSearch` actions;

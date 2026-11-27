@@ -15,10 +15,6 @@
       "prefix": "todos"
     },
     {
-      "path": "resources/banking",
-      "prefix": "banking"
-    },
-    {
       "path": "resources/inventory",
       "prefix": "inventory"
     },

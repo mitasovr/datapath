@@ -1,6 +1,0 @@
-version: 2
-sources:
-  - name: publication
-    schema: main
-    tables:
-      - name: published_contract_rows

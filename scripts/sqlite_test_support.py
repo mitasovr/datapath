@@ -14,7 +14,7 @@ def model_sql(resource, name):
     """Render a plain relational model for a unit test with substitute inputs."""
     sql = (resource / "dbt/models" / f"{name}.sql").read_text()
     sql = re.sub(r"^\{\{ config\([^\n]*\) \}\}\s*", "", sql)
-    sql = re.sub(r"\{\{ (?:ref\(|source\('publication', )'(\w+)'\) \}\}", r'main."\1"', sql)
+    sql = re.sub(r"\{\{ ref\('(\w+)'\) \}\}", r'main."\1"', sql)
     if "{{" in sql or "{%" in sql:
         raise ValueError(f"{name} requires dbt to render")
     return sql

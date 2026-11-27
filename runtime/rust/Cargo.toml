@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "datapath-data-contracts",
     "datapath-extract",
     "datapath-form-api",
     "datapath-form-core",

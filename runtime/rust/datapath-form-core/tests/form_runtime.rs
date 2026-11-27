@@ -192,7 +192,8 @@ fn validation_error_reports_index_and_writes_nothing() {
         ]))
         .unwrap_err();
 
-    assert_eq!(error.code(), "invalid_entity");
+    assert_eq!(error.code(), "schema_validation_failed");
+    assert!(error.to_string().contains("/field"));
     assert_eq!(error.index(), Some(1));
     let connection = database(&root, "todos", "todos.sqlite");
     assert_eq!(
@@ -371,7 +372,6 @@ fn builds_the_runtime_from_the_portable_compiled_registry() {
                 path: "audit.sqlite".to_owned(),
             },
             write_check: None,
-            source_instance: None,
             schema: json!({
                 "type": "object",
                 "required": ["type", "value"],
@@ -437,14 +437,13 @@ fn portable_registry_rejects_duplicate_types_and_invalid_entries() {
         .to_string()
         .contains("unsupported storage driver"));
 
-    let invalid_binding = parse_registry(
+    let obsolete_binding = parse_registry(
         br#"{"import":{"type":"import","table":"imports","resourceId":"one","storage":{"driver":"sqlite","path":"one.sqlite"},"sourceInstance":{"type":"missing_source","idField":"source_instance_id","snapshotFields":{"provider_id":"provider_id"}},"schema":{"type":"object","properties":{"type":{"const":"import"},"source_instance_id":{"type":"string"},"provider_id":{"type":"string"}}}}}"#,
-    )
-    .unwrap();
-    assert!(FormRuntime::from_registry(root.path(), invalid_binding)
+    );
+    assert!(obsolete_binding
         .unwrap_err()
         .to_string()
-        .contains("unknown data type missing_source"));
+        .contains("unknown field `sourceInstance`"));
 }
 
 #[test]
@@ -541,4 +540,116 @@ fn a_write_check_broken_after_startup_rolls_back_the_insert() {
         .query_row("SELECT count(*) FROM todo_events", [], |row| row.get(0))
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[test]
+fn selects_flat_form_types_and_retains_the_selector_in_the_response() {
+    let root = TempDir::new().unwrap();
+    provision(&root, "todos", "todos.sqlite", TODO_TABLE);
+    provision(
+        &root,
+        "audit",
+        "audit.sqlite",
+        "CREATE TABLE audit_events (
+           uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, message TEXT NOT NULL
+         )",
+    );
+    let mut audit = audit_definition();
+    audit.schema = json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["message"],
+        "properties": {"message": {"type": "string", "minLength": 1}}
+    });
+    let runtime = FormRuntime::new(root.path(), vec![todo_definition(), audit]).unwrap();
+
+    let inferred_todo = runtime
+        .submit(json!({"field": "title", "value": "Flat", "uuid": 42, "created_at": null}))
+        .unwrap();
+    assert_eq!(inferred_todo["type"], "todo_action");
+    assert!(uuid::Uuid::parse_str(inferred_todo["uuid"].as_str().unwrap()).is_ok());
+    assert!(inferred_todo["created_at"].as_str().unwrap().ends_with('Z'));
+    let inferred_audit = runtime.submit(json!({"message": "Inferred"})).unwrap();
+    assert_eq!(inferred_audit["type"], "audit_action");
+    let explicit_audit = runtime
+        .submit(json!({"type": "audit_action", "message": "Selected", "uuid": "spoofed", "created_at": "spoofed"}))
+        .unwrap();
+    assert_eq!(explicit_audit["type"], "audit_action");
+    assert_eq!(explicit_audit["message"], "Selected");
+    assert!(uuid::Uuid::parse_str(explicit_audit["uuid"].as_str().unwrap()).is_ok());
+    assert!(explicit_audit["created_at"]
+        .as_str()
+        .unwrap()
+        .ends_with('Z'));
+
+    let error = runtime.submit(json!({"message": 42})).unwrap_err();
+    assert_eq!(error.code(), "no_matching_type");
+    let error = runtime
+        .submit(json!({"type": "todo_action", "message": "Wrong type"}))
+        .unwrap_err();
+    assert_eq!(error.code(), "schema_validation_failed");
+}
+
+#[test]
+fn rejects_ambiguous_flat_forms_and_identifies_the_matching_types() {
+    let root = TempDir::new().unwrap();
+    let db = provision(
+        &root,
+        "audit",
+        "audit.sqlite",
+        "CREATE TABLE audit_events (
+        uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, message TEXT NOT NULL
+    )",
+    );
+    let mut audit = audit_definition();
+    audit.schema = json!({"properties": {"message": {"type": "string"}}, "required": ["message"]});
+    let mut duplicate = audit.clone();
+    duplicate.type_name = "second_audit".into();
+    let runtime = FormRuntime::new(root.path(), vec![audit, duplicate]).unwrap();
+
+    let error = runtime.submit(json!({"message": "Ambiguous"})).unwrap_err();
+    assert_eq!(error.code(), "ambiguous_type");
+    assert_eq!(error.candidates(), ["audit_action", "second_audit"]);
+    assert!(error.to_string().contains("audit_action, second_audit"));
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM audit_events", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+}
+
+#[test]
+fn scoped_write_checks_only_reject_violations_in_the_current_batch() {
+    let root = TempDir::new().unwrap();
+    let db = provision(
+        &root,
+        "todos",
+        "todos.sqlite",
+        "CREATE TABLE todo_events (
+            uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, value TEXT NOT NULL
+        );
+        INSERT INTO todo_events VALUES ('prior-uuid', 'prior-time', 'invalid');
+        CREATE VIEW invalid_todos AS
+            SELECT uuid, 'invalid value' AS message FROM todo_events WHERE value = 'invalid';",
+    );
+    let mut registry = todo_write_check_registry();
+    registry.get_mut("todo_action").unwrap().schema = json!({
+        "type": "object",
+        "required": ["value"],
+        "additionalProperties": false,
+        "properties": {"value": {"type": "string"}}
+    });
+    let runtime = FormRuntime::from_registry(root.path(), registry).unwrap();
+    runtime.submit(json!({"value": "valid"})).unwrap();
+    let err = runtime
+        .submit(json!([{"value": "also valid"}, {"value": "invalid"}]))
+        .unwrap_err();
+    assert_eq!(err.code(), "constraint_violation");
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM todo_events", [], |row| row
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
 }

@@ -85,3 +85,17 @@ fn reports_stable_errors_for_invalid_and_unknown_files() {
     .unwrap_err();
     assert_eq!(unknown.code(), "unsupported_input");
 }
+
+#[test]
+fn refuses_conflicting_workbook_and_pdf_descriptors_before_parsing() {
+    let error = extract_file(
+        b"unread",
+        FileDescriptor {
+            name: "document.xlsx",
+            media_type: "application/pdf",
+        },
+        1024,
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "file_type_conflict");
+}

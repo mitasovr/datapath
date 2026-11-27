@@ -27,37 +27,5 @@
       "schema": "schemas/import.json",
       "table": "inventory_imports"
     }
-  ],
-  "extractionFormats": [
-    {
-      "id": "inventory_csv",
-      "file": "formats/inventory.yaml",
-      "schema": "schemas/extracted.json"
-    }
-  ],
-  "sourceFormats": [
-    {
-      "id": "inventory_csv",
-      "file": "formats/source.json"
-    }
-  ],
-  "stableContracts": [
-    {
-      "id": "inventory",
-      "version": "v1",
-      "schema": "schemas/inventory-v1.json"
-    }
-  ],
-  "contractAssertions": [
-    {
-      "id": "inventory_stage",
-      "file": "assertions/stage.json"
-    }
-  ],
-  "contractMappings": [
-    {
-      "id": "inventory_csv",
-      "file": "mappings/inventory.json"
-    }
   ]
 }
