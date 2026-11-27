@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Personal budget XLS statement",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "file"],
+  "properties": {
+    "type": {"const": "personal_budget_statement"},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["meta", "tables"],
+      "properties": {
+        "meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fileName", "mediaType"],
+          "properties": {
+            "fileName": {"type": "string", "pattern": "^.+\\.[xX][lL][sS]$"},
+            "mediaType": {"type": "string", "minLength": 1}
+          }
+        },
+        "tables": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {"$ref": "#/$defs/worksheet"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "worksheet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "visibility", "origin", "formulas", "rows"],
+      "properties": {
+        "name": {"const": "Worksheet"},
+        "kind": {"const": "worksheet"},
+        "visibility": {"const": "visible"},
+        "origin": {"const": [0, 0]},
+        "formulas": {"const": []},
+        "rows": {
+          "type": "array",
+          "minItems": 11,
+          "prefixItems": [
+            {"const": ["Transactions", null, null, null, null, null, null, null]},
+            {"$ref": "#/$defs/blankRow"},
+            {"$ref": "#/$defs/blankRow"},
+            {"const": ["Client details", null, null, null, null, null, null, null]},
+            {"$ref": "#/$defs/accountHolderRow"},
+            {"$ref": "#/$defs/clientNumberRow"},
+            {"$ref": "#/$defs/blankRow"},
+            {"$ref": "#/$defs/periodRow"},
+            {"const": ["Transaction date", "Type", "Description", "Details", "Debit", null, "Credit", null]},
+            {"const": [null, null, null, null, "Amount", "Currency", "Amount", "Currency"]}
+          ],
+          "items": {"$ref": "#/$defs/operation"}
+        }
+      }
+    },
+    "blankRow": {"const": [null, null, null, null, null, null, null, null]},
+    "accountHolderRow": {
+      "allOf": [
+        {"$ref": "#/$defs/clientRow"},
+        {"prefixItems": [{"const": "Account holder"}, {"type": "string", "minLength": 1}]}
+      ]
+    },
+    "clientNumberRow": {
+      "allOf": [
+        {"$ref": "#/$defs/clientRow"},
+        {"prefixItems": [{"const": "Client number"}, {"type": "integer", "minimum": 1}]}
+      ]
+    },
+    "clientRow": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "prefixItems": [{}, {}],
+      "items": {"type": "null"}
+    },
+    "periodRow": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "prefixItems": [
+        {
+          "type": "string",
+          "pattern": "^Transaction date: [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} - [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2},$"
+        }
+      ],
+      "items": {"type": "null"}
+    },
+    "operation": {
+      "type": "array",
+      "minItems": 8,
+      "items": false,
+      "prefixItems": [
+        {"type": "string", "pattern": "^[0-9]{2}\\.[0-9]{2}\\.[0-9]{4} [0-9]{2}:[0-9]{2}$"},
+        {"type": "string", "minLength": 1},
+        {"type": "string", "minLength": 1},
+        {"type": "string"},
+        {"$ref": "#/$defs/amount"},
+        {"$ref": "#/$defs/currency"},
+        {"$ref": "#/$defs/amount"},
+        {"$ref": "#/$defs/currency"}
+      ]
+    },
+    "amount": {"type": ["number", "null"], "minimum": 0},
+    "currency": {"type": ["string", "null"], "pattern": "^[A-Z]{3}$"}
+  }
+}
