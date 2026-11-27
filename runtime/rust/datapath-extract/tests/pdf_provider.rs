@@ -128,9 +128,10 @@ fn extracts_native_tokens_and_runs_the_layout_pipeline() {
     assert_eq!(document.source["kind"], "pdf");
     assert_eq!(document.source["name"], "statement.pdf");
     assert_eq!(document.source["sha256"].as_str().unwrap().len(), 64);
-    assert_eq!(document.observations.len(), 6);
+    assert_eq!(document.observations.len(), 7);
     assert_eq!(document.observations[0].id, "native-p1-t1");
     assert_eq!(document.observations[5].text.as_deref(), Some("4.20"));
+    assert_eq!(document.observations[6].text.as_deref(), Some(""));
     assert!(document
         .observations
         .iter()

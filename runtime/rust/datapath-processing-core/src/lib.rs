@@ -1,7 +1,10 @@
-use calamine::{open_workbook_auto_from_rs, open_workbook_from_rs, Data, Range, Reader, Xlsx};
+use calamine::{
+    open_workbook_auto_from_rs, open_workbook_from_rs, Data, Reader, SheetType, SheetVisible, Xlsx,
+};
 use datapath_extract::{extract_native_pdf, LayoutDocument};
-use serde_json::Value;
-use std::io::Cursor;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::io::{Cursor, Read, Seek};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -25,6 +28,23 @@ pub struct ExtractedTable {
     pub name: Option<String>,
     pub columns: Vec<String>,
     pub rows: Vec<Vec<Value>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WorkbookSheet {
+    pub name: String,
+    pub kind: &'static str,
+    pub visibility: &'static str,
+    pub origin: Option<(u32, u32)>,
+    pub rows: Vec<Vec<Value>>,
+    pub formulas: Vec<WorkbookFormula>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub struct WorkbookFormula {
+    pub row: u32,
+    pub column: u32,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -87,6 +107,7 @@ pub struct FileDescriptor<'a> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ParsedFile {
     Spreadsheet(Vec<ExtractedTable>),
+    Workbook(Vec<WorkbookSheet>),
     Pdf(LayoutDocument),
 }
 
@@ -166,7 +187,7 @@ pub fn extract_file(
         ));
     }
     if excel_extension || excel_mime {
-        return extract_workbook(input, max_bytes).map(ParsedFile::Spreadsheet);
+        return extract_workbook(input, max_bytes).map(ParsedFile::Workbook);
     }
     if pdf_extension || pdf_mime {
         return extract_native_pdf(input, Some(descriptor.name))
@@ -246,92 +267,109 @@ pub fn extract_delimited(
     }])
 }
 
-pub fn extract_xlsx(
-    input: &[u8],
-    max_bytes: usize,
-) -> Result<Vec<ExtractedTable>, ExtractionError> {
-    if input.len() > max_bytes {
-        return Err(ExtractionError::new("XLSX input exceeds the size limit"));
-    }
-    let cursor = Cursor::new(input);
-    let mut workbook: Xlsx<_> = open_workbook_from_rs(cursor)
-        .map_err(|error| ExtractionError::new(format!("Invalid XLSX workbook: {error}")))?;
-    extracted_tables(workbook.worksheets())
-}
-
-pub fn extract_workbook(
-    input: &[u8],
-    max_bytes: usize,
-) -> Result<Vec<ExtractedTable>, ExtractionError> {
+pub fn extract_xlsx(input: &[u8], max_bytes: usize) -> Result<Vec<WorkbookSheet>, ExtractionError> {
     if input.len() > max_bytes {
         return Err(ExtractionError::new(
             "Workbook input exceeds the size limit",
         ));
     }
-    let cursor = Cursor::new(input);
-    let mut workbook = open_workbook_auto_from_rs(cursor)
-        .map_err(|error| ExtractionError::new(format!("Invalid workbook: {error}")))?;
-    extracted_tables(workbook.worksheets())
+    let mut workbook: Xlsx<_> = open_workbook_from_rs(Cursor::new(input))
+        .map_err(|error| ExtractionError::new(format!("Invalid XLSX workbook: {error}")))?;
+    extracted_sheets(&mut workbook)
 }
 
-fn extracted_tables(
-    worksheets: Vec<(String, Range<Data>)>,
-) -> Result<Vec<ExtractedTable>, ExtractionError> {
-    let mut tables = Vec::new();
-    for (name, range) in worksheets {
-        let mut rows = range
-            .rows()
-            .map(|row| {
-                row.iter()
-                    .map(workbook_cell_value)
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        if rows.len() < 2 {
-            continue;
-        }
-        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-        let header = rows.remove(0);
-        let mut columns = header.into_iter().map(value_label).collect::<Vec<_>>();
-        columns.resize(width, String::new());
-        for (index, column) in columns.iter_mut().enumerate() {
-            if column.is_empty() {
-                *column = format!("column_{}", index + 1);
-            }
-        }
-        for row in &mut rows {
-            row.resize(width, Value::Null);
-        }
-        tables.push(ExtractedTable {
-            name: Some(name),
-            columns,
-            rows,
-        });
+pub fn extract_workbook(
+    input: &[u8],
+    max_bytes: usize,
+) -> Result<Vec<WorkbookSheet>, ExtractionError> {
+    if input.len() > max_bytes {
+        return Err(ExtractionError::new(
+            "Workbook input exceeds the size limit",
+        ));
     }
-    Ok(tables)
+    let mut workbook = open_workbook_auto_from_rs(Cursor::new(input))
+        .map_err(|error| ExtractionError::new(format!("Invalid workbook: {error}")))?;
+    extracted_sheets(&mut workbook)
 }
 
-fn workbook_cell_value(cell: &Data) -> Result<Value, ExtractionError> {
-    match cell {
-        Data::DateTime(value) => {
-            let (year, month, day, hour, minute, second, millisecond) = value.to_ymd_hms_milli();
-            if hour == 0 && minute == 0 && second == 0 && millisecond == 0 {
-                Ok(Value::String(format!("{year:04}-{month:02}-{day:02}")))
-            } else {
-                Ok(Value::String(format!(
-                    "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millisecond:03}"
-                )))
+fn extracted_sheets<RS, R>(workbook: &mut R) -> Result<Vec<WorkbookSheet>, ExtractionError>
+where
+    RS: Read + Seek,
+    R: Reader<RS>,
+    R::Error: std::fmt::Display,
+{
+    workbook
+        .sheets_metadata()
+        .to_vec()
+        .into_iter()
+        .map(|sheet| {
+            let kind = match sheet.typ {
+                SheetType::WorkSheet => "worksheet",
+                SheetType::DialogSheet => "dialog",
+                SheetType::MacroSheet => "macro",
+                SheetType::ChartSheet => "chart",
+                SheetType::Vba => "vba",
+            };
+            let visibility = match sheet.visible {
+                SheetVisible::Visible => "visible",
+                SheetVisible::Hidden => "hidden",
+                SheetVisible::VeryHidden => "veryHidden",
+            };
+            let mut result = WorkbookSheet {
+                name: sheet.name,
+                kind,
+                visibility,
+                origin: None,
+                rows: Vec::new(),
+                formulas: Vec::new(),
+            };
+            if matches!(sheet.typ, SheetType::ChartSheet | SheetType::Vba) {
+                return Ok(result);
             }
+            let range = workbook.worksheet_range(&result.name).map_err(|error| {
+                ExtractionError::new(format!("Reading sheet {:?}: {error}", result.name))
+            })?;
+            result.origin = range.start();
+            result.rows = range
+                .rows()
+                .map(|row| row.iter().map(workbook_cell_value).collect())
+                .collect();
+            let formulas = workbook.worksheet_formula(&result.name).map_err(|error| {
+                ExtractionError::new(format!("Reading formulas in {:?}: {error}", result.name))
+            })?;
+            if let Some((first_row, first_column)) = formulas.start() {
+                result.formulas = formulas
+                    .used_cells()
+                    .map(|(row, column, text)| WorkbookFormula {
+                        row: first_row + row as u32,
+                        column: first_column + column as u32,
+                        text: text.clone(),
+                    })
+                    .collect();
+            }
+            Ok(result)
+        })
+        .collect()
+}
+
+fn workbook_cell_value(cell: &Data) -> Value {
+    match cell {
+        Data::DateTime(value) => json!({
+            "type": if value.is_duration() { "duration" } else { "dateTime" },
+            "serial": value.as_f64(),
+            "components": value.to_ymd_hms_milli(),
+        }),
+        Data::DateTimeIso(value) => json!({"type": "dateTimeIso", "value": value}),
+        Data::DurationIso(value) => json!({"type": "durationIso", "value": value}),
+        Data::Error(error) => json!({"type": "error", "value": error.to_string()}),
+        Data::Empty => Value::Null,
+        Data::Int(value) => Value::from(*value),
+        Data::Float(value) if !value.is_finite() => {
+            json!({"type": "float", "value": value.to_string()})
         }
-        Data::Error(error) => Err(ExtractionError::new(format!(
-            "XLSX cell contains an error: {error}"
-        ))),
-        Data::Empty => Ok(Value::Null),
-        Data::Int(value) => Ok(Value::from(*value)),
-        Data::Float(value) => Ok(Value::from(*value)),
-        Data::String(value) => Ok(Value::String(value.clone())),
-        Data::Bool(value) => Ok(Value::Bool(*value)),
-        Data::DateTimeIso(value) | Data::DurationIso(value) => Ok(Value::String(value.clone())),
+        Data::Float(value) => Value::from(*value),
+        Data::String(value) => Value::from(value.clone()),
+        Data::Bool(value) => Value::from(*value),
     }
 }
 

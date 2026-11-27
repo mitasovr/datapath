@@ -1,11 +1,11 @@
 use jsonschema::error::ValidationErrorKind;
-use lopdf::{Document, Object, ObjectId};
+use lopdf::{content::Content, Document, Object, ObjectId};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 const EXTRACTION_FORMAT_V0_SCHEMA: &str =
     include_str!("../schemas/extraction-format-v0.schema.json");
@@ -259,6 +259,8 @@ pub fn extract_native_pdf(
         Document::load_mem(bytes).map_err(|error| pdf_error("PDF_INVALID", error.to_string()))?;
     let mut pages = Vec::new();
     let mut observations = Vec::new();
+    let mut page_contents = Vec::new();
+    let mut remaining_content_bytes = MAX_PDF_SIZE;
     for (page_number, page_id) in document.get_pages() {
         let media_box = inherited_page_attribute(&document, page_id, b"MediaBox")?
             .ok_or_else(|| pdf_error("PDF_UNSUPPORTED", "Page has no MediaBox."))?;
@@ -282,9 +284,35 @@ pub fn extract_native_pdf(
             height,
             rotation: Some(rotation),
         });
-        let content = document
-            .get_and_decode_page_content(page_id)
+        let mut content_bytes = Vec::new();
+        let mut streams = Vec::new();
+        for stream_id in document.get_page_contents(page_id) {
+            let stream = document
+                .get_object(stream_id)
+                .and_then(Object::as_stream)
+                .map_err(|error| pdf_error("PDF_UNSUPPORTED", error.to_string()))?;
+            let bytes = stream
+                .decompressed_content_with_limit(remaining_content_bytes)
+                .map_err(|error| match error {
+                    lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded {
+                        ..
+                    }) => pdf_error("PDF_TOO_LARGE", "Decoded PDF page content exceeds 64 MiB."),
+                    _ => pdf_error("PDF_UNSUPPORTED", error.to_string()),
+                })?;
+            remaining_content_bytes -= bytes.len();
+            content_bytes.extend_from_slice(&bytes);
+            content_bytes.push(b'\n');
+            let mut hex = String::with_capacity(bytes.len() * 2);
+            for byte in bytes {
+                write!(&mut hex, "{byte:02x}").expect("writing to a string cannot fail");
+            }
+            streams.push(hex);
+        }
+        let content = Content::decode(&content_bytes)
             .map_err(|error| pdf_error("PDF_UNSUPPORTED", error.to_string()))?;
+        page_contents.push(serde_json::json!({
+            "page": page_number, "encoding": "hex", "streams": streams
+        }));
         let fonts = document
             .get_page_fonts(page_id)
             .map_err(|error| pdf_error("PDF_UNSUPPORTED", error.to_string()))?
@@ -305,6 +333,7 @@ pub fn extract_native_pdf(
     }
     let mut source = serde_json::Map::from_iter([
         ("kind".into(), Value::String("pdf".into())),
+        ("pageContents".into(), Value::Array(page_contents)),
         (
             "sha256".into(),
             Value::String(format!("{:x}", Sha256::digest(bytes))),
@@ -500,7 +529,7 @@ fn extract_page_tokens(
                 if let Some(text) = operation
                     .operands
                     .last()
-                    .and_then(|value| object_text(value, encoding))
+                    .and_then(|value| decode_pdf_string(value, encoding))
                 {
                     push_pdf_token(
                         &mut tokens,
@@ -520,15 +549,17 @@ fn extract_page_tokens(
                 {
                     let start = x;
                     let mut text = String::new();
+                    let mut has_text = false;
                     for item in items {
                         if let Some(fragment) = decode_pdf_string(item, encoding) {
                             x += approximate_text_width(&fragment, font_size);
                             text.push_str(&fragment);
+                            has_text = true;
                         } else if let Some(adjustment) = object_number(item) {
                             x -= adjustment / 1000.0 * font_size;
                         }
                     }
-                    if !text.trim().is_empty() {
+                    if has_text {
                         push_pdf_token(
                             &mut tokens,
                             &page_geometry,
@@ -547,10 +578,6 @@ fn extract_page_tokens(
 
 fn object_number(value: &Object) -> Option<f64> {
     value.as_float().ok().map(f64::from)
-}
-
-fn object_text(value: &Object, encoding: Option<&lopdf::Encoding<'_>>) -> Option<String> {
-    decode_pdf_string(value, encoding).filter(|text| !text.trim().is_empty())
 }
 
 fn decode_pdf_string(value: &Object, encoding: Option<&lopdf::Encoding<'_>>) -> Option<String> {

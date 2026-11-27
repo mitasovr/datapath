@@ -160,13 +160,25 @@ future runtime version documents another limit.
 
 Each named text part becomes a string property. Each file is parsed synchronously
 and replaced in its original field before schema selection and validation.
-CSV, TSV, XLS and XLSX produce a file object of this form:
+CSV and TSV produce a file object of this form:
 
 ```json
 {"meta":{"fileName":"inventory.csv","mediaType":"text/csv"},"tables":[{"name":"","columns":["SKU","Item","On hand"],"rows":[["P1","Notebook","3"]]}]}
 ```
 
-Native-text PDF produces an object with `meta` and `layout`. With two
+XLS and XLSX also produce an object with `meta` and `tables`. Each
+entry is a sheet in workbook order with `name`, `kind`, `visibility`,
+`origin`, `rows`, and `formulas`. The first row is included in `rows`.
+`origin` gives the zero-based coordinates of the first cell in the
+extracted range. An empty sheet has a null origin and empty rows. Formulas
+carry their text and absolute zero-based row and column coordinates. Cell
+errors and Excel dates are represented as typed objects, and a date retains
+its serial value. Resource declarations interpret headers and choose which
+rows to use.
+
+Native-text PDF produces an object with `meta` and `layout`. The layout
+preserves whitespace in extracted text. Its `source.pageContents` includes
+each page's decoded content streams in order, hex-encoded. With two
 different file field names, each property holds its own object. Repeating a
 file field places its file objects in an array in upload order. One occurrence
 produces one object. Use an object-or-array schema for fields that support

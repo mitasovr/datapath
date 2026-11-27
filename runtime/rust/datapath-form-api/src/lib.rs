@@ -226,6 +226,7 @@ async fn parse_multipart(content_type: &str, bytes: Bytes) -> Result<Value, Http
                     .collect::<Vec<_>>();
                 json!({"meta": meta, "tables": tables})
             }
+            ParsedFile::Workbook(sheets) => json!({"meta": meta, "tables": sheets}),
             ParsedFile::Pdf(layout) => json!({"meta": meta, "layout": layout}),
         };
         files_by_field.entry(name).or_default().push(file);

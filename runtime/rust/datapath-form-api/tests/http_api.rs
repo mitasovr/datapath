@@ -85,7 +85,7 @@ fn spreadsheet_registry(root: &std::path::Path) -> DataTypeRegistry {
                                 "type": "array",
                                 "items": {
                                     "type": "object",
-                                    "required": ["name", "columns", "rows"],
+                                    "required": ["name", "rows"],
                                     "properties": {
                                         "name": {"type": "string"},
                                         "columns": {"type": "array", "items": {"type": "string"}},
@@ -493,11 +493,11 @@ fn workbook_bytes() -> Vec<u8> {
     transactions.write_string(3, 2, "2026-10-20").unwrap();
     transactions.write_string(3, 3, "Coffee").unwrap();
     transactions.write_number(3, 4, -4.5).unwrap();
+    workbook.add_worksheet().set_name("Empty").unwrap();
     let account = workbook.add_worksheet();
     account.write_string(0, 0, "Field").unwrap();
     account.write_string(0, 1, "Value").unwrap();
-    account.write_string(1, 0, "Currency").unwrap();
-    account.write_string(1, 1, "EUR").unwrap();
+    account.write_formula(0, 2, "=1+2").unwrap();
     workbook.save_to_buffer().unwrap()
 }
 
@@ -571,11 +571,6 @@ fn multipart_body_for_type_with_fields(
     body
 }
 
-fn native_text_pdf() -> Vec<u8> {
-    let content = "BT /F1 12 Tf 1 0 0 1 50 750 Tm (Id) Tj 150 0 Td (Title) Tj ET";
-    native_pdf_with_content(content)
-}
-
 fn native_pdf_with_content(content: &str) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -616,6 +611,8 @@ async fn parses_pdf_layout_through_the_shared_parser() {
     let root = TempDir::new().unwrap();
     let app = build_router(pdf_registry(root.path()), root.path()).unwrap();
     let boundary = "datapath-pdf-boundary";
+    let content = "BT /F1 12 Tf 1 0 0 1 50 750 Tm (  Id  ) Tj (   ) Tj [( ) 20 ( )] TJ ET 1 2 m";
+    let bytes = native_pdf_with_content(content);
     let response = app
         .clone()
         .oneshot(
@@ -630,7 +627,7 @@ async fn parses_pdf_layout_through_the_shared_parser() {
                     "documents",
                     "statement.pdf",
                     "application/pdf",
-                    &native_text_pdf(),
+                    &bytes,
                 )))
                 .unwrap(),
         )
@@ -640,7 +637,38 @@ async fn parses_pdf_layout_through_the_shared_parser() {
     assert_eq!(response.status(), StatusCode::CREATED);
     let body = json_body(response).await;
     assert_eq!(body["documents"]["layout"]["version"], 0);
-    assert_eq!(body["documents"]["layout"]["observations"][0]["text"], "Id");
+    let layout = &body["documents"]["layout"];
+    let tokens: Vec<_> = layout["observations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|observation| observation["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(tokens, ["  Id  ", "   ", "  "]);
+    let content_hex = content
+        .as_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    assert_eq!(
+        layout["source"]["pageContents"][0],
+        json!({
+            "page": 1, "encoding": "hex", "streams": [content_hex]
+        })
+    );
+    use datapath_processing_core::{extract_file, FileDescriptor, ParsedFile};
+    let ParsedFile::Pdf(expected) = extract_file(
+        &bytes,
+        FileDescriptor {
+            name: "statement.pdf",
+            media_type: "application/pdf",
+        },
+        bytes.len(),
+    )
+    .unwrap() else {
+        panic!("expected PDF layout")
+    };
+    assert_eq!(*layout, serde_json::to_value(expected).unwrap());
     assert_eq!(body["documents"]["meta"]["fileName"], "statement.pdf");
     assert!(!root.path().join("incoming_files/uploads").exists());
 }
@@ -745,16 +773,26 @@ async fn parses_all_xlsx_worksheets() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
     let body = json_body(response).await;
-    assert_eq!(body["tables"]["tables"][0]["name"], "Transactions");
+    let sheets = body["tables"]["tables"].as_array().unwrap();
+    assert_eq!(sheets.len(), 3);
+    assert_eq!(sheets[0]["name"], "Transactions");
+    assert_eq!(sheets[0]["origin"], json!([2, 2]));
     assert_eq!(
-        body["tables"]["tables"][0]["columns"],
-        json!(["Date", "Description", "Amount"])
+        sheets[0]["rows"],
+        json!([
+            ["Date", "Description", "Amount"],
+            ["2026-10-20", "Coffee", -4.5]
+        ])
     );
+    assert!(sheets[0].get("columns").is_none());
+    assert_eq!(sheets[1]["name"], "Empty");
+    assert_eq!(sheets[1]["rows"], json!([]));
+    assert_eq!(sheets[2]["name"], "Sheet3");
+    assert_eq!(sheets[2]["rows"], json!([["Field", "Value", 0.0]]));
     assert_eq!(
-        body["tables"]["tables"][0]["rows"][0],
-        json!(["2026-10-20", "Coffee", -4.5])
+        sheets[2]["formulas"],
+        json!([{"row": 0, "column": 2, "text": "1+2"}])
     );
-    assert_eq!(body["tables"]["tables"][1]["name"], "Sheet2");
     assert_eq!(body["tables"]["meta"]["fileName"], "statement.xlsx");
     assert!(!root.path().join("spreadsheets/uploads").exists());
 }
@@ -786,10 +824,14 @@ async fn retains_a_file_object_for_an_empty_workbook() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
+    let body = json_body(response).await;
     assert_eq!(
-        json_body(response).await["tables"],
-        json!({"meta": {"fileName": "empty.xlsx", "mediaType": media_type}, "tables": []})
+        body["tables"]["meta"],
+        json!({"fileName": "empty.xlsx", "mediaType": media_type})
     );
+    assert_eq!(body["tables"]["tables"].as_array().unwrap().len(), 1);
+    assert_eq!(body["tables"]["tables"][0]["rows"], json!([]));
+    assert!(body["tables"]["tables"][0]["origin"].is_null());
 }
 
 #[tokio::test]
@@ -819,12 +861,12 @@ async fn parses_binary_xls_multipart_through_the_shared_processing_core() {
     assert_eq!(response.status(), StatusCode::CREATED);
     let body = json_body(response).await;
     assert_eq!(
-        body["tables"]["tables"][0]["columns"],
-        json!(["Date", "Description", "Amount", "Posted"])
-    );
-    assert_eq!(
-        body["tables"]["tables"][0]["rows"][0],
-        json!(["2026-10-20", "Coffee", -4.5, "TRUE"])
+        body["tables"]["tables"][0]["rows"],
+        json!([
+            ["Date", "Description", "Amount", "Posted"],
+            [{"type":"dateTime", "serial":46315.0, "components":[2026,10,20,0,0,0,0]}, "Coffee", -4.5, "TRUE"],
+            [{"type":"dateTime", "serial":46316.0, "components":[2026,10,21,0,0,0,0]}, "Salary", 2500, "FALSE"]
+        ])
     );
     assert_eq!(body["tables"]["meta"]["fileName"], "statement.xls");
     assert!(!root.path().join("spreadsheets/uploads").exists());

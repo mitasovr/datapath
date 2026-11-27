@@ -10,26 +10,28 @@ fn extracts_multiple_worksheets_and_cell_types_in_workbook_order() {
 
     let tables = extract_xlsx(&workbook, 64 * 1024).unwrap();
 
-    assert_eq!(tables.len(), 2);
-    assert_eq!(tables[0].name.as_deref(), Some("Products"));
-    assert_eq!(
-        tables[0].columns,
-        ["product", "amount", "column_3", "active"]
-    );
+    assert_eq!(tables.len(), 3);
+    assert_eq!(tables[0].name, "Products");
+    assert_eq!(tables[0].origin, Some((0, 0)));
     assert_eq!(
         serde_json::to_value(&tables[0].rows).unwrap(),
-        json!([["MVP1", 12.5, null, true], ["MVP2", null, null, false]])
+        json!([
+            ["product", "amount", null, "active"],
+            ["MVP1", 12.5, null, true],
+            ["MVP2", null, null, false]
+        ])
     );
-    assert_eq!(tables[1].name.as_deref(), Some("Dates"));
-    assert_eq!(tables[1].columns, ["date"]);
+    assert_eq!(tables[1].name, "Dates");
     assert_eq!(
         serde_json::to_value(&tables[1].rows).unwrap(),
-        json!([["2024-01-01"]])
+        json!([["date"], [{"type":"dateTime", "serial":45292.0, "components":[2024,1,1,0,0,0,0]}]])
     );
+    assert_eq!(tables[2].name, "Empty");
+    assert!(tables[2].rows.is_empty());
 }
 
 #[test]
-fn ignores_empty_worksheets_and_rejects_corrupt_or_oversized_workbooks() {
+fn rejects_corrupt_or_oversized_workbooks() {
     let workbook = workbook_fixture();
     assert!(extract_xlsx(&workbook, workbook.len() - 1).is_err());
     assert!(extract_xlsx(b"not a zip archive", 1024).is_err());
