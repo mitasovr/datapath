@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "root": {
+    "id": "personalBudget",
+    "interface": "layout",
+    "children": [
+      {"id": "uploadStatement", "index": true, "interface": "upload"},
+      {"id": "acceptedStatement", "path": "accepted", "interface": "accepted"}
+    ]
+  }
+}

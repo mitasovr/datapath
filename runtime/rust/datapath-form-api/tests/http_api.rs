@@ -928,3 +928,120 @@ fn loads_the_compiled_registry_file_used_by_the_runtime() {
 
     assert_eq!(loaded["todo_action"].resource_id, "todos");
 }
+
+#[tokio::test]
+async fn personal_budget_accepts_only_matching_statements_and_rolls_back_invalid_operations() {
+    const VALID: &[u8] = include_bytes!("fixtures/budget-valid.xls");
+    const NO_OPERATIONS: &[u8] = include_bytes!("fixtures/budget-empty.xls");
+    const EXTRA_SHEET: &[u8] = include_bytes!("fixtures/budget-extra-sheet.xls");
+    let resource = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../examples/ui-vega/.datapath/resources/personal_budget");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(resource.join("index.json")).unwrap()).unwrap();
+    let data_type = &manifest["dataTypes"][0];
+    let type_name = data_type["type"].as_str().unwrap();
+    let table = data_type["table"].as_str().unwrap();
+    let check = data_type["writeCheck"].as_str().unwrap();
+    let schema = serde_json::from_slice(
+        &fs::read(resource.join(data_type["schema"].as_str().unwrap())).unwrap(),
+    )
+    .unwrap();
+    let storage_file = manifest["storage"]["path"].as_str().unwrap();
+    let model = |name: &str| {
+        let sql = fs::read_to_string(resource.join(format!("dbt/models/{name}.sql"))).unwrap();
+        sql.lines().skip(1).collect::<Vec<_>>().join("\n")
+    };
+    let root = TempDir::new().unwrap();
+    let db = common::provision_database(
+        root.path(),
+        "personal_budget",
+        storage_file,
+        &format!(
+            "CREATE TABLE {table} ({}); CREATE VIEW {check} AS {};",
+            model(table),
+            model(check).replace(&format!("{{{{ ref('{table}') }}}}"), table),
+        ),
+    );
+    let registry = HashMap::from([(
+        type_name.into(),
+        RegistryDataType {
+            type_name: type_name.into(),
+            table: table.into(),
+            resource_id: "personal_budget".into(),
+            storage: RegistryStorage {
+                driver: "sqlite".into(),
+                path: storage_file.into(),
+            },
+            write_check: Some(check.into()),
+            schema,
+        },
+    )]);
+    let app = build_router(registry, root.path()).unwrap();
+    let boundary = "personal-budget-fixture";
+    let submit = |bytes: &[u8]| {
+        app.clone().oneshot(
+            Request::post("/api/forms")
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(multipart_body_for_type(
+                    boundary,
+                    type_name,
+                    "file",
+                    "fixture.xls",
+                    "application/vnd.ms-excel",
+                    bytes,
+                )))
+                .unwrap(),
+        )
+    };
+    let replace = |original: &[u8], replacement: &[u8]| {
+        assert_eq!(original.len(), replacement.len());
+        let offset = VALID
+            .windows(original.len())
+            .position(|slice| slice == original)
+            .unwrap();
+        let mut bytes = VALID.to_vec();
+        bytes[offset..offset + original.len()].copy_from_slice(replacement);
+        bytes
+    };
+
+    let response = submit(VALID).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let response = json_body(response).await;
+    assert_eq!(
+        response["file"]["tables"][0]["rows"]
+            .as_array()
+            .unwrap()
+            .len(),
+        12
+    );
+    let stored: String = db
+        .query_row(&format!("SELECT file FROM {table}"), [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&stored).unwrap(),
+        response["file"]
+    );
+
+    let changed_header = replace(b"Debit", b"Total");
+    for bytes in [XLS_FIXTURE, NO_OPERATIONS, EXTRA_SHEET, &changed_header] {
+        let response = submit(bytes).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            json_body(response).await["code"],
+            "schema_validation_failed"
+        );
+    }
+    let invalid_date = replace(b"03.10.2026 08:15", b"31.02.2026 08:15");
+    let response = submit(&invalid_date).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(json_body(response).await["code"], "no_matching_type");
+    let count: i64 = db
+        .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(count, 1);
+}
