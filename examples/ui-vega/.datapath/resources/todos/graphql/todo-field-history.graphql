@@ -1,0 +1,16 @@
+query TodoFieldHistory($todoId: String!, $field: String!) {
+  todos__list__todo_field_history(
+    where: {row_id: {_eq: $todoId}, field: {_eq: $field}}
+    order_by: [{version: desc}]
+  ) {
+    event_id
+    row_id
+    field
+    version
+    value_json
+    override
+    source
+    effective_version
+    is_current
+  }
+}

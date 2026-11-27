@@ -272,6 +272,34 @@ key from stable source fields and acknowledge that source identity changes may
 orphan annotations. Enforce the key shape and allowed attribute events in JSON
 Schema just as for locally created entities.
 
+### Use the SQLite dbt journal macros
+
+Declare `datapath_browse` as a local dbt package from
+`DATAPATH_DBT_PACKAGES_ROOT`. The package README documents the full macro
+contracts and Todos shows the Form API wiring in its resource declarations.
+
+- Use `datapath_browse.wide('events', row_id='entity_id', field='field',
+  version='version', value='value', column_order=['title', 'done'])` for the
+  latest value per field. Reserve columns needed by the UI in `column_order`.
+  On a view, supply a unique `order_by` column to break ties.
+- When the resource receives wide snapshots, normalize them with
+  `datapath_browse.to_journal('snapshots', row_id='entity_id',
+  version='version', fields=['title', 'done'])`. It emits `row_id`, `field`,
+  `version`, `value_json`, and `override`. A SQL NULL snapshot cell becomes
+  JSON text `null`. Encode direct form edits in the same JSON representation.
+- For overrides, apply `datapath_browse.with_priority('events', row_id='row_id',
+  field='field', version='version', override='override')`. Declare ordinary
+  events (NULL or empty override), `set` (pin), and `release` in the write
+  schema. Enforce unique non-null versions per row and field across inputs.
+  Read all rows ordered by the original version for history. A pin wins until
+  released or superseded by a newer pin. For the wide view, filter to
+  `effective_version is not null` and use it as the version. `is_current`
+  identifies the winning event.
+
+Keep event examples in test fixtures, and submit resource data through the
+declared Form API types. Build against empty storage first and test ordinary
+writes, pin, newer ordinary writes, release, and history before publishing.
+
 ## Verify writable resources
 
 After validation, verify the complete declared path rather than only the form

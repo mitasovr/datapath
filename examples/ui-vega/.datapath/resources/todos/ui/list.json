@@ -13,6 +13,10 @@
         "rowSelection": {"parameter": "todo", "valueField": "uuid"},
         "rowActions": [
           {
+            "label": "View details and field history",
+            "action": {"type": "navigate", "to": {"route": "todoDetails", "params": {"todoId": {"$context": ["row", "uuid"]}}}}
+          },
+          {
             "label": "Edit",
             "action": {"type": "navigate", "to": {"route": "editTodo", "params": {"todoId": {"$context": ["row", "uuid"]}}}}
           }
