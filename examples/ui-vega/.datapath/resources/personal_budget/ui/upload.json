@@ -1,0 +1,26 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Личный бюджет"}, "children": ["form"]},
+    "form": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Загрузить выписку",
+        "endpoint": "/api/forms",
+        "onSuccess": {"type": "navigate", "to": {"route": "acceptedStatement"}}
+      },
+      "children": ["type", "file", "submit"]
+    },
+    "type": {
+      "type": "HiddenInput",
+      "props": {"name": "type", "value": "personal_budget_statement"},
+      "children": []
+    },
+    "file": {
+      "type": "FileInput",
+      "props": {"name": "file", "label": "Выписка XLS", "accept": ".xls", "required": true},
+      "children": []
+    },
+    "submit": {"type": "SubmitButton", "props": {"label": "Загрузить выписку"}, "children": []}
+  }
+}

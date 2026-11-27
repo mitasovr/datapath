@@ -1,0 +1,11 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {"type": "Card", "props": {"title": "Выписка принята"}, "children": ["again"]},
+    "again": {
+      "type": "NavigationItem",
+      "props": {"label": "Загрузить ещё", "action": {"type": "navigate", "to": {"route": "personalBudget"}}},
+      "children": []
+    }
+  }
+}
