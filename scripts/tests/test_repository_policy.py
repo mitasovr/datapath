@@ -30,8 +30,9 @@ class RepositoryPolicyTest(unittest.TestCase):
         self.assertIn("`datapath status`", contents)
         self.assertIn("`unknown`", contents)
         self.assertIn("`degraded`", contents)
-        self.assertIn("Do not run `datapath start`", contents)
-        self.assertIn("already reachable", contents)
+        policy = " ".join(contents.lower().split())
+        self.assertRegex(policy, r"use `datapath status`.*?before starting, stopping, restarting, or repairing")
+        self.assertRegex(policy, r"reuse a healthy, running instance.*?by default")
 
 
 if __name__ == "__main__":
