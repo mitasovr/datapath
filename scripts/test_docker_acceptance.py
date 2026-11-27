@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -92,14 +91,11 @@ def require_inventory(port, expected):
         raise RuntimeError(f"Unexpected published inventory: {actual}; expected {expected}")
 
 
-def upload_csv(port, csv, type_name="inventory_import", field="items", filename="fixture.csv", **fields):
+def upload_csv(port, csv, filename="fixture.csv"):
     boundary = "datapath-file-acceptance"
-    header = "".join(
-        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
-        for name, value in {"type": type_name, **fields}.items()
-    )
-    header += (
-        f'--{boundary}\r\nContent-Disposition: form-data; name="{field}"; filename="{filename}"\r\n'
+    header = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\ninventory_import\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="items"; filename="{filename}"\r\n'
         'Content-Type: text/csv\r\n\r\n'
     )
     request = Request(
@@ -124,12 +120,6 @@ def inventory_smoke_test(port, project):
         error.close()
     else:
         raise RuntimeError("An invalid inventory batch was accepted")
-    with urlopen(f"http://127.0.0.1:{port}/api/processing/uploads?resourceId=inventory",
-                 timeout=15) as response:
-        jobs = json.load(response)["items"]
-    failed = [job["stage"] for job in jobs if job["name"] == "invalid-inventory.csv"]
-    if failed != ["failed"]:
-        raise RuntimeError(f"Unexpected processing state for rejected inventory: {failed}")
     require_inventory(port, INVENTORY_EXPECTED)
     try:
         upload_csv(port, b"x" * (20 * 1024 * 1024 + 1))
@@ -140,50 +130,6 @@ def inventory_smoke_test(port, project):
     else:
         raise RuntimeError("An oversized file was accepted")
     require_inventory(port, INVENTORY_EXPECTED)
-
-
-def banking_rows(port):
-    return query_rows(port, "banking__sources__transactions",
-                      "occurred_at value currency description provider_id subject_id",
-                      lambda row: (row["subject_id"], row["occurred_at"]))
-
-
-def banking_smoke_test(port):
-    if banking_rows(port):
-        raise RuntimeError("Expected an empty banking resource")
-    csv = (
-        b"Transactions,column_2,column_3,column_4,column_5,column_6,column_7,column_8\n"
-        b"15.07.2026 12:34,POS Payment,Sample shop,reference-1,4.5,EUR,,\n"
-        b"16.07.2026 12:34,Bank Transfer,Sample credit,reference-2,,,25,EUR\n"
-    )
-    expected = []
-    for subject in ("acceptance-a", "acceptance-b"):
-        request = Request(
-            f"http://127.0.0.1:{port}/api/forms",
-            data=json.dumps({
-                "type": "bank_source_instance", "name": subject, "subject_id": subject,
-                "provider_id": "icard", "statement_timezone": "Europe/Sofia",
-            }).encode(),
-            headers={"Content-Type": "application/json"},
-        )
-        with urlopen(request, timeout=15) as response:
-            source_id = json.load(response)["uuid"]
-        expected.extend([
-            (subject, "icard", "2026-07-15T09:34:00+00:00", -4.5, "EUR", "Sample shop"),
-            (subject, "icard", "2026-07-16T09:34:00+00:00", 25, "EUR", "Sample credit"),
-        ])
-        for _ in range(2):
-            upload_csv(port, csv, "bank_statement_import", "tables", source_instance_id=source_id)
-            actual = [
-                (row["subject_id"], row["provider_id"],
-                 datetime.fromisoformat(row["occurred_at"]), row["value"],
-                 row["currency"], row["description"])
-                for row in banking_rows(port)
-            ]
-            wanted = [(s, p, datetime.fromisoformat(t), v, c, d) for s, p, t, v, c, d in expected]
-            if actual != wanted:
-                raise RuntimeError(f"Unexpected published bank transactions: {actual}; expected {wanted}")
-    return banking_rows(port)
 
 
 def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
@@ -204,10 +150,7 @@ def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="Keep containers and state for debugging")
-    parser.add_argument("--browser", action="store_true", help="Run PDF, XLS and onboarding in Chromium")
     args = parser.parse_args()
-    if args.browser:
-        from banking_browser_acceptance import hide_xls_format, run_browser_scenarios
     temporary = Path(tempfile.mkdtemp(prefix="datapath-acceptance-"))
     project = temporary / "examples/ui-vega"
     shutil.copytree(REPOSITORY / "examples/ui-vega", project,
@@ -225,18 +168,12 @@ def main():
     cli = [sys.executable, str(CLI)]
     state.mkdir(parents=True)
     try:
-        restore = hide_xls_format(project) if args.browser else None
         run(cli + ["config", "set", "port", str(port), "--instance", instance], environment=environment)
         require_stopped(cli, instance, environment)
         run(cli + ["start", "--project", str(project), "--instance", instance, "--build-images"], environment=environment)
         graphql_smoke_test(port)
-        if args.browser:
-            run_browser_scenarios(port, state, temporary, restore)
-            return 0
         inventory_smoke_test(port, project)
         print("PASS inventory")
-        banking = banking_smoke_test(port)
-        print("PASS banking")
         run(cli + ["status", "--instance", instance], environment=environment)
         run(cli + ["logs", "gateway", "--tail", "20", "--instance", instance], environment=environment)
 
@@ -270,8 +207,6 @@ def main():
         run(cli + ["restart", "--instance", instance], environment=environment)
         graphql_smoke_test(port)
         require_inventory(port, INVENTORY_EXPECTED)
-        if banking_rows(port) != banking:
-            raise RuntimeError("Published bank transactions changed after restart")
         print("PASS restart-persistence")
         print(f"Acceptance test passed for instance {instance} on port {port}.")
         return 0

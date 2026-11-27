@@ -1,9 +1,0 @@
-query SourceInstances {
-  banking__sources__source_instances(order_by: [{created_at: desc}]) {
-    uuid
-    name
-    provider_id
-    subject_id
-    created_at
-  }
-}

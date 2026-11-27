@@ -12,13 +12,11 @@ and a running Docker daemon. Set up the dependencies once:
 ```sh
 python3.13 -m venv .venv-test
 source .venv-test/bin/activate
-python -m pip install -r requirements-test.txt -r requirements-browser-test.txt
+python -m pip install -r requirements-test.txt
 pnpm --dir runtime/frontend install --frozen-lockfile
-python -m playwright install chromium
 ```
 
-On Linux CI images, use `python -m playwright install --with-deps chromium`
-to install the system libraries as well. Run every local release check with:
+Run every local release check with:
 
 ```sh
 python scripts/run_test_suite.py
@@ -44,17 +42,6 @@ cargo install cargo-llvm-cov --locked
 rustup component add llvm-tools-preview
 python scripts/run_test_suite.py --rust-coverage
 ```
-
-Run the browser scenarios alone with
-`python scripts/test_docker_acceptance.py --browser`. They use an isolated
-runtime and synthetic PDF and BIFF XLS. The browser checks known PDF and XLS
-uploads, rejection of damaged PDF, and onboarding through a reviewed format
-declaration with replay and automatic processing of a different file. The
-same run exercises activation on a populated database and verifies that
-failure during candidate migration leaves the previous runtime serving its
-original rows. A separate Rust integration test verifies rollback and
-idempotence against a real SQLite database. Testing an upgrade from an
-independently published previous release still requires that release artifact.
 
 ## Resource verification boundary
 
@@ -107,7 +94,7 @@ project loader. Its gates are 80% statements, functions, and lines, and 70%
 branches. Rendering components should receive their own DOM tests when filters,
 actions, and additional component types are introduced.
 
-## File processing and publication
+## Form API and file extraction
 
 Run the locked Rust workspace with the runtime toolchain (Rust 1.99):
 
@@ -117,29 +104,19 @@ cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 
 | Boundary | Regression to protect | Where to verify |
 | --- | --- | --- |
-| Extraction | Native PDF geometry and Unicode, BIFF XLS, XLSX, CSV/TSV, malformed files, ambiguous formats, and cell provenance | Rust extractor and processing fixtures; use synthetic input with independent expected rows |
-| Matching and recovery | Unknown files wait for an agent; missing identity waits for input; stale revisions cannot replay a job; expired leases and interrupted processing recover without a second publication | Rust processing and Form API integration tests |
-| Stable publication | Rejected rows and failed assertions publish nothing; identical imports are idempotent; overlapping statements preserve real payment multiplicity; different owners remain separate | Rust contract/HTTP tests, SQLite view tests, and Docker acceptance |
-| Banking read model | Debit/credit signs, time zone and DST boundaries, source labels, rule precedence, and raw import history | Python tests against declared SQL and Rust HTTP tests; Docker verifies actual GraphQL rows |
-| Web and configuration | Sort links survive browser history; merchant preview follows SQLite LIKE; refresh recovers from a failed queue request; a late detail response cannot change the selected file; a valid config revision reloads | Frontend DOM tests and source watcher tests |
-| Release artifact | A clean install resolves every resource and can run entirely from the four versioned images and its own archive | Archive portability test and release archive acceptance |
-
-Keep separate acceptance cases for first-time source onboarding (unknown file,
-reviewed declarations, replay, and a *different* subsequent file), a browser
-upload through the packaged UI, and upgrading a populated instance from the
-previous supported version. Exercise both published architectures before
-declaring them supported. Test fixtures must contain synthetic or reviewed
-anonymized data, including PDF layout tokens and expected evidence.
+| Extraction | Native PDF geometry and Unicode, BIFF XLS, XLSX, CSV/TSV, and malformed files | Rust parser and Form API fixtures |
+| Form API | JSON and multipart requests follow the same schema and atomic write rules; oversized and invalid inputs do not write rows | Rust Form API and Form Runtime integration tests |
+| Inventory | Stored generic CSV uploads and existing imports resolve to the Inventory dbt view | Repository SQLite model test and Docker GraphQL acceptance |
+| Web and configuration | Routed components render and a valid config revision reloads | Frontend DOM and source watcher tests |
+| Release artifact | A clean archive install resolves all resources using its versioned images | Archive portability and release acceptance |
 
 ## Docker acceptance environment
 
 The acceptance test creates an isolated temporary user data directory and
 project copy, chooses an unused port, and builds and starts a named runtime.
-It uploads synthetic inventory and banking CSV files through the gateway and
-checks exact published rows through GraphQL. It checks duplicate uploads, two
-independent bank subjects, summer time, rejection of an invalid inventory batch
-and an oversized file, then checks that data survives a watched update and
-restart. It removes its containers, volumes, and files:
+It uploads a synthetic Inventory CSV through the gateway and checks exact
+GraphQL rows, duplicate uploads, rejection of an invalid batch and an
+oversized file, and persistence through a watched update and restart. It removes its containers, volumes, and files:
 
 ```sh
 python3 scripts/test_docker_acceptance.py
@@ -155,7 +132,7 @@ the Homebrew formula, extracts it into a temporary installation prefix, and
 runs that installed CLI without Git metadata or repository-relative Python
 paths. It builds locally tagged images using the final
 `namespace/image:version` convention, starts the installed runtime with those
-preloaded images, verifies inventory and banking publication through GraphQL,
+preloaded images, verifies Inventory rows through GraphQL,
 and cleans up the instance and images:
 
 ```sh
