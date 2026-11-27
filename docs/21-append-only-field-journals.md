@@ -160,3 +160,34 @@ for each operation. It may also combine several approaches.
 Choose the field-journal convention when field-level history and flexible
 schemas justify the extra projection work. The Form API only requires complete
 entities that satisfy the registered schema.
+
+
+## dbt macros for projections and overrides
+
+Use the [SQLite dbt package reference](../runtime/data/dbt_packages/datapath_browse/README.md)
+for dependency configuration, signatures, SQLite and JSON value semantics, and
+a Form API request example. The [Todos resource](../examples/ui-vega/.datapath/resources/todos/index.json)
+shows the form schemas, write checks, history query and priority projection.
+
+For a new resource, start from the shape of the input:
+
+- For a Form API journal, declare the event schema and a `datapath_table`,
+  then expose a view with the event row key, field, comparable version and
+  value. Use `wide` directly when the latest value should always win.
+- For snapshots that your resource actually receives, run `to_journal` on
+  their wide relation. It emits one row per selected cell, including JSON
+  null for empty cells. Combine this output with any Form API events using
+  the same keys, versions and JSON representation.
+- For overrides, include an ordinary value, `set`, or `release` in the
+  event schema. Require unique versions per row and field across producers.
+  Apply `with_priority` to the combined journal. Read the full result in
+  history, and filter to `effective_version is not null` before using
+  `wide` with that version. Declare `column_order` for fields the UI needs
+  on an empty database.
+
+Validate the schema and dbt models on an empty database. Exercise an ordinary
+write, a pin, a newer ordinary write, release, and duplicate version rejection.
+Query history by the original version and compare the selected value with the
+wide view. Test a JSON null and an empty string separately if the field accepts
+both. Publish the views through the resource's Hasura subgraph when callers
+need them through GraphQL.

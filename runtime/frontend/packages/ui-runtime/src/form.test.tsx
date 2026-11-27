@@ -168,7 +168,7 @@ afterEach(() => {
 });
 
 describe("Form", () => {
-  test("binds context values and runs onSuccess after an edit submission", async () => {
+  test.each(["single", "multiple"])("runs onSuccess after an edit accepted by %s destination(s)", async (destinations) => {
     const requests: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal("fetch", vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
@@ -181,7 +181,10 @@ describe("Form", () => {
           json: () => Promise.resolve({ data: { todo: { uuid: "task-1", title: "Buy milk" } } }),
         } as Response);
       }
-      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+      const response = destinations === "multiple"
+        ? ["todos", "archive"].map(resourceId => ({ resourceId, entity: body }))
+        : body;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(response) } as Response);
     }));
     window.history.replaceState(null, "", "/todos/task-1/edit");
 

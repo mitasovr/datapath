@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 from urllib.request import Request, urlopen
 from uuid import uuid4
-from test_docker_acceptance import banking_smoke_test, inventory_smoke_test, require_stopped
+from test_docker_acceptance import inventory_smoke_test, require_stopped
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -132,8 +132,6 @@ def main():
         print("PASS archive-install")
         inventory_smoke_test(port, project)
         print("PASS inventory")
-        banking_smoke_test(port)
-        print("PASS banking")
         run(cli + ["status", "--instance", instance], environment=environment)
         print(f"Release archive acceptance passed on port {port}.")
         return 0

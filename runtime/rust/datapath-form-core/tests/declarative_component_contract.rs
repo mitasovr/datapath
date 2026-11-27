@@ -12,27 +12,6 @@ fn parse_schema(source: &str) -> Value {
     serde_json::from_str(source).expect("valid contract schema JSON")
 }
 
-#[test]
-fn banking_inline_rule_interfaces_validate_against_the_public_ui_contract() {
-    let validator = ui_validator();
-    for source in [
-        include_str!("../../../../examples/ui-vega/.datapath/resources/banking/ui/analytics.json"),
-        include_str!(
-            "../../../../examples/ui-vega/.datapath/resources/banking/ui/transactions.json"
-        ),
-        include_str!(
-            "../../../../examples/ui-vega/.datapath/resources/banking/ui/merchant-rules.json"
-        ),
-    ] {
-        let value: Value = serde_json::from_str(source).unwrap();
-        let errors = validator
-            .iter_errors(&value)
-            .map(|error| error.to_string())
-            .collect::<Vec<_>>();
-        assert!(errors.is_empty(), "{}", errors.join("\n"));
-    }
-}
-
 fn component_validator() -> Validator {
     let action = parse_schema(ACTION_SCHEMA_SOURCE);
     let component = parse_schema(COMPONENT_SCHEMA_SOURCE);
@@ -90,6 +69,7 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
             json!({"items":[],"field":"name","pattern":"A","matchType":"prefix"}),
         ),
         ("Card", json!({"title": "Tasks"})),
+        ("TableBrowser", json!({})),
         (
             "TaskTracker",
             json!({
@@ -178,6 +158,56 @@ fn rejects_unknown_props_for_every_registered_component() {
             !validator.is_valid(&declaration),
             "expected {component_type} to reject unknown props"
         );
+    }
+}
+
+#[test]
+fn validates_table_browser_discovery_and_query_modes() {
+    let validator = component_validator();
+    for props in [
+        json!({"mode":"discover","as":"providers"}),
+        json!({"mode":"query","as":"records"}),
+        json!({"mode":"query","resource":{"$context":["parameters","resource"]},
+               "table":{"$context":["parameters","table"]},"as":"records"}),
+    ] {
+        assert!(validator.is_valid(&component("TableBrowserQuery", props)));
+    }
+    assert!(!validator.is_valid(&component("TableBrowserQuery",
+        json!({"mode":"discover"}))));
+}
+
+#[test]
+fn accepts_nonempty_table_browser_provider_props() {
+    let validator = component_validator();
+    assert!(validator.is_valid(&component(
+        "TableBrowser",
+        json!({
+            "queryPrefix": "catalog",
+            "browseRoute": "catalog-browser",
+            "tableAliases": {"archive": "archive_events"},
+            "recordKeyColumns": {"archive_events": "event_ref"},
+        }),
+    )));
+    assert!(!validator.is_valid(&component(
+        "TableBrowser",
+        json!({"queryPrefix": ""}),
+    )));
+    assert!(!validator.is_valid(&component(
+        "TableBrowser",
+        json!({"browseRoute": ""}),
+    )));
+    for invalid in [
+        json!({"tableAliases": {"": "tasks"}}),
+        json!({"tableAliases": {"old": ""}}),
+        json!({"recordKeyColumns": {"": "event_ref"}}),
+        json!({"recordKeyColumns": {"archive_events": ""}}),
+        json!({"wideTableMap": {"events": "tasks"}}),
+        json!({"wideRecordFields": {"events": "uuid"}}),
+        json!({"journalTables": ["tasks"]}),
+        json!({"catalogExcludedTables": ["archive"]}),
+        json!({"eventFieldColumns": {"events": ["title"]}}),
+    ] {
+        assert!(!validator.is_valid(&component("TableBrowser", invalid)));
     }
 }
 

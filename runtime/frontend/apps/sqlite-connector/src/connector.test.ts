@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import Database from "better-sqlite3";
 import { capabilities, openDatabase, query, schema, type Collection } from "./connector.js";
 
@@ -153,5 +153,40 @@ test("exposes group identifiers as a typed string list", async () => {
     await expect(query([collection], request)).rejects.toThrow("Expected string elements in groups.ids");
   } finally {
     writer.close();
+  }
+});
+
+test("combines Hasura equality filters and validates each operand", async () => {
+  const collections = fixture();
+  const equal = (name: string, value: string | number) => ({
+    type: "binary_comparison_operator", operator: "_eq",
+    column: { type: "column", name, path: [] }, value: { type: "scalar", value },
+  });
+  const read = (...expressions: unknown[]) => query(collections, {
+    collection: "todo_list_state",
+    query: {
+      fields: { id: { type: "column", column: "uuid" } },
+      predicate: { type: "and", expressions },
+    },
+  });
+  expect(await read(equal("uuid", "b"), equal("done", 1))).toEqual([{ rows: [{ id: "b" }] }]);
+  expect(await read(equal("uuid", "b"), equal("done", 0))).toEqual([{ rows: [] }]);
+  await expect(read(equal("uuid", "b"), equal("missing", 0))).rejects.toThrow();
+});
+
+test("serves only collections declared in the resource Hasura link", async () => {
+  const { prepareResources } = await import("./server.js");
+  const path = mkdtempSync(join(tmpdir(), "datapath-collections-"));
+  const writer = new Database(join(path, "file.sqlite"));
+  writer.exec("create table visible(id text); create table private_events(id text)");
+  writer.close();
+  const runtime = prepareResources({ test: {
+    resourceId: basename(path), storage: { driver: "sqlite", path: "file.sqlite" },
+    collections: [{ name: "visible" }],
+  } }, join(path, ".."));
+  try {
+    expect([...runtime.resources.get(basename(path))!.keys()]).toEqual(["visible"]);
+  } finally {
+    await runtime.close();
   }
 });
