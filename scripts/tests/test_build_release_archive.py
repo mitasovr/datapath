@@ -1,11 +1,13 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "build_release_archive.py"
@@ -18,7 +20,10 @@ class BuildReleaseArchiveTest(unittest.TestCase):
     def test_archive_contains_installable_runtime_without_repository_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "datapath-test.tar.gz"
+            source_manifest = build_release_archive.REPOSITORY / "examples/ui-vega/.datapath/project.json"
+            original = source_manifest.read_bytes()
             build_release_archive.build_archive("test", archive)
+            self.assertEqual(source_manifest.read_bytes(), original)
             with tarfile.open(archive) as source:
                 names = set(source.getnames())
                 source.extractall(temporary, filter="data")
@@ -38,14 +43,50 @@ class BuildReleaseArchiveTest(unittest.TestCase):
             self.assertTrue(
                 (project / manifest["data"]["path"]).resolve().is_relative_to(installation.resolve())
             )
+            for name in ("main", "incoming_files"):
+                resource = project / "resources" / name
+                self.assertTrue((resource / "index.json").is_file())
+                self.assertTrue((resource / "dbt/dbt_project.yml").is_file())
+
+            relocated = Path(temporary) / "standalone-example"
+            shutil.copytree(example, relocated)
+            shutil.rmtree(example)
             subprocess.run(
                 [sys.executable, str(installation / "runtime/cli/datapath.py"),
-                 "validate", "--project", str(project)],
+                 "validate", "--project", str(relocated / ".datapath")],
                 cwd=temporary,
                 check=True,
                 capture_output=True,
                 text=True,
             )
+
+    def test_example_linked_resources_resolve_relative_to_checkout(self):
+        repository = build_release_archive.REPOSITORY
+        project = repository / "examples/ui-vega/.datapath"
+        manifest = json.loads((project / "project.json").read_text())
+        resources = {entry["prefix"]: Path(entry["path"]) for entry in manifest["resources"]}
+        for prefix, resource in (("main", "main"), ("incoming-files", "incoming_files")):
+            path = resources[prefix]
+            self.assertFalse(path.is_absolute())
+            self.assertEqual((project / path).resolve(), repository / ".datapath/resources" / resource)
+
+    def test_external_resource_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            repository = root / "repository"
+            project = repository / "examples/test/.datapath"
+            project.mkdir(parents=True)
+            external = root / "external"
+            external.mkdir()
+            (external / "index.json").write_text("{}")
+            manifest = project / "project.json"
+            manifest.write_text(json.dumps({"resources": [{"path": str(external)}]}))
+            with (
+                patch.object(build_release_archive, "REPOSITORY", repository),
+                patch.object(build_release_archive, "distribution_files", return_value=[manifest]),
+                self.assertRaisesRegex(ValueError, "outside the repository resources"),
+            ):
+                build_release_archive.build_archive("test", root / "test.tar.gz")
 
 
 if __name__ == "__main__":

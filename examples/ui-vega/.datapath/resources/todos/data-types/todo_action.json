@@ -1,5 +1,0 @@
-{
-  "type": "todo_action",
-  "schema": "schemas/todo-action.schema.json",
-  "table": "todo_list"
-}

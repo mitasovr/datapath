@@ -1,5 +1,7 @@
 # File pipeline delivery audit
 
+> Historical audit of the former Banking example and publication pipeline. See [Form API](16-form-api.md) and [Testing and coverage](10-testing.md) for the current upload contract and checks.
+
 Scope: the staged, unstaged and untracked changes reviewed under DP-8EFEB.
 The main change is a reusable file ingestion workflow: detect and extract a
 document, match a declared format, bind it to a source, validate a stable

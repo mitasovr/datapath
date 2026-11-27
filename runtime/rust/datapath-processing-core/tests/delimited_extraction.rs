@@ -85,19 +85,17 @@ fn normalizes_complete_field_entities_with_first_row_as_table_identity() {
 }
 
 #[test]
-fn routes_delimited_files_through_dataset_extraction() {
-    use datapath_processing_core::{extract_dataset, extract_file, FileDescriptor, ParsedFile};
+fn routes_delimited_files_through_file_extraction() {
+    use datapath_processing_core::{extract_file, FileDescriptor, ParsedFile};
     let csv = FileDescriptor {
         name: "statement.CSV",
         media_type: "text/csv; charset=utf-8",
     };
     let bytes = b"\xEF\xBB\xBFname,notes\r\nCafe,\"first, line\nsecond line\"\r\n";
-    let dataset = extract_dataset(bytes, csv, 1024).unwrap();
-    assert_eq!(
-        dataset.tables[0].rows[0].cells[1].value,
-        "first, line\nsecond line"
-    );
-    assert_eq!(dataset.source.original_name, "statement.CSV");
+    let ParsedFile::Spreadsheet(tables) = extract_file(bytes, csv, 1024).unwrap() else {
+        panic!("expected tabular data");
+    };
+    assert_eq!(tables[0].rows[0][1], "first, line\nsecond line");
     let tsv = FileDescriptor {
         name: "statement.tsv",
         media_type: "application/octet-stream",

@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -7,7 +8,7 @@ use std::sync::Mutex;
 use chrono::{SecondsFormat, Utc};
 use jsonschema::Validator;
 use rusqlite::types::Value as SqlValue;
-use rusqlite::{params_from_iter, Connection, OptionalExtension};
+use rusqlite::{params_from_iter, Connection, OpenFlags, OptionalExtension};
 use serde::de::{Error as DeError, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
@@ -23,18 +24,10 @@ pub struct DataTypeDefinition {
     pub schema: Value,
 }
 
-#[derive(Clone, Debug)]
-pub struct StorageViewDefinition {
-    pub resource_id: String,
-    pub storage_path: String,
-    pub name: String,
-    pub query: String,
-}
-
 pub type DataTypeRegistry = HashMap<String, RegistryDataType>;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RegistryDataType {
     #[serde(rename = "type")]
     pub type_name: String,
@@ -42,33 +35,14 @@ pub struct RegistryDataType {
     pub resource_id: String,
     pub storage: RegistryStorage,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source_instance: Option<RegistrySourceInstanceBinding>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub write_check: Option<String>,
     pub schema: Value,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct RegistrySourceInstanceBinding {
-    #[serde(rename = "type")]
-    pub type_name: String,
-    pub id_field: String,
-    pub snapshot_fields: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct RegistryStorage {
     pub driver: String,
     pub path: String,
-    #[serde(default)]
-    pub views: Vec<RegistryView>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct RegistryView {
-    pub name: String,
-    pub query: String,
 }
 
 #[derive(Debug, Error)]
@@ -77,8 +51,6 @@ pub enum RegistryBuildError {
     RegistryKeyMismatch { key: String, type_name: String },
     #[error("unsupported storage driver: {0}")]
     UnsupportedDriver(String),
-    #[error("invalid source instance binding for {type_name}: {message}")]
-    InvalidSourceInstanceBinding { type_name: String, message: String },
     #[error(transparent)]
     Runtime(#[from] FormError),
 }
@@ -166,7 +138,7 @@ impl FormError {
     }
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct StorageKey {
     resource_id: String,
     path: String,
@@ -184,11 +156,33 @@ struct PreparedDataType {
     storage: StorageKey,
     columns: Vec<Column>,
     validator: Validator,
-    write_check: Option<String>,
+    declares_type: bool,
+    write_check: Option<WriteCheck>,
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct WriteCheck {
+    view: String,
+    scoped: bool,
+}
+
+impl PreparedDataType {
+    fn validation_record<'a>(&self, record: &'a Value, type_name: &str) -> Cow<'a, Value> {
+        if self.declares_type == record.get("type").is_some() {
+            return Cow::Borrowed(record);
+        }
+        let mut object = record.as_object().expect("form object").clone();
+        if self.declares_type {
+            object.insert("type".into(), Value::String(type_name.to_owned()));
+        } else {
+            object.remove("type");
+        }
+        Cow::Owned(Value::Object(object))
+    }
 }
 
 pub struct FormRuntime {
-    definitions: HashMap<String, PreparedDataType>,
+    definitions: BTreeMap<(String, String), PreparedDataType>,
     storage: Mutex<HashMap<StorageKey, Connection>>,
 }
 
@@ -206,63 +200,11 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         registry: DataTypeRegistry,
     ) -> Result<Self, RegistryBuildError> {
-        for entry in registry.values() {
-            let Some(binding) = &entry.source_instance else {
-                continue;
-            };
-            let source = registry.get(&binding.type_name).ok_or_else(|| {
-                RegistryBuildError::InvalidSourceInstanceBinding {
-                    type_name: entry.type_name.clone(),
-                    message: format!("unknown data type {}", binding.type_name),
-                }
-            })?;
-            if source.resource_id != entry.resource_id
-                || source.storage.driver != entry.storage.driver
-                || source.storage.path != entry.storage.path
-            {
-                return Err(RegistryBuildError::InvalidSourceInstanceBinding {
-                    type_name: entry.type_name.clone(),
-                    message: "source and import must share resource SQLite storage".into(),
-                });
-            }
-            let import_properties = entry
-                .schema
-                .get("properties")
-                .and_then(Value::as_object)
-                .ok_or_else(|| RegistryBuildError::InvalidSourceInstanceBinding {
-                    type_name: entry.type_name.clone(),
-                    message: "import schema has no properties".into(),
-                })?;
-            let source_properties = source
-                .schema
-                .get("properties")
-                .and_then(Value::as_object)
-                .ok_or_else(|| RegistryBuildError::InvalidSourceInstanceBinding {
-                    type_name: entry.type_name.clone(),
-                    message: "source schema has no properties".into(),
-                })?;
-            if !import_properties.contains_key(&binding.id_field) {
-                return Err(RegistryBuildError::InvalidSourceInstanceBinding {
-                    type_name: entry.type_name.clone(),
-                    message: format!("missing import id field {}", binding.id_field),
-                });
-            }
-            for (target, source) in &binding.snapshot_fields {
-                if !import_properties.contains_key(target)
-                    || !source_properties.contains_key(source)
-                {
-                    return Err(RegistryBuildError::InvalidSourceInstanceBinding {
-                        type_name: entry.type_name.clone(),
-                        message: format!("invalid snapshot field {target} -> {source}"),
-                    });
-                }
-            }
-        }
         let mut definitions = Vec::with_capacity(registry.len());
-        let mut views = Vec::new();
         let mut checks = Vec::new();
         for (key, entry) in registry {
-            if key != entry.type_name {
+            if key != entry.type_name && key != format!("{}:{}", entry.resource_id, entry.type_name)
+            {
                 return Err(RegistryBuildError::RegistryKeyMismatch {
                     key,
                     type_name: entry.type_name,
@@ -273,27 +215,8 @@ impl FormRuntime {
             }
             if let Some(check) = entry.write_check {
                 validate_identifier(&check, "write check")?;
-                if !entry.storage.views.iter().any(|view| view.name == check) {
-                    return Err(FormError::new(
-                        "invalid_resource",
-                        format!("Write check {check} references an undeclared view"),
-                    )
-                    .into());
-                }
-                checks.push((entry.type_name.clone(), check));
+                checks.push(((entry.resource_id.clone(), entry.type_name.clone()), check));
             }
-            views.extend(
-                entry
-                    .storage
-                    .views
-                    .iter()
-                    .map(|view| StorageViewDefinition {
-                        resource_id: entry.resource_id.clone(),
-                        storage_path: entry.storage.path.clone(),
-                        name: view.name.clone(),
-                        query: view.query.clone(),
-                    }),
-            );
             definitions.push(DataTypeDefinition {
                 type_name: entry.type_name,
                 table: entry.table,
@@ -302,13 +225,19 @@ impl FormRuntime {
                 schema: entry.schema,
             });
         }
-        let mut runtime = Self::new_with_views(storage_root, definitions, views)?;
+        let mut runtime = Self::new(storage_root, definitions)?;
+        let storage = runtime.storage.get_mut().expect("new storage mutex");
         for (type_name, check) in checks {
-            runtime
+            let definition = runtime
                 .definitions
                 .get_mut(&type_name)
-                .expect("compiled type")
-                .write_check = Some(check);
+                .expect("compiled type");
+            let connection = storage.get(&definition.storage).expect("compiled storage");
+            let scoped = validate_write_check(connection, &check)?;
+            definition.write_check = Some(WriteCheck {
+                view: check,
+                scoped,
+            });
         }
         Ok(runtime)
     }
@@ -317,32 +246,22 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         definitions: Vec<DataTypeDefinition>,
     ) -> Result<Self, FormError> {
-        Self::new_with_views(storage_root, definitions, Vec::new())
-    }
-
-    pub fn new_with_views(
-        storage_root: impl AsRef<Path>,
-        definitions: Vec<DataTypeDefinition>,
-        views: Vec<StorageViewDefinition>,
-    ) -> Result<Self, FormError> {
         let storage_root = storage_root.as_ref();
-        fs::create_dir_all(storage_root).map_err(storage_error)?;
-        let mut prepared = HashMap::new();
+        let mut prepared = BTreeMap::new();
         let mut storage = HashMap::<StorageKey, Connection>::new();
-
-        for view in &views {
-            validate_identifier(&view.resource_id, "resource")?;
-            validate_identifier(&view.name, "view")?;
-        }
 
         for definition in definitions {
             validate_identifier(&definition.type_name, "data type")?;
             validate_identifier(&definition.table, "table")?;
             validate_identifier(&definition.resource_id, "resource")?;
-            if prepared.contains_key(&definition.type_name) {
+            let identity = (definition.resource_id.clone(), definition.type_name);
+            if prepared.contains_key(&identity) {
                 return Err(FormError::new(
                     "invalid_resource",
-                    format!("Duplicate data type: {}", definition.type_name),
+                    format!(
+                        "Duplicate data type {} in resource {}",
+                        identity.1, identity.0
+                    ),
                 ));
             }
             let database_path = storage_path(
@@ -355,21 +274,15 @@ impl FormRuntime {
                 path: definition.storage_path.clone(),
             };
             if !storage.contains_key(&key) {
-                if let Some(parent) = database_path.parent() {
-                    fs::create_dir_all(parent).map_err(storage_error)?;
-                }
-                let connection = Connection::open(&database_path).map_err(storage_error)?;
-                for view in views.iter().filter(|view| {
-                    view.resource_id == key.resource_id && view.storage_path == key.path
-                }) {
-                    connection
-                        .execute_batch(&format!("DROP VIEW IF EXISTS \"{}\"", view.name))
-                        .map_err(storage_error)?;
-                }
+                let connection =
+                    Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                        .map_err(|error| {
+                            storage_error(format!("{}: {error}", database_path.display()))
+                        })?;
                 storage.insert(key.clone(), connection);
             }
             let columns = schema_columns(&definition.schema)?;
-            ensure_table(
+            validate_table(
                 storage.get(&key).expect("storage was inserted"),
                 &definition.table,
                 &columns,
@@ -378,36 +291,16 @@ impl FormRuntime {
                 FormError::new("invalid_resource", format!("Invalid JSON Schema: {error}"))
             })?;
             prepared.insert(
-                definition.type_name,
+                identity,
                 PreparedDataType {
                     table: definition.table,
                     storage: key,
                     columns,
                     validator,
+                    declares_type: definition.schema["properties"].get("type").is_some(),
                     write_check: None,
                 },
             );
-        }
-
-        for view in views {
-            let key = StorageKey {
-                resource_id: view.resource_id,
-                path: view.storage_path,
-            };
-            let connection = storage.get_mut(&key).ok_or_else(|| {
-                FormError::new(
-                    "invalid_resource",
-                    format!("View {} references unknown storage", view.name),
-                )
-            })?;
-            let transaction = connection.transaction().map_err(storage_error)?;
-            transaction
-                .execute_batch(&format!(
-                    "DROP VIEW IF EXISTS \"{}\"; CREATE VIEW \"{}\" AS {}",
-                    view.name, view.name, view.query
-                ))
-                .map_err(storage_error)?;
-            transaction.commit().map_err(storage_error)?;
         }
 
         Ok(Self {
@@ -416,135 +309,268 @@ impl FormRuntime {
         })
     }
 
-    pub fn submit(&self, payload: Value) -> Result<Value, FormError> {
-        self.submit_with_id(payload, None)
+    fn resolve_types(&self, record: &Value) -> Result<Vec<(&str, &PreparedDataType)>, FormError> {
+        let selector = record
+            .get("type")
+            .map(|value| {
+                value.as_str().ok_or_else(|| {
+                    FormError::new("invalid_entity", "Form entity type must be a string")
+                })
+            })
+            .transpose()?;
+        let mut matches = Vec::new();
+        let mut first_issue = None;
+        for ((_, type_name), definition) in &self.definitions {
+            if selector.is_some_and(|selector| selector != type_name) {
+                continue;
+            }
+            let candidate = definition.validation_record(record, type_name);
+            if let Some(issue) = definition.validator.validate(&candidate).err() {
+                if selector.is_some() && first_issue.is_none() {
+                    first_issue = Some(format!("At ${}: {issue}", issue.instance_path()));
+                }
+            } else {
+                matches.push((type_name.as_str(), definition));
+            }
+        }
+        if !matches.is_empty() {
+            return Ok(matches);
+        }
+        Err(match (selector, first_issue) {
+            (Some(_), Some(issue)) => FormError::new("schema_validation_failed", issue),
+            (Some(selector), None) => {
+                FormError::new("unknown_type", format!("Unknown form type: {selector}"))
+            }
+            (None, _) => FormError::new(
+                "no_matching_type",
+                "Form entity does not match any form type",
+            ),
+        })
     }
 
-    /// Persist a single submission under a durable, server-assigned identity.
-    pub fn submit_for_job(&self, payload: Value, id: Uuid) -> Result<Value, FormError> {
-        if !payload.is_object() {
-            return Err(FormError::new(
+    pub fn submit(&self, payload: Value) -> Result<Value, FormError> {
+        match payload {
+            Value::Object(_) => {
+                let record = normalize_record(payload).map_err(|error| error.at(0))?;
+                let matches = self.resolve_types(&record).map_err(|error| error.at(0))?;
+                self.submit_single(&record, &matches)
+            }
+            Value::Array(records) if !records.is_empty() => self.submit_batch(records),
+            Value::Array(_) => Err(FormError::new(
                 "invalid_entity",
-                "A job requires one form object",
+                "Form payload array must not be empty",
+            )),
+            _ => Err(FormError::new(
+                "invalid_entity",
+                "Form payload must be an object or non-empty array",
+            )),
+        }
+    }
+
+    fn submit_single(
+        &self,
+        record: &Value,
+        matches: &[(&str, &PreparedDataType)],
+    ) -> Result<Value, FormError> {
+        let mut stores = self
+            .storage
+            .lock()
+            .map_err(|_| FormError::new("storage_unavailable", "Storage lock is unavailable"))?;
+        let mut transactions = stores
+            .iter_mut()
+            .filter(|(key, _)| {
+                matches
+                    .iter()
+                    .any(|(_, definition)| definition.storage == **key)
+            })
+            .map(|(key, connection)| {
+                connection
+                    .transaction()
+                    .map(|transaction| (key, transaction))
+                    .map_err(storage_error)
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
+        let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        let mut accepted = Vec::new();
+        let mut first_rejection = None;
+        let mut accepted_stores = BTreeSet::new();
+        for &(type_name, definition) in matches {
+            let transaction = transactions
+                .get_mut(&definition.storage)
+                .expect("compiled storage");
+            let candidate = transaction.savepoint().map_err(storage_error)?;
+            let uuid = Uuid::new_v4().to_string();
+            insert_record(&candidate, "main", definition, record, &uuid, &created_at)?;
+            if let Some(check) = &definition.write_check {
+                let ids = check.scoped.then(|| serde_json::json!([uuid]).to_string());
+                if let Some(message) = check_violation(&candidate, "main", check, ids.as_deref())? {
+                    first_rejection.get_or_insert(message);
+                    candidate.finish().map_err(storage_error)?;
+                    continue;
+                }
+            }
+            candidate.commit().map_err(storage_error)?;
+            accepted_stores.insert(&definition.storage);
+            accepted.push((
+                &definition.storage,
+                persisted_record(record.clone(), type_name, uuid, &created_at),
             ));
         }
-        self.submit_with_id(payload, Some(id))
+        if accepted.is_empty() {
+            return Err(FormError::new(
+                "no_matching_type",
+                first_rejection.unwrap_or_else(|| "No form type accepted the submission".into()),
+            ));
+        }
+        // A dbt view can explicitly reference main, so each resource must
+        // run on its own connection. All writes and checks complete before
+        // the first commit, but SQLite cannot commit independent connections
+        // as a group.
+        let mut committed_stores = BTreeSet::new();
+        let mut first_commit_error = None;
+        for (key, transaction) in transactions {
+            if !accepted_stores.contains(key) {
+                continue;
+            }
+            match transaction.commit() {
+                Ok(()) => {
+                    committed_stores.insert(key);
+                }
+                Err(error) => {
+                    eprintln!(
+                        "Form commit failed for resource {} (SQLite code {:?})",
+                        key.resource_id,
+                        error.sqlite_error_code(),
+                    );
+                    first_commit_error.get_or_insert(error);
+                }
+            }
+        }
+        if committed_stores.is_empty() {
+            return Err(storage_error(first_commit_error.expect("a commit failed")));
+        }
+        accepted.retain(|(key, _)| committed_stores.contains(key));
+        if accepted.len() == 1 {
+            return Ok(accepted.pop().expect("one accepted record").1);
+        }
+        Ok(Value::Array(accepted.into_iter().map(|(key, entity)| {
+            serde_json::json!({"resourceId": key.resource_id, "entity": entity})
+        }).collect()))
     }
 
-    fn submit_with_id(&self, payload: Value, id: Option<Uuid>) -> Result<Value, FormError> {
-        let is_batch = payload.is_array();
-        let records = match payload {
-            Value::Array(records) if records.is_empty() => {
-                return Err(FormError::new(
-                    "invalid_entity",
-                    "Form payload array must not be empty",
-                ));
-            }
-            Value::Array(records) => records,
-            record @ Value::Object(_) => vec![record],
-            _ => {
-                return Err(FormError::new(
-                    "invalid_entity",
-                    "Form payload must be an object or non-empty array",
-                ));
-            }
-        };
-
+    fn submit_batch(&self, records: Vec<Value>) -> Result<Value, FormError> {
         let mut resolved = Vec::with_capacity(records.len());
-        for (index, record) in records.iter().enumerate() {
-            let object = record.as_object().ok_or_else(|| {
-                FormError::new("invalid_entity", "Form entity must be an object").at(index)
-            })?;
-            let type_name = object.get("type").and_then(Value::as_str).ok_or_else(|| {
-                FormError::new("invalid_entity", "Form entity requires a string type").at(index)
-            })?;
-            let definition = self.definitions.get(type_name).ok_or_else(|| {
-                FormError::new("unknown_type", format!("Unknown form type: {type_name}")).at(index)
-            })?;
-            if let Err(error) = definition.validator.validate(record) {
-                return Err(FormError::new("invalid_entity", error.to_string()).at(index));
+        let mut storage_keys = BTreeSet::new();
+        let mut overlapping = None;
+        for (index, record) in records.into_iter().enumerate() {
+            let record = normalize_record(record).map_err(|error| error.at(index))?;
+            let matches = self
+                .resolve_types(&record)
+                .map_err(|error| error.at(index))?;
+            storage_keys.extend(matches.iter().map(|(_, definition)| &definition.storage));
+            if let [(type_name, definition)] = matches.as_slice() {
+                resolved.push((record, *type_name, *definition));
+            } else {
+                overlapping.get_or_insert(index);
             }
-            resolved.push((record, definition));
         }
-
-        let storage_key = resolved[0].1.storage.clone();
-        if resolved
-            .iter()
-            .any(|(_, definition)| definition.storage != storage_key)
-        {
+        if storage_keys.len() > 1 {
             return Err(FormError::new(
                 "incompatible_storage",
                 "Form batch must use one storage transaction",
             ));
         }
+        if let Some(index) = overlapping {
+            return Err(FormError::new(
+                "unsupported_batch_routing",
+                "Each form batch record must have a single target",
+            )
+            .at(index));
+        }
 
+        let storage_key = *storage_keys.first().expect("batch has one storage");
         let mut stores = self
             .storage
             .lock()
             .map_err(|_| FormError::new("storage_unavailable", "Storage lock is unavailable"))?;
-        let connection = stores
-            .get_mut(&storage_key)
-            .ok_or_else(|| FormError::new("storage_unavailable", "Storage is not initialized"))?;
+        let connection = stores.get_mut(storage_key).expect("compiled storage");
         let transaction = connection.transaction().map_err(storage_error)?;
         let mut persisted = Vec::with_capacity(resolved.len());
-
         let checks = resolved
             .iter()
-            .filter_map(|(_, definition)| definition.write_check.as_deref())
+            .filter_map(|(_, _, definition)| definition.write_check.as_ref())
             .collect::<BTreeSet<_>>();
 
-        let batch_created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
-        for (record, definition) in resolved {
-            let uuid = id.unwrap_or_else(Uuid::new_v4).to_string();
+        let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
+        for (record, type_name, definition) in resolved {
+            let uuid = Uuid::new_v4().to_string();
             insert_record(
                 &transaction,
-                &definition.table,
-                &definition.columns,
-                record,
+                "main",
+                definition,
+                &record,
                 &uuid,
-                &batch_created_at,
-                id.is_some(),
+                &created_at,
             )?;
-            let created_at = if id.is_some() {
-                transaction
-                    .query_row(
-                        &format!(
-                            "SELECT created_at FROM \"{}\" WHERE uuid = ?1",
-                            definition.table
-                        ),
-                        [&uuid],
-                        |row| row.get::<_, String>(0),
-                    )
-                    .map_err(storage_error)?
-            } else {
-                batch_created_at.clone()
-            };
-            let mut response = record.as_object().expect("validated object").clone();
-            response.insert("uuid".into(), Value::String(uuid));
-            response.insert("created_at".into(), Value::String(created_at));
-            persisted.push(Value::Object(response));
+            persisted.push(persisted_record(record, type_name, uuid, &created_at));
         }
+        let submitted_ids = checks.iter().any(|check| check.scoped).then(|| {
+            let ids = persisted
+                .iter()
+                .map(|record| &record["uuid"])
+                .collect::<Vec<_>>();
+            serde_json::to_string(&ids).expect("UUIDs serialize")
+        });
         for check in checks {
-            let violation: Option<String> = transaction
-                .query_row(
-                    &format!("SELECT message FROM \"{check}\" ORDER BY message LIMIT 1"),
-                    [],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(storage_error)?;
-            if let Some(message) = violation {
+            let ids = submitted_ids.as_deref().filter(|_| check.scoped);
+            if let Some(message) = check_violation(&transaction, "main", check, ids)? {
                 return Err(FormError::new("constraint_violation", message));
             }
         }
         transaction.commit().map_err(storage_error)?;
-
-        if is_batch {
-            Ok(Value::Array(persisted))
-        } else {
-            Ok(persisted.into_iter().next().expect("one record"))
-        }
+        Ok(Value::Array(persisted))
     }
+}
+
+fn normalize_record(mut record: Value) -> Result<Value, FormError> {
+    let object = record
+        .as_object_mut()
+        .ok_or_else(|| FormError::new("invalid_entity", "Form entity must be an object"))?;
+    object.remove("uuid");
+    object.remove("created_at");
+    Ok(record)
+}
+
+fn persisted_record(mut record: Value, type_name: &str, uuid: String, created_at: &str) -> Value {
+    let response = record.as_object_mut().expect("normalized form object");
+    response.insert("type".into(), Value::String(type_name.to_owned()));
+    response.insert("uuid".into(), Value::String(uuid));
+    response.insert("created_at".into(), Value::String(created_at.to_owned()));
+    record
+}
+
+fn check_violation(
+    connection: &Connection,
+    schema: &str,
+    check: &WriteCheck,
+    ids: Option<&str>,
+) -> Result<Option<String>, FormError> {
+    let filter = if check.scoped {
+        "WHERE uuid IN (SELECT value FROM json_each(?1))"
+    } else {
+        ""
+    };
+    connection
+        .query_row(
+            &format!(
+                "SELECT message FROM {schema}.\"{}\" {filter} ORDER BY message LIMIT 1",
+                check.view
+            ),
+            params_from_iter(ids),
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage_error)
 }
 
 fn validate_identifier(value: &str, label: &str) -> Result<(), FormError> {
@@ -635,80 +661,113 @@ fn schema_sql_type(property: &Value) -> Result<(&'static str, bool), FormError> 
     Ok((sql_type, nullable))
 }
 
-fn ensure_table(connection: &Connection, table: &str, columns: &[Column]) -> Result<(), FormError> {
-    let mut declarations = vec![
-        "\"uuid\" TEXT PRIMARY KEY NOT NULL".to_owned(),
-        "\"created_at\" TEXT NOT NULL".to_owned(),
-    ];
-    declarations.extend(columns.iter().map(|column| {
-        format!(
-            "\"{}\" {}{}",
-            column.name,
-            column.sql_type,
-            if column.required { " NOT NULL" } else { "" }
+fn validate_table(
+    connection: &Connection,
+    table: &str,
+    columns: &[Column],
+) -> Result<(), FormError> {
+    let is_table = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema
+             WHERE name = ?1 AND type = 'table' AND sql GLOB 'CREATE TABLE *')",
+            [table],
+            |row| row.get::<_, bool>(0),
         )
-    }));
-    connection
-        .execute_batch(&format!(
-            "CREATE TABLE IF NOT EXISTS \"{table}\" ({})",
-            declarations.join(", ")
-        ))
         .map_err(storage_error)?;
-
-    let expected = std::iter::once("uuid")
-        .chain(std::iter::once("created_at"))
-        .chain(columns.iter().map(|column| column.name.as_str()))
-        .collect::<HashSet<_>>();
-    let existing = connection
-        .prepare(&format!("PRAGMA table_info(\"{table}\")"))
-        .map_err(storage_error)?
-        .query_map([], |row| row.get::<_, String>(1))
-        .map_err(storage_error)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(storage_error)?;
-    let existing_names = existing.iter().map(String::as_str).collect::<HashSet<_>>();
-    for column in columns {
-        if existing_names.contains(column.name.as_str()) {
-            continue;
-        }
-        if column.required {
-            return Err(FormError::new(
-                "invalid_resource",
-                format!(
-                    "Cannot add required column {} to existing table {table}",
-                    column.name
-                ),
-            ));
-        }
-        connection
-            .execute_batch(&format!(
-                "ALTER TABLE \"{table}\" ADD COLUMN \"{}\" {}",
-                column.name, column.sql_type
-            ))
-            .map_err(storage_error)?;
+    let mismatch =
+        |reason: &str| FormError::new("invalid_resource", format!("Form table {table}: {reason}"));
+    if !is_table {
+        return Err(mismatch("expected an existing SQLite table"));
     }
-    for column in existing {
-        if expected.contains(column.as_str()) {
-            continue;
+
+    let mut expected = HashMap::from([
+        ("uuid", ("TEXT", true, 1)),
+        ("created_at", ("TEXT", true, 0)),
+    ]);
+    for column in columns {
+        if expected
+            .insert(&column.name, (column.sql_type, column.required, 0))
+            .is_some()
+        {
+            return Err(mismatch(&format!("reserved column {}", column.name)));
         }
-        validate_identifier(&column, "stored column")?;
-        connection
-            .execute_batch(&format!("ALTER TABLE \"{table}\" DROP COLUMN \"{column}\""))
-            .map_err(storage_error)?;
+    }
+    let mut statement = connection
+        .prepare("SELECT name, type, [notnull], pk, hidden FROM pragma_table_xinfo(?1, 'main')")
+        .map_err(storage_error)?;
+    let mut rows = statement.query([table]).map_err(storage_error)?;
+    while let Some(row) = rows.next().map_err(storage_error)? {
+        let name: String = row.get(0).map_err(storage_error)?;
+        let Some((sql_type, required, primary_key)) = expected.remove(name.as_str()) else {
+            return Err(mismatch(&format!("unexpected column {name}")));
+        };
+        let actual_type: String = row.get(1).map_err(storage_error)?;
+        let actual_required: bool = row.get(2).map_err(storage_error)?;
+        let actual_primary_key: i64 = row.get(3).map_err(storage_error)?;
+        let hidden: i64 = row.get(4).map_err(storage_error)?;
+        if !actual_type.eq_ignore_ascii_case(sql_type)
+            || actual_required != required
+            || actual_primary_key != primary_key
+            || hidden != 0
+        {
+            return Err(mismatch(&format!(
+                "column {name} does not match expected {sql_type}, not-null={required}, primary-key position={primary_key}"
+            )));
+        }
+    }
+    if !expected.is_empty() {
+        let mut missing = expected.keys().copied().collect::<Vec<_>>();
+        missing.sort_unstable();
+        return Err(mismatch(&format!(
+            "missing columns: {}",
+            missing.join(", ")
+        )));
     }
     Ok(())
 }
 
+fn validate_write_check(connection: &Connection, check: &str) -> Result<bool, FormError> {
+    let is_view = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name = ?1 AND type = 'view')",
+            [check],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(storage_error)?;
+    if !is_view {
+        return Err(FormError::new(
+            "invalid_resource",
+            format!("Write check {check}: expected an existing SQLite view"),
+        ));
+    }
+    connection
+        .prepare(&format!("SELECT message FROM \"{check}\" LIMIT 0"))
+        .map_err(|error| {
+            FormError::new(
+                "invalid_resource",
+                format!("Write check {check}: cannot read the message column: {error}"),
+            )
+        })?;
+    connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE lower(name) = 'uuid')",
+            [check],
+            |row| row.get(0),
+        )
+        .map_err(storage_error)
+}
+
 fn insert_record(
-    transaction: &rusqlite::Transaction<'_>,
-    table: &str,
-    columns: &[Column],
+    connection: &Connection,
+    schema: &str,
+    definition: &PreparedDataType,
     record: &Value,
     uuid: &str,
     created_at: &str,
-    idempotent: bool,
 ) -> Result<(), FormError> {
     let object = record.as_object().expect("validated record is an object");
+    let table = &definition.table;
+    let columns = &definition.columns;
     let mut names = vec!["uuid".to_owned(), "created_at".to_owned()];
     names.extend(columns.iter().map(|column| column.name.clone()));
     let placeholders = (1..=names.len())
@@ -729,14 +788,9 @@ fn insert_record(
             .iter()
             .map(|column| json_to_sql(object.get(&column.name))),
     );
-    let conflict = if idempotent {
-        " ON CONFLICT(uuid) DO NOTHING"
-    } else {
-        ""
-    };
-    transaction
+    connection
         .execute(
-            &format!("INSERT INTO \"{table}\" ({quoted_names}) VALUES ({placeholders}){conflict}"),
+            &format!("INSERT INTO {schema}. \"{table}\" ({quoted_names}) VALUES ({placeholders})"),
             params_from_iter(values),
         )
         .map(|_| ())

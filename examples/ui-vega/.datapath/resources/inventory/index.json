@@ -19,51 +19,13 @@
   "hasura": "hasura/subgraph.json",
   "storage": {
     "driver": "sqlite",
-    "path": "inventory.sqlite",
-    "views": [
-      {
-        "id": "inventory_stage",
-        "file": "storage/inventory_stage.sql"
-      },
-      {
-        "id": "inventory_items",
-        "file": "storage/inventory_items.sql"
-      }
-    ]
+    "path": "inventory.sqlite"
   },
   "dataTypes": [
-    "data-types/import.json"
-  ],
-  "extractionFormats": [
     {
-      "id": "inventory_csv",
-      "file": "formats/inventory.yaml",
-      "schema": "schemas/extracted.json"
-    }
-  ],
-  "sourceFormats": [
-    {
-      "id": "inventory_csv",
-      "file": "formats/source.json"
-    }
-  ],
-  "stableContracts": [
-    {
-      "id": "inventory",
-      "version": "v1",
-      "schema": "schemas/inventory-v1.json"
-    }
-  ],
-  "contractAssertions": [
-    {
-      "id": "inventory_stage",
-      "file": "assertions/stage.json"
-    }
-  ],
-  "contractMappings": [
-    {
-      "id": "inventory_csv",
-      "file": "mappings/inventory.json"
+      "type": "inventory_import",
+      "schema": "schemas/import.json",
+      "table": "inventory_imports"
     }
   ]
 }

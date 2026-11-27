@@ -1,9 +1,0 @@
-query SourceInstance($sourceId: String!) {
-  banking__sources__source_instance(uuid: $sourceId) {
-    uuid
-    name
-    provider_id
-    subject_id
-    created_at
-  }
-}

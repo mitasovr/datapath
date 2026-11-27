@@ -15,20 +15,20 @@
       "prefix": "todos"
     },
     {
-      "path": "resources/banking",
-      "prefix": "banking"
-    },
-    {
       "path": "resources/inventory",
       "prefix": "inventory"
     },
     {
-      "path": "/Users/roman/projects/datapath/.datapath/resources/main",
+      "path": "../../../.datapath/resources/main",
       "prefix": "main"
     },
     {
-      "path": "/Users/roman/projects/datapath/.datapath/resources/incoming_files",
+      "path": "../../../.datapath/resources/incoming_files",
       "prefix": "incoming-files"
+    },
+    {
+      "path": "resources/table_browser",
+      "prefix": "tables"
     }
   ]
 }

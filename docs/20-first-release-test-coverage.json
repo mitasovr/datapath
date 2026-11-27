@@ -125,20 +125,6 @@
       ]
     },
     {
-      "task_id": "DP-A3BDD",
-      "title": "Implement shared file storage and processing queue",
-      "behaviors": [
-        {
-          "id": "durable-file-queue",
-          "requirement": "File adoption is atomic and idempotent, claims are exclusive, transitions enforce ownership, retries and cancellation persist, and expired leases recover.",
-          "evidence": [
-            {"repository": "datapath", "path": "runtime/rust/datapath-processing-core/tests/file_queue.rs"},
-            {"repository": "datapath-ios", "path": "runtime/datapath-mobile-runtime/tests/mobile_abi.rs"}
-          ]
-        }
-      ]
-    },
-    {
       "task_id": "DP-C541C",
       "title": "Implement first-release document extractors",
       "behaviors": [

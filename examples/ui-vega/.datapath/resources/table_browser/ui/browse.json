@@ -1,0 +1,33 @@
+{
+  "root": "query",
+  "elements": {
+    "query": {
+      "type": "TableBrowserQuery",
+      "props": {
+        "mode": "query",
+        "resource": {
+          "$context": [
+            "parameters",
+            "resource"
+          ]
+        },
+        "table": {
+          "$context": [
+            "parameters",
+            "table"
+          ]
+        }
+      },
+      "children": [
+        "browser"
+      ]
+    },
+    "browser": {
+      "type": "TableBrowser",
+      "props": {
+        "browseRoute": "browse"
+      },
+      "children": []
+    }
+  }
+}

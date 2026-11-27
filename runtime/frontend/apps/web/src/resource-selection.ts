@@ -14,6 +14,7 @@ export interface RuntimeResourceEntry {
 }
 
 export interface RuntimeIndex {
+  graphqlResources?: Record<string, { id: string; scope: string }>;
   defaultResource: string;
   resources: RuntimeResourceEntry[];
 }

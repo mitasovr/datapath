@@ -2,12 +2,12 @@
 """Compile project resources into one deterministic runtime input tree."""
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 from frontend_snapshot import write_frontend_snapshot
 
 
@@ -28,7 +28,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 9
+CACHE_VERSION = 10
 
 
 def read_json(path: Path):
@@ -321,7 +321,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     index = read_json(resource_directory / "index.json")
     allowed = {
         "version", "id", "entrypoint", "interfaces", "queries", "routing",
-        "schemas", "storage", "dataTypes", "extractionFormats", "sourceFormats", "stableContracts", "contractAssertions", "contractMappings", "steampipe",
+        "schemas", "storage", "dataTypes", "steampipe",
         "sql", "hasura",
     }
     unsupported = sorted(set(index) - allowed)
@@ -338,11 +338,6 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         "connections": [],
         "schemas": [],
         "dataTypes": [],
-        "extractionFormats": [],
-        "sourceFormats": [],
-        "stableContracts": [],
-        "contractAssertions": [],
-        "contractMappings": [],
         "sql": [],
         "subgraph": None,
     }
@@ -357,296 +352,54 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             "schema": read_json(resolve_inside(resource_directory, entry["file"])),
         })
 
-    seen_extraction_formats = set()
-    for entry in index.get("extractionFormats", []):
-        if (
-            not isinstance(entry, dict)
-            or not {"id", "file", "schema"}.issubset(entry)
-            or set(entry) - {"id", "file", "schema", "metadata", "fixtures"}
-        ):
-            raise ValueError(
-                f"Resource {resource_id} extraction formats require id, file, and schema with optional metadata and fixtures"
-            )
-        declaration_id = entry["id"]
-        require_identifier(declaration_id, "Extraction format id")
-        if declaration_id in seen_extraction_formats:
-            raise ValueError(
-                f"Resource {resource_id} has duplicate extraction format {declaration_id}"
-            )
-        seen_extraction_formats.add(declaration_id)
-        format_source = resolve_inside(resource_directory, entry["file"]).read_text()
-        output_schema = read_json(resolve_inside(resource_directory, entry["schema"]))
-        metadata = (
-            read_json(resolve_inside(resource_directory, entry["metadata"]))
-            if "metadata" in entry
-            else None
-        )
-        if metadata is not None and not isinstance(metadata, dict):
-            raise ValueError(
-                f"Resource {resource_id} extraction format {declaration_id} metadata must be an object"
-            )
-        fixtures = []
-        fixture_ids = set()
-        for fixture in entry.get("fixtures", []):
-            if not isinstance(fixture, dict) or set(fixture) != {"id", "input", "expected"}:
-                raise ValueError(
-                    f"Resource {resource_id} extraction format {declaration_id} has an invalid fixture"
-                )
-            fixture_id = fixture["id"]
-            require_identifier(fixture_id, "Extraction fixture id")
-            if fixture_id in fixture_ids:
-                raise ValueError(
-                    f"Resource {resource_id} extraction format {declaration_id} has duplicate fixture {fixture_id}"
-                )
-            fixture_ids.add(fixture_id)
-            fixtures.append({
-                "id": fixture_id,
-                "input": read_json(resolve_inside(resource_directory, fixture["input"])),
-                "expected": read_json(resolve_inside(resource_directory, fixture["expected"])),
-            })
-        canonical_schema = json.dumps(
-            output_schema, sort_keys=True, separators=(",", ":")
-        )
-        canonical_metadata = json.dumps(
-            metadata, sort_keys=True, separators=(",", ":")
-        )
-        canonical_fixtures = json.dumps(
-            fixtures, sort_keys=True, separators=(",", ":")
-        )
-        digest = hashlib.sha256(
-            (
-                format_source + "\0" + canonical_schema + "\0"
-                + canonical_metadata + "\0" + canonical_fixtures
-            ).encode()
-        ).hexdigest()
-        contribution["extractionFormats"].append({
-            "resourceId": resource_id,
-            "id": declaration_id,
-            "format": format_source,
-            "outputSchema": output_schema,
-            "digest": digest,
-            **({"metadata": metadata} if metadata is not None else {}),
-            **({"fixtures": fixtures} if fixtures else {}),
-        })
-
-    seen_source_formats = set()
-    for entry in index.get("sourceFormats", []):
-        if not isinstance(entry, dict) or set(entry) != {"id", "file"}:
-            raise ValueError(f"Resource {resource_id} source formats require id and file")
-        declaration_id = entry["id"]
-        require_identifier(declaration_id, "Source format id")
-        if declaration_id in seen_source_formats:
-            raise ValueError(f"Resource {resource_id} has duplicate source format {declaration_id}")
-        seen_source_formats.add(declaration_id)
-        declaration = read_json(resolve_inside(resource_directory, entry["file"]))
-        if not isinstance(declaration, dict):
-            raise ValueError(f"Resource {resource_id} source format must be an object")
-        contribution["sourceFormats"].append(declaration)
-
-    seen_stable_contracts = set()
-    for entry in index.get("stableContracts", []):
-        if not isinstance(entry, dict) or set(entry) != {"id", "version", "schema"}:
-            raise ValueError(
-                f"Resource {resource_id} stable contracts require id, version, and schema"
-            )
-        identity = (entry["id"], entry["version"])
-        require_identifier(entry["id"], "Stable contract id")
-        if not entry["version"] or identity in seen_stable_contracts:
-            raise ValueError(f"Resource {resource_id} has invalid stable contract {identity}")
-        seen_stable_contracts.add(identity)
-        contribution["stableContracts"].append({
-            "id": entry["id"],
-            "version": entry["version"],
-            "schema": read_json(resolve_inside(resource_directory, entry["schema"])),
-        })
-
-    seen_assertion_sets = set()
-    for entry in index.get("contractAssertions", []):
-        if not isinstance(entry, dict) or set(entry) != {"id", "file"}:
-            raise ValueError(
-                f"Resource {resource_id} contract assertions require id and file"
-            )
-        assertion_id = entry["id"]
-        require_identifier(assertion_id, "Contract assertion id")
-        if assertion_id in seen_assertion_sets:
-            raise ValueError(
-                f"Resource {resource_id} has duplicate contract assertion set {assertion_id}"
-            )
-        seen_assertion_sets.add(assertion_id)
-        contribution["contractAssertions"].append({
-            "resourceId": resource_id,
-            "id": assertion_id,
-            "declaration": read_json(resolve_inside(resource_directory, entry["file"])),
-        })
-
-    seen_contract_mappings = set()
-    for entry in index.get("contractMappings", []):
-        if not isinstance(entry, dict) or set(entry) != {"id", "file"}:
-            raise ValueError(
-                f"Resource {resource_id} contract mappings require id and file"
-            )
-        mapping_id = entry["id"]
-        require_identifier(mapping_id, "Contract mapping id")
-        if mapping_id in seen_contract_mappings:
-            raise ValueError(
-                f"Resource {resource_id} has duplicate contract mapping {mapping_id}"
-            )
-        seen_contract_mappings.add(mapping_id)
-        declaration = read_json(resolve_inside(resource_directory, entry["file"]))
-        required = {
-            "id", "version", "status", "sourceFormat", "targetContract", "view",
-            "confidence", "fields", "assumptions", "diagnostics",
-        }
-        if (
-            not isinstance(declaration, dict)
-            or not required <= set(declaration) <= required | {"reconciliationAnchor"}
-            or declaration.get("reconciliationAnchor", "transaction_type") != "transaction_type"
-        ):
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid fields"
-            )
-        if declaration["id"] != mapping_id or not declaration["version"]:
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid identity"
-            )
-        if declaration["status"] not in {"proposal", "needs_confirmation", "active"}:
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid status"
-            )
-        for key in ("sourceFormat", "targetContract"):
-            identity = declaration[key]
-            if (
-                not isinstance(identity, dict)
-                or set(identity) != {"id", "version"}
-                or not isinstance(identity["id"], str)
-                or not identity["id"]
-                or not isinstance(identity["version"], str)
-                or not identity["version"]
-            ):
-                raise ValueError(
-                    f"Resource {resource_id} contract mapping {mapping_id} has invalid {key}"
-                )
-        require_identifier(declaration["view"], "Contract mapping view")
-        confidence = declaration["confidence"]
-        if (
-            isinstance(confidence, bool)
-            or not isinstance(confidence, (int, float))
-            or confidence < 0
-            or confidence > 1
-        ):
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid confidence"
-            )
-        fields = declaration["fields"]
-        if not isinstance(fields, list) or not fields:
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} requires fields"
-            )
-        targets = set()
-        for field in fields:
-            if (
-                not isinstance(field, dict)
-                or set(field) != {"target", "sources", "expression", "conversion"}
-                or not isinstance(field["target"], str)
-                or not field["target"]
-                or field["target"] in targets
-                or not isinstance(field["sources"], list)
-                or not all(isinstance(source, str) and source for source in field["sources"])
-                or not isinstance(field["expression"], str)
-                or not field["expression"]
-                or not isinstance(field["conversion"], str)
-                or not field["conversion"]
-            ):
-                raise ValueError(
-                    f"Resource {resource_id} contract mapping {mapping_id} has invalid field mapping"
-                )
-            targets.add(field["target"])
-        if not isinstance(declaration["assumptions"], list) or not all(
-            isinstance(value, str) and value for value in declaration["assumptions"]
-        ):
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid assumptions"
-            )
-        if not isinstance(declaration["diagnostics"], list):
-            raise ValueError(
-                f"Resource {resource_id} contract mapping {mapping_id} has invalid diagnostics"
-            )
-        contribution["contractMappings"].append({
-            "resourceId": resource_id,
-            **declaration,
-        })
-
     storage = index.get("storage")
     compiled_storage = None
-    if isinstance(storage, dict):
-        storage_path = storage.get("path")
+    if "storage" in index:
+        if not isinstance(storage, dict) or set(storage) != {"driver", "path"}:
+            raise ValueError(f"Resource {resource_id} storage must declare only driver and path")
+        if storage["driver"] != "sqlite":
+            raise ValueError(f"Resource {resource_id} storage driver must be sqlite")
+        storage_path = storage["path"]
         if (
             not isinstance(storage_path, str)
             or not SAFE_RELATIVE_PATH.fullmatch(storage_path)
             or any(part in ("", ".", "..") for part in storage_path.split("/"))
         ):
             raise ValueError(f"Resource {resource_id} has an invalid storage path")
-        compiled_storage = {
-            "driver": storage.get("driver"),
-            "path": storage_path,
-            "views": [],
-        }
-        for view in storage.get("views", []):
-            view_id = view.get("id")
-            require_identifier(view_id, "Storage view id")
-            json_arrays = view.get("jsonArrayColumns", [])
-            if not isinstance(json_arrays, (list, dict)):
-                raise ValueError(f"Storage view {view_id} jsonArrayColumns must be an array or object")
-            if isinstance(json_arrays, dict) and any(value not in ("json", "text") for value in json_arrays.values()):
-                raise ValueError(f"Storage view {view_id} has unsupported JSON array element types")
-            for column in json_arrays:
-                require_identifier(column, "JSON array column")
-            if len(set(json_arrays)) != len(json_arrays):
-                raise ValueError(f"Storage view {view_id} has duplicate JSON array columns")
-            compiled_storage["views"].append({
-                **({"jsonArrayColumns": json_arrays} if json_arrays else {}),
-                "name": view_id,
-                "query": resolve_inside(resource_directory, view["file"]).read_text().strip(),
-            })
-    for relative in index.get("dataTypes", []):
-        declaration_path = resolve_inside(resource_directory, relative)
-        declaration = read_json(declaration_path)
+        resolve_inside(resource_directory, "dbt/dbt_project.yml")
+        compiled_storage = {"driver": "sqlite", "path": storage_path}
+
+    declarations = index.get("dataTypes", [])
+    if not isinstance(declarations, list):
+        raise ValueError(f"Resource {resource_id} dataTypes must be an array")
+    for declaration in declarations:
+        if not isinstance(declaration, dict) or set(declaration) - {
+            "type", "table", "schema", "writeCheck"
+        }:
+            raise ValueError(f"Resource {resource_id} has an invalid inline data type declaration")
         data_type = declaration.get("type")
         require_identifier(data_type, "Data type")
         table = declaration.get("table")
         require_identifier(table, "Data type table")
         schema_reference = declaration.get("schema")
-        if not isinstance(schema_reference, str):
+        if not isinstance(schema_reference, str) or not schema_reference:
             raise ValueError(f"Data type {data_type} requires schema")
-        if not isinstance(storage, dict):
+        if compiled_storage is None:
             raise ValueError(f"Resource {resource_id} requires storage for data types")
+        schema = read_json(resolve_inside(resource_directory, schema_reference))
+        if not isinstance(schema, dict):
+            raise ValueError(f"Data type {data_type} schema must be an object")
         compiled_data_type = {
             "type": data_type,
             "table": table,
             "resourceId": resource_id,
             "storage": compiled_storage,
-            "schema": read_json(resolve_inside(resource_directory, schema_reference)),
+            "schema": schema,
         }
         if "writeCheck" in declaration:
             check = declaration["writeCheck"]
-            if not any(check == view["name"] for view in compiled_storage["views"]):
-                raise ValueError(f"Data type {data_type} writeCheck must name a declared storage view")
+            require_identifier(check, f"Data type {data_type} writeCheck")
             compiled_data_type["writeCheck"] = check
-        if "sourceInstance" in declaration:
-            binding = declaration["sourceInstance"]
-            if not isinstance(binding, dict) or set(binding) != {
-                "type", "idField", "snapshotFields"
-            }:
-                raise ValueError(f"Data type {data_type} has an invalid sourceInstance binding")
-            require_identifier(binding.get("type"), "Source instance data type")
-            require_identifier(binding.get("idField"), "Source instance id field")
-            snapshot_fields = binding.get("snapshotFields")
-            if not isinstance(snapshot_fields, dict) or not snapshot_fields:
-                raise ValueError(f"Data type {data_type} requires sourceInstance snapshotFields")
-            for target, source in snapshot_fields.items():
-                require_identifier(target, "Source instance snapshot target")
-                require_identifier(source, "Source instance snapshot source")
-            compiled_data_type["sourceInstance"] = binding
         contribution["dataTypes"].append(compiled_data_type)
 
     steampipe_path = index.get("steampipe")
@@ -685,7 +438,51 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         if not isinstance(subgraph.get("objects"), list):
             raise ValueError(f"Hasura subgraph {name} must contain an objects array")
         contribution["subgraph"] = subgraph
+    if compiled_storage is not None:
+        contribution["sqliteCollections"] = {
+            "resourceId": resource_id,
+            "storage": compiled_storage,
+            "collections": sqlite_collections(resource_id, contribution["subgraph"]),
+        }
     return contribution
+
+
+def sqlite_collections(resource_id, subgraph):
+    collections = {}
+    for item in subgraph["objects"] if subgraph else []:
+        if item.get("kind") != "DataConnectorLink":
+            continue
+        definition = item["definition"]
+        url = definition.get("url", {}).get("singleUrl", {}).get("value")
+        if not isinstance(url, str):
+            continue
+        endpoint = urlsplit(url)
+        if endpoint.hostname != "sqlite-connector" or endpoint.path != f"/ndc/{resource_id}":
+            continue
+        schema = definition["schema"]["schema"]
+        for collection in schema["collections"]:
+            name = collection["name"]
+            require_identifier(name, "SQLite collection name")
+            fields = schema["object_types"][collection["type"]]["fields"]
+            array_columns = {}
+            for field, column in fields.items():
+                column_type = column["type"]
+                if column_type["type"] == "nullable":
+                    column_type = column_type["underlying_type"]
+                if column_type["type"] != "array":
+                    continue
+                require_identifier(field, "SQLite JSON array column")
+                element = column_type["element_type"]
+                if element["type"] != "named" or element["name"] not in ("text", "json"):
+                    raise ValueError(f"SQLite collection {name}.{field} requires a text or json array")
+                array_columns[field] = element["name"]
+            entry = {"name": name}
+            if array_columns:
+                entry["jsonArrayColumns"] = array_columns
+            if name in collections and collections[name] != entry:
+                raise ValueError(f"Conflicting declarations for SQLite collection {resource_id}.{name}")
+            collections[name] = entry
+    return [collections[name] for name in sorted(collections)]
 
 
 def validate_composition(subgraphs):
@@ -734,11 +531,7 @@ def emit_compiled(
     sql_entries = []
     schemas = {}
     data_types = {}
-    extraction_formats = []
-    source_formats = []
-    stable_contracts = []
-    contract_assertions = []
-    contract_mappings = []
+    sqlite_registry = {}
     resource_ids = set()
     for contribution in contributions:
         resource = contribution["resource"]
@@ -756,14 +549,12 @@ def emit_compiled(
             schemas[schema_id] = schema["schema"]
         for data_type in contribution.get("dataTypes", []):
             name = data_type["type"]
-            if name in data_types:
-                raise ValueError(f"Duplicate data type: {name}")
-            data_types[name] = data_type
-        extraction_formats.extend(contribution.get("extractionFormats", []))
-        source_formats.extend(contribution.get("sourceFormats", []))
-        stable_contracts.extend(contribution.get("stableContracts", []))
-        contract_assertions.extend(contribution.get("contractAssertions", []))
-        contract_mappings.extend(contribution.get("contractMappings", []))
+            declarations = data_types.setdefault(name, {})
+            if resource_id in declarations:
+                raise ValueError(f"Duplicate data type: {resource_id}:{name}")
+            declarations[resource_id] = data_type
+        if "sqliteCollections" in contribution:
+            sqlite_registry[resource_id] = contribution["sqliteCollections"]
         for plugin in contribution["plugins"]:
             plugin_id = plugin["id"]
             if plugin_id in plugins and plugins[plugin_id] != plugin:
@@ -792,12 +583,10 @@ def emit_compiled(
     hasura_output = output_directory / "hasura"
     frontend_output = output_directory / "frontend"
     form_api_output = output_directory / "form-api"
-    processing_output = output_directory / "processing"
     steampipe_output.mkdir(parents=True)
     hasura_output.mkdir(parents=True)
     (frontend_output / "resources").mkdir(parents=True)
     form_api_output.mkdir(parents=True)
-    processing_output.mkdir(parents=True)
 
     install_specs = [
         f"{plugin['source'].rsplit('/', 1)[-1]}@{plugin['version']}"
@@ -830,6 +619,10 @@ def emit_compiled(
     )
     (frontend_output / "index.json").write_text(json.dumps({
         "defaultResource": default_resource,
+        "graphqlResources": {
+            f"{subgraph['name']}__{subgraph['graphql']['scope']}__": {"id": contribution["resource"]["id"], "scope": subgraph["graphql"]["scope"]}
+            for contribution in contributions if (subgraph := contribution["subgraph"])
+        },
         "resources": [
             {
                 "id": resource["id"],
@@ -851,54 +644,17 @@ def emit_compiled(
     (form_api_output / "schemas.json").write_text(
         json.dumps({name: schemas[name] for name in sorted(schemas)}, indent=2) + "\n"
     )
+    form_registry = {}
+    for name, declarations in data_types.items():
+        for resource_id, declaration in declarations.items():
+            key = name if len(declarations) == 1 else f"{resource_id}:{name}"
+            form_registry[key] = declaration
     (form_api_output / "data-types.json").write_text(
-        json.dumps({name: data_types[name] for name in sorted(data_types)}, indent=2) + "\n"
+        json.dumps({key: form_registry[key] for key in sorted(form_registry)}, indent=2) + "\n"
     )
-    extraction_registry = json.dumps({
-            "version": 1,
-            "formats": sorted(
-                extraction_formats,
-                key=lambda item: (item["resourceId"], item["id"]),
-            ),
-        }, indent=2) + "\n"
-    (processing_output / "extraction-formats.json").write_text(extraction_registry)
-    (form_api_output / "extraction-formats.json").write_text(extraction_registry)
-    source_registry = json.dumps({
-        "version": 1,
-        "formats": sorted(
-            source_formats,
-            key=lambda item: (item.get("id", ""), item.get("version", "")),
-        ),
-    }, indent=2) + "\n"
-    (processing_output / "source-formats.json").write_text(source_registry)
-    (form_api_output / "source-formats.json").write_text(source_registry)
-    stable_contract_registry = json.dumps({
-        "version": 1,
-        "contracts": sorted(
-            stable_contracts,
-            key=lambda item: (item["id"], item["version"]),
-        ),
-    }, indent=2) + "\n"
-    (processing_output / "stable-contracts.json").write_text(stable_contract_registry)
-    (form_api_output / "stable-contracts.json").write_text(stable_contract_registry)
-    assertion_registry = json.dumps({
-        "version": 1,
-        "sets": sorted(
-            contract_assertions,
-            key=lambda item: (item["resourceId"], item["id"]),
-        ),
-    }, indent=2) + "\n"
-    (processing_output / "contract-assertions.json").write_text(assertion_registry)
-    (form_api_output / "contract-assertions.json").write_text(assertion_registry)
-    mapping_registry = json.dumps({
-        "version": 1,
-        "mappings": sorted(
-            contract_mappings,
-            key=lambda item: (item["resourceId"], item["id"], item["version"]),
-        ),
-    }, indent=2) + "\n"
-    (processing_output / "contract-mappings.json").write_text(mapping_registry)
-    (form_api_output / "contract-mappings.json").write_text(mapping_registry)
+    (form_api_output / "sqlite-collections.json").write_text(
+        json.dumps(sqlite_registry, indent=2, sort_keys=True) + "\n"
+    )
     (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
     if cache_entries is not None:
         (output_directory / ".compile-cache.json").write_text(json.dumps({
@@ -981,6 +737,19 @@ def compile_project(project_directory: Path, output_directory: Path):
             "prefixes": prefixes,
         },
     )
+
+    snapshot = output_directory / "dbt"
+    if snapshot.exists():
+        shutil.rmtree(snapshot)
+    for entry in manifest["resources"]:
+        resource = (project_directory / entry["path"]).resolve()
+        index = json.loads((resource / "index.json").read_text())
+        storage = index.get("storage")
+        if storage and storage["driver"] == "sqlite":
+            target = snapshot / index["id"]
+            shutil.copytree(resource / "dbt", target / "dbt",
+                            ignore=shutil.ignore_patterns("target", "logs", "dbt_packages"))
+            (target / "storage.json").write_text(json.dumps(storage))
 
 
 def main():

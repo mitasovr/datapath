@@ -35,15 +35,10 @@ RELEASE = {
                         "docker", "compose", "-f", "runtime/data/compose.yaml", "config", "--quiet"]],
     "docker-e2e": [[PYTHON, "scripts/test_docker_acceptance.py"]],
     "archive-e2e": [[PYTHON, "scripts/test_release_archive.py"]],
-    "browser-e2e": [[PYTHON, "scripts/test_docker_acceptance.py", "--browser"]],
 }
 SCENARIOS = {
-    "docker-e2e": ("inventory", "banking", "ui-revision", "restart-persistence"),
-    "archive-e2e": ("archive-install", "inventory", "banking"),
-    "browser-e2e": (
-        "browser-pdf", "browser-corrupt-pdf", "upgrade-failed-candidate",
-        "upgrade-populated-candidate", "browser-format-onboarding", "browser-known-xls",
-    ),
+    "docker-e2e": ("inventory", "ui-revision", "restart-persistence"),
+    "archive-e2e": ("archive-install", "inventory"),
 }
 
 

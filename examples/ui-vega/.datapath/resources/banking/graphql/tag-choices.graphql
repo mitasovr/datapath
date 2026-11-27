@@ -1,6 +1,0 @@
-query BankingTagChoices {
-  banking__sources__tags_current(order_by: [{name: asc}, {tag_id: asc}]) {
-    value: tag_id
-    label: name
-  }
-}

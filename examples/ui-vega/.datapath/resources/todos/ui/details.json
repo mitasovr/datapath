@@ -2,9 +2,55 @@
   "root": "query",
   "elements": {
     "query": {"type": "Query", "props": {"queryId": "todo_by_id", "endpoint": "/graphql", "variables": {"todoId": {"$context": ["parameters", "todoId"]}}, "resultSelector": ["data", "todos__list__todo_by_id"], "as": "todo"}, "children": ["card"]},
-    "card": {"type": "Card", "props": {"title": "Todo details"}, "children": ["title", "edit-link", "outlet"]},
+    "card": {"type": "Card", "props": {"title": "Todo details"}, "children": ["title", "edit-link", "history", "outlet"]},
     "title": {"type": "Text", "props": {"value": {"$context": ["todo", "title"]}}, "children": []},
     "edit-link": {"type": "NavigationItem", "props": {"label": "Edit todo", "action": {"type": "navigate", "to": {"route": "editTodo", "params": {"todoId": {"$context": ["parameters", "todoId"]}}}}}, "children": []},
-    "outlet": {"type": "Outlet", "props": {}, "children": []}
+    "outlet": {"type": "Outlet", "props": {}, "children": []},
+    "history": {"type": "Details", "props": {"label": "Field history"}, "children": ["history-field", "history-query"]},
+    "history-field": {
+      "type": "PageFilter",
+      "props": {
+        "control": "select", "parameter": "historyField", "label": "Field",
+        "options": [
+          {"value": "title", "label": "Title"},
+          {"value": "done", "label": "Done"},
+          {"value": "deleted", "label": "Deleted"}
+        ]
+      },
+      "children": []
+    },
+    "history-query": {
+      "type": "Query",
+      "props": {
+        "queryId": "todo_field_history",
+        "endpoint": "/graphql",
+        "variables": {"todoId": {"$context": ["parameters", "todoId"]}, "field": {"$context": ["search", "historyField"]}},
+        "resultSelector": ["data", "todos__list__todo_field_history"],
+        "as": "history"
+      },
+      "children": ["history-empty", "history-table"]
+    },
+    "history-empty": {"type": "Text", "props": {"value": {"$if": [{"$eq": [{"$context": ["history", "length"]}, 0]}, "No recorded versions.", null]}}, "children": []},
+    "history-table": {"type": "Table", "props": {"density": "compact"}, "children": ["history-head", "history-body"]},
+    "history-head": {"type": "TableHead", "props": {}, "children": ["history-head-row"]},
+    "history-head-row": {"type": "TableRow", "props": {}, "children": ["history-head-version", "history-head-value", "history-head-source", "history-head-override", "history-head-status"]},
+    "history-body": {"type": "TableBody", "props": {}, "children": ["history-rows"]},
+    "history-rows": {"type": "ForEach", "props": {"items": {"$context": ["history"]}, "as": "event", "itemKey": ["event_id"]}, "children": ["history-row"]},
+    "history-row": {"type": "TableRow", "props": {"selected": {"$eq": [{"$context": ["event", "is_current"]}, 1]}}, "children": ["history-version", "history-value", "history-source", "history-override", "history-status"]},
+    "history-head-version": {"type": "TableHeader", "props": {}, "children": ["history-label-version"]},
+    "history-label-version": {"type": "Text", "props": {"value": "Version"}, "children": []},
+    "history-version": {"type": "TableCell", "props": {"value": {"$context": ["event", "version"]}}, "children": []},
+    "history-head-value": {"type": "TableHeader", "props": {}, "children": ["history-label-value"]},
+    "history-label-value": {"type": "Text", "props": {"value": "Value"}, "children": []},
+    "history-value": {"type": "TableCell", "props": {"value": {"$context": ["event", "value_json"]}}, "children": []},
+    "history-head-source": {"type": "TableHeader", "props": {}, "children": ["history-label-source"]},
+    "history-label-source": {"type": "Text", "props": {"value": "Source"}, "children": []},
+    "history-source": {"type": "TableCell", "props": {"value": {"$context": ["event", "source"]}}, "children": []},
+    "history-head-override": {"type": "TableHeader", "props": {}, "children": ["history-label-override"]},
+    "history-label-override": {"type": "Text", "props": {"value": "Override"}, "children": []},
+    "history-override": {"type": "TableCell", "props": {"value": {"$context": ["event", "override"]}}, "children": []},
+    "history-head-status": {"type": "TableHeader", "props": {}, "children": ["history-label-status"]},
+    "history-label-status": {"type": "Text", "props": {"value": "Status"}, "children": []},
+    "history-status": {"type": "TableCell", "props": {"value": {"$if": [{"$eq": [{"$context": ["event", "is_current"]}, 1]}, "Current", ""]}}, "children": []}
   }
 }
