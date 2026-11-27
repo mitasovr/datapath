@@ -73,13 +73,3 @@ declarative test capability as separate scope instead of embedding a script.
 
 - Follow the mandatory `$project-task-tracker` workflow and
   `/docs/15-project-task-tracker.md`.
-
-## Unknown-file attention
-
-- Once near the start of each repository session, use
-  `$discover-file-attention` for a read-only check of the configured processing
-  queue. Do not delay or interrupt the user's current task.
-- Stay quiet when no item needs attention or when the routine check cannot
-  establish runtime health. If attention is required, make one compact optional
-  offer for a separate user-authorized task; never open a chat, claim an item,
-  or inspect file contents automatically.
