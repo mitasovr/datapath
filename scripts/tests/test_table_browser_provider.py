@@ -97,6 +97,17 @@ class TableBrowserProviderTest(unittest.TestCase):
         components = [element["type"] for element in view["elements"].values()]
         self.assertIn("TableBrowser", components)
 
+    def test_catalog_renders_a_separate_table_for_each_resource(self):
+        elements = self.compile()["interface"]["elements"]
+        self.assertEqual(elements["resources"]["children"], ["tableQuery"])
+        self.assertIn("resourceTable", elements["tableQuery"]["children"])
+        self.assertEqual(elements["resourceTable"]["type"], "Table")
+        self.assertEqual(elements["resourceHeader"]["type"], "TableHeader")
+        self.assertEqual(elements["resourceHeader"]["children"], ["resourceLabel"])
+        self.assertEqual(elements["resourceLabel"]["props"]["value"], {"$context": ["source", "id"]})
+        self.assertEqual(elements["tables"]["children"], ["tableRow"])
+        self.assertEqual(elements["tableRow"]["type"], "TableRow")
+
     def test_browse_routes_preserve_sort_filters_hidden_columns_and_wide_roles(self):
         search = self.compile()["routes"]["root"]["search"]
         self.assertEqual(search["layout"], {"type": "enum", "values": ["physical", "wide"], "default": "physical"})
