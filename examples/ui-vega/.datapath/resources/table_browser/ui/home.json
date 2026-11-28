@@ -53,21 +53,8 @@
         ]
       },
       "children": [
-        "resourceLabel",
         "tableQuery"
       ]
-    },
-    "resourceLabel": {
-      "type": "Text",
-      "props": {
-        "value": {
-          "$context": [
-            "source",
-            "id"
-          ]
-        }
-      },
-      "children": []
     },
     "tableQuery": {
       "type": "TableBrowserQuery",
@@ -89,7 +76,78 @@
         "as": "tables"
       },
       "children": [
-        "emptyTables",
+        "resourceTable",
+        "emptyTables"
+      ]
+    },
+    "resourceTable": {
+      "type": "Table",
+      "props": {
+        "density": "compact"
+      },
+      "children": [
+        "resourceHead",
+        "resourceBody"
+      ]
+    },
+    "resourceHead": {
+      "type": "TableHead",
+      "props": {},
+      "children": [
+        "resourceHeadRow"
+      ]
+    },
+    "resourceHeadRow": {
+      "type": "TableRow",
+      "props": {},
+      "children": [
+        "resourceHeader",
+        "typeHeader",
+        "actionHeader"
+      ]
+    },
+    "resourceHeader": {
+      "type": "TableHeader",
+      "props": {},
+      "children": [
+        "resourceLabel"
+      ]
+    },
+    "resourceLabel": {
+      "type": "Text",
+      "props": {
+        "value": {
+          "$context": [
+            "source",
+            "id"
+          ]
+        }
+      },
+      "children": []
+    },
+    "typeHeader": {
+      "type": "TableHeader",
+      "props": {},
+      "children": [
+        "typeLabel"
+      ]
+    },
+    "typeLabel": {
+      "type": "Text",
+      "props": {
+        "value": "Тип"
+      },
+      "children": []
+    },
+    "actionHeader": {
+      "type": "TableHeader",
+      "props": {},
+      "children": []
+    },
+    "resourceBody": {
+      "type": "TableBody",
+      "props": {},
+      "children": [
         "tables"
       ]
     },
@@ -107,9 +165,23 @@
         ]
       },
       "children": [
-        "tableName",
-        "relationType",
-        "openTable"
+        "tableRow"
+      ]
+    },
+    "tableRow": {
+      "type": "TableRow",
+      "props": {},
+      "children": [
+        "tableNameCell",
+        "relationTypeCell",
+        "openTableCell"
+      ]
+    },
+    "tableNameCell": {
+      "type": "TableCell",
+      "props": {},
+      "children": [
+        "tableName"
       ]
     },
     "tableName": {
@@ -124,6 +196,13 @@
       },
       "children": []
     },
+    "relationTypeCell": {
+      "type": "TableCell",
+      "props": {},
+      "children": [
+        "relationType"
+      ]
+    },
     "relationType": {
       "type": "Text",
       "props": {
@@ -135,6 +214,13 @@
         }
       },
       "children": []
+    },
+    "openTableCell": {
+      "type": "TableCell",
+      "props": {},
+      "children": [
+        "openTable"
+      ]
     },
     "openTable": {
       "type": "ActionButton",
@@ -163,11 +249,6 @@
       },
       "children": []
     },
-    "outlet": {
-      "type": "Outlet",
-      "props": {},
-      "children": []
-    },
     "emptyTables": {
       "type": "Text",
       "props": {
@@ -189,6 +270,11 @@
           ]
         }
       },
+      "children": []
+    },
+    "outlet": {
+      "type": "Outlet",
+      "props": {},
       "children": []
     }
   }
