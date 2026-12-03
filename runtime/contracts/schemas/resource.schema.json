@@ -67,6 +67,27 @@
         "path": {
           "type": "string",
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
+        },
+        "attachments": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/storageIdentifier"}}
+      }
+    },
+    "eventSource": {"$ref": "#/$defs/storageIdentifier"},
+    "triggers": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event", "action", "attributes"],
+        "properties": {
+          "event": {"const": "file.ready"},
+          "action": {"const": "dbt"},
+          "attributes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["select"],
+            "properties": {"select": {"type": "string", "pattern": "\\S"}}
+          }
         }
       }
     },

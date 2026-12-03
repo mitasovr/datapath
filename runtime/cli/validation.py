@@ -447,7 +447,8 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas", "storage", "dataTypes", "steampipe", "sql", "hasura"},
+        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas",
+         "storage", "dataTypes", "steampipe", "sql", "hasura", "eventSource", "triggers"},
         index_file,
         report,
         "resource manifest",
@@ -498,7 +499,20 @@ def validate_resource(resource: Path, report: Report):
         if not isinstance(storage, dict):
             report.error("DP060", index_file, "storage must be an object.")
         else:
-            reject_unknown(storage, {"driver", "path"}, index_file, report, "storage")
+            reject_unknown(storage, {"driver", "path", "attachments"}, index_file, report, "storage")
+            attachments = storage.get("attachments", [])
+            if not isinstance(attachments, list):
+                report.error("DP060", index_file, "storage.attachments must be an array.")
+            else:
+                seen = {"main", "temp"}
+                if isinstance(resource_id, str):
+                    seen.add(resource_id)
+                for name in attachments:
+                    if not isinstance(name, str) or name in seen:
+                        report.error("DP060", index_file, f"Invalid or duplicate SQLite attachment: {name!r}.")
+                    else:
+                        require_identifier(name, "SQLite attachment", index_file, report)
+                        seen.add(name)
             if storage.get("driver") != "sqlite":
                 report.error("DP060", index_file, "storage.driver must be sqlite.")
             storage_path = storage.get("path")
@@ -516,6 +530,24 @@ def validate_resource(resource: Path, report: Report):
             dbt_project = resolve_inside(resource, "dbt/dbt_project.yml", report, index_file)
             if dbt_project and not dbt_project.is_file():
                 report.error("DP060", index_file, "SQLite storage requires dbt/dbt_project.yml.")
+    if "eventSource" in index:
+        require_identifier(index["eventSource"], "Event source view", index_file, report)
+    if ("eventSource" in index or "triggers" in index) and not isinstance(storage, dict):
+        report.error("DP060", index_file, "Event declarations require SQLite storage.")
+    triggers = index.get("triggers", [])
+    if not isinstance(triggers, list) or len(triggers) > 1:
+        report.error("DP060", index_file, "triggers must contain at most one file.ready trigger.")
+    else:
+        for trigger in triggers:
+            if not isinstance(trigger, dict):
+                report.error("DP060", index_file, "A dbt trigger must be an object.")
+                continue
+            reject_unknown(trigger, {"event", "action", "attributes"}, index_file, report, "trigger")
+            attributes = trigger.get("attributes")
+            if (trigger.get("event") != "file.ready" or trigger.get("action") != "dbt"
+                    or not isinstance(attributes, dict) or set(attributes) != {"select"}
+                    or not isinstance(attributes["select"], str) or not attributes["select"].strip()):
+                report.error("DP060", index_file, "A file.ready trigger requires action dbt and a selector.")
     if not isinstance(data_types, list):
         report.error("DP060", index_file, "dataTypes must be an array.")
         data_types = []
@@ -670,6 +702,7 @@ def validate_resource(resource: Path, report: Report):
         "id": resource_id,
         "routes": routes,
         "file": index_file,
+        "storage": storage if isinstance(storage, dict) else {},
     }
 
 
@@ -779,6 +812,15 @@ def validate_project(project: Path):
             report.error("DP102", resource / "index.json", f"Duplicate resource id: {resource_id}")
         resource_ids.add(resource_id)
         resource_declarations.append(declaration)
+
+    sqlite_resources = {item["id"] for item in resource_declarations
+                        if isinstance(item["id"], str) and item["storage"].get("driver") == "sqlite"}
+    for item in resource_declarations:
+        attachments = item["storage"].get("attachments", [])
+        if isinstance(attachments, list):
+            for name in attachments:
+                if isinstance(name, str) and name not in sqlite_resources:
+                    report.error("DP060", item["file"], f"Unknown SQLite resource attachment: {name!r}.")
 
     default_resource = manifest.get("defaultResource")
     if not isinstance(default_resource, str) or not IDENTIFIER.fullmatch(default_resource):

@@ -211,7 +211,11 @@ async fn parse_multipart(content_type: &str, bytes: Bytes) -> Result<Value, Http
             response.field = Some(name.clone());
             response
         })?;
-        let meta = json!({"fileName": file_name, "mediaType": media_type});
+        let meta = json!({
+            "fileName": file_name,
+            "mediaType": media_type,
+            "sha256": format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&contents)),
+        });
         let file = match parsed {
             ParsedFile::Spreadsheet(tables) => {
                 let tables = tables

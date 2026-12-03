@@ -167,6 +167,36 @@ class CompileResourcesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "data type"):
                 compile_project(project, output)
 
+    def test_compiles_event_source_and_dbt_subscription(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = Path(temporary) / ".datapath"
+            output = Path(temporary) / "compiled"
+            self.write_json(project / "project.json", {
+                "version": 1, "id": "test", "defaultResource": "uploader",
+                "resources": [{"path": f"resources/{name}", "prefix": name}
+                              for name in ("uploader", "budget")],
+            })
+            for name in ("uploader", "budget"):
+                self.create_sqlite_resource(project, name)
+                manifest = project / f"resources/{name}/index.json"
+                index = json.loads(manifest.read_text())
+                if name == "uploader":
+                    index["eventSource"] = "ready_events"
+                else:
+                    index["storage"]["attachments"] = ["uploader"]
+                    index["triggers"] = [{"event": "file.ready", "action": "dbt",
+                                          "attributes": {"select": "tag:upload+"}}]
+                self.write_json(manifest, index)
+            compile_project(project, output)
+            registry = json.loads((output / "dbt/events.json").read_text())
+            self.assertEqual(registry["uploader"]["eventSource"], "ready_events")
+            self.assertEqual(registry["budget"]["attachments"], ["uploader"])
+            self.assertEqual(registry["budget"]["triggers"], index["triggers"])
+            index["storage"]["attachments"] = ["unknown"]
+            self.write_json(manifest, index)
+            with self.assertRaisesRegex(ValueError, "unknown SQLite resource"):
+                compile_project(project, output)
+
     def test_compiles_sqlite_collections_from_authored_connector_schema(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / ".datapath"
