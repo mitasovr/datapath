@@ -17,6 +17,11 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+if __package__:
+    from .build_release_archive import snapshot_project
+else:
+    from build_release_archive import snapshot_project
+
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 CLI = REPOSITORY / "runtime/cli/datapath.py"
@@ -147,14 +152,26 @@ def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
     raise RuntimeError("Timed out waiting for watcher promotion")
 
 
+def stage_project(workspace: Path) -> Path:
+    source = REPOSITORY / "examples/ui-vega"
+    project = workspace / "examples/ui-vega"
+    manifest = source / ".datapath/project.json"
+    content, snapshots = snapshot_project(manifest)
+    shutil.copytree(source, project, ignore=shutil.ignore_patterns(".datapath-data"))
+    (project / manifest.relative_to(source)).write_bytes(content)
+    for destination, path in snapshots.items():
+        target = project / destination.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, target)
+    return project
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--keep", action="store_true", help="Keep containers and state for debugging")
     args = parser.parse_args()
     temporary = Path(tempfile.mkdtemp(prefix="datapath-acceptance-"))
-    project = temporary / "examples/ui-vega"
-    shutil.copytree(REPOSITORY / "examples/ui-vega", project,
-                    ignore=shutil.ignore_patterns(".datapath-data"))
+    project = stage_project(temporary)
     data_home = temporary / "data"
     instance = "acceptance-" + uuid4().hex[:12]
     state = data_home / "instances" / instance

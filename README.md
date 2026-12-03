@@ -6,9 +6,12 @@ The example project includes a live Hacker News dashboard, an inventory import, 
 
 ## Quick Start
 
-From a checkout, with Python 3.13 and a running Docker Engine with Docker Compose v2:
+From a checkout, with Python 3.12 and a running Docker Engine with Docker Compose v2:
 
 ```sh
+python3.12 -m venv .venv.local
+. .venv.local/bin/activate
+python3 -m pip install dbt-core==1.11.17 dbt-sqlite==1.10.0
 python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
 python3 runtime/cli/datapath.py start --instance local --project examples/ui-vega/.datapath --build-images
 ```
