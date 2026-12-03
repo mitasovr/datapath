@@ -21,37 +21,37 @@ test("shows each column's sort direction and priority and collapses independentl
   const onHide = vi.fn();
   const onShow = vi.fn();
   const sorts = [{ field: "amount", direction: "desc" }, { field: "currency", direction: "asc" }] as const;
-  const { rerender } = render(<TableColumnControls label="Валюта" columnId="currency" sorts={sorts}
-    onSort={onSort} onToggleVisibility={onHide}>Валюта</TableColumnControls>);
-  const sort = screen.getByRole("button", { name: /Валюта.*по возрастанию.*2/ });
+  const { rerender } = render(<TableColumnControls label="Currency" columnId="currency" sorts={sorts}
+    onSort={onSort} onToggleVisibility={onHide}>Currency</TableColumnControls>);
+  const sort = screen.getByRole("button", { name: /Currency.*ascending.*2/ });
   expect(sort.textContent).toContain("↑");
   fireEvent.click(sort);
-  fireEvent.click(screen.getByRole("button", { name: "Скрыть колонку Валюта" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hide column Currency" }));
   expect(onSort).toHaveBeenCalledOnce();
   expect(onHide).toHaveBeenCalledOnce();
 
-  rerender(<TableColumnControls label="Валюта" columnId="currency" sorts={sorts} collapsed
-    onToggleVisibility={onShow}>Валюта</TableColumnControls>);
-  fireEvent.click(screen.getByRole("button", { name: "Показать колонку Валюта" }));
+  rerender(<TableColumnControls label="Currency" columnId="currency" sorts={sorts} collapsed
+    onToggleVisibility={onShow}>Currency</TableColumnControls>);
+  fireEvent.click(screen.getByRole("button", { name: "Show column Currency" }));
   expect(onShow).toHaveBeenCalledOnce();
 });
 
 test("edits several filters and removes each applied filter independently", () => {
   const onApply = vi.fn();
-  const columns = [{ field: "currency", label: "Валюта" }, { field: "amount", label: "Сумма" }];
+  const columns = [{ field: "currency", label: "Currency" }, { field: "amount", label: "Amount" }];
   const filters = [{ field: "currency", value: '"EUR"' }];
   const { rerender } = render(<TableFilters columns={columns} filters={filters} onApply={onApply} />);
-  fireEvent.click(screen.getByText("Фильтры"));
-  const editor = screen.getByRole("form", { name: "Настроить фильтры" });
-  fireEvent.change(within(editor).getByLabelText("Сумма"), { target: { value: "0" } });
-  fireEvent.click(within(editor).getByRole("button", { name: "Применить фильтры" }));
+  fireEvent.click(screen.getByText("Filters"));
+  const editor = screen.getByRole("form", { name: "Edit filters" });
+  fireEvent.change(within(editor).getByLabelText("Amount"), { target: { value: "0" } });
+  fireEvent.click(within(editor).getByRole("button", { name: "Apply filters" }));
   expect(onApply).toHaveBeenLastCalledWith([...filters, { field: "amount", value: "0" }]);
 
   rerender(<TableFilters columns={columns} filters={[...filters, { field: "amount", value: "0" }]}
     onApply={onApply} />);
-  const applied = screen.getByRole("list", { name: "Применённые фильтры" });
-  expect(applied.textContent).toContain('Валюта = "EUR"');
-  expect(applied.textContent).toContain("Сумма = 0");
-  fireEvent.click(within(applied).getByRole("button", { name: "Снять фильтр Валюта" }));
+  const applied = screen.getByRole("list", { name: "Applied filters" });
+  expect(applied.textContent).toContain('Currency = "EUR"');
+  expect(applied.textContent).toContain("Amount = 0");
+  fireEvent.click(within(applied).getByRole("button", { name: "Clear filter Currency" }));
   expect(onApply).toHaveBeenLastCalledWith([{ field: "amount", value: "0" }]);
 });

@@ -82,14 +82,14 @@ function fixture(table: string, search = "", damaged = false, emptyColumns = col
 }
 
 function grid() {
-  return within(screen.getByRole("table", { name: "Строки таблицы" }));
+  return within(screen.getByRole("table", { name: "Table rows" }));
 }
 
 test("shows the physical columns of an empty view with wide mode unavailable until roles are configured", async () => {
   const requests = fixture("sample_empty");
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label"))).toEqual(columns);
-  expect(screen.queryByRole("group", { name: "Раскладка таблицы" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Table layout" })).toBeNull();
   expect(screen.getByText("CREATE VIEW sample_empty AS SELECT ...")).toBeTruthy();
   expect(requests.every(({ query }) => query.includes("fixture_provider__physical"))).toBe(true);
 });
@@ -97,26 +97,26 @@ test("shows the physical columns of an empty view with wide mode unavailable unt
 test("configures distinct wide roles in column headers and retains them across layout changes", async () => {
   fixture("sample", "?pageSize=2");
   await screen.findByText("alpha");
-  expect(screen.queryByRole("button", { name: "Широкая" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Wide" })).toBeNull();
   for (const [column, role] of [["group", "row"], ["key", "field"], ["amount", "version"], ["payload", "value"]]) {
-    fireEvent.change(grid().getByRole("combobox", { name: `Роль колонки ${column}` }), { target: { value: role } });
+    fireEvent.change(grid().getByRole("combobox", { name: `Column role for ${column}` }), { target: { value: role } });
   }
-  fireEvent.click(screen.getByRole("button", { name: "Широкая" }));
+  fireEvent.click(screen.getByRole("button", { name: "Wide" }));
   await screen.findByRole("columnheader", { name: "epsilon" });
   expect(grid().getAllByRole("row")).toHaveLength(3);
-  expect((screen.getByRole("button", { name: "Следующая страница" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Next page" }) as HTMLButtonElement).disabled).toBe(true);
   const search = new URLSearchParams(location.search);
   expect(search.get("layout")).toBe("wide");
   expect(search.get("pivotRow")).toBe("group");
-  fireEvent.click(screen.getByRole("button", { name: "Физическая" }));
+  fireEvent.click(screen.getByRole("button", { name: "Physical" }));
   await screen.findByText("alpha");
-  expect((grid().getByRole("combobox", { name: "Роль колонки group" }) as HTMLSelectElement).value).toBe("row");
+  expect((grid().getByRole("combobox", { name: "Column role for group" }) as HTMLSelectElement).value).toBe("row");
   fireEvent.click(screen.getByRole("button", { name: "sample_empty VIEW" }));
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   for (const key of ["pivotRow", "pivotField", "pivotVersion", "pivotValue", "pivotOrder"]) {
     expect(new URLSearchParams(location.search).get(key) ?? "").toBe("");
   }
-  expect(screen.queryByRole("group", { name: "Раскладка таблицы" })).toBeNull();
+  expect(screen.queryByRole("group", { name: "Table layout" })).toBeNull();
 });
 
 test("restores wide layout and anchor from the URL, filters source rows, and persists wide column order", async () => {
@@ -128,7 +128,7 @@ test("restores wide layout and anchor from the URL, filters source rows, and per
   expect(headers()).toEqual(["group", "beta", "delta", "alpha"]);
   expect(grid().getByText("A").closest("tr")?.getAttribute("aria-current")).toBe("true");
   expect(grid().getByText("NULL")).toBeTruthy();
-  fireEvent.click(grid().getByRole("button", { name: "Переместить колонку alpha влево" }));
+  fireEvent.click(grid().getByRole("button", { name: "Move column alpha left" }));
   expect(headers()).toEqual(["group", "beta", "alpha", "delta"]);
   expect(new URLSearchParams(location.search).getAll("pivotOrder")).toEqual(["beta", "alpha", "delta"]);
 });
@@ -136,21 +136,21 @@ test("restores wide layout and anchor from the URL, filters source rows, and per
 test("falls back to physical layout for stale and duplicate wide roles in the URL", async () => {
   fixture("sample", "?layout=wide&pivotRow=group&pivotField=group&pivotVersion=missing&pivotValue=payload");
   await screen.findByText("alpha");
-  expect(screen.getByRole("table", { name: "Строки таблицы" }).getAttribute("data-layout")).toBe("physical");
-  expect(screen.queryByRole("button", { name: "Широкая" })).toBeNull();
+  expect(screen.getByRole("table", { name: "Table rows" }).getAttribute("data-layout")).toBe("physical");
+  expect(screen.queryByRole("button", { name: "Wide" })).toBeNull();
 });
 
 test("resets scoped column selections when switching physical tables", async () => {
   fixture("sample", "?column=key&column=payload&hiddenColumn=payload&foreign=keep");
-  await screen.findByRole("button", { name: /Строки со значением alpha/ });
-  expect(grid().getByRole("button", { name: "Показать колонку payload" })).toBeTruthy();
+  await screen.findByRole("button", { name: /Rows with value alpha/ });
+  expect(grid().getByRole("button", { name: "Show column payload" })).toBeTruthy();
   const header = () => screen.getByRole("heading", { level: 1 }).parentElement!;
   expect(within(header()).getByText("TABLE")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "sample_empty VIEW" }));
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   expect(within(header()).getByText("VIEW")).toBeTruthy();
   for (const column of columns) {
-    expect(grid().getByRole("button", { name: `Скрыть колонку ${column}` })).toBeTruthy();
+    expect(grid().getByRole("button", { name: `Hide column ${column}` })).toBeTruthy();
   }
   const search = new URLSearchParams(location.search);
   for (const key of ["column", "hiddenColumn", "browseOrder", "browseFilters"]) {
@@ -161,33 +161,33 @@ test("resets scoped column selections when switching physical tables", async () 
 
 test("opens columns from an old switch URL containing an encoded empty array", async () => {
   fixture("sample_empty", "?column=%5B%5D");
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   for (const column of columns) {
-    expect(grid().getByRole("button", { name: `Скрыть колонку ${column}` })).toBeTruthy();
+    expect(grid().getByRole("button", { name: `Hide column ${column}` })).toBeTruthy();
   }
 });
 
 test("preserves a legacy selection of a physical column named []", async () => {
   fixture("sample_empty", "?column=%5B%5D", false, ["[]", "other"]);
-  await screen.findByText("По выбранным параметрам строк нет.");
-  expect(grid().getByRole("button", { name: "Скрыть колонку []" })).toBeTruthy();
-  expect(grid().getByRole("button", { name: "Показать колонку other" })).toBeTruthy();
+  await screen.findByText("No rows match the selected options.");
+  expect(grid().getByRole("button", { name: "Hide column []" })).toBeTruthy();
+  expect(grid().getByRole("button", { name: "Show column other" })).toBeTruthy();
 });
 
 test("reassembles response batches, then applies complete-row filtering and multi-sort before paging", async () => {
   const requests = fixture("sample", "?pageSize=2");
-  await screen.findByRole("button", { name: /Строки со значением alpha/ });
+  await screen.findByRole("button", { name: /Rows with value alpha/ });
   expect(requests.filter(({ variables }) => (variables.where as { kind?: { _eq: string } })?.kind?._eq === "cell")
     .map(({ variables }) => variables.offset)).toEqual([0, 7]);
-  fireEvent.click(grid().getByRole("button", { name: "Сортировать по колонке group" }));
-  await screen.findByRole("button", { name: /Строки со значением gamma/ });
-  fireEvent.click(grid().getByRole("button", { name: "Сортировать по колонке amount" }));
+  fireEvent.click(grid().getByRole("button", { name: "Sort by column group" }));
+  await screen.findByRole("button", { name: /Rows with value gamma/ });
+  fireEvent.click(grid().getByRole("button", { name: "Sort by column amount" }));
   const first = grid().getAllByRole("row")[1];
-  expect(within(first).getByRole("button", { name: /Строки со значением epsilon/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Следующая страница" }));
+  expect(within(first).getByRole("button", { name: /Rows with value epsilon/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
   expect(grid().getAllByRole("row")[1].textContent).toContain("9007199254740993");
-  fireEvent.click(grid().getAllByRole("button", { name: /Строки со значением A в поле group/ })[0]);
-  expect(screen.getByText("Страница 1")).toBeTruthy();
+  fireEvent.click(grid().getAllByRole("button", { name: /Rows with value A in field group/ })[0]);
+  expect(screen.getByText("Page 1")).toBeTruthy();
   expect(grid().queryByText("epsilon")).toBeNull();
   expect(grid().getAllByRole("row").slice(1).map(row => row.textContent)).toEqual([
     expect.stringContaining("alpha"), expect.stringContaining("beta"),
@@ -196,46 +196,46 @@ test("reassembles response batches, then applies complete-row filtering and mult
 
 test("preserves exact value clicks, resize, hide, and key drilldown across URL state", async () => {
   const requests = fixture("sample", "?pageSize=2&rawRow=key-3");
-  const delta = await screen.findByRole("button", { name: /Строки со значением delta/ });
+  const delta = await screen.findByRole("button", { name: /Rows with value delta/ });
   expect(delta.closest("tr")?.getAttribute("aria-current")).toBe("true");
   expect(requests.some(({ variables }) => (variables.where as { row_key?: { _eq: string } })?.row_key?._eq === "key-3")).toBe(true);
-  expect(screen.getByText("Страница 2")).toBeTruthy();
-  const resize = grid().getByRole("separator", { name: "Ширина колонки payload" });
+  expect(screen.getByText("Page 2")).toBeTruthy();
+  const resize = grid().getByRole("separator", { name: "Column width for payload" });
   fireEvent.keyDown(resize, { key: "ArrowRight" });
   expect(resize.getAttribute("aria-valuenow")).toBe("176");
-  fireEvent.click(grid().getByRole("button", { name: "Скрыть колонку payload" }));
+  fireEvent.click(grid().getByRole("button", { name: "Hide column payload" }));
   expect(new URLSearchParams(location.search).get("hiddenColumn")).toBe("payload");
-  fireEvent.click(grid().getByRole("button", { name: "Показать колонку payload" }));
-  fireEvent.click(within(delta.closest("tr")!).getByRole("button", { name: /Строки со значением null в поле payload/ }));
-  expect(await screen.findAllByRole("button", { name: /Строки со значением null в поле payload/ })).toHaveLength(2);
+  fireEvent.click(grid().getByRole("button", { name: "Show column payload" }));
+  fireEvent.click(within(delta.closest("tr")!).getByRole("button", { name: /Rows with value null in field payload/ }));
+  expect(await screen.findAllByRole("button", { name: /Rows with value null in field payload/ })).toHaveLength(2);
   expect(grid().queryByText("alpha")).toBeNull();
   expect(JSON.parse(new URLSearchParams(location.search).get("browseFilters")!)).toEqual(["payload", '"null"', true, "text"]);
 });
 
 test("reports an incomplete scan without rendering the incomplete grid as results", async () => {
   fixture("sample", "?pageSize=5", true);
-  expect((await screen.findByRole("alert")).textContent).toContain("Не удалось получить все строки таблицы");
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not retrieve all table rows");
   expect(grid().queryByText("alpha")).toBeNull();
 });
 
 test("opens a native drilldown using the provider-declared record column", async () => {
   const requests = fixture("sample", "?pageSize=2&record=B-002", false, columns, { sample: "code" });
-  const epsilon = await screen.findByRole("button", { name: /Строки со значением epsilon/ });
+  const epsilon = await screen.findByRole("button", { name: /Rows with value epsilon/ });
   expect(epsilon.closest("tr")?.getAttribute("aria-current")).toBe("true");
   expect(requests.some(({ variables }) => (variables.where as { column_name?: { _eq: string } })
     ?.column_name?._eq === "code")).toBe(true);
-  expect(screen.getByText("Страница 3")).toBeTruthy();
-  fireEvent.click(grid().getByRole("button", { name: "Выбрать строку key-4" }));
+  expect(screen.getByText("Page 3")).toBeTruthy();
+  fireEvent.click(grid().getByRole("button", { name: "Select row key-4" }));
   expect(new URLSearchParams(location.search).get("rawRow")).toBe("key-4");
-  expect(screen.getByText("Страница 3")).toBeTruthy();
+  expect(screen.getByText("Page 3")).toBeTruthy();
 });
 
 test("displays and filters a BLOB with its complete hexadecimal bytes", async () => {
   fixture("sample", "?pageSize=5");
-  const value = await screen.findByRole("button", { name: "Строки со значением X'00FF' в поле payload" });
+  const value = await screen.findByRole("button", { name: "Rows with value X'00FF' in field payload" });
   expect(value.textContent).toBe("X'00FF'");
   fireEvent.click(value);
-  expect(await screen.findAllByRole("button", { name: /Строки со значением epsilon/ })).toHaveLength(1);
+  expect(await screen.findAllByRole("button", { name: /Rows with value epsilon/ })).toHaveLength(1);
   expect(grid().getAllByRole("row")).toHaveLength(2);
   expect(JSON.parse(new URLSearchParams(location.search).get("browseFilters")!)).toEqual(["payload", "X'00FF'", true, "blob"]);
 });

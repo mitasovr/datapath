@@ -3,6 +3,6 @@ name: use-table-browser
 description: Publish SQLite tables and views in the Datapath table browser, connect a provider, or investigate why a relation is missing from its catalog. Also use for browser drilldown and journal lineage.
 ---
 
-Когда пользователь просит добавить таблицу в браузер, подключить базу или выяснить, почему отношение отсутствует в каталоге, начните с [инструкции по публикации таблицы](../../../examples/ui-vega/.datapath/resources/table_browser/README.md). Определите владельца базы и проверьте, обнаруживается ли модель провайдера через интроспекцию GraphQL под текущей ролью. Проверьте физическое имя, dbt-узел и ключ строки. При реализации подтвердите появление записи в опубликованном каталоге через GraphQL.
+When asked to add a table, connect a database, or diagnose a missing relation, start with the [table publishing guide](../../../examples/ui-vega/.datapath/resources/table_browser/README.md). Identify the database owner and verify model discovery through GraphQL introspection under the current role. Check the physical relation name, dbt node, and row key. After applying changes, confirm the catalog entry through GraphQL.
 
-При вопросах о детализации и истории сверяйте гранулярность физического отношения и доступные таблицы с реестром источника.
+For drilldown and history, check the physical relation's granularity and the available tables against the provider catalog.

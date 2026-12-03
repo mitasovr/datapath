@@ -564,62 +564,29 @@ resource directory. A native Vega spec declares `{"name": "source"}` in its
 `data` array. Datapath inserts GraphQL rows there and preserves other datasets.
 For Vega-Lite, Datapath supplies the top-level data.
 
-`parameterBindings` связывает имя GraphQL variable (слева) с объявленным
-параметром страницы (справа). Runtime передаёт типизированное значение без
-повторного строкового кодирования: number и boolean остаются скалярами, а
-повторяющийся query-параметр остаётся массивом. Один GraphQL variable нельзя
-одновременно задавать через `variables` и `parameterBindings`; неизвестный
-параметр страницы также считается ошибкой декларации.
+`parameterBindings` maps a GraphQL variable name (left) to a declared page parameter (right). The runtime passes typed values directly. Numbers and booleans remain scalars, and repeated query parameters remain arrays. A variable can be defined through only one of `variables` and `parameterBindings`. Bindings to undeclared page parameters are invalid.
 
-Идентичность запроса определяется итоговыми GraphQL variables. Поэтому
-изменение связанного параметра повторно загружает соответствующий `Query`,
-`DataTable`, `Vega`, `VegaLite` или `TaskTracker`, а изменение несвязанного параметра не вызывает
-лишний запрос. При быстрой последовательности изменений предыдущий запрос
-отменяется, и его запоздавший ответ не может заменить более новое состояние.
+The resolved GraphQL variables determine request identity. Changing a bound parameter reloads the relevant `Query`, `DataTable`, `Vega`, `VegaLite`, or `TaskTracker`. Unbound parameter changes leave that request alone. Rapid changes cancel the previous request and prevent a late response from overwriting newer state.
 
-### Композиционные таблицы
+### Composable tables
 
-Для таблицы с настраиваемыми заголовками и действиями используйте `Table`,
-`TableHead`, `TableBody`, `TableRow`, `TableHeader` и `TableCell`. Данные получает
-обычный `Query`, строки повторяет `ForEach`; `ActionButton` внутри заголовка или
-ячейки выполняет декларативное действие. `TableCell.value` принимает выражение,
-`format` — `text`, `number`, `datetime` или `link`; вместо value можно задать
-дочерние компоненты. `TableHeader.sort` управляет `aria-sort` и принимает
-`none`, `ascending`, `descending` или `other`.
+Use `Table`, `TableHead`, `TableBody`, `TableRow`, `TableHeader`, and `TableCell` to customize headers and actions. Load data with `Query` and repeat rows with `ForEach`. An `ActionButton` in a header or cell performs a declarative action. Set `TableCell.value` to an expression and `format` to `text`, `number`, `datetime`, or `link`. Cells can also render child components. `TableHeader.sort` sets `aria-sort` to `none`, `ascending`, `descending`, or `other`.
 
-Сортировка хранится в типизированных query-параметрах маршрута. Кнопка заголовка
-выполняет `updateSearch`; GraphQL `order_by`, стрелка направления и `aria-sort`
-вычисляются из одного `search` context. Таблица не сортирует строки локально.
-Пример полной декларации: `banking/ui/transactions.json` в `examples/ui-vega`.
+Store sorting in typed route parameters. Header buttons call `updateSearch`. GraphQL `order_by`, the direction indicator, and `aria-sort` all use the same `search` context. Sorting runs on the server. See `banking/ui/transactions.json` in `examples/ui-vega` for a complete declaration from the banking example.
 
-Для переключения раскладки и уровня данных ресурс может объединить кнопки в
-`ActionGroup` и разместить группы внутри `Toolbar`. Кнопка получает `pressed`
-из параметра маршрута и вызывает `updateSearch` при выборе. Свойство `disabled`
-задаёт недоступное действие, например переход за границу страницы.
+Use `ActionGroup` inside `Toolbar` to switch layouts or data levels. Buttons derive `pressed` from a route parameter and call `updateSearch`. Use `disabled` for unavailable actions, such as navigating past the last page.
 
-У составной таблицы `TableRow.selected` выделяет текущую строку.
-`TableCell.action` делает само значение кнопкой, доступной с клавиатуры.
-Для раскрытия истории передайте также `actionLabel`, `expanded` и при
-необходимости `selected`. Источником этих значений служат те же координаты
-записи и поля, по которым страница загружает историю. Изменение URL через
-кнопку «Назад» восстанавливает визуальное состояние.
+Set `TableRow.selected` to highlight the current row. `TableCell.action` makes the value a keyboard-accessible button. For history drilldown, pass `actionLabel`, `expanded`, and optionally `selected` using the record and field coordinates used to fetch history. Browser Back restores the URL-backed state.
 
-Общие выражения значений дополнены операторами:
+Value expressions support these operators:
 
-- `$eq: [left, right]` — строгое сравнение значений;
-- `$if: [condition, then, else]` — boolean-условие с вычислением только выбранной ветки;
-- `$object: [[key, value], ...]` — построение объекта с вычисляемыми ключами.
+- `$eq: [left, right]` compares values for strict equality.
+- `$if: [condition, then, else]` evaluates only the selected branch.
+- `$object: [[key, value], ...]` builds an object with computed keys.
 
-Для `$object` запрещены пустые, повторяющиеся и опасные ключи (`__proto__`,
-`prototype`, `constructor`). Поля сортировки и направления должны ограничиваться
-enum маршрута. GraphQL variables остаются структурированными данными, а не
-динамически собранным текстом запроса. При равных значениях задавайте дополнительные
-ключи сортировки. Текущая SQLite-сортировка размещает null перед значениями при
-`asc` и после значений при `desc`.
+`$object` rejects empty, duplicate, or unsafe keys such as `__proto__`, `prototype`, and `constructor`. Restrict sort fields and directions using route enums. Pass structured GraphQL variables. To sort on additional fields, add keys to the `order_by` array. SQLite currently sorts nulls first for `asc` and last for `desc`.
 
-В [проекте браузера таблиц для drilldown](131-table-browser.md) описано, как
-переиспользовать одну страницу для обычных таблиц и журналов разных ресурсов
-через общую dbt-модель ячеек с восстановлением исходных строк и колонок.
+The [table browser guide](131-table-browser.md) explains how one page reconstructs rows and columns from a shared dbt model and supports drilldown across resources.
 
 ## Contract between skills and runtime
 
@@ -700,10 +667,10 @@ supergraph composition before activating the common GraphQL endpoint.
 - expansion of visualization adapters;
 - migration between declaration versions.
 
-## Выбор моделей для Hasura
+## Selecting models for Hasura
 
-Начните с запросов потребителя ресурса. Для каждого экрана, отчёта или внешнего GraphQL-запроса определите нужные таблицы или представления, поля результата, фильтры, сортировку и роль чтения. Автор ресурса описывает выбранные модели и разрешения в subgraph, указанном в `index.json`. Создание таблицы в SQLite само по себе не публикует её через Hasura.
+Start with the resource's consumers. For each page, report, or external GraphQL query, identify the tables or views, fields, filters, ordering, and read role it needs. Declare the models and permissions in the subgraph referenced by `index.json`. Creating a table in SQLite does not expose it through GraphQL.
 
-В Todos список задач читает `todo_list_state`, а браузер таблиц читает `browse_table`. Журнал `todo_list` доступен браузеру внутри этой модели. Проверочное представление `todo_write_violations` читает Form API внутри транзакции. Этим потребителям достаточно двух GraphQL-моделей.
+In Todos, the task list reads `todo_list_state` and the table browser reads `browse_table`, which includes the `todo_list` journal. The Form API reads `todo_write_violations` within the transaction. The first two models cover the GraphQL consumers.
 
-Если клиенту нужен вложенный запрос, объявите связь в subgraph ресурса. Выберите тип связи по кардинальности, укажите исходные и целевые поля, проверьте уникальность цели для связи с одним объектом и доступ роли к целевым полям. Сохраняйте имена корневых полей, которыми уже пользуются клиенты. Проверьте декларации через `datapath validate`, затем выполните реальный запрос под ролью потребителя, включая переход по связи, если она нужна.
+For a nested query, declare a relationship in the resource subgraph. Choose the cardinality, specify the source and target fields, and check target uniqueness for object relationships. Verify the consumer role can read the target fields and preserve existing root field names. Run `datapath validate` and execute the relevant query under the consumer role.

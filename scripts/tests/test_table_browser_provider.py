@@ -74,7 +74,7 @@ class TableBrowserProviderTest(unittest.TestCase):
             "variables": {"where": {"kind": {"_eq": "table"}}}, "as": "tables",
         })
         self.assertEqual(catalog["emptyTables"]["props"]["value"], {
-            "$if": [{"$eq": [{"$context": ["tables", "length"]}, 0]}, "Таблицы не опубликованы.", None],
+            "$if": [{"$eq": [{"$context": ["tables", "length"]}, 0]}, "No tables are published.", None],
         })
         self.assertEqual(catalog["openTable"]["props"]["action"]["to"], {
             "route": "browse",
