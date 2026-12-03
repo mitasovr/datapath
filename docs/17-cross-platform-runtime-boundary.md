@@ -211,30 +211,13 @@ Tokio runtime; those components remain optional composition layers.
 
 Every migration task follows the repository TDD workflow and preserves one
 authoritative behavior implementation at the end of its cutover.
-# Выбор целевого runtime при настройке источников
 
-Для агентской настройки источника целевой проект — проект, привязанный к
-выбранному запущенному инстансу. Рабочая папка агента не определяет этот выбор.
-`datapath instances list --json` сообщает имена, состояния и пути проектов;
-`datapath status --instance <name> --json` проверяет состояние и сообщает endpoint.
-Имя инстанса, путь проекта и endpoint сохраняются вместе на всех этапах импорта.
+## Selecting the runtime for source setup
 
-Явный выбор пользователя или однозначный контекст загрузки/очереди имеет
-приоритет и сохраняется в рамках задачи. Без такого выбора единственный
-запущенный инстанс выбирается автоматически. При нескольких запущенных инстансах
-агент спрашивает, какой изменять, до создания деклараций или отправки данных.
-Даже одинаковый проект у двух инстансов не объединяет их очереди и данные.
-При отсутствии запущенных инстансов требуется выбрать целевой проект/инстанс;
-автоматический запуск не является частью настройки неизвестного файла.
-Ошибка доступа к Docker или endpoint не доказывает отсутствие инстансов.
-Явно запрошенная работа с декларациями офлайн допускает указанный пользователем
-путь проекта без запущенного runtime.
+For agent-assisted setup, the target project is bound to the selected running instance. Use `datapath instances list --json` to identify instance names, states, and projects. Confirm the selected instance and endpoint with `datapath status --instance <name> --json`. Keep the instance, project, and endpoint together throughout the import.
 
-Поиск форматов и стабильных контрактов ограничен скомпилированными реестрами
-ресурсов, зарегистрированных в манифесте выбранного проекта, включая явно
-подключённые внешние ресурсы. Другие проекты и инстансы не сканируются.
+Honor an explicit selection or an unambiguous upload or queue context. Otherwise select the only running instance, or ask which one to use when several are running. Instances have independent queues and data even when they share a project. With no running instance, establish the target project and instance before proceeding. Docker or endpoint access failures alone are inconclusive. Explicit offline declaration work can use a user-specified project path.
 
-Фоновое обнаружение файлов — read-only исключение из необходимости выбирать
-один инстанс: оно может проверить безопасные сводки очередей доступных инстансов
-без вопросов пользователю. Предложение и последующий handoff сохраняют инстанс,
-проект и endpoint каждого элемента; разбор требует однозначного выбора.
+Limit format and contract discovery to the compiled registries of resources registered in the selected project's manifest, including explicitly mounted external resources.
+
+Background file discovery can read safe queue summaries across available instances. Suggestions and handoffs retain each item's instance, project, and endpoint. Processing requires a single selected target.

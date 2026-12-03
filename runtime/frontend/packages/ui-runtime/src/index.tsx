@@ -1431,15 +1431,15 @@ function BrowserProviders({ children }: { children: (providers: BrowserProvider[
   const providers = inherited ?? result?.providers;
   if (providers) return <BrowserProvidersContext.Provider value={providers}>{children(providers)}</BrowserProvidersContext.Provider>;
   if (result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
-  return <div className="dp-loading">Загрузка источников…</div>;
+  return <div className="dp-loading">Loading sources…</div>;
 }
 
 function browserQueryInput(props: Extract<TableBrowserQueryProps, { mode: "query" }>, context: ActionContext) {
   const resource = resolveValueExpression(props.resource, context);
   const table = resolveValueExpression(props.table, context);
   const variables = z.record(z.string(), z.unknown()).parse(resolveValueExpression(props.variables ?? {}, context));
-  if (resource !== undefined && (typeof resource !== "string" || !resource)) throw new Error("Укажите источник таблиц.");
-  if (table !== undefined && (typeof table !== "string" || !table)) throw new Error("Укажите имя таблицы.");
+  if (resource !== undefined && (typeof resource !== "string" || !resource)) throw new Error("Specify a table source.");
+  if (table !== undefined && (typeof table !== "string" || !table)) throw new Error("Specify a table name.");
   if (table !== undefined) {
     const where = z.record(z.string(), z.unknown()).parse(variables.where ?? {});
     variables.where = { ...where, table_name: { _eq: table } };
@@ -1453,7 +1453,7 @@ function BrowserRecords({ provider, table, variables, as, loadRecords, children 
   const revision = useQueryRefresh(undefined);
   const read = useMemo<ReadPhysicalRecords>(() => async <Row,>(input: Record<string, unknown>, signal: AbortSignal) => {
     const value = await fetchGraphqlValue("/graphql", provider.document, input, ["data", "records"], signal);
-    if (!Array.isArray(value)) throw new Error(`Источник ${provider.id} не вернул список.`);
+    if (!Array.isArray(value)) throw new Error(`Source ${provider.id} did not return a list.`);
     return value as Row[];
   }, [provider.document, provider.id, revision]);
   const request = useMemo(() => ({}), [read, variables, loadRecords]);
@@ -1474,7 +1474,7 @@ function BrowserRecords({ provider, table, variables, as, loadRecords, children 
 
   const result = settled?.request === request ? settled : undefined;
   if (loadRecords && result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
-  if (loadRecords && !result?.records) return <div className="dp-loading">Загрузка записей…</div>;
+  if (loadRecords && !result?.records) return <div className="dp-loading">Loading records…</div>;
   return <BrowserReadContext.Provider value={{ field: provider.field, read, table }}>
     {loadRecords && as ? <BrowserContextValue name={as} value={result?.records}>{children}</BrowserContextValue> : children}
   </BrowserReadContext.Provider>;
@@ -1484,7 +1484,7 @@ function TableBrowserQuery({ props, children }: PropsWithChildren<{ props: Table
   const runtime = useContext(ActionRuntimeContext);
   if (props.mode === "discover") return <BrowserProviders>{providers =>
     <BrowserContextValue name={props.as} value={providers}>
-      {providers.length === 0 && <div className="dp-empty">Таблицы не опубликованы.</div>}
+      {providers.length === 0 && <div className="dp-empty">No tables are published.</div>}
       {children}
     </BrowserContextValue>
   }</BrowserProviders>;
@@ -1499,8 +1499,8 @@ function TableBrowserQuery({ props, children }: PropsWithChildren<{ props: Table
     const provider = selectBrowserProvider(providers, input.resource);
     if (!provider) {
       const message = input.resource
-        ? `Источник таблиц ${input.resource} недоступен.`
-        : providers.length > 0 ? "Выберите источник таблиц." : "Доступных источников таблиц нет.";
+        ? `Table source ${input.resource} is unavailable.`
+        : providers.length > 0 ? "Choose a table source." : "No table sources are available.";
       return <div className="dp-error" role="alert">{message}</div>;
     }
     return <BrowserRecords provider={provider} table={input.table} variables={input.variables}
@@ -1523,9 +1523,9 @@ function TableBrowser({ props }: { props: {
   const revision = useQueryRefresh(queryId);
   const query = queries[queryId];
   const read = useMemo(() => async <Row,>(variables: Record<string, unknown>, signal: AbortSignal) => {
-    if (!query) throw new Error(`Не объявлен запрос ${queryId}`);
+    if (!query) throw new Error(`Query ${queryId} is not declared`);
     const value = await fetchGraphqlValue("/graphql", query.document, variables, ["data", "records"], signal);
-    if (!Array.isArray(value)) throw new Error(`Запрос ${queryId} не вернул список`);
+    if (!Array.isArray(value)) throw new Error(`Query ${queryId} did not return a list`);
     return value as Row[];
   }, [queryId, query, revision]);
   const parameters = runtime?.context.parameters as { table?: string; resource?: string } | undefined;

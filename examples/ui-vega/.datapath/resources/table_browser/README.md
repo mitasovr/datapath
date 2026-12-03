@@ -1,11 +1,11 @@
-# Как опубликовать таблицу в браузере
+# Publishing a table in the browser
 
-Браузер восстанавливает исходные строки и колонки SQLite из модели `browse_table`. Список таблиц задаёт владелец базы. Один и тот же ресурс можно подключить к проектам с разными базами или открыть с пустым каталогом.
+The table browser reconstructs SQLite rows and columns from the `browse_table` model. The database owner selects which relations to expose. The same browser resource works across projects and supports an empty catalog.
 
-## Добавление таблицы в подключённую базу
+## Add a table to a connected database
 
-1. Откройте `dbt/models/browse_table.sql` ресурса. Выберите уникальный ключ строки. Для журнала нужен ключ отдельного события.
-2. Добавьте один вызов макроса на отношение. Объедините результаты через `union all`. Строка в первом аргументе задаёт имя dbt-модели; для внешнего источника передайте результат `source()`. Составной ключ задаётся списком:
+1. Open the resource's `dbt/models/browse_table.sql`. Choose a unique key for each row, or an event key for each row in a journal.
+2. Add one macro call per relation and combine them with `union all`. Pass a dbt model name as a string or the result of `source()` for an external relation. Pass composite keys as a list.
 
    ```sql
    {{ datapath_browse.browse('stock_orders', 'uuid') }}
@@ -13,17 +13,17 @@
    {{ datapath_browse.browse(source('warehouse', 'stock_events'), ['delivery_id', 'line_number']) }}
    ```
 
-   Проверьте уникальность ключа и примените декларации проекта.
-3. Откройте каталог на префиксе браузера, указанном в проекте. Новая таблица должна показать те же имена колонок, порядок и количество строк, что и SQLite. Запись каталога с `kind = table` присутствует и для пустой таблицы.
+   Check key uniqueness and apply the project declarations.
+3. Open the configured browser route. Check that the columns, order, and row count agree with SQLite. Even an empty table has a `kind = table` catalog entry.
 
-## Подключение новой базы
+## Connect a new database
 
-Подключите ресурс базы к проекту и опубликуйте модель `browse_table`, построенную вызовами `datapath_browse.browse`, через его Hasura subgraph. После применения деклараций откройте `/tables`: компонент `TableBrowserQuery` обнаруживает доступные модели через интроспекцию и проверяет их контракт. Ссылки на таблицы имеют вид `/tables/sources/<ID ресурса>/<имя таблицы>`. Если источник отсутствует, проверьте, видны ли текущей роли корневое поле `<subgraph>__<scope>__browse_table`, его аргументы и поля результата.
+Mount the database resource and publish its `browse_table` model through its Hasura subgraph. Open `/tables`. `TableBrowserQuery` discovers providers through introspection and checks their contract. Table URLs follow `/tables/sources/<resource-id>/<table-name>`. If a source is missing, verify that the role can see the `<subgraph>__<scope>__browse_table` root field, its arguments, and its result fields.
 
-[Контракт и пример передачи результата в контекст](../../../../../docs/131-table-browser.md)
+See the [table browser contract](../../../../../docs/131-table-browser.md) for an example of passing results into UI context.
 
-## Широкий вид
+## Wide layout
 
-В заголовках исходной таблицы назначьте четыре роли разным колонкам: ключ строки, имя поля, версия и значение. Затем переключитесь в широкий вид. Для каждой пары «ключ строки + имя поля» клиент показывает значение наибольшей версии. При равенстве версий побеждает последнее событие в выбранном порядке исходных записей. Фильтры действуют на исходные записи, а размер страницы — на строки после разворота.
+Assign four different columns to the row key, field name, version, and value roles. Select **Wide**. For each row key and field name, the browser shows the highest-version value. Ties use the last event in source order. Filters apply before the pivot and page size counts pivoted rows.
 
-Ссылка сохраняет режим (`layout=wide`) и четыре назначения (`pivotRow`, `pivotField`, `pivotVersion`, `pivotValue`). По умолчанию поля идут в порядке первого появления. Чтобы задать порядок, укажите `pivotOrder` повторно, например `pivotOrder=status&pivotOrder=title`. Остальные поля следуют за перечисленными.
+The URL preserves the layout (`layout=wide`) and assignments (`pivotRow`, `pivotField`, `pivotVersion`, and `pivotValue`). Fields appear in first-seen order by default. Repeat `pivotOrder` to place specific fields first, for example `pivotOrder=status&pivotOrder=title`.

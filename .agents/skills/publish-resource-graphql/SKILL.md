@@ -3,4 +3,4 @@ name: publish-resource-graphql
 description: Select and declare GraphQL models, fields, permissions and relationships for consumers of a Datapath resource. Use when authoring or changing its Hasura subgraph.
 ---
 
-Следуйте разделу [Выбор моделей для Hasura](../../../docs/05-resource-model.md#выбор-моделей-для-hasura). Обоснуйте публикацию запросом потребителя. Проверьте существующие имена, права роли и результат вложенного запроса при добавлении связи. Для браузера таблиц проверьте, достаточно ли уже опубликованной модели `browse_table`.
+Follow [Selecting models for Hasura](../../../docs/05-resource-model.md#selecting-models-for-hasura). Use the consumer query to justify each published model. Check existing names, role permissions, and nested query results when adding a relationship. For the table browser, check whether the existing `browse_table` model already serves the required data.

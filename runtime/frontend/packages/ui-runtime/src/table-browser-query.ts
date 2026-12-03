@@ -35,7 +35,7 @@ export type ReadPhysicalRecords = <Row>(
 ) => Promise<Row[]>;
 
 const batchSize = 1000;
-const incomplete = "Не удалось получить все строки таблицы";
+const incomplete = "Could not retrieve all table rows";
 
 async function readBatches<Row>(
   read: ReadPhysicalRecords, signal: AbortSignal, where: Record<string, unknown>,
@@ -89,7 +89,7 @@ export function usePhysicalColumns(read: ReadPhysicalRecords, table?: string) {
     columns.sort((left, right) => left.column_ordinal - right.column_ordinal);
     if (!columns.length || new Set(columns.map(column => column.column_name)).size !== columns.length
         || new Set(columns.map(column => column.column_ordinal)).size !== columns.length) {
-      throw new Error("Не удалось получить схему таблицы");
+      throw new Error("Could not retrieve the table schema");
     }
     return columns;
   }, table !== undefined);

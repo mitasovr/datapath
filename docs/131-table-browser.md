@@ -1,40 +1,28 @@
-# Браузер физических таблиц
+# Physical table browser
 
-Страница `/tables` показывает отношения, опубликованные ресурсами. Например, `/tables/sources/tasks/task_events` открывает журнал задач. Каждая строка события остаётся строкой, а имена и порядок колонок берутся из SQLite. Если нужен готовый снимок задач, можно открыть отдельное SQL-представление `task_browser_snapshot`.
+The `/tables` page lists relations published by resources. For example, `/tables/sources/main/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
 
-Для широкого вида задач откройте `task_timeline` и назначьте роли: ключ строки — `uuid`, имя поля — `field`, версия — `created_at`, значение — `value`. В записи создания задачи исходная таблица `task_events` хранит идентификатор задачи в `uuid`, а `task_uuid` оставляет пустым. Представление `task_timeline` объединяет создание и последующие правки по `coalesce(task_uuid, uuid)` и отдельно сохраняет идентификатор события в `event_uuid`.
+For a wide view of `task_timeline`, assign `uuid` as the row identifier, `field` as the field name, `created_at` as the version, and `value` as the value. In `task_events`, task creation stores the identifier in `uuid` and leaves `task_uuid` empty. The timeline view normalizes the identifier across creation and subsequent events.
 
-## Что публикует база
+## What a database publishes
 
-Каждая база предоставляет одну модель `browse_table`. У модели три вида записей.
+Each database exposes a `browse_table` model with three record types.
 
-| `kind` | Сколько записей | Что читает клиент |
-|---|---|---|
-| `table` | Одна на опубликованное отношение | `table_name`, `relation_type`, `relation_sql`, `row_count` |
-| `column` | Одна на исходную колонку, включая колонки пустой таблицы | `table_name`, `column_name`, `column_ordinal` с нуля, `declared_type` |
-| `cell` | Одна на ячейку, включая SQL NULL | Таблица, колонка, `row_key`, `row_ordinal` с единицы, `cell_type`, `cell_value` |
+| Kind | Cardinality | Fields |
+| --- | --- | --- |
+| `table` | One per relation | `table_name`, `relation_type`, `relation_sql`, `row_count` |
+| `column` | One per column, including columns of empty tables | `table_name`, `column_name`, zero-based `column_ordinal`, `declared_type` |
+| `cell` | One per cell, including SQL NULL | Table, column, `row_key`, one-based `row_ordinal`, `cell_type`, `cell_value` |
 
-Например, строка события с полями `field = 'status'` и `value = 'verified'` даёт две ячейки с общим ключом строки. Браузер подставляет их в колонки `field` и `value`. Имя `status` остаётся содержимым ячейки. Последующее событие о том же поле получает собственную строку.
+For example, the cells for `field = 'status'` and `value = 'verified'` share a row key. A subsequent status event has its own row. Supply a unique key per event even when other values match. Row position can change after updates.
 
-Объявленный тип колонки и фактический тип значения передаются отдельно. Значения INTEGER идут десятичным текстом для сохранения 64-битных целых, BLOB — шестнадцатеричным текстом. SQL NULL имеет отдельный тип. Пустой текст, строка «NULL» и SQL NULL различимы по контракту.
+Declared column types and actual cell types travel separately. Integers use decimal text to preserve 64-bit values. BLOBs use hexadecimal text. The contract distinguishes SQL NULL, the text `NULL`, and the empty string.
 
-## Подключение таблицы
+## Connect a table
 
-Разработчик ресурса работает в своей базе и с декларациями ресурса. Общий runtime поставляет компонент `TableBrowser`. Разработчику ресурса доступ к коду runtime для подключения таблиц не требуется. Для источника используется существующий GraphQL через Hasura.
+Use the [dbt package](../runtime/data/dbt_packages/datapath_browse/README.md) to list relations and keys in `dbt/models/browse_table.sql`. Publish the resulting model through Hasura. The task tracker lists its relations in [browse_table.sql](../.datapath/resources/main/dbt/models/browse_table.sql).
 
-1. Подключите dbt-пакет `datapath_browse`. В модели `browse_table.sql` перечислите отношения и уникальные ключи. Имена и порядок колонок макрос читает из SQLite при сборке.
-2. Для каждой dbt-модели передайте её имя, для внешней таблицы — результат `source()`. Объедините вызовы через `union all`.
-3. Опубликуйте итоговую модель через Hasura. Примените декларации и откройте каталог.
-
-~~~sql
-{{ datapath_browse.browse('orders', 'uuid') }}
-union all
-{{ datapath_browse.browse(source('warehouse', 'stock_events'), ['delivery_id', 'line_number']) }}
-~~~
-
-### Как передать запрос в контекст интерфейса
-
-Компонент `TableBrowserQuery` в режиме `discover` публикует под именем `as` список доступных провайдеров. В режиме `query` он разрешает имя ресурса, выполняет запрос к выбранной модели и передаёт дочерним компонентам массив записей. Имя ресурса и таблицы можно взять из параметров маршрута. Например, эта декларация читает схему выбранной таблицы:
+In `discover` mode, `TableBrowserQuery` exposes the provider list under `as`. In `query` mode, it resolves the resource and returns records to child components. This example reads the selected table's columns.
 
 ```json
 {
@@ -50,29 +38,19 @@ union all
 }
 ```
 
-Дочерний `ForEach` может использовать `{"$context":["columns"]}` как список элементов. Канонический маршрут — `/tables/sources/<ID ресурса>/<таблица>`. Для примера трекера это `/tables/sources/main/task_timeline`. Однозначный GraphQL scope, например `tasks`, также принимается.
+A child `ForEach` can read `{"$context":["columns"]}`. The canonical route is `/tables/sources/<resource-id>/<table-name>`. Unambiguous GraphQL scope names also work.
 
-Ключ идентифицирует конкретную строку, в том числе при совпадении остальных значений. В примере две доставки с одинаковыми товаром и количеством сохранятся раздельно. Для отношения, в котором даже полностью одинаковые строки должны иметь постоянные отдельные ссылки, источник должен предоставить идентификатор каждого экземпляра. Позиция строки на странице может измениться после обновления базы.
+## How pages are read
 
-## Как читается страница
+The client discovers GraphQL root fields, argument types, and result fields through introspection. Project metadata maps the field prefix to a resource. Catalog, column, and cell queries share a GraphQL template with different `where`, `limit`, and `offset` inputs.
 
-Клиент использует один шаблон GraphQL с переменными `where`, `limit`, `offset`. У каждой базы своё имя корневого поля Hasura и свой входной тип. Runtime получает имена корневых полей, типы аргументов и поля результата из интроспекции. По префиксу поля он определяет ID ресурса из метаданных проекта, которые компилятор выводит из деклараций Hasura. Каталог, схема и ячейки читаются тем же документом с разными переменными. Источник определяет список доступных отношений при публикации.
+The client reconstructs rows from cells in source column order. Page size counts rows. Filters across columns match the same assembled row. Sorts run in header selection order before pagination. Some filters and sorts require scanning the entire relation. With a changing live source, successive GraphQL requests may see different data.
 
-При сборке страницы клиент группирует ячейки по строке и располагает их в порядке исходных колонок. Размер страницы считается в исходных строках. Фильтрация по нескольким колонкам применяется к одной собранной строке. Например, выбор идентификатора задачи оставляет все её события, а добавление условия по `field` оставляет события выбранного поля. Несколько сортировок применяются в порядке выбора заголовков, затем результат разбивается на страницы. При произвольном фильтре или сортировке клиенту может потребоваться прочитать всю таблицу. Это важно учитывать при публикации крупных отношений.
+## Explore and share
 
-## Актуальность данных
+- Select a cell value to filter by that value. Select a value in another column to add a condition.
+- Click a column header to cycle descending, ascending, and unsorted. Click several headers in priority order to sort by multiple columns.
+- Use the header buttons to hide or show columns. Drag a header border to resize it. Use the controls above and below the table to set page size and navigate.
+- Copy the URL to share filters, ordering, and visible columns. For a row link, first select the arrow in its first visible cell. Repeat `column` in the URL to specify several visible columns.
 
-В трекере задач `browse_table` — SQLite view над журналом и снимком задач. При чтении живого источника несколькими GraphQL-запросами обновление между порциями может изменить состав страницы.
-
-## Публикация таблицы трекера задач
-
-Перечень таблиц трекера и ключ каждой строки указаны прямо в [browse_table.sql](../.datapath/resources/main/dbt/models/browse_table.sql). После применения деклараций откройте `/tables/sources/main/<имя>`.
-
-## Как исследовать строки и делиться выборкой
-
-- Нажмите значение ячейки, чтобы оставить строки с таким же значением в этой колонке. Щелчок в другой колонке добавляет второе условие. Применённые фильтры видны над сеткой. Например, в `/tables/sources/tasks/task_events` выберите `task_uuid` задачи, затем значение `status` в колонке `field`, чтобы увидеть изменения статуса.
-- Щёлкайте заголовок для сортировки по убыванию, затем по возрастанию и для снятия сортировки. Для сортировки по нескольким колонкам выбирайте заголовки в порядке приоритета.
-- По умолчанию видны все колонки. Кнопка в заголовке сворачивает колонку, повторный щелчок раскрывает её. Потяните границу заголовка, чтобы изменить ширину. Размер страницы выбирается над сеткой, страницы переключаются под ней.
-- Скопируйте адрес после настройки фильтров, порядка и видимости колонок. Для ссылки на конкретную строку сначала нажмите ↗ в её первой видимой ячейке. Пример ссылки с явным набором колонок — `/tables/sources/tasks/task_events?column=task_uuid&column=field&pageSize=5`. Несколько колонок передаются повторением параметра `column`.
-
-[Общий пакет dbt](../runtime/data/dbt_packages/datapath_browse/README.md) · [Декларация браузера](../examples/ui-vega/.datapath/resources/table_browser/index.json) · [Граница ответственности runtime](05-resource-model.md#runtime-ownership)
+See the [browser declaration](../examples/ui-vega/.datapath/resources/table_browser/index.json) and the [runtime ownership boundary](05-resource-model.md#runtime-ownership).

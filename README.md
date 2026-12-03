@@ -1,0 +1,32 @@
+# Datapath
+
+Datapath is a local runtime for data apps defined in files. A resource can declare how data enters the app, how it is stored and transformed, which models are exposed over GraphQL, and how the web UI presents them. Datapath validates the declarations and runs the services with Docker Compose.
+
+The example project includes a live Hacker News dashboard, an inventory import, a task list, and a browser for published tables.
+
+## Quick Start
+
+From a checkout, with Python 3.13 and a running Docker Engine with Docker Compose v2:
+
+```sh
+python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
+python3 runtime/cli/datapath.py start --instance local --project examples/ui-vega/.datapath --build-images
+```
+
+Open [Dashboard](http://127.0.0.1:3281/home) to explore live Hacker News data or [Todos](http://127.0.0.1:3281/todos) to try a form. The first start builds local images and pulls upstream images. Run `python3 runtime/cli/datapath.py status --instance local` for the configured endpoint and service status.
+
+To stop the example:
+
+```sh
+python3 runtime/cli/datapath.py stop --instance local
+```
+
+## Learn more
+
+- [System overview](docs/01-system-overview.md)
+- [Resource model](docs/05-resource-model.md)
+- [Testing](docs/10-testing.md)
+
+## License
+
+Datapath is available under the [Elastic License 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled dependencies.
