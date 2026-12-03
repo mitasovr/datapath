@@ -19,6 +19,10 @@
       "prefix": "inventory"
     },
     {
+      "path": "resources/uploader",
+      "prefix": "uploader"
+    },
+    {
       "path": "resources/personal_budget",
       "prefix": "personal-budget"
     },

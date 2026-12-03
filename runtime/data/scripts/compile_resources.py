@@ -322,7 +322,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     allowed = {
         "version", "id", "entrypoint", "interfaces", "queries", "routing",
         "schemas", "storage", "dataTypes", "steampipe",
-        "sql", "hasura",
+        "sql", "hasura", "eventSource", "triggers",
     }
     unsupported = sorted(set(index) - allowed)
     if unsupported:
@@ -355,8 +355,9 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     storage = index.get("storage")
     compiled_storage = None
     if "storage" in index:
-        if not isinstance(storage, dict) or set(storage) != {"driver", "path"}:
-            raise ValueError(f"Resource {resource_id} storage must declare only driver and path")
+        if (not isinstance(storage, dict) or not {"driver", "path"} <= set(storage)
+                or set(storage) - {"driver", "path", "attachments"}):
+            raise ValueError(f"Resource {resource_id} storage must declare driver and path, with optional attachments")
         if storage["driver"] != "sqlite":
             raise ValueError(f"Resource {resource_id} storage driver must be sqlite")
         storage_path = storage["path"]
@@ -368,6 +369,35 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             raise ValueError(f"Resource {resource_id} has an invalid storage path")
         resolve_inside(resource_directory, "dbt/dbt_project.yml")
         compiled_storage = {"driver": "sqlite", "path": storage_path}
+        attachments = storage.get("attachments", [])
+        if not isinstance(attachments, list):
+            raise ValueError(f"Resource {resource_id} attachments must be an array")
+        for name in attachments:
+            require_identifier(name, "SQLite attachment")
+            if name.lower() in {"main", "temp", resource_id.lower()}:
+                raise ValueError(f"Resource {resource_id} has invalid attachment {name}")
+        if len({name.lower() for name in attachments}) != len(attachments):
+            raise ValueError(f"Resource {resource_id} has duplicate attachments")
+        event_source = index.get("eventSource")
+        if "eventSource" in index:
+            require_identifier(event_source, "Event source view")
+        triggers = index.get("triggers", [])
+        if not isinstance(triggers, list) or len(triggers) > 1:
+            raise ValueError(f"Resource {resource_id} may declare one file.ready trigger")
+        for trigger in triggers:
+            if (not isinstance(trigger, dict) or set(trigger) != {"event", "action", "attributes"}
+                    or trigger["event"] != "file.ready" or trigger["action"] != "dbt"
+                    or not isinstance(trigger["attributes"], dict)
+                    or set(trigger["attributes"]) != {"select"}
+                    or not isinstance(trigger["attributes"]["select"], str)
+                    or not trigger["attributes"]["select"].strip()):
+                raise ValueError(f"Resource {resource_id} has an invalid dbt trigger")
+        if attachments or event_source or triggers:
+            contribution["dbtEvents"] = {
+                "attachments": attachments, "eventSource": event_source, "triggers": triggers,
+            }
+    elif "eventSource" in index or "triggers" in index:
+        raise ValueError(f"Resource {resource_id} requires SQLite storage for events")
 
     declarations = index.get("dataTypes", [])
     if not isinstance(declarations, list):
@@ -704,6 +734,16 @@ def compile_project(project_directory: Path, output_directory: Path):
             raise ValueError(f"Duplicate resource id: {resource_id}")
         prefixes[resource_id] = prefix
         contributions.append(contribution)
+    sqlite_resources = {item["resource"]["id"] for item in contributions if "sqliteCollections" in item}
+    event_registry = {}
+    for item in contributions:
+        if "dbtEvents" in item:
+            resource_id = item["resource"]["id"]
+            config = item["dbtEvents"]
+            for name in config["attachments"]:
+                if name not in sqlite_resources:
+                    raise ValueError(f"Resource {resource_id} attaches unknown SQLite resource: {name}")
+            event_registry[resource_id] = config
     public_search = {}
     for contribution in contributions:
         frontend = contribution.get("frontend")
@@ -750,6 +790,8 @@ def compile_project(project_directory: Path, output_directory: Path):
             shutil.copytree(resource / "dbt", target / "dbt",
                             ignore=shutil.ignore_patterns("target", "logs", "dbt_packages"))
             (target / "storage.json").write_text(json.dumps(storage))
+    if event_registry:
+        (snapshot / "events.json").write_text(json.dumps(event_registry))
 
 
 def main():

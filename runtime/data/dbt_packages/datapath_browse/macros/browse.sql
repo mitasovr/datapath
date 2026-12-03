@@ -27,7 +27,7 @@
   )
 {%- endmacro %}
 
-{% macro browse(model, key) %}
+{% macro browse(model, key, qualify_schema=true) %}
   {% set relation = ref(model) if model is string else model %}
   {% set keys = [key] if key is string else key %}
   select cast(null as text) as kind,
@@ -44,7 +44,8 @@
          cast(null as integer) as row_count
    where 0
   {% set relation_id = datapath_browse.sql_literal(relation.identifier) %}
-  {% set physical = 'main.' ~ datapath_browse.sqlite_identifier(relation.identifier) %}
+  {% set prefix = 'main.' if qualify_schema else '' %}
+  {% set physical = prefix ~ datapath_browse.sqlite_identifier(relation.identifier) %}
   {% set columns = [] %}
   {% if execute %}
     {% set schema = run_query('select name from pragma_table_xinfo(' ~ relation_id ~ ') where hidden <> 1 order by cid') %}
@@ -57,7 +58,7 @@
   union all
   select 'table', {{ relation_id }}, null, null, null, null, null, null, null,
          type, sql, (select count(*) from {{ physical }})
-    from main.sqlite_schema
+    from {{ prefix }}sqlite_schema
    where name = {{ relation_id }} and type in ('table', 'view')
 
   union all

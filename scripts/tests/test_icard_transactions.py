@@ -12,7 +12,7 @@ class ICardTransactionsTest(unittest.TestCase):
         credit = ["20.10.2026 14:35", "Credit", "Unstructured", "Reference", None, None, 4.5, "EUR"]
         statement = {"tables": [{"rows": [None] * 10 + [payment, credit, payment]}]}
         for upload in ("first", "second"):
-            db.execute("INSERT INTO budget_statement_imports VALUES (?, ?, ?)",
+            db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)",
                        (upload, "2026-10-25T00:00:00Z", json.dumps(statement)))
         rows = db.execute(
             "SELECT row_id, field_unique_key, event_id, upload_id, uploaded_at, source_row, "

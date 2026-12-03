@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "uploader",
+  "entrypoint": {
+    "interface": "upload"
+  },
+  "interfaces": [
+    {
+      "id": "upload",
+      "file": "ui/upload.json"
+    }
+  ],
+  "queries": [],
+  "hasura": "hasura/subgraph.json",
+  "storage": {
+    "driver": "sqlite",
+    "path": "uploads.sqlite"
+  },
+  "eventSource": "ready_events",
+  "dataTypes": [
+    {
+      "type": "uploader_file",
+      "schema": "schemas/file.json",
+      "table": "uploaded_files",
+      "writeCheck": "duplicate_uploads"
+    }
+  ]
+}
