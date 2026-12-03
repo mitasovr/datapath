@@ -22,7 +22,7 @@
     "catalog": {
       "type": "Details",
       "props": {
-        "label": "Каталог таблиц",
+        "label": "Table catalog",
         "open": {
           "$eq": [
             {
@@ -135,7 +135,7 @@
     "typeLabel": {
       "type": "Text",
       "props": {
-        "value": "Тип"
+        "value": "Type"
       },
       "children": []
     },
@@ -225,7 +225,7 @@
     "openTable": {
       "type": "ActionButton",
       "props": {
-        "label": "Открыть",
+        "label": "Open",
         "action": {
           "type": "navigate",
           "to": {
@@ -265,7 +265,7 @@
                 0
               ]
             },
-            "Таблицы не опубликованы.",
+            "No tables are published.",
             null
           ]
         }

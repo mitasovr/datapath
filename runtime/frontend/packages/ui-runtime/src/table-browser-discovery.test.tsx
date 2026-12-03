@@ -97,10 +97,10 @@ test("supports a dynamic table browser and preserves its provider on table navig
   vi.stubGlobal("fetch", fetchMock);
   navigate("/beta/first");
   render(<ResourceRenderer resource={resource({}, true)} />);
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   fireEvent.click(screen.getByRole("button", { name: "second TABLE" }));
   expect(location.pathname).toBe("/beta/second");
-  await screen.findByText("По выбранным параметрам строк нет.");
+  await screen.findByText("No rows match the selected options.");
   expect(discovery.discoverBrowserProviders).toHaveBeenCalledTimes(1);
   expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body))).every(request => request.variables?.where)).toBe(true);
 });
@@ -120,7 +120,7 @@ test("keeps the discovery layout available when there are no providers", async (
   const compiled = resource({});
   compiled.interfaces!.home!.elements.name!.props.value = "Catalog";
   render(<ResourceRenderer resource={compiled} />);
-  expect(await screen.findByText("Таблицы не опубликованы.")).toBeTruthy();
+  expect(await screen.findByText("No tables are published.")).toBeTruthy();
   expect(screen.getByText("Catalog")).toBeTruthy();
 });
 

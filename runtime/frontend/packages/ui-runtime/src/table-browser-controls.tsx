@@ -24,11 +24,11 @@ export function TableColumnControls({ label, columnId, sorts, onSort, collapsed,
 }) {
   const index = sorts.findIndex(sort => sort.field === columnId);
   const direction = sorts[index]?.direction;
-  const sortLabel = direction === "asc" ? "по возрастанию" : "по убыванию";
+  const sortLabel = direction === "asc" ? "ascending" : "descending";
   const accessibleName = direction
-    ? `Сортировка ${label} ${sortLabel}, приоритет ${index + 1}`
-    : `Сортировать по колонке ${label}`;
-  const visibilityLabel = `${collapsed ? "Показать" : "Скрыть"} колонку ${label}`;
+    ? `Sort ${label} ${sortLabel}, priority ${index + 1}`
+    : `Sort by column ${label}`;
+  const visibilityLabel = `${collapsed ? "Show" : "Hide"} column ${label}`;
   const heading = onSort ? <button type="button" className="tb-sort-column" aria-label={accessibleName}
       title={accessibleName} data-sorted={Boolean(direction) || undefined} onClick={onSort}>
       <span className="tb-column-label">{children}</span>
@@ -75,24 +75,24 @@ export function TableFilters({ columns, filters, onApply }: {
 
   return <>
     <button type="button" className="tb-control tb-filter-toggle" aria-expanded={editing}
-      aria-controls={editing ? formId : undefined} onClick={() => setEditing(open => !open)}>Фильтры</button>
-    {filters.length > 0 && <ul className="tb-applied-filters" aria-label="Применённые фильтры">
+      aria-controls={editing ? formId : undefined} onClick={() => setEditing(open => !open)}>Filters</button>
+    {filters.length > 0 && <ul className="tb-applied-filters" aria-label="Applied filters">
       {filters.map(({ field, value }) => <li key={field}>
         <span>{labels.get(field) ?? field} = {value}</span>
-        <button type="button" aria-label={`Снять фильтр ${labels.get(field) ?? field}`}
+        <button type="button" aria-label={`Clear filter ${labels.get(field) ?? field}`}
           onClick={() => apply(filters.filter(filter => filter.field !== field))}>×</button>
       </li>)}
-      <li><button type="button" className="tb-clear-filters" onClick={() => apply([])}>Снять фильтры</button></li>
+      <li><button type="button" className="tb-clear-filters" onClick={() => apply([])}>Clear filters</button></li>
     </ul>}
-    {editing && <form className="tb-filter-editor" id={formId} aria-label="Настроить фильтры" onSubmit={submitFilters}>
-      <p>Точные значения в JSON, например 8, "EUR" или null.</p>
+    {editing && <form className="tb-filter-editor" id={formId} aria-label="Edit filters" onSubmit={submitFilters}>
+      <p>Exact JSON values such as 8, "EUR", or null.</p>
       <div className="tb-filter-fields">
         {columns.map(({ field, label }) => <label key={field} className="tb-field">
           <span>{label}</span>
           <input name={`field-${field}`} defaultValue={values.get(field)?.value ?? ""} />
         </label>)}
       </div>
-      <button type="submit" className="tb-control">Применить фильтры</button>
+      <button type="submit" className="tb-control">Apply filters</button>
     </form>}
   </>;
 }

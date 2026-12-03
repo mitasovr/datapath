@@ -40,10 +40,10 @@ export interface TableBrowserSearch {
 }
 
 const pivotRoles = {
-  row: { key: "pivotRow", label: "Идентификатор строки" },
-  field: { key: "pivotField", label: "Имя поля" },
-  version: { key: "pivotVersion", label: "Версия" },
-  value: { key: "pivotValue", label: "Значение" },
+  row: { key: "pivotRow", label: "Row identifier" },
+  field: { key: "pivotField", label: "Field name" },
+  version: { key: "pivotVersion", label: "Version" },
+  value: { key: "pivotValue", label: "Value" },
 } as const;
 const pivotRoleNames = Object.keys(pivotRoles) as (keyof typeof pivotRoles)[];
 type PivotRole = keyof typeof pivotRoles;
@@ -94,11 +94,11 @@ function writeFilters(filters: TableFilter[]) {
 
 function Schema({ table, columns }: { table: PhysicalTable; columns: PhysicalColumn[] }) {
   return <details className="tb-schema">
-    <summary>Схема</summary>
-    <p>Источник строк · <code>{table.relation_type.toUpperCase()} {table.table_name}</code></p>
+    <summary>Schema</summary>
+    <p>Row source · <code>{table.relation_type.toUpperCase()} {table.table_name}</code></p>
     {table.relation_sql && <pre><code>{table.relation_sql}</code></pre>}
     <div className="tb-grid-wrap"><table className="tb-grid">
-      <thead><tr><th>Колонка</th><th>Объявленный тип</th></tr></thead>
+      <thead><tr><th>Column</th><th>Declared type</th></tr></thead>
       <tbody>{columns.map(column => <tr key={column.column_name}>
         <td><code>{column.column_name}</code></td><td>{column.declared_type || "—"}</td>
       </tr>)}</tbody>
@@ -112,7 +112,7 @@ const maxColumnWidth = 1200;
 function ResizeHandle({ label, width, onResize }: { label: string; width: number; onResize: (width: number) => void }) {
   const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null);
   return <span className="tb-resize-handle" role="separator" aria-orientation="vertical" tabIndex={0}
-    aria-label={`Ширина колонки ${label}`} aria-valuemin={minColumnWidth} aria-valuemax={maxColumnWidth}
+    aria-label={`Column width for ${label}`} aria-valuemin={minColumnWidth} aria-valuemax={maxColumnWidth}
     aria-valuenow={width} aria-valuetext={`${width} px`}
     onPointerDown={event => {
       if (event.button !== 0 || drag.current) return;
@@ -164,7 +164,7 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
     width: hidden.has(id) ? collapsedColumnWidth : widths?.get(id) ?? 160,
   }));
   return <div className="tb-grid-wrap"><table className="tb-grid" data-layout="physical"
-    style={{ width: headings.reduce((total, heading) => total + heading.width, 0) }} aria-label="Строки таблицы">
+    style={{ width: headings.reduce((total, heading) => total + heading.width, 0) }} aria-label="Table rows">
     <colgroup>{headings.map(({ id, width }) => <col key={id} style={{ width }} />)}</colgroup>
     <thead><tr>{headings.map(({ id, width, collapsed }) => {
       const primaryDirection = sorts[0]?.field === id ? sorts[0].direction : undefined;
@@ -172,9 +172,9 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
         aria-sort={primaryDirection === "asc" ? "ascending" : primaryDirection === "desc" ? "descending" : undefined}>
         <TableColumnControls label={id} columnId={id} sorts={sorts} collapsed={collapsed}
           onSort={() => sortColumn(id)} onToggleVisibility={() => toggleColumn(id)}><code>{id}</code></TableColumnControls>
-        {!collapsed && <select className="tb-pivot-role" aria-label={`Роль колонки ${id}`}
+        {!collapsed && <select className="tb-pivot-role" aria-label={`Column role for ${id}`}
           value={roleFor(id) ?? ""} onChange={event => assignRole(id, event.currentTarget.value as PivotRole | "")}>
-          <option value="">Без роли</option>
+          <option value="">No role</option>
           {pivotRoleNames.map(role => <option key={role} value={role}>{pivotRoles[role].label}</option>)}
         </select>}
         {!collapsed && <ResizeHandle label={id} width={width} onResize={next => resizeColumn(id, next)} />}
@@ -187,11 +187,11 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
           if (collapsed) return <td key={id} data-collapsed />;
           const cell = row.cells.get(id)!;
           const value = formatCell(cell);
-          const filterLabel = `Строки со значением ${value} в поле ${id}`;
+          const filterLabel = `Rows with value ${value} in field ${id}`;
           return <td key={id} title={value}>
             <div className="tb-cell-content">
               {id === firstVisible && <button type="button" className="tb-row-link"
-                aria-label={`Выбрать строку ${row.key}`} title={row.key} aria-pressed={selected}
+                aria-label={`Select row ${row.key}`} title={row.key} aria-pressed={selected}
                 onClick={() => selectRow(row.key)}>↗</button>}
               <button type="button" className={`tb-cell-value tb-filter-value${cell.cell_type === "null" ? " tb-sql-null" : ""}`}
                 aria-label={filterLabel} title={value} onClick={() => filterCell(exactCellFilter(cell))}>{value}</button>
@@ -208,14 +208,14 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
   moveField: (index: number, direction: -1 | 1) => void;
 }) {
   return <div className="tb-grid-wrap"><table className="tb-grid" data-layout="wide"
-    style={{ width: (fields.length + 1) * 160 }} aria-label="Строки таблицы">
+    style={{ width: (fields.length + 1) * 160 }} aria-label="Table rows">
     <colgroup><col style={{ width: 160 }} />{fields.map(field => <col key={field} style={{ width: 160 }} />)}</colgroup>
     <thead><tr>
       <th scope="col" aria-label={rowColumn} title={rowColumn}><code className="tb-column-label">{rowColumn}</code></th>
       {fields.map((field, index) => {
         const label = field || '""';
-        const left = `Переместить колонку ${label} влево`;
-        const right = `Переместить колонку ${label} вправо`;
+        const left = `Move column ${label} left`;
+        const right = `Move column ${label} right`;
         return <th scope="col" key={field} aria-label={label} title={label}>
           <code className="tb-column-label">{label}</code>
           <div className="tb-wide-order">
@@ -379,9 +379,9 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   const rowError = allRows?.error ?? pageRows?.error;
   const errors = [...new Set([error, catalog?.error, columnScan?.error, located?.error, rowError].filter(Boolean))];
 
-  return <section className="dp-table-browser" lang="ru" aria-label="Браузер таблиц">
+  return <section className="dp-table-browser" lang="en" aria-label="Table browser">
     <div className="tb-workspace">
-      {(catalog?.data?.length ?? 0) > 1 && <nav className="tb-table-nav" aria-label="Таблицы">
+      {(catalog?.data?.length ?? 0) > 1 && <nav className="tb-table-nav" aria-label="Tables">
         {catalog?.data?.map(({ table_name, relation_type }) => {
           const selected = table_name === tableName;
           return <button key={table_name} className="tb-table-tab" type="button" aria-current={selected ? "page" : undefined}
@@ -395,19 +395,19 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
         {object && <span data-object-type={object.relation_type}>{object.relation_type.toUpperCase()}</span>}
       </div></header>
       {errors.map(message => <p key={message} role="alert">{message}</p>)}
-      {!catalog?.data && !catalog?.error && <p role="status">Загрузка каталога…</p>}
-      {catalog?.data && !object && <p>Таблица не найдена в каталоге.</p>}
-      {object && !columns && !columnScan?.error && <p role="status">Загрузка схемы…</p>}
-      {object && columns && <section className="tb-browser-panel" aria-label="Данные таблицы">
+      {!catalog?.data && !catalog?.error && <p role="status">Loading catalog…</p>}
+      {catalog?.data && !object && <p>Table was not found in the catalog.</p>}
+      {object && !columns && !columnScan?.error && <p role="status">Loading schema…</p>}
+      {object && columns && <section className="tb-browser-panel" aria-label="Table data">
         <div className="tb-toolbar">
-          {roles && <div className="tb-layout-toggle" role="group" aria-label="Раскладка таблицы">
+          {roles && <div className="tb-layout-toggle" role="group" aria-label="Table layout">
             <button type="button" className="tb-control" aria-pressed={layout === "physical"}
-              onClick={() => { if (layout !== "physical") update({ layout: "physical", browsePage: 0 }); }}>Физическая</button>
+              onClick={() => { if (layout !== "physical") update({ layout: "physical", browsePage: 0 }); }}>Physical</button>
             <button type="button" className="tb-control" aria-pressed={layout === "wide"}
-              onClick={() => { if (layout !== "wide") update({ layout: "wide", browsePage: 0 }); }}>Широкая</button>
+              onClick={() => { if (layout !== "wide") update({ layout: "wide", browsePage: 0 }); }}>Wide</button>
           </div>}
           <label className="tb-field">
-            <span>Строк на странице</span>
+            <span>Rows per page</span>
             <select value={pageSize} onChange={event => update({ pageSize: event.currentTarget.value, browsePage: 0 })}>
               {pageSizes.map(option => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -415,11 +415,11 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
           <TableFilters columns={columns.map(({ column_name }) => ({ field: column_name, label: column_name }))}
             filters={filters} onApply={applyFilters} />
           {recordFilter && <button className="tb-control" type="button" onClick={() => update({ filterRecord: "", browsePage: 0 })}>
-            Снять фильтр по ключу записи
+            Clear row key filter
           </button>}
         </div>
-        {visibleCount === undefined && !rowError && <p role="status">Загрузка строк…</p>}
-        {visibleCount === 0 && <div className="tb-empty"><p>По выбранным параметрам строк нет.</p></div>}
+        {visibleCount === undefined && !rowError && <p role="status">Loading rows…</p>}
+        {visibleCount === 0 && <div className="tb-empty"><p>No rows match the selected options.</p></div>}
         {layout === "wide" && roles
           ? <WideGrid fields={wide?.fields ?? []} rows={wideRows ?? []} rowColumn={roles.row}
               anchor={wide?.rows[anchorIndex]?.key} moveField={moveField} />
@@ -428,19 +428,19 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
               roleFor={column => pivotRoleNames.find(role => search[pivotRoles[role].key] === column)} assignRole={assignRole}
               filterCell={filterCell} selectRow={key => update({ ...pageContext, rawRow: key, record: "", browsePage: page })} />}
         {Boolean(visibleCount) && <footer className="tb-pager-bar">
-          <span>Строки {start + 1}–{start + visibleCount!}</span>
-          <div className="tb-pager-controls" role="group" aria-label="Пагинация">
-            <button type="button" className="tb-control" aria-label="Предыдущая страница" disabled={page <= 1}
+          <span>Rows {start + 1}–{start + visibleCount!}</span>
+          <div className="tb-pager-controls" role="group" aria-label="Pagination">
+            <button type="button" className="tb-control" aria-label="Previous page" disabled={page <= 1}
               onClick={() => update({ ...pageContext, browsePage: page - 1 })}>‹</button>
-            <span>Страница {page}</span>
-            <button type="button" className="tb-control" aria-label="Следующая страница" disabled={page >= lastPage}
+            <span>Page {page}</span>
+            <button type="button" className="tb-control" aria-label="Next page" disabled={page >= lastPage}
               onClick={() => update({ ...pageContext, browsePage: page + 1 })}>›</button>
           </div>
         </footer>}
         {anchorKey && anchorIndex < 0 && (ordered || located?.data === null) && <div className="tb-hidden-focus">
-          <p>Выбранная строка отсутствует в таблице или скрыта фильтром.</p>
+          <p>The selected row is missing or hidden by a filter.</p>
         </div>}
-        {anchorKey && <div className="tb-anchor"><span>Выбранная строка <code>{anchorKey}</code></span></div>}
+        {anchorKey && <div className="tb-anchor"><span>Selected row <code>{anchorKey}</code></span></div>}
         <Schema table={object} columns={columns} />
       </section>}
     </div>
