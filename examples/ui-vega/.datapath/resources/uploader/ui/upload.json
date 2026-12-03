@@ -1,0 +1,51 @@
+{
+  "root": "card",
+  "elements": {
+    "card": {
+      "type": "Card",
+      "props": {
+        "title": "File upload"
+      },
+      "children": [
+        "form"
+      ]
+    },
+    "form": {
+      "type": "Form",
+      "props": {
+        "ariaLabel": "Upload a file",
+        "endpoint": "/api/forms"
+      },
+      "children": [
+        "type",
+        "file",
+        "submit"
+      ]
+    },
+    "type": {
+      "type": "HiddenInput",
+      "props": {
+        "name": "type",
+        "value": "uploader_file"
+      },
+      "children": []
+    },
+    "file": {
+      "type": "FileInput",
+      "props": {
+        "name": "file",
+        "label": "File",
+        "accept": ".csv,.tsv,.xls,.xlsx,.pdf",
+        "required": true
+      },
+      "children": []
+    },
+    "submit": {
+      "type": "SubmitButton",
+      "props": {
+        "label": "Upload"
+      },
+      "children": []
+    }
+  }
+}

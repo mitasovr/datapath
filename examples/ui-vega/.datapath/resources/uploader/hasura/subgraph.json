@@ -1,0 +1,612 @@
+{
+  "name": "uploader",
+  "graphql": {
+    "scope": "files"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "uploader_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/uploader"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int64"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "browse_table": {
+                "fields": {
+                  "kind": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "table_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "column_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "column_ordinal": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  },
+                  "declared_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_ordinal": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  },
+                  "cell_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "cell_value": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "relation_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "relation_sql": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "row_count": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "browse_table",
+                "arguments": {},
+                "type": "browse_table",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "uploader_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "uploader_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "browse_text_comparison",
+        "operand": {
+          "scalar": {
+            "type": "String",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "String!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "uploader_db",
+                "dataConnectorScalarType": "text",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "BrowseStringComparison"
+        }
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "browse_int_comparison",
+        "operand": {
+          "scalar": {
+            "type": "Int",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "Int!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "uploader_db",
+                "dataConnectorScalarType": "int",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "BrowseIntComparison"
+        }
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "browse_table",
+        "fields": [
+          {
+            "name": "kind",
+            "type": "String"
+          },
+          {
+            "name": "table_name",
+            "type": "String"
+          },
+          {
+            "name": "column_name",
+            "type": "String"
+          },
+          {
+            "name": "column_ordinal",
+            "type": "Int"
+          },
+          {
+            "name": "declared_type",
+            "type": "String"
+          },
+          {
+            "name": "row_key",
+            "type": "String"
+          },
+          {
+            "name": "row_ordinal",
+            "type": "Int"
+          },
+          {
+            "name": "cell_type",
+            "type": "String"
+          },
+          {
+            "name": "cell_value",
+            "type": "String"
+          },
+          {
+            "name": "relation_type",
+            "type": "String"
+          },
+          {
+            "name": "relation_sql",
+            "type": "String"
+          },
+          {
+            "name": "row_count",
+            "type": "Int"
+          }
+        ],
+        "graphql": {
+          "typeName": "BrowseTable"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "uploader_db",
+            "dataConnectorObjectType": "browse_table",
+            "fieldMapping": {
+              "kind": {
+                "column": {
+                  "name": "kind"
+                }
+              },
+              "table_name": {
+                "column": {
+                  "name": "table_name"
+                }
+              },
+              "column_name": {
+                "column": {
+                  "name": "column_name"
+                }
+              },
+              "column_ordinal": {
+                "column": {
+                  "name": "column_ordinal"
+                }
+              },
+              "declared_type": {
+                "column": {
+                  "name": "declared_type"
+                }
+              },
+              "row_key": {
+                "column": {
+                  "name": "row_key"
+                }
+              },
+              "row_ordinal": {
+                "column": {
+                  "name": "row_ordinal"
+                }
+              },
+              "cell_type": {
+                "column": {
+                  "name": "cell_type"
+                }
+              },
+              "cell_value": {
+                "column": {
+                  "name": "cell_value"
+                }
+              },
+              "relation_type": {
+                "column": {
+                  "name": "relation_type"
+                }
+              },
+              "relation_sql": {
+                "column": {
+                  "name": "relation_sql"
+                }
+              },
+              "row_count": {
+                "column": {
+                  "name": "row_count"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "browse_table",
+        "objectType": "browse_table",
+        "source": {
+          "dataConnectorName": "uploader_db",
+          "collection": "browse_table"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "browse_table"
+          },
+          "selectUniques": [],
+          "orderByExpressionType": "BrowseTableOrderBy"
+        },
+        "orderableFields": [
+          {
+            "fieldName": "kind",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "table_name",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "column_name",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "column_ordinal",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "declared_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_key",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_ordinal",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "cell_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "cell_value",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "relation_type",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "relation_sql",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          },
+          {
+            "fieldName": "row_count",
+            "orderByDirections": {
+              "enableAll": true
+            }
+          }
+        ],
+        "filterExpressionType": "BrowseTableBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "browse_table",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "kind",
+                "table_name",
+                "column_name",
+                "column_ordinal",
+                "declared_type",
+                "row_key",
+                "row_ordinal",
+                "cell_type",
+                "cell_value",
+                "relation_type",
+                "relation_sql",
+                "row_count"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "browse_table",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "BrowseTableBoolExp",
+        "operand": {
+          "object": {
+            "type": "browse_table",
+            "comparableFields": [
+              {
+                "fieldName": "kind",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "table_name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "column_name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "column_ordinal",
+                "booleanExpressionType": "browse_int_comparison"
+              },
+              {
+                "fieldName": "declared_type",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "row_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "row_ordinal",
+                "booleanExpressionType": "browse_int_comparison"
+              },
+              {
+                "fieldName": "cell_type",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "cell_value",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "relation_type",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "relation_sql",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "row_count",
+                "booleanExpressionType": "browse_int_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "BrowseTableBoolExp"
+        }
+      }
+    }
+  ]
+}

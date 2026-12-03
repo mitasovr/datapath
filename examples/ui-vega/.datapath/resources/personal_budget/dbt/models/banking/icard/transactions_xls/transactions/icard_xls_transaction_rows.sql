@@ -11,6 +11,6 @@ SELECT uploads.uuid AS upload_id,
        entry.value ->> '$[5]' AS debit_currency,
        entry.value ->> '$[6]' AS credit,
        entry.value ->> '$[7]' AS credit_currency
-FROM {{ ref('budget_statement_imports') }} AS uploads,
+FROM {{ ref('icard_uploaded_statements') }} AS uploads,
      json_each(uploads.file, '$.tables[0].rows') AS entry
 WHERE entry.key >= 10

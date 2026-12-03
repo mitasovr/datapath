@@ -2,6 +2,7 @@
 """Compile resources and manage the shared local data runtime."""
 
 import argparse
+import fcntl
 import os
 import json
 import secrets
@@ -401,8 +402,49 @@ def deploy_storage(project, state, overrides):
     if (compiled / "dbt").is_dir():
         roots = resource_data_roots(project, state)
         roots.update(overrides or {})
-        for resource_id, (_, database) in storage_databases(compiled, roots).items():
-            deploy_resource(compiled / "dbt" / resource_id, database)
+        databases = storage_databases(compiled, roots)
+        registry_path = compiled / "dbt/events.json"
+        registry = json.loads(registry_path.read_text()) if registry_path.is_file() else {}
+        pending = dict(databases)
+        deployed = set()
+        while pending:
+            for resource_id, (_, database) in list(pending.items()):
+                names = registry.get(resource_id, {}).get("attachments", [])
+                if not set(names) <= deployed:
+                    continue
+                attachments = {name: databases[name][1] for name in names}
+                deploy_resource(compiled / "dbt" / resource_id, database, attachments=attachments)
+                deployed.add(resource_id)
+                del pending[resource_id]
+            if pending and all(not set(registry.get(name, {}).get("attachments", [])) <= deployed
+                               for name in pending):
+                raise ValueError(f"Cyclic SQLite attachment deployment: {', '.join(pending)}")
+        return {
+            name: {"attachments": [], "triggers": [], **registry.get(name, {}), "database": str(database)}
+            for name, (_, database) in databases.items()
+        }
+    return {}
+
+
+def stop_resource_events(state):
+    configuration = state / "resource-events.json"
+    if configuration.exists():
+        configuration.unlink()
+        with (state / "resource-events.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+
+
+def start_resource_events(state, resources):
+    if not any(resource.get("eventSource") for resource in resources.values()):
+        return
+    generation = secrets.token_hex(16)
+    configuration = state / "resource-events.json"
+    configuration.write_text(json.dumps({"generation": generation, "resources": resources}))
+    with (state / "resource-events.log").open("a") as log:
+        subprocess.Popen(
+            [sys.executable, str(RUNTIME / "scripts/resource_events.py"), str(state), generation],
+            stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+        )
 
 
 def build_metadata(compose, state, environment):
@@ -510,9 +552,10 @@ def smoke_test(env_file, compiled):
 
 
 def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None):
+    stop_resource_events(state)
     if compile:
         compile_resources(project, state / "compiled")
-    deploy_storage(project, state, storage_overrides)
+    resources = deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
     print("Building and starting the shared Steampipe service...")
@@ -538,11 +581,14 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         environment=environment,
     )
     smoke_test(env_file, state / "compiled")
+    if not instance.endswith("-candidate"):
+        start_resource_events(state, resources)
     port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
 
 
 def stop_runtime(state, instance, action="stop"):
+    stop_resource_events(state)
     _env_file, environment, compose = runtime_context(state, instance)
     run(compose + [action], environment=environment)
 
@@ -732,7 +778,7 @@ def main():
         return
 
     if args.action == "stop":
-        run(compose + ["stop"], environment=environment)
+        stop_runtime(state, args.instance)
         print("Datapath data runtime stopped.")
         return
     if args.action == "logs":

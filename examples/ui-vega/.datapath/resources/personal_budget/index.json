@@ -3,20 +3,11 @@
   "id": "personal_budget",
   "entrypoint": {"interface": "layout"},
   "interfaces": [
-    {"id": "layout", "file": "ui/layout.json"},
-    {"id": "upload", "file": "ui/upload.json"},
-    {"id": "accepted", "file": "ui/accepted.json"}
+    {"id": "layout", "file": "ui/layout.json"}
   ],
   "routing": {"file": "routes.json"},
   "queries": [],
   "hasura": "hasura/subgraph.json",
-  "storage": {"driver": "sqlite", "path": "personal-budget.sqlite"},
-  "dataTypes": [
-    {
-      "type": "personal_budget_statement",
-      "schema": "schemas/statement.json",
-      "table": "budget_statement_imports",
-      "writeCheck": "budget_statement_violations"
-    }
-  ]
+  "storage": {"driver": "sqlite", "path": "personal-budget.sqlite", "attachments": ["uploader"]},
+  "triggers": [{"event": "file.ready", "action": "dbt", "attributes": {"select": "tag:upload+"}}]
 }

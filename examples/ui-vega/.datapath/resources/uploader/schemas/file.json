@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "file"
+  ],
+  "properties": {
+    "type": {
+      "const": "uploader_file"
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "meta"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "tables"
+          ]
+        },
+        {
+          "required": [
+            "layout"
+          ]
+        }
+      ],
+      "properties": {
+        "meta": {
+          "type": "object",
+          "required": [
+            "sha256"
+          ],
+          "properties": {
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        },
+        "tables": {
+          "type": "array"
+        },
+        "layout": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}
