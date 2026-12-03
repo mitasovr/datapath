@@ -54,10 +54,13 @@ class FirstReleaseCoverageTest(unittest.TestCase):
                     for evidence in behavior["evidence"]:
                         root = roots[evidence["repository"]]
                         evidence_path = root / evidence["path"]
-                        self.assertTrue(
-                            evidence_path.is_file(),
-                            f"Missing evidence for {behavior_id}: {evidence_path}",
-                        )
+                        with self.subTest(evidence=evidence["path"]):
+                            if root == IOS_REPOSITORY_ROOT and not root.is_dir():
+                                self.skipTest("datapath-ios companion checkout is absent")
+                            self.assertTrue(
+                                evidence_path.is_file(),
+                                f"Missing evidence for {behavior_id}: {evidence_path}",
+                            )
 
 
 if __name__ == "__main__":

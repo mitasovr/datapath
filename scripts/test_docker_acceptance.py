@@ -130,7 +130,7 @@ def inventory_smoke_test(port, project):
         upload_csv(port, b"x" * (20 * 1024 * 1024 + 1))
     except HTTPError as error:
         with error:
-            if error.code != 400 or json.load(error).get("code") != "body_too_large":
+            if error.code != 413 or json.load(error).get("code") != "body_too_large":
                 raise RuntimeError(f"Unexpected upload rejection: HTTP {error.code}") from error
     else:
         raise RuntimeError("An oversized file was accepted")
