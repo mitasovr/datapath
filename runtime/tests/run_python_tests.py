@@ -11,7 +11,6 @@ REPOSITORY = Path(__file__).resolve().parents[2]
 
 def main():
     sys.path.insert(0, str(REPOSITORY))
-    loader = unittest.TestLoader()
     suite = unittest.TestSuite()
     for directory in (
         REPOSITORY / "runtime/cli/tests",
@@ -19,7 +18,7 @@ def main():
         REPOSITORY / "scripts/tests",
     ):
         if directory.is_dir():
-            suite.addTests(loader.discover(str(directory)))
+            suite.addTests(unittest.TestLoader().discover(str(directory)))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 
