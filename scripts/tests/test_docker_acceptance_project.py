@@ -1,14 +1,30 @@
+from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
 
 from scripts import test_docker_acceptance as acceptance
 
 
 class DockerAcceptanceProjectTest(unittest.TestCase):
+    def test_inventory_acceptance_expects_form_api_payload_limit(self):
+        project = acceptance.REPOSITORY / "examples/ui-vega"
+        invalid_batch = HTTPError("http://localhost", 400, "Bad request", {}, BytesIO())
+        oversized_file = HTTPError(
+            "http://localhost", 413, "Payload too large", {},
+            BytesIO(b'{"code":"body_too_large"}'),
+        )
+        with patch.object(acceptance, "require_inventory") as require_inventory, patch.object(
+            acceptance, "upload_csv", side_effect=[{}, {}, invalid_batch, oversized_file],
+        ):
+            acceptance.inventory_smoke_test(3281, project)
+        require_inventory.assert_called_with(3281, acceptance.INVENTORY_EXPECTED)
+
     def test_staged_example_is_self_contained_and_valid(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory).resolve()
