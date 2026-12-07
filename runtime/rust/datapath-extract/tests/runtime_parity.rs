@@ -16,8 +16,22 @@ fn extract(format: &str, input: &str) -> datapath_extract::TableExtractionResult
 }
 
 #[test]
-fn matches_the_existing_icard_runtime_fixture() {
+fn matches_the_synthetic_icard_expenses() {
     let expected: Vec<Value> = serde_json::from_str(ICARD_EXPECTED).unwrap();
+    assert!(!expected.is_empty());
+    assert!(
+        expected.iter().all(|record| {
+            record["description"]
+                .as_str()
+                .is_some_and(|description| description.starts_with("Synthetic "))
+                && record["credit"] == "0.00"
+                && record["debit"]
+                    .as_str()
+                    .and_then(|debit| debit.parse::<f64>().ok())
+                    .is_some_and(|debit| debit > 0.0)
+        }),
+        "iCard fixture must contain only synthetic expenses"
+    );
 
     let result = extract(ICARD_FORMAT, ICARD_INPUT);
 
