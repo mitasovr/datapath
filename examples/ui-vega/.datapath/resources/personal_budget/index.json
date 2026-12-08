@@ -9,5 +9,6 @@
   "queries": [],
   "hasura": "hasura/subgraph.json",
   "storage": {"driver": "sqlite", "path": "personal-budget.sqlite", "attachments": ["uploader"]},
+  "eventSource": "resource_events",
   "triggers": [{"event": "file.ready", "action": "dbt", "attributes": {"select": "tag:upload+"}}]
 }

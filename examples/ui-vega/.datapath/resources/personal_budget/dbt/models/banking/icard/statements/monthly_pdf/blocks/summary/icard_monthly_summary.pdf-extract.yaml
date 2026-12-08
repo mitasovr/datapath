@@ -1,0 +1,27 @@
+version: 0
+id: icard-monthly-summary
+formatVersion: 1.0.0
+input: {accepts: [pdf]}
+layout:
+  columns:
+    - {id: label, index: 0, center: 0.60, header: {text: Opening balance}}
+    - {id: amount, index: 1, center: 0.93, header: {text: Closing balance}}
+  regions:
+    block:
+      page: 1
+      below: {text: Statement}
+      left: 0.53
+      top: 0.13
+      bottom: 0.445
+  physicalRows: {source: block, strategy: baseline-clusters, tolerance: 0.004}
+records:
+  source: physicalRows
+  group:
+    startWhen: {column: label, matches: {type: text}}
+    continueWhile: {column: label, empty: true}
+  fields:
+    label: {select: {item: primary, column: label}, parse: text, required: true}
+    amount: {select: {item: primary, column: amount}, parse: text}
+  unconsumed: {behavior: error}
+output: {mode: records, schema: {file: icard_monthly_summary.schema.json}, includeEvidence: true}
+accept: {rejectOn: [error], minimumQuality: 1}

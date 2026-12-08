@@ -1,0 +1,12 @@
+{
+  "type": "array",
+  "minItems": 3,
+  "items": {
+    "type": "object",
+    "required": ["label"],
+    "properties": {
+      "label": {"type": "string", "minLength": 1},
+      "amount": {"type": "string", "minLength": 1}
+    }
+  }
+}

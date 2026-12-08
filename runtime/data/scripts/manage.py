@@ -434,16 +434,20 @@ def stop_resource_events(state):
             fcntl.flock(lock, fcntl.LOCK_EX)
 
 
-def start_resource_events(state, resources):
+def start_resource_events(state, resources, compose, environment):
     if not any(resource.get("eventSource") for resource in resources.values()):
         return
     generation = secrets.token_hex(16)
     configuration = state / "resource-events.json"
-    configuration.write_text(json.dumps({"generation": generation, "resources": resources}))
+    configuration.write_text(json.dumps({
+        "generation": generation, "resources": resources,
+        "extractor": [*compose, "exec", "-T", "form-api", "datapath-extract"],
+    }))
     with (state / "resource-events.log").open("a") as log:
         subprocess.Popen(
             [sys.executable, str(RUNTIME / "scripts/resource_events.py"), str(state), generation],
             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+            env=environment,
         )
 
 
@@ -582,7 +586,7 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
     )
     smoke_test(env_file, state / "compiled")
     if not instance.endswith("-candidate"):
-        start_resource_events(state, resources)
+        start_resource_events(state, resources, compose, environment)
     port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
     print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
 

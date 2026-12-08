@@ -1,0 +1,92 @@
+version: 0
+id: icard-monthly-transactions
+formatVersion: 0.1.0
+
+input:
+  accepts: [pdf]
+
+match:
+  required:
+    - {text: Statement}
+    - {text: Ordered via}
+    - {text: Exch. rate}
+
+layout:
+  columns:
+    - {id: dateTime, index: 0, header: {text: Date}}
+    - {id: orderedVia, index: 1, header: {text: 'Ordered via'}}
+    - {id: type, index: 2, header: {text: Type}}
+    - {id: description, index: 3, header: {text: Description}}
+    - {id: exchangeRate, index: 4, header: {text: 'Exch. rate'}}
+    - {id: debit, index: 5, header: {text: Debit}}
+    - {id: credit, index: 6, header: {text: Credit}}
+  regions:
+    transactions:
+      below: {text: Credit}
+      bottom: 0.899
+      coordinateSystem: page-normalized
+  physicalRows:
+    source: transactions
+    strategy: baseline-clusters
+    tolerance: 2.5medianLineHeight
+    maxLineHeight: 2medianLineHeight
+
+records:
+  source: physicalRows
+  group:
+    startWhen:
+      column: dateTime
+      matches: {regex: '^\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2}$'}
+    continueWhile:
+      column: dateTime
+      empty: true
+  classify:
+    main:
+      when: {item: primary}
+    detail:
+      when: {item: continuation}
+  fields:
+    date:
+      select: {item: primary, column: dateTime}
+      parse: {regex: {pattern: '^(\d{2}\.\d{2}\.\d{4})\s+\d{2}:\d{2}$', group: 1}}
+      required: true
+    time:
+      select: {item: primary, column: dateTime}
+      parse: {regex: {pattern: '^\d{2}\.\d{2}\.\d{4}\s+(\d{2}:\d{2})$', group: 1}}
+      required: true
+    orderedVia:
+      select: {item: all, column: orderedVia}
+      parse: text
+      required: true
+    type:
+      select: {item: all, column: type}
+      parse: text
+      required: true
+    description:
+      select: {item: all, column: description}
+      parse: text
+      required: true
+    exchangeRate:
+      select: {item: primary, column: exchangeRate}
+      parse: {regex: {pattern: '(\d+\.\d{4})', group: 1}}
+      required: true
+    debit:
+      select: {item: primary, column: debit}
+      parse: text
+      required: true
+    credit:
+      select: {item: primary, column: credit}
+      parse: text
+      required: true
+  unconsumed:
+    behavior: error
+
+output:
+  mode: records
+  schema: {file: icard_monthly_transactions.schema.json}
+  includeEvidence: true
+
+accept:
+  rejectOn: [error]
+  minimumQuality: 1
+  requireEvidenceForEveryValue: true

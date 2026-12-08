@@ -46,6 +46,16 @@ fn rust_cli_supports_the_agent_authoring_workflow() {
         schema.to_str().unwrap(),
         pdf.to_str().unwrap(),
     ]);
+    let layout = root.path().join("layout.json");
+    fs::write(&layout, command(&["inspect", pdf.to_str().unwrap()])).unwrap();
+    let from_layout = command(&[
+        "extract-layout",
+        format.to_str().unwrap(),
+        schema.to_str().unwrap(),
+        layout.to_str().unwrap(),
+    ]);
+    assert_eq!(from_layout, extracted);
+
     let extracted: Value = serde_json::from_slice(&extracted).unwrap();
     assert_eq!(extracted["status"], "accepted");
     fs::write(&actual, serde_json::to_vec(&extracted["records"]).unwrap()).unwrap();

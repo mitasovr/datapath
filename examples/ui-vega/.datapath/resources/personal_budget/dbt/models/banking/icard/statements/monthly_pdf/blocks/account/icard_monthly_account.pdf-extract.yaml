@@ -1,0 +1,24 @@
+version: 0
+id: icard-monthly-account
+formatVersion: 1.0.0
+input: {accepts: [pdf]}
+layout:
+  columns:
+    - {id: line, index: 0, header: {text: 'Account details'}}
+  regions:
+    block:
+      page: 1
+      right: 0.5
+      above: {text: 'Date'}
+  physicalRows: {source: block, strategy: baseline-clusters, tolerance: 0.003}
+records:
+  source: physicalRows
+  group:
+    startWhen: {column: line, matches: {regex: '^(Account number|Account name|Account currency|IBAN):$'}}
+    continueWhile: {column: line, matches: {regex: '^.+'}}
+  fields:
+    label: {select: {item: primary, column: line}, parse: text, required: true}
+    lines: {select: {item: continuation, column: line}, parse: text, cardinality: many, required: true}
+  unconsumed: {behavior: error}
+output: {mode: records, schema: {file: icard_monthly_account.schema.json}, includeEvidence: true}
+accept: {rejectOn: [error], minimumQuality: 1}
