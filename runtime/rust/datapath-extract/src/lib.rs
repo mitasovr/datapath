@@ -1,5 +1,5 @@
 use jsonschema::error::ValidationErrorKind;
-use lopdf::{content::Content, Document, Object, ObjectId};
+use lopdf::{content::Content, Dictionary, Document, Encoding, Object, ObjectId};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -317,10 +317,7 @@ pub fn extract_native_pdf(
             .get_page_fonts(page_id)
             .map_err(|error| pdf_error("PDF_UNSUPPORTED", error.to_string()))?
             .into_iter()
-            .map(|(name, font)| {
-                font.get_font_encoding_with_limit(&document, 4 * 1024 * 1024)
-                    .map(|encoding| (name, encoding))
-            })
+            .map(|(name, font)| pdf_font_encoding(font, &document).map(|encoding| (name, encoding)))
             .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
             .map_err(|error| pdf_error("PDF_UNSUPPORTED", error.to_string()))?;
         observations.extend(extract_page_tokens(
@@ -578,6 +575,27 @@ fn extract_page_tokens(
 
 fn object_number(value: &Object) -> Option<f64> {
     value.as_float().ok().map(f64::from)
+}
+
+fn pdf_font_encoding<'a>(
+    font: &'a Dictionary,
+    document: &'a Document,
+) -> lopdf::Result<Encoding<'a>> {
+    const MAX_CMAP_SIZE: usize = 4 * 1024 * 1024;
+
+    if let Ok(to_unicode) = font.get(b"ToUnicode") {
+        // lopdf normally reads Encoding first. For text extraction, the explicit
+        // ToUnicode map takes precedence over the font's drawing encoding.
+        let mut unicode_font = Dictionary::new();
+        unicode_font.set(b"Type", Object::Name(b"Font".to_vec()));
+        unicode_font.set(b"ToUnicode", to_unicode.clone());
+        if let Encoding::UnicodeMapEncoding(map) =
+            unicode_font.get_font_encoding_with_limit(document, MAX_CMAP_SIZE)?
+        {
+            return Ok(Encoding::UnicodeMapEncoding(map));
+        }
+    }
+    font.get_font_encoding_with_limit(document, MAX_CMAP_SIZE)
 }
 
 fn decode_pdf_string(value: &Object, encoding: Option<&lopdf::Encoding<'_>>) -> Option<String> {
@@ -970,6 +988,13 @@ impl CompiledFormat {
         let mut found_table = false;
 
         for page in pages {
+            if region
+                .and_then(|value| value.get("page"))
+                .and_then(Value::as_u64)
+                .is_some_and(|number| number != u64::from(page))
+            {
+                continue;
+            }
             let page_observations = document
                 .observations
                 .iter()
@@ -1003,15 +1028,25 @@ impl CompiledFormat {
             let top = region
                 .and_then(|value| value.get("below"))
                 .and_then(|matcher| resolve_boundary(&page_observations, matcher))
-                .map_or(header_bottom, |item| item.bbox[3]);
+                .map_or(header_bottom, |item| item.bbox[3])
+                .max(region_bound(region, "top", 0.0));
             let bottom = region
                 .and_then(|value| value.get("above").or_else(|| value.get("until")))
                 .and_then(|matcher| resolve_boundary(&page_observations, matcher))
-                .map_or(1.0, |item| item.bbox[1]);
+                .map_or(1.0, |item| item.bbox[1])
+                .min(region_bound(region, "bottom", 1.0));
+            let left = region_bound(region, "left", 0.0);
+            let right = region_bound(region, "right", 1.0);
             let mut body = page_observations
                 .iter()
                 .copied()
-                .filter(|item| item.bbox[1] >= top && item.bbox[3] <= bottom)
+                .filter(|item| {
+                    let center = (item.bbox[0] + item.bbox[2]) / 2.0;
+                    item.bbox[1] >= top
+                        && item.bbox[3] <= bottom
+                        && center >= left
+                        && center <= right
+                })
                 .collect::<Vec<_>>();
             if let Some(maximum) = physical_rows.get("maxLineHeight") {
                 let maximum = relative_tolerance(maximum, &body);
@@ -1535,6 +1570,13 @@ fn layout_error(code: &str, message: &str) -> TableExtractionResult {
     }
 }
 
+fn region_bound(region: Option<&Value>, key: &str, default: f64) -> f64 {
+    region
+        .and_then(|value| value.get(key))
+        .and_then(Value::as_f64)
+        .unwrap_or(default)
+}
+
 fn observation_matches(observation: &LayoutObservation, matcher: &Value) -> bool {
     let Some(text) = observation.text.as_deref() else {
         return false;
@@ -1602,7 +1644,10 @@ fn materialize_page(
         .map(|(column, observation)| {
             (
                 column.get("id").and_then(Value::as_str).unwrap_or_default(),
-                (observation.bbox[0] + observation.bbox[2]) / 2.0,
+                column
+                    .get("center")
+                    .and_then(Value::as_f64)
+                    .unwrap_or((observation.bbox[0] + observation.bbox[2]) / 2.0),
             )
         })
         .collect::<Vec<_>>();

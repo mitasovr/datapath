@@ -1,5 +1,6 @@
 """Compatibility shim for dbt-sqlite 1.10 attachment paths."""
 from os import path
+from pathlib import Path
 import sqlite3
 import sys
 from types import SimpleNamespace
@@ -25,4 +26,8 @@ if __name__ == "__main__":
         connect=connect, Connection=sqlite3.Connection, Error=sqlite3.Error,
         DatabaseError=sqlite3.DatabaseError,
     )
-    cli(sys.argv[1:])
+    arguments = sys.argv[1:]
+    if "--vars-file" in arguments:
+        index = arguments.index("--vars-file")
+        arguments[index:index + 2] = ["--vars", Path(arguments[index + 1]).read_text()]
+    cli(arguments)

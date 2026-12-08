@@ -40,7 +40,7 @@ def deploy_resource(resource, database, *, attachments=None, selector=None, vari
         }))
         for action in ("deps", "build" if selector else "run"):
             entrypoint = [dbt]
-            if attachments and action != "deps":
+            if (attachments or variables) and action != "deps":
                 with Path(dbt).open() as executable:
                     shebang = executable.readline().strip()
                 if not shebang.startswith("#!"):
@@ -51,10 +51,12 @@ def deploy_resource(resource, database, *, attachments=None, selector=None, vari
             if action == "build":
                 command.extend(["--select", selector])
             if action != "deps" and (attachments or variables):
-                command.extend(["--vars", json.dumps({
+                vars_path = work / "vars.json"
+                vars_path.write_text(json.dumps({
                     **(variables or {}), "datapath_attachments": sorted(attachments or {}),
                     "datapath_deploy": selector is None,
-                })])
+                }))
+                command.extend(["--vars-file", str(vars_path)])
             result = subprocess.run(command, cwd=project, env=environment,
                                     capture_output=True, text=True)
             if result.returncode:

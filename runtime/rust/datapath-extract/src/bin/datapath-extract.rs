@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::env;
 use std::error::Error;
 use std::fs;
@@ -7,6 +8,7 @@ use std::path::Path;
 use datapath_extract::{
     compile_format_yaml, extract_native_pdf, FormatRegistry, LayoutDocument, TableExtractionResult,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 fn main() {
@@ -33,6 +35,35 @@ fn run() -> Result<(), Box<dyn Error>> {
         [command, format, schema, input] if command == "extract" => {
             let result = extract(format, schema, input)?;
             println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        [command, format, schema, input] if command == "extract-layout" => {
+            let layout = serde_json::from_slice(&fs::read(input)?)?;
+            let result =
+                extract_document(&fs::read_to_string(format)?, &read_json(schema)?, &layout)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
+        [command] if command == "extract-blocks" => {
+            let job: BlockJob = serde_json::from_reader(io::stdin().lock())?;
+            if job.formats.is_empty() {
+                return Err(io::Error::other("At least one block format is required").into());
+            }
+            let mut blocks = BTreeMap::new();
+            for (name, format) in job.formats {
+                let result = extract_document(&format.dsl, &format.schema, &job.layout)?;
+                if serde_json::to_value(&result.status)? != "accepted" {
+                    let codes = result
+                        .diagnostics
+                        .iter()
+                        .map(|item| item.code.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    return Err(
+                        io::Error::other(format!("PDF block {name} rejected: {codes}")).into(),
+                    );
+                }
+                blocks.insert(name, result.records);
+            }
+            println!("{}", serde_json::to_string(&blocks)?);
         }
         [command, format, schema, input] if command == "explain" => {
             let result = extract(format, schema, input)?;
@@ -67,7 +98,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
         _ => {
             return Err(io::Error::other(
-                "usage: datapath-extract inspect <pdf> | validate <format.yaml> <schema.json> | extract|explain <format.yaml> <schema.json> <pdf> | render-debug <pdf> <output.svg> | compare <actual.json> <expected.json> | test <compiled-registry.json>",
+                "usage: datapath-extract inspect <pdf> | validate <format.yaml> <schema.json> | extract|explain <format.yaml> <schema.json> <pdf> | extract-layout <format.yaml> <schema.json> <layout.json> | extract-blocks | render-debug <pdf> <output.svg> | compare <actual.json> <expected.json> | test <compiled-registry.json>",
             )
             .into());
         }
@@ -82,10 +113,29 @@ fn extract(
 ) -> Result<TableExtractionResult, Box<dyn Error>> {
     let format = fs::read_to_string(format_path)?;
     let schema = read_json(schema_path)?;
-    jsonschema::options().build(&schema)?;
-    let compiled = compile_format_yaml(&format).map_err(diagnostics_error)?;
-    let layout = inspect_pdf(input_path)?;
-    Ok(compiled.extract_layout_validated(&layout, &schema))
+    extract_document(&format, &schema, &inspect_pdf(input_path)?)
+}
+
+#[derive(Deserialize)]
+struct BlockJob {
+    layout: LayoutDocument,
+    formats: BTreeMap<String, BlockFormat>,
+}
+
+#[derive(Deserialize)]
+struct BlockFormat {
+    dsl: String,
+    schema: Value,
+}
+
+fn extract_document(
+    format: &str,
+    schema: &Value,
+    layout: &LayoutDocument,
+) -> Result<TableExtractionResult, Box<dyn Error>> {
+    jsonschema::options().build(schema)?;
+    let compiled = compile_format_yaml(format).map_err(diagnostics_error)?;
+    Ok(compiled.extract_layout_validated(layout, schema))
 }
 
 fn inspect_pdf(path: &str) -> Result<LayoutDocument, Box<dyn Error>> {

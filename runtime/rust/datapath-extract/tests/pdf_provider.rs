@@ -40,6 +40,15 @@ fn native_text_pdf_with_options(with_map: bool, prefix: &str) -> Vec<u8> {
 }
 
 fn native_text_pdf_with_fragments(with_map: bool, prefix: &str, fragments: bool) -> Vec<u8> {
+    native_text_pdf_fixture(with_map, prefix, fragments, "")
+}
+
+fn native_text_pdf_fixture(
+    with_map: bool,
+    prefix: &str,
+    fragments: bool,
+    font_encoding: &str,
+) -> Vec<u8> {
     let content = concat!(
         "BT /F1 12 Tf 1 0 0 1 50 750 Tm (Id) Tj 150 0 Td (Title) Tj 150 0 Td (Amount) Tj ",
         "1 0 0 1 50 700 Tm (1) Tj 150 0 Td (Coffee) Tj 150 0 Td (4.20) Tj () Tj ET"
@@ -82,8 +91,9 @@ endcmap
 CMapName currentdict /CMap defineresource pop
 end
 end";
-        objects[4] =
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R >>".into();
+        objects[4] = format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 6 0 R {font_encoding} >>"
+        );
         objects.push(format!(
             "<< /Length {} >>
 stream
@@ -162,6 +172,19 @@ fn decodes_pdf_text_with_the_selected_font_unicode_map() {
         .observations
         .iter()
         .any(|o| o.text.as_deref() == Some("Б")));
+}
+
+#[test]
+fn prefers_to_unicode_for_a_font_with_an_explicit_encoding() {
+    let bytes = native_text_pdf_fixture(
+        true,
+        "",
+        false,
+        "/Encoding << /BaseEncoding /MacRomanEncoding /Differences [67 /uni0411] >>",
+    );
+    let document = extract_native_pdf(&bytes, None).unwrap();
+
+    assert_eq!(document.observations[4].text.as_deref(), Some("Б"));
 }
 
 #[test]

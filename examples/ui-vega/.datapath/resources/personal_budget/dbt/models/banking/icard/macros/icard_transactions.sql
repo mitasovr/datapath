@@ -1,13 +1,12 @@
-{{ config(materialized='view') }}
-
+{% macro icard_unpack_transactions(rows, amount_expression, currency_expression, extra_fields=[]) %}
 WITH RECURSIVE source_rows AS (
     SELECT *,
            substr(source_date, 7, 4) || '-' || substr(source_date, 4, 2) ||
                '-' || substr(source_date, 1, 2) || 'T' || substr(source_date, 12) AS iso_date,
-           coalesce(credit, -debit) AS signed_amount,
-           coalesce(credit_currency, debit_currency) AS source_currency,
+           {{ amount_expression }} AS signed_amount,
+           {{ currency_expression }} AS source_currency,
            instr(description, ',') AS first_comma
-    FROM {{ ref('icard_xls_transaction_rows') }}
+    FROM {{ rows }}
 ), comma_positions AS (
     SELECT upload_id, source_row, description, first_comma AS comma_position,
            instr(substr(description, first_comma + 1), ',') AS next_offset
@@ -69,4 +68,34 @@ SELECT {{ canonical_transaction_key('iso_date', 'signed_amount', 'source_currenc
        upload_id, uploaded_at, source_row, transaction_date, amount, currency, occurrence,
        transaction_type, description, details, card_reference, merchant,
        description_amount, description_currency
+       {% for field in extra_fields %}, {{ field }}{% endfor %}
 FROM numbered
+{% endmacro %}
+
+{% macro icard_transaction_field_events(rows, source_name, extra_fields=[]) %}
+SELECT transaction_record.unique_id AS row_id,
+       json_array(transaction_record.unique_id, attribute.key) AS field_unique_key,
+       json_array(upload_id, source_row, attribute.key) AS event_id,
+       upload_id, uploaded_at, source_row,
+       uploaded_at AS version,
+       '{{ source_name }}' AS source,
+       attribute.key AS field,
+       json_quote(attribute.value) AS value_json
+FROM {{ rows }} AS transaction_record,
+     json_each(json_object(
+         'unique_id', unique_id,
+         'transaction_date', transaction_date,
+         'amount', amount,
+         'currency', currency,
+         'occurrence', occurrence,
+         'transaction_type', transaction_type,
+         'description', description,
+         'details', details,
+         'card_reference', card_reference,
+         'merchant', merchant,
+         'description_amount', description_amount,
+         'description_currency', description_currency
+         {% for field in extra_fields %}, '{{ field }}', {{ field }}{% endfor %}
+     )) AS attribute
+WHERE attribute.type <> 'null'
+{% endmacro %}

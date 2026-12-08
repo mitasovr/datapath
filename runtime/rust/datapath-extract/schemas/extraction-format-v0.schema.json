@@ -171,6 +171,7 @@
       "properties": {
         "id": {"$ref": "#/$defs/identifier"},
         "index": {"type": "integer", "minimum": 0},
+        "center": {"type": "number", "minimum": 0, "maximum": 1},
         "header": {
           "type": "object",
           "additionalProperties": false,
@@ -212,6 +213,11 @@
         "leftOf": {"$ref": "#/$defs/regionBoundary"},
         "rightOf": {"$ref": "#/$defs/regionBoundary"},
         "until": {"$ref": "#/$defs/regionBoundary"},
+        "page": {"type": "integer", "minimum": 1},
+        "left": {"type": "number", "minimum": 0, "maximum": 1},
+        "right": {"type": "number", "minimum": 0, "maximum": 1},
+        "top": {"type": "number", "minimum": 0, "maximum": 1},
+        "bottom": {"type": "number", "minimum": 0, "maximum": 1},
         "coordinateSystem": {"enum": ["page-normalized", "local-normalized"]}
       },
       "minProperties": 1
