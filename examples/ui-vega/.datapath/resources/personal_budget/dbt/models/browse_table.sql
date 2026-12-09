@@ -25,3 +25,13 @@ union all
 {{ datapath_browse.browse('icard_monthly_pdf_holder', ['upload_id', 'source_row'], parent='icard_monthly_pdf_blocks') }}
 union all
 {{ datapath_browse.browse('icard_monthly_pdf_account', ['upload_id', 'source_row'], parent='icard_monthly_pdf_blocks') }}
+union all
+{{ datapath_browse.browse('holder', 'unique_key') }}
+union all
+{{ datapath_browse.browse('holder_field_events', 'event_id', parent='holder') }}
+union all
+{{ datapath_browse.browse('holder_edits', 'uuid', parent='holder_field_events') }}
+union all
+{{ datapath_browse.browse('icard_xls_holder_field_events', 'event_id', parent='holder_field_events') }}
+union all
+{{ datapath_browse.browse('icard_monthly_pdf_holder_field_events', 'event_id', parent='holder_field_events') }}
