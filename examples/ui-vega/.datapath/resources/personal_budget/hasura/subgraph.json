@@ -22,7 +22,7 @@
             "capabilities": {
               "query": {},
               "mutation": {},
-              "relationships": null
+              "relationships": {}
             }
           },
           "schema": {
@@ -606,6 +606,70 @@
         "graphql": {
           "typeName": "BrowseTableBoolExp"
         }
+      }
+    },
+    {
+      "kind": "Relationship",
+      "version": "v1",
+      "definition": {
+        "name": "row_cells",
+        "sourceType": "browse_table",
+        "target": {
+          "model": {
+            "name": "browse_table",
+            "relationshipType": "Array"
+          }
+        },
+        "mapping": [
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "kind"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "kind"
+                }
+              ]
+            }
+          },
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "table_name"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "table_name"
+                }
+              ]
+            }
+          },
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "row_key"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "row_key"
+                }
+              ]
+            }
+          }
+        ]
       }
     }
   ]

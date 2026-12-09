@@ -6,6 +6,7 @@ interface BrowserOwner {
 export interface BrowserProvider extends BrowserOwner {
   field: string;
   document: string;
+  rowCellsDocument?: string;
 }
 
 interface TypeRef {
@@ -136,16 +137,24 @@ function browserDocument(field: Field, types: Map<string, SchemaType>) {
   const whereType = typeDocument(where);
   const orderType = typeDocument(order);
   if (!whereType || !orderType) return undefined;
-  return `query BrowsePhysicalTable(
+  const query = (selection: string) => `query BrowsePhysicalTable(
   $where: ${whereType},
   $order_by: ${orderType} = [${orderFields.map(name => `{${name}: asc}`).join(", ")}],
   $limit: ${typeDocument(limit)} = 1000,
   $offset: ${typeDocument(offset)} = 0
 ) {
   records: ${field.name}(where: $where, order_by: $order_by, limit: $limit, offset: $offset) {
-    ${Object.keys(outputFields).join("\n    ")}
+    ${selection}
   }
 }`;
+  const relation = fields.find(item => item.name === "row_cells");
+  const listType = unwrap(relation?.type);
+  const target = listType?.kind === "LIST" ? unwrap(listType.ofType) : undefined;
+  const rowCellsDocument = target?.kind === "OBJECT" && target.name === record?.name
+    && !relation?.args?.some(requiredWithoutDefault)
+    ? query("row_key row_ordinal row_cells { column_name column_ordinal row_key row_ordinal cell_type cell_value }")
+    : undefined;
+  return { document: query(Object.keys(outputFields).join("\n    ")), rowCellsDocument };
 }
 
 export async function discoverBrowserProviders(
@@ -179,8 +188,8 @@ export async function discoverBrowserProviders(
     if (!id || !scope) return [];
     const owner = owners.size ? owners.get(field.name) : { id, scope };
     if (!owner) return [];
-    const document = browserDocument(field, types);
-    return document ? [{ ...owner, field: field.name, document }] : [];
+    const documents = browserDocument(field, types);
+    return documents ? [{ ...owner, field: field.name, ...documents }] : [];
   });
 }
 

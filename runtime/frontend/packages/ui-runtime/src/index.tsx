@@ -1392,7 +1392,7 @@ type TableBrowserQueryProps =
   | { mode: "query"; resource?: unknown; table?: unknown; variables?: unknown; as?: string };
 
 const BrowserProvidersContext = createContext<BrowserProvider[] | undefined>(undefined);
-const BrowserReadContext = createContext<{ field: string; read: ReadPhysicalRecords; table?: string } | undefined>(undefined);
+const BrowserReadContext = createContext<{ field: string; read: ReadPhysicalRecords; readRowCells?: ReadPhysicalRecords; table?: string } | undefined>(undefined);
 
 function BrowserContextValue({ name, value, children }: PropsWithChildren<{ name: string; value: unknown }>) {
   const parent = useContext(ActionRuntimeContext);
@@ -1456,6 +1456,15 @@ function BrowserRecords({ provider, table, variables, as, loadRecords, children 
     if (!Array.isArray(value)) throw new Error(`Source ${provider.id} did not return a list.`);
     return value as Row[];
   }, [provider.document, provider.id, revision]);
+  const readRowCells = useMemo<ReadPhysicalRecords | undefined>(() => {
+    const document = provider.rowCellsDocument;
+    if (!document) return undefined;
+    return async <Row,>(input: Record<string, unknown>, signal: AbortSignal) => {
+      const value = await fetchGraphqlValue("/graphql", document, input, ["data", "records"], signal);
+      if (!Array.isArray(value)) throw new Error(`Source ${provider.id} did not return a list.`);
+      return value as Row[];
+    };
+  }, [provider.rowCellsDocument, provider.id, revision]);
   const request = useMemo(() => ({}), [read, variables, loadRecords]);
   const [settled, setSettled] = useState<{ request: object; records?: unknown[]; error?: string }>();
   useEffect(() => {
@@ -1475,7 +1484,7 @@ function BrowserRecords({ provider, table, variables, as, loadRecords, children 
   const result = settled?.request === request ? settled : undefined;
   if (loadRecords && result?.error) return <div className="dp-error" role="alert">{result.error}</div>;
   if (loadRecords && !result?.records) return <div className="dp-loading">Loading records…</div>;
-  return <BrowserReadContext.Provider value={{ field: provider.field, read, table }}>
+  return <BrowserReadContext.Provider value={{ field: provider.field, read, readRowCells, table }}>
     {loadRecords && as ? <BrowserContextValue name={as} value={result?.records}>{children}</BrowserContextValue> : children}
   </BrowserReadContext.Provider>;
 }
@@ -1543,6 +1552,7 @@ function TableBrowser({ props }: { props: {
     table={table}
     search={runtime.context.search as TableBrowserSearch}
     read={scoped?.read ?? read}
+    readRowCells={scoped?.readRowCells}
     navigationResource={scoped ? parameters?.resource : undefined}
     browseRoute={props.browseRoute ?? "browse"}
     tableAliases={props.tableAliases}

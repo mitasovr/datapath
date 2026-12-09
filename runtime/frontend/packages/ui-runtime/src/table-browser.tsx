@@ -6,7 +6,7 @@ import {
 import type { DeclarativeAction } from "./actions.js";
 import {
   applyPhysicalOperations, exactCellFilter, formatCell, isCellType, matchesNativeRecord,
-  usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows,
+  usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows, wideTextMatch,
   type PhysicalColumn, type PhysicalRow, type PhysicalTable, type ReadPhysicalRecords,
 } from "./table-browser-query.js";
 import { buildWideTable } from "./table-browser-wide.js";
@@ -246,8 +246,8 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
 const pageSizes = ["2", "5", "10", "25", "50", "100"];
 const emptyWideFields: string[] = [];
 
-export function TableBrowserView({ table, search, read, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource }: {
-  navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; browseRoute: string;
+export function TableBrowserView({ table, search, read, readRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource }: {
+  navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; readRowCells?: ReadPhysicalRecords; browseRoute: string;
   tableAliases?: Record<string, string>; recordKeyColumns?: Record<string, string>;
   dispatch: (action: DeclarativeAction) => void; error?: string;
 }) {
@@ -288,7 +288,9 @@ export function TableBrowserView({ table, search, read, browseRoute, tableAliase
   const scanAll = layout === "wide" || Boolean(sorts.length || filters.length || recordFilter);
   const lookup = !scanAll && (!explicitPage || !search.rawRow) ? anchorKey : undefined;
   const located = usePhysicalAnchor(read, object, lookup, anchorRecordColumn);
-  const allRows = usePhysicalRows(read, scanAll ? object : undefined, columns, 0);
+  const textMatch = layout === "wide" && roles && readRowCells ? wideTextMatch(filters, roles.row) : undefined;
+  const matchingRows = textMatch && readRowCells ? { ...textMatch, read: readRowCells } : undefined;
+  const allRows = usePhysicalRows(read, scanAll ? object : undefined, columns, 0, undefined, matchingRows);
   const ordered = useMemo(() => allRows?.data && applyPhysicalOperations(allRows.data, sorts, filters, recordFilter, recordKeyColumn),
     [allRows?.data, sorts, filters, recordFilter, recordKeyColumn]);
   const wide = useMemo(

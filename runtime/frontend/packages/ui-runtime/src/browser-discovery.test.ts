@@ -108,3 +108,16 @@ test("reports GraphQL and malformed introspection responses", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: {} })));
   await expect(discoverBrowserProviders(signal)).rejects.toThrow("introspection");
 });
+
+test("builds a separate row-cell document only for providers exposing the relationship", async () => {
+  const withRelationship = schema();
+  withRelationship.types[0].fields?.push(field("row_cells",
+    list(required({ kind: "OBJECT", name: "PublishedRows" }))));
+  mockSchema(withRelationship);
+  const [provider] = await discoverBrowserProviders(signal);
+  expect(provider.rowCellsDocument).toContain("row_cells {");
+  expect(provider.document).not.toContain("row_cells");
+
+  mockSchema(schema());
+  expect((await discoverBrowserProviders(signal))[0].rowCellsDocument).toBeUndefined();
+});
