@@ -35,7 +35,7 @@ WITH RECURSIVE source_rows AS (
                    THEN substr(amount_text, 2) ELSE amount_text END AS unsigned_amount_text
     FROM card_values
 ), card_operations AS (
-    SELECT upload_id, source_row, card_reference, merchant,
+    SELECT upload_id, source_row, replace(card_reference, '*', '') AS card_reference, merchant,
            {{ canonical_transaction_amount('CAST(amount_text AS REAL)') }} AS description_amount,
            {{ canonical_transaction_currency('currency_text') }} AS description_currency
     FROM card_numbers
