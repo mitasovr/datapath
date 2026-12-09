@@ -26,7 +26,7 @@
     SELECT 'pdf.extract' AS event, candidate.unique_key,
            json_object('layout', json(candidate.layout),
                        'formats', json('{{ tojson(blocks) | replace("'", "''") }}'),
-                       'select', 'icard_monthly_pdf_blocks') AS payload
+                       'select', 'icard_monthly_pdf_blocks+') AS payload
     FROM candidate JOIN matching USING (unique_key)
     {% if is_incremental() %}
     WHERE NOT EXISTS (SELECT 1 FROM {{ this }} AS saved WHERE saved.unique_key = candidate.unique_key)

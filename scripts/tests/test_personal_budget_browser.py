@@ -3,6 +3,7 @@ import json
 import unittest
 
 from scripts.sqlite_test_support import build_resource
+from runtime.data.scripts.dbt_storage import deploy_resource
 
 
 RESOURCE = (
@@ -12,6 +13,119 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_account_comment_edits_are_visible_and_survive_replay(self):
+        manifest = json.loads((RESOURCE / "index.json").read_text())
+        self.assertIn("account_edit", [item["type"] for item in manifest["dataTypes"]])
+        db = build_resource(self, RESOURCE)
+        db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES ('pdf', '2026-10-24')")
+        db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES ('pdf', 'account', ?)", (
+            json.dumps([{"label": "IBAN:", "lines": ["BG00TEST123"]}]),
+        ))
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="account_field_events+")
+        key = '["icard","iban","BG00TEST123"]'
+        self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), (None,))
+        db.execute(
+            "INSERT INTO account_edits VALUES ('comment', '2026-11-25', ?, 'comment', ?, 'set')",
+            (key, "main account for cards"),
+        )
+        self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), ("main account for cards",))
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM browse_table WHERE table_name = 'account' "
+            "AND kind = 'cell' AND column_name = 'comment' AND cell_value = 'main account for cards'"
+        ).fetchone(), (1,))
+        self.assertEqual(db.execute(
+            "SELECT source, override FROM account_field_events WHERE field = 'comment'"
+        ).fetchone(), ("account_edit", "set"))
+        db.execute("SAVEPOINT invalid_account_edit")
+        db.execute(
+            "INSERT INTO account_edits VALUES ('bad', '2026-11-25', 'unknown', 'comment', 'invalid', 'set')"
+        )
+        self.assertEqual(db.execute("SELECT uuid FROM account_edit_violations").fetchall(), [("bad",)])
+        db.execute("ROLLBACK TO invalid_account_edit")
+        db.execute("RELEASE invalid_account_edit")
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM account_field_events WHERE unique_key = 'unknown'"
+        ).fetchone(), (0,))
+        db.commit()
+        deploy_resource(RESOURCE, database, selector="account_field_events+")
+        self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), ("main account for cards",))
+        db.execute(
+            "INSERT INTO account_edits VALUES ('release', '2026-11-25', ?, 'comment', NULL, 'release')",
+            (key,),
+        )
+        self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), (None,))
+
+    def test_account_journal_keeps_optional_statement_holder_name(self):
+        db = build_resource(self, RESOURCE)
+        self.assertCountEqual(db.execute(
+            "SELECT table_name FROM browse_table WHERE kind = 'table' "
+            "AND table_name IN ('account', 'account_field_events')"
+        ).fetchall(), [
+            ("account",), ("account_field_events",),
+        ])
+        for upload_id, name, iban in (
+            ("xls1", "Canonical Holder", None),
+            ("xls2", "Alternate Holder", "BG00 TEST123"),
+        ):
+            rows = [None] * 4 + [["Account holder", name]]
+            if iban:
+                rows.append(None)
+                rows.append(["IBAN", iban])
+            db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", (
+                upload_id, "2026-10-24", json.dumps({"tables": [{"rows": rows}]}),
+            ))
+        for upload_id, name, iban in (
+            ("pdf1", "Example  Holder", "BG00TEST123"),
+            ("pdf2", None, "BG00TEST456"),
+        ):
+            db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, ?)", (upload_id, "2026-11-25"))
+            db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'account', ?)", (
+                upload_id, json.dumps([{"label": "IBAN:", "lines": [iban]},
+                                       {"label": "Account currency:", "lines": ["EUR"]}]),
+            ))
+            if name:
+                db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'holder', ?)", (
+                    upload_id, json.dumps([{"label": "Name:", "lines": [name]}]),
+                ))
+        db.executemany(
+            'INSERT INTO holder_edits (uuid, created_at, unique_key, field, value, "override") '
+            "VALUES (?, '2026-11-30', ?, ?, ?, 'set')",
+            [
+                ("alias1", "EXAMPLE  HOLDER", "alias_for", "ALTERNATE HOLDER"),
+                ("alias2", "ALTERNATE HOLDER", "alias_for", "CANONICAL HOLDER"),
+                ("rename", "CANONICAL HOLDER", "name", "Updated Holder"),
+            ],
+        )
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        for _ in range(2):
+            deploy_resource(RESOURCE, database, selector="account_field_events+")
+        self.assertEqual(db.execute(
+            "SELECT count(*) = count(DISTINCT event_id) FROM account_field_events"
+        ).fetchone(), (1,))
+        self.assertCountEqual(db.execute(
+            "SELECT iban, currency, holder_name FROM account"
+        ).fetchall(), [
+            ("BG00TEST123", "EUR", "Example  Holder"),
+            ("BG00TEST456", "EUR", None),
+        ])
+        self.assertEqual(
+            {column[1] for column in db.execute("PRAGMA table_info(account)")},
+            {"unique_key", "bank", "name", "account_number", "iban", "currency", "holder_name", "comment"},
+        )
+        self.assertCountEqual(db.execute(
+            "SELECT upload_id, created_at, json_extract(value_json, '$') "
+            "FROM account_field_events WHERE field = 'holder_name'"
+        ).fetchall(), [
+            ("xls2", "2026-10-24", "Alternate Holder"),
+            ("pdf1", "2026-11-25", "Example  Holder"),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM account_field_events WHERE field = 'observed_holder_key'"
+        ).fetchone(), (0,))
+
     def test_holder_user_edits_override_imports_and_validate_aliases(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
         self.assertIn("holder_edit", [item["type"] for item in manifest.get("dataTypes", [])])
@@ -125,6 +239,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "holder": "",
             "holder_field_events": "holder",
             "holder_edits": "holder_field_events",
+            "account": "",
+            "account_field_events": "account",
+            "account_edits": "account_field_events",
             "icard_xls_holder_field_events": "holder_field_events",
             "icard_monthly_pdf_holder_field_events": "holder_field_events",
             "icard_transactions": "transactions",
@@ -291,7 +408,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
 
     def test_catalog_exposes_uploader_imports_and_has_no_direct_upload(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
-        self.assertEqual([item["type"] for item in manifest["dataTypes"]], ["holder_edit"])
+        self.assertCountEqual([item["type"] for item in manifest["dataTypes"]], ["holder_edit", "account_edit"])
         self.assertEqual(manifest["storage"]["attachments"], ["uploader"])
         db = build_resource(self, RESOURCE)
         self.assertEqual(

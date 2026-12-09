@@ -15,6 +15,12 @@
       "schema": "schemas/holder-edit.schema.json",
       "table": "holder_edits",
       "writeCheck": "holder_edit_violations"
+    },
+    {
+      "type": "account_edit",
+      "schema": "schemas/account-edit.schema.json",
+      "table": "account_edits",
+      "writeCheck": "account_edit_violations"
     }
   ],
   "eventSource": "resource_events",
