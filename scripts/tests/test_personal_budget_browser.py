@@ -12,10 +12,121 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_holder_user_edits_override_imports_and_validate_aliases(self):
+        manifest = json.loads((RESOURCE / "index.json").read_text())
+        self.assertIn("holder_edit", [item["type"] for item in manifest.get("dataTypes", [])])
+        db = build_resource(self, RESOURCE)
+
+        def upload(upload_id, name, created_at):
+            rows = [None] * 4 + [["Account holder", name]]
+            db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", (
+                upload_id, created_at, json.dumps({"tables": [{"rows": rows}]}),
+            ))
+
+        def edit(event_id, key, field, value, override="set"):
+            db.execute(
+                'INSERT INTO holder_edits (uuid, created_at, unique_key, field, value, "override") '
+                "VALUES (?, '2026-10-25T00:00:00.000Z', ?, ?, ?, ?)",
+                (event_id, key, field, value, override),
+            )
+
+        upload("xls1", "Example  Holder", "2026-10-24")
+        upload("xls2", "Example Holder", "2026-10-24")
+        edit("name", "EXAMPLE  HOLDER", "name", "Edited Holder")
+        edit("alias", "EXAMPLE  HOLDER", "alias_for", "EXAMPLE HOLDER")
+        upload("xls3", "EXAMPLE  HOLDER", "2026-11-25")
+        journal_columns = [
+            field[0] for field in db.execute("SELECT * FROM holder_field_events").description
+        ]
+        self.assertIn("created_at", journal_columns)
+        self.assertNotIn("uploaded_at", journal_columns)
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM holder_field_events WHERE created_at IS NULL"
+        ).fetchone(), (0,))
+        self.assertEqual(db.execute(
+            "SELECT created_at FROM holder_field_events WHERE event_id = json_array('holder_edit', 'alias')"
+        ).fetchone(), ("2026-10-25T00:00:00.000Z",))
+        self.assertEqual(db.execute(
+            "SELECT name, alias_for, uploaded_at FROM holder WHERE unique_key = 'EXAMPLE  HOLDER'"
+        ).fetchone(), ("Edited Holder", "EXAMPLE HOLDER", "2026-11-25"))
+        self.assertEqual(db.execute(
+            "SELECT uuid FROM holder_edit_violations"
+        ).fetchall(), [])
+
+        edit("cycle", "EXAMPLE HOLDER", "alias_for", "EXAMPLE  HOLDER")
+        edit("missing", "EXAMPLE HOLDER", "alias_for", "MISSING")
+        self.assertEqual(
+            {row[0] for row in db.execute("SELECT uuid FROM holder_edit_violations")},
+            {"missing"},
+        )
+        db.execute("DELETE FROM holder_edits WHERE uuid = 'missing'")
+        self.assertIn(("cycle",), db.execute("SELECT uuid FROM holder_edit_violations").fetchall())
+        db.execute("DELETE FROM holder_edits WHERE uuid = 'cycle'")
+        edit("release", "EXAMPLE  HOLDER", "name", None, "release")
+        self.assertEqual(db.execute(
+            "SELECT name, alias_for FROM holder WHERE unique_key = 'EXAMPLE  HOLDER'"
+        ).fetchone(), ("EXAMPLE  HOLDER", "EXAMPLE HOLDER"))
+
+    def test_holder_journal_preserves_source_names_and_upload_dates(self):
+        db = build_resource(self, RESOURCE)
+        self.assertEqual(db.execute(
+            "SELECT table_name FROM browse_table WHERE kind = 'table' "
+            "AND table_name IN ('holder', 'holder_field_events', "
+            "'icard_xls_holder_field_events', 'icard_monthly_pdf_holder_field_events') "
+            "ORDER BY table_name"
+        ).fetchall(), [
+            ("holder",), ("holder_field_events",),
+            ("icard_monthly_pdf_holder_field_events",), ("icard_xls_holder_field_events",),
+        ])
+        for upload_id, name, date in (
+            ("xls1", "Иван Петров", "2026-10-25"),
+            ("xls2", "Ivan Petrov", "2026-10-26"),
+            ("xls3", "Иван Петров", "2026-10-25"),
+            ("blank", "  ", "2026-10-27"),
+        ):
+            rows = [None] * 4 + [["Титуляр на сметката", name]]
+            db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", (
+                upload_id, date, json.dumps({"tables": [{"rows": rows}]}),
+            ))
+        db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, ?)", ("pdf1", "2026-11-25"))
+        db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, ?, ?)", (
+            "pdf1", "holder", json.dumps([{"label": "Name:", "lines": ["иван", "Петров"]}]),
+        ))
+        self.assertCountEqual(db.execute(
+            "SELECT unique_key, name, alias_for, uploaded_at FROM holder"
+        ).fetchall(), [
+            ("ИВАН ПЕТРОВ", "иван Петров", None, "2026-11-25"),
+            ("IVAN PETROV", "Ivan Petrov", None, "2026-10-26"),
+        ])
+        self.assertCountEqual(db.execute(
+            "SELECT upload_id, created_at, json_extract(value_json, '$') "
+            "FROM holder_field_events WHERE unique_key = 'ИВАН ПЕТРОВ' AND field = 'name'"
+        ).fetchall(), [
+            ("xls1", "2026-10-25", "Иван Петров"), ("xls3", "2026-10-25", "Иван Петров"),
+            ("pdf1", "2026-11-25", "иван Петров"),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT count(*), count(DISTINCT event_id) FROM holder_field_events"
+        ).fetchone(), (12, 12))
+        self.assertCountEqual(db.execute(
+            "SELECT upload_id, created_at, count(*) FROM holder_field_events "
+            "GROUP BY upload_id, created_at"
+        ).fetchall(), [
+            ("xls1", "2026-10-25", 3), ("xls2", "2026-10-26", 3),
+            ("xls3", "2026-10-25", 3), ("pdf1", "2026-11-25", 3),
+        ])
+        for model in (RESOURCE / "dbt/models").glob("**/icard_*_holder_field_events.sql"):
+            self.assertIn("datapath_browse.to_journal(", model.read_text())
+
     def test_catalog_groups_icard_sources_under_transactions(self):
         db = build_resource(self, RESOURCE)
         expected = {
             "transactions": "",
+            "holder": "",
+            "holder_field_events": "holder",
+            "holder_edits": "holder_field_events",
+            "icard_xls_holder_field_events": "holder_field_events",
+            "icard_monthly_pdf_holder_field_events": "holder_field_events",
             "icard_transactions": "transactions",
             "icard_uploaded_statements": "icard_transactions",
             "icard_xls_account": "icard_uploaded_statements",
@@ -180,7 +291,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
 
     def test_catalog_exposes_uploader_imports_and_has_no_direct_upload(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
-        self.assertNotIn("dataTypes", manifest)
+        self.assertEqual([item["type"] for item in manifest["dataTypes"]], ["holder_edit"])
         self.assertEqual(manifest["storage"]["attachments"], ["uploader"])
         db = build_resource(self, RESOURCE)
         self.assertEqual(

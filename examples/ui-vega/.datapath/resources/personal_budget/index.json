@@ -9,6 +9,14 @@
   "queries": [],
   "hasura": "hasura/subgraph.json",
   "storage": {"driver": "sqlite", "path": "personal-budget.sqlite", "attachments": ["uploader"]},
+  "dataTypes": [
+    {
+      "type": "holder_edit",
+      "schema": "schemas/holder-edit.schema.json",
+      "table": "holder_edits",
+      "writeCheck": "holder_edit_violations"
+    }
+  ],
   "eventSource": "resource_events",
   "triggers": [{"event": "file.ready", "action": "dbt", "attributes": {"select": "tag:upload+"}}]
 }
