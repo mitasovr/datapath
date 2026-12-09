@@ -1,6 +1,12 @@
 {{ config(materialized='view') }}
 
-{# Keep the account branches first to stay within SQLite's catalog expansion limit. #}
+{# Keep the card and account branches first to stay within SQLite's catalog expansion limit. #}
+{{ datapath_browse.browse('card', 'unique_key') }}
+union all
+{{ datapath_browse.browse('card_field_events', 'event_id', parent='card') }}
+union all
+{{ datapath_browse.browse('card_edits', 'uuid', parent='card_field_events') }}
+union all
 {{ datapath_browse.browse('account', 'unique_key') }}
 union all
 {{ datapath_browse.browse('account_field_events', 'event_id', parent='account') }}

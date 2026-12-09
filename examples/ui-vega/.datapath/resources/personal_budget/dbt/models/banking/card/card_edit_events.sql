@@ -1,0 +1,7 @@
+{{ config(materialized='view') }}
+
+select unique_key, json_array(unique_key, field) as unique_key_field,
+       json_array('card_edit', uuid) as event_id, 'card_edit' as source,
+       cast(null as text) as upload_id, created_at, field,
+       json_quote(value) as value_json, "override", printf('%020d', rowid) as version
+from {{ ref('card_edits') }}
