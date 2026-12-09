@@ -1,5 +1,7 @@
 {{ config(materialized='view') }}
 
+{{ datapath_browse.browse('transactions', 'unique_key') }}
+union all
 {{ datapath_browse.browse('icard_uploaded_statements', 'uuid') }}
 union all
 {{ datapath_browse.browse('icard_upload_transaction_events', 'event_id') }}
