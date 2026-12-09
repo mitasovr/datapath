@@ -26,7 +26,20 @@ class UploaderBudgetTest(unittest.TestCase):
                 blank, ["Transaction date: 2026-10-01 00:00 - 2026-10-31 00:00,", *blank[1:]],
                 ["Transaction date", "Type", "Description", "Details", "Debit", None, "Credit", None],
                 [None, None, None, None, "Amount", "Currency", "Amount", "Currency"],
-                ["20.10.2026 14:35", "Payment", "Example", "", 4.5, "EUR", None, None],
+                ["20.10.2026 14:35", "Payment", "Example",
+                 " \tCAPOS1234567ABCD , details", 4.5, "EUR", None, None],
+                ["20.10.2026 14:36", "Fee", "Example", "MTBTS123456ABCD, fee", 2, "EUR", None, None],
+                ["20.10.2026 14:37", "Utility Bills", "Example",
+                 "-5.00 EUR, CAPOS1234567ABCD", 5, "EUR", None, None],
+                ["20.10.2026 14:38", "Payment", "Example", "NEWPAY1234YZ, note", 1, "EUR", None, None],
+                ["20.10.2026 14:39", "Payment", "Example", "CAPOSABC, note", 1, "EUR", None, None],
+                ["20.10.2026 14:40", "Payment", "Example", "capos1234567abcd, note", 1, "EUR", None, None],
+                ["20.10.2026 14:41", "Payment", "Example", "CAPOS1234567ABC-, note", 1, "EUR", None, None],
+                ["20.10.2026 14:42", "Utility Bills", "Example",
+                 "ELECBL1234567ABC, Provider, -1.00 EUR, 1.00 EUR", 1, "EUR", None, None],
+                ["20.10.2026 14:43", "Utility Bills", "Example",
+                 "CAPOS1234567ABCD, Provider, invalid, 1.00 EUR", 1, "EUR", None, None],
+                ["20.10.2026 14:44", "Payment", "Example", "CAPOS1234567ABCD", 1, "EUR", None, None],
             ]
             def upload(key, sheet_rows):
                 file = {"meta": {"sha256": key * 64, "fileName": "statement.xls"},
@@ -66,6 +79,30 @@ class UploaderBudgetTest(unittest.TestCase):
                                  [("1" * 64,), ("a" * 64,), ("b" * 64,)])
                 self.assertEqual(db.execute("select count(distinct upload_id) from icard_upload_transaction_events")
                                  .fetchone(), (3,))
+                expected = [(11, "CAPOS1234567ABCD"), (12, "MTBTS123456ABCD"),
+                            (14, "NEWPAY1234YZ"), (18, "ELECBL1234567ABC")]
+                self.assertEqual(db.execute("""
+                    SELECT count(*) FROM icard_transactions WHERE upload_id=? AND field='amount'
+                """, ("a" * 64,)).fetchone(), (10,))
+                for relation in ("icard_xls_transaction_field_events",
+                                 "icard_upload_transaction_events", "icard_transactions"):
+                    self.assertEqual(db.execute(f"""
+                        SELECT source_row, json_extract(value_json, '$')
+                        FROM {relation}
+                        WHERE upload_id=? AND field='source_unique_key'
+                        ORDER BY source_row
+                    """, ("a" * 64,)).fetchall(), expected)
+            with closing(sqlite3.connect(budget)) as db, db:
+                db.execute("delete from icard_upload_transaction_events where field='source_unique_key'")
+            for _ in range(2):
+                deploy_resource(RESOURCES / "personal_budget", budget, attachments={"uploader": uploader})
+            with closing(sqlite3.connect(budget)) as db:
+                self.assertEqual(db.execute("""
+                    SELECT source_row, json_extract(value_json, '$')
+                    FROM icard_upload_transaction_events
+                    WHERE upload_id=? AND field='source_unique_key'
+                    ORDER BY source_row
+                """, ("a" * 64,)).fetchall(), expected)
 
     def test_extracts_only_matching_pdf_and_keeps_multipage_blocks(self):
         extractor = RESOURCES.parents[3] / "runtime/rust/target/debug/datapath-extract"
