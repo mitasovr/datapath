@@ -12,6 +12,71 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_transactions_publishes_current_bank_transactions(self):
+        db = build_resource(self, RESOURCE)
+        catalog = (
+            "SELECT row_count FROM browse_table "
+            "WHERE kind = 'table' AND table_name = 'transactions'"
+        )
+        self.assertEqual(db.execute(catalog).fetchall(), [(0,)])
+        self.assertEqual(
+            [column[0] for column in db.execute("SELECT * FROM transactions").description][:3],
+            ["unique_key", "bank", "unique_id"],
+        )
+
+        payment = ["20.10.2026 14:35", "Payment", "Old store", "", 4.5, "EUR", None, None]
+        credit = ["20.10.2026 14:35", "Credit", "Credit", "", None, None, 4.5, "EUR"]
+        debit_usd = ["20.10.2026 14:35", "Payment", "USD store", "", 4.5, "USD", None, None]
+        for upload, date, rows in (
+            ("first", "2026-10-25", [payment, payment, credit, debit_usd]),
+            ("second", "2026-10-26", [payment[:2] + ["New store"] + payment[3:]]),
+        ):
+            statement = {"tables": [{"rows": [None] * 10 + rows}]}
+            db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)",
+                       (upload, date, json.dumps(statement)))
+        db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, ?)",
+                   ("pdf", "2026-10-24"))
+        db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, ?, ?)", (
+            "pdf", "transactions", json.dumps([{
+                "date": "20.10.2026", "time": "14:35", "type": "Payment",
+                "description": "PDF store", "debit": "4.50 EUR", "credit": "0.00 EUR",
+                "orderedVia": "Card",
+            }]),
+        ))
+
+        self.assertCountEqual(
+            db.execute(
+                "SELECT bank, unique_id, transaction_date, amount, currency, description "
+                "FROM transactions"
+            ).fetchall(),
+            [
+                ("icard", f"2026-10-20T14:35|{amount}|{currency}|{occurrence}",
+                 "2026-10-20T14:35", amount, currency, description)
+                for amount, currency, occurrence, description in (
+                    ("-4.5", "EUR", 1, "New store"),
+                    ("-4.5", "EUR", 2, "Old store"),
+                    ("4.5", "EUR", 1, "Credit"),
+                    ("-4.5", "USD", 1, "USD store"),
+                )
+            ],
+        )
+        self.assertEqual(db.execute(catalog).fetchall(), [(4,)])
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM transactions "
+            "WHERE unique_key = json_array(bank, unique_id)"
+        ).fetchone(), (4,))
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM transaction_field_events "
+            "WHERE unique_key_field <> json_array(unique_key, field)"
+        ).fetchone(), (0,))
+        self.assertEqual(db.execute(
+            "SELECT ordered_via FROM transactions WHERE description = 'New store'"
+        ).fetchone(), ("Card",))
+        self.assertEqual(db.execute(
+            "SELECT count(DISTINCT row_key) FROM browse_table "
+            "WHERE kind = 'cell' AND table_name = 'transactions'"
+        ).fetchone(), (4,))
+
     def test_catalog_publishes_all_icard_views(self):
         db = build_resource(self, RESOURCE)
         views = [
