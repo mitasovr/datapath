@@ -202,11 +202,15 @@ function filterValue(text: string): unknown {
   }
 }
 
-export function wideTextMatch(filters: readonly TableFilter[], rowField: string) {
-  const filter = filters.find(candidate => candidate.field === rowField);
-  if (!filter || (filter.storageType && filter.storageType !== "text") || blob.test(filter.value)) return undefined;
-  const value = filterValue(filter.value);
-  return typeof value === "string" ? { field: rowField, value } : undefined;
+export function serverTextMatch(filters: readonly TableFilter[], column?: string) {
+  for (const filter of filters) {
+    if ((column && filter.field !== column)
+        || (filter.storageType && filter.storageType !== "text")
+        || blob.test(filter.value)) continue;
+    const value = filterValue(filter.value);
+    if (typeof value === "string") return { field: filter.field, value };
+  }
+  return undefined;
 }
 
 function readValue(cell: PhysicalCell) {

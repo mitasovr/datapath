@@ -254,7 +254,7 @@ test("filters native records using the provider-declared column", async () => {
   expect(grid().getAllByRole("row")).toHaveLength(2);
 });
 
-test("loads only the related cells of matching physical rows in Wide", async () => {
+test.each(["wide", "physical"] as const)("loads only matching row cells in %s", async (layout) => {
   const cells = values.flatMap((row, i) => row.map((cell_value, j) => ({
     column_name: columns[j], column_ordinal: j, row_key: `key-${i}`, row_ordinal: i + 1,
     cell_type: cell_value === null ? "null" : j === 2 ? "integer" : "text", cell_value,
@@ -279,11 +279,18 @@ test("loads only the related cells of matching physical rows in Wide", async () 
   });
   render(<TableBrowserView table="sample" browseRoute="browse" dispatch={() => undefined}
     read={readPhysical} readRowCells={readRowCells}
-    search={{ layout: "wide", pivotRow: "group", pivotField: "key", pivotVersion: "amount",
-      pivotValue: "payload", browseFilters: [JSON.stringify(["group", "A"])] }} />);
-  await screen.findByRole("columnheader", { name: "delta" });
-  expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label")))
-    .toEqual(["group", "alpha", "beta", "delta"]);
-  expect(grid().getAllByRole("row")).toHaveLength(2);
+    search={{ layout, pivotRow: "group", pivotField: "key", pivotVersion: "amount",
+      pivotValue: "payload", browseFilters: [JSON.stringify(["group", "A"])],
+      browseOrder: layout === "physical" ? [JSON.stringify(["amount", "asc"])] : undefined }} />);
+  if (layout === "wide") {
+    await screen.findByRole("columnheader", { name: "delta" });
+    expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label")))
+      .toEqual(["group", "alpha", "beta", "delta"]);
+    expect(grid().getAllByRole("row")).toHaveLength(2);
+  } else {
+    await screen.findByText("delta");
+    expect(grid().getAllByRole("row").slice(1).map(row => within(row).getAllByRole("cell")[0]?.querySelector(".tb-cell-value")?.textContent))
+      .toEqual(["delta", "beta", "alpha"]);
+  }
   expect(readRowCells).toHaveBeenCalledTimes(2);
 });
