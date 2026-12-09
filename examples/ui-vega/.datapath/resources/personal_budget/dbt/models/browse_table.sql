@@ -2,18 +2,26 @@
 
 {{ datapath_browse.browse('transactions', 'unique_key') }}
 union all
-{{ datapath_browse.browse('icard_uploaded_statements', 'uuid') }}
+{{ datapath_browse.browse('icard_uploaded_statements', 'uuid', parent='icard_transactions') }}
 union all
-{{ datapath_browse.browse('icard_upload_transaction_events', 'event_id') }}
+{{ datapath_browse.browse('icard_upload_transaction_events', 'event_id', parent='icard_xls_transaction_field_events') }}
 union all
-{{ datapath_browse.browse('icard_xls_unpacked_transactions', ['upload_id', 'source_row']) }}
+{{ datapath_browse.browse('icard_xls_unpacked_transactions', ['upload_id', 'source_row'], parent='icard_uploaded_statements') }}
 union all
-{{ datapath_browse.browse('icard_xls_transaction_field_events', 'event_id') }}
+{{ datapath_browse.browse('icard_xls_transaction_field_events', 'event_id', parent='icard_xls_unpacked_transactions') }}
 union all
-{{ datapath_browse.browse('icard_transactions', 'event_id') }}
+{{ datapath_browse.browse('icard_transactions', 'event_id', parent='transactions') }}
 union all
-{{ datapath_browse.browse('icard_monthly_pdf_jobs', 'unique_key') }}
+{{ datapath_browse.browse('icard_monthly_pdf_jobs', 'unique_key', parent='icard_transactions') }}
 union all
-{{ datapath_browse.browse('icard_monthly_pdf_blocks', ['file_sha256', 'block']) }}
+{{ datapath_browse.browse('icard_monthly_pdf_blocks', ['file_sha256', 'block'], parent='pdf_extraction_events') }}
 union all
-{{ datapath_browse.browse('pdf_extraction_events', 'unique_key') }}
+{{ datapath_browse.browse('pdf_extraction_events', 'unique_key', parent='icard_monthly_pdf_jobs') }}
+union all
+{{ datapath_browse.browse('icard_xls_holder', ['upload_id', 'source_row'], parent='icard_uploaded_statements') }}
+union all
+{{ datapath_browse.browse('icard_xls_account', ['upload_id', 'source_row'], parent='icard_uploaded_statements') }}
+union all
+{{ datapath_browse.browse('icard_monthly_pdf_holder', ['upload_id', 'source_row'], parent='icard_monthly_pdf_blocks') }}
+union all
+{{ datapath_browse.browse('icard_monthly_pdf_account', ['upload_id', 'source_row'], parent='icard_monthly_pdf_blocks') }}

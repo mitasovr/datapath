@@ -12,6 +12,75 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_catalog_groups_icard_sources_under_transactions(self):
+        db = build_resource(self, RESOURCE)
+        expected = {
+            "transactions": "",
+            "icard_transactions": "transactions",
+            "icard_uploaded_statements": "icard_transactions",
+            "icard_xls_account": "icard_uploaded_statements",
+            "icard_xls_holder": "icard_uploaded_statements",
+            "icard_xls_unpacked_transactions": "icard_uploaded_statements",
+            "icard_xls_transaction_field_events": "icard_xls_unpacked_transactions",
+            "icard_upload_transaction_events": "icard_xls_transaction_field_events",
+            "icard_monthly_pdf_jobs": "icard_transactions",
+            "pdf_extraction_events": "icard_monthly_pdf_jobs",
+            "icard_monthly_pdf_blocks": "pdf_extraction_events",
+            "icard_monthly_pdf_account": "icard_monthly_pdf_blocks",
+            "icard_monthly_pdf_holder": "icard_monthly_pdf_blocks",
+        }
+        records = db.execute(
+            "SELECT table_name, parent_table FROM browse_table WHERE kind = 'table'"
+        ).fetchall()
+        self.assertCountEqual(records, expected.items())
+
+    def test_catalog_publishes_raw_statement_details(self):
+        db = build_resource(self, RESOURCE)
+        catalog = (
+            "SELECT table_name, row_count FROM browse_table WHERE kind = 'table' "
+            "AND table_name IN ('icard_xls_holder', 'icard_xls_account', "
+            "'icard_monthly_pdf_holder', 'icard_monthly_pdf_account') ORDER BY table_name"
+        )
+        self.assertEqual(db.execute(catalog).fetchall(), [
+            ("icard_monthly_pdf_account", 0), ("icard_monthly_pdf_holder", 0),
+            ("icard_xls_account", 0), ("icard_xls_holder", 0),
+        ])
+        rows = [None] * 4 + [["Титуляр на сметката", "Example Holder"],
+                             ["Клиентски номер", 12345678901.0]]
+        db.executemany("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", [
+            (upload, "2026-10-25", json.dumps({"tables": [{"rows": rows}]}))
+            for upload in ("xls1", "xls2")
+        ])
+        db.executemany("INSERT INTO icard_monthly_pdf_blocks VALUES (?, ?, ?)", [
+            ("pdf1", "holder", json.dumps([
+                {"label": "Name:", "lines": ["Example Holder"]},
+                {"label": "Address:", "lines": ["First line", "Second line"]},
+            ])),
+            ("pdf1", "account", json.dumps([{"label": "Account name:", "lines": ["EUR Account"]}])),
+            ("pdf1", "summary", json.dumps([{"label": "Opening balance:", "lines": ["0 EUR"]}])),
+        ])
+        self.assertEqual(db.execute(catalog).fetchall(), [
+            ("icard_monthly_pdf_account", 1), ("icard_monthly_pdf_holder", 2),
+            ("icard_xls_account", 0), ("icard_xls_holder", 4),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT source_row, label, value, typeof(value) FROM icard_xls_holder "
+            "WHERE upload_id = 'xls1' ORDER BY source_row"
+        ).fetchall(), [
+            (5, "Титуляр на сметката", "Example Holder", "text"),
+            (6, "Клиентски номер", 12345678901.0, "real"),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT source_row, label, lines FROM icard_monthly_pdf_holder ORDER BY source_row"
+        ).fetchall(), [
+            (1, "Name:", '["Example Holder"]'),
+            (2, "Address:", '["First line","Second line"]'),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT count(DISTINCT row_key) FROM browse_table "
+            "WHERE kind = 'cell' AND table_name = 'icard_xls_holder'"
+        ).fetchone(), (4,))
+
     def test_transactions_publishes_current_bank_transactions(self):
         db = build_resource(self, RESOURCE)
         catalog = (
@@ -87,8 +156,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         self.assertEqual(
             db.execute(
                 "SELECT table_name, row_count FROM browse_table "
-                "WHERE kind = 'table' AND relation_type = 'view' AND table_name LIKE 'icard%' "
-                "ORDER BY table_name"
+                "WHERE kind = 'table' AND relation_type = 'view' AND table_name IN (?, ?, ?) "
+                "ORDER BY table_name",
+                views,
             ).fetchall(),
             [(name, 0) for name in views],
         )
