@@ -13,6 +13,106 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_card_iban_edit_is_immediate_and_survives_replay(self):
+        manifest = json.loads((RESOURCE / "index.json").read_text())
+        self.assertIn("card_edit", [item["type"] for item in manifest["dataTypes"]])
+        db = build_resource(self, RESOURCE)
+        rows = [None] * 10 + [
+            ["20.10.2026 14:35", "Payment", "*0034, Shop, -4.5 EUR", "", 4.5, "EUR", None, None],
+        ]
+        db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", (
+            "xls", "2026-10-25", json.dumps({"tables": [{"rows": rows}]}),
+        ))
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="card_field_events+")
+        key = '["icard","0034"]'
+
+        def edit(uuid, target, value, override="set"):
+            db.execute("INSERT INTO card_edits VALUES (?, '2026-11-25', ?, 'iban', ?, ?)",
+                       (uuid, target, value, override))
+
+        self.assertEqual(db.execute("SELECT iban FROM card").fetchone(), (None,))
+        edit("first", key, "BG00TEST123")
+        self.assertEqual(db.execute("SELECT iban FROM card").fetchone(), ("BG00TEST123",))
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM browse_table WHERE table_name = 'card' "
+            "AND kind = 'cell' AND column_name = 'iban' AND cell_value = 'BG00TEST123'"
+        ).fetchone(), (1,))
+        self.assertEqual(db.execute(
+            "SELECT source, override FROM card_field_events WHERE field = 'iban'"
+        ).fetchone(), ("card_edit", "set"))
+        db.execute("SAVEPOINT invalid_card")
+        edit("bad", "unknown", "BG00TEST123")
+        self.assertEqual(db.execute("SELECT uuid FROM card_edit_violations").fetchall(), [("bad",)])
+        db.execute("ROLLBACK TO invalid_card")
+        db.execute("RELEASE invalid_card")
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM card_field_events WHERE unique_key = 'unknown'"
+        ).fetchone(), (0,))
+        db.commit()
+        deploy_resource(RESOURCE, database, selector="card_field_events+")
+        self.assertEqual(db.execute("SELECT iban FROM card").fetchone(), ("BG00TEST123",))
+        self.assertEqual(db.execute(
+            "SELECT count(*) FROM card_field_events WHERE field = 'iban'"
+        ).fetchone(), (1,))
+        edit("release", key, None, "release")
+        self.assertEqual(db.execute("SELECT iban FROM card").fetchone(), (None,))
+
+    def test_card_journal_keeps_normalized_statement_evidence(self):
+        db = build_resource(self, RESOURCE)
+        self.assertCountEqual(db.execute(
+            "SELECT table_name, parent_table FROM browse_table WHERE kind = 'table' "
+            "AND table_name IN ('card', 'card_field_events')"
+        ).fetchall(), [("card", ""), ("card_field_events", "card")])
+        rows = [None] * 10 + [
+            ["20.10.2026 14:35", "Payment", f"*{card}, Shop, -4.5 EUR", "", 4.5, "EUR", None, None]
+            for card in ("0034", "0034", "0007")
+        ]
+        db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)", (
+            "xls", "2026-10-25", json.dumps({"tables": [{"rows": rows}]}),
+        ))
+        for upload, account_number, cards in (
+            ("pdf1", "00111", ("0034", "0022")), ("pdf2", "00222", ("0022",)),
+        ):
+            db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, '2026-11-25')", (upload,))
+            db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'account', ?)", (
+                upload, json.dumps([{"label": "Account number:", "lines": [account_number]}]),
+            ))
+            db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'transactions', ?)", (
+                upload, json.dumps([
+                    {"date": "20.10.2026", "time": "14:35", "type": "Payment",
+                     "description": f"*{card}, Shop, -4.5 EUR", "debit": "4.50 EUR", "credit": "0.00 EUR"}
+                    for card in cards
+                ]),
+            ))
+        db.execute(
+            "INSERT INTO card_field_events (event_id, field, value_json) "
+            "VALUES ('legacy-account-number', 'account_number', '\"00111\"')"
+        )
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        for _ in range(2):
+            deploy_resource(RESOURCE, database, selector="card_field_events+")
+        self.assertCountEqual(db.execute(
+            "SELECT * FROM card"
+        ).fetchall(), [
+            ('["icard","0034"]', "icard", "0034", None),
+            ('["icard","0007"]', "icard", "0007", None),
+            ('["icard","0022"]', "icard", "0022", None),
+        ])
+        self.assertCountEqual(db.execute(
+            "SELECT upload_id, created_at, json_extract(value_json, '$') "
+            "FROM card_field_events WHERE field = 'card_reference'"
+        ).fetchall(), [
+            ("xls", "2026-10-25", "0034"), ("xls", "2026-10-25", "0007"),
+            ("pdf1", "2026-11-25", "0034"), ("pdf1", "2026-11-25", "0022"),
+            ("pdf2", "2026-11-25", "0022"),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT count(*), count(DISTINCT event_id) FROM card_field_events"
+        ).fetchone(), (10, 10))
+
     def test_account_comment_edits_are_visible_and_survive_replay(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
         self.assertIn("account_edit", [item["type"] for item in manifest["dataTypes"]])
@@ -242,6 +342,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "account": "",
             "account_field_events": "account",
             "account_edits": "account_field_events",
+            "card": "",
+            "card_field_events": "card",
+            "card_edits": "card_field_events",
             "icard_xls_holder_field_events": "holder_field_events",
             "icard_monthly_pdf_holder_field_events": "holder_field_events",
             "icard_transactions": "transactions",
@@ -408,7 +511,8 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
 
     def test_catalog_exposes_uploader_imports_and_has_no_direct_upload(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
-        self.assertCountEqual([item["type"] for item in manifest["dataTypes"]], ["holder_edit", "account_edit"])
+        self.assertCountEqual([item["type"] for item in manifest["dataTypes"]],
+                              ["holder_edit", "account_edit", "card_edit"])
         self.assertEqual(manifest["storage"]["attachments"], ["uploader"])
         db = build_resource(self, RESOURCE)
         self.assertEqual(

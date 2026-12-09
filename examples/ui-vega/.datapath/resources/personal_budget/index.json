@@ -21,6 +21,12 @@
       "schema": "schemas/account-edit.schema.json",
       "table": "account_edits",
       "writeCheck": "account_edit_violations"
+    },
+    {
+      "type": "card_edit",
+      "schema": "schemas/card-edit.schema.json",
+      "table": "card_edits",
+      "writeCheck": "card_edit_violations"
     }
   ],
   "eventSource": "resource_events",
