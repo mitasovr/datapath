@@ -133,7 +133,7 @@ class UploaderBudgetTest(unittest.TestCase):
             observe(1, 0.076, y / 50, label)
 
         transactions = [
-            ("*1234, Example card shop, -1234.50 EUR", "1,234.50 EUR", "0.00 EUR"),
+            ("0012****0034, Example card shop, -1234.50 EUR", "1,234.50 EUR", "0.00 EUR"),
             ("Example refund", "0.00 EUR", "2.00 EUR"),
         ]
         columns = [0.076, 0.19, 0.30, 0.43, 0.64, 0.77, 0.88]
@@ -204,7 +204,7 @@ class UploaderBudgetTest(unittest.TestCase):
                 self.assertEqual(by_row[1]["unique_id"], "2026-10-01T10:00|-1234.5|EUR|1")
                 self.assertEqual(by_row[1]["amount"], "-1234.5")
                 self.assertEqual(by_row[1]["merchant"], "Example card shop")
-                self.assertEqual(by_row[1]["card_reference"], "*1234")
+                self.assertEqual(by_row[1]["card_reference"], "00120034")
                 self.assertEqual(by_row[1]["ordered_via"], "Card")
                 self.assertEqual(by_row[1]["exchange_rate"], "1.0000")
                 self.assertEqual(by_row[2]["amount"], "2")

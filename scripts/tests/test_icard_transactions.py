@@ -8,7 +8,7 @@ from scripts.tests.test_personal_budget_browser import RESOURCE
 class ICardTransactionsTest(unittest.TestCase):
     def test_bank_journal_preserves_versions_and_identical_operations(self):
         db = build_resource(self, RESOURCE)
-        payment = ["20.10.2026 14:35", "Payment", "*1234, Store, Sofia, -5.25 USD\n", "", 4.5, "EUR", None, None]
+        payment = ["20.10.2026 14:35", "Payment", "*0034, Store, Sofia, -5.25 USD\n", "", 4.5, "EUR", None, None]
         credit = ["20.10.2026 14:35", "Credit", "Unstructured", "Reference", None, None, 4.5, "EUR"]
         statement = {"tables": [{"rows": [None] * 10 + [payment, credit, payment]}]}
         for upload in ("first", "second"):
@@ -37,7 +37,8 @@ class ICardTransactionsTest(unittest.TestCase):
         self.assertEqual(repeat["unique_id"], "2026-10-20T14:35|-4.5|EUR|2")
         self.assertEqual(incoming["unique_id"], "2026-10-20T14:35|4.5|EUR|1")
         self.assertEqual(first["merchant"], "Store, Sofia")
-        self.assertEqual(first["card_reference"], "*1234")
+        self.assertEqual(first["card_reference"], "0034")
+        self.assertEqual(first["description"], payment[2])
         self.assertEqual(first["description_amount"], "-5.25")
         self.assertEqual(first["description_currency"], "USD")
         self.assertEqual(incoming["description"], "Unstructured")
