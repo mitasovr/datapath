@@ -26,7 +26,7 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput", "MatchPreview",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",

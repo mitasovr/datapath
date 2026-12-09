@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import React from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -140,4 +142,68 @@ test("displays a scoped GraphQL error and never renders stale rows", async () =>
   navigate("/beta/second");
   expect(screen.queryByText("previous result")).toBeNull();
   expect((await screen.findByRole("alert")).textContent).toBe("provider read failed");
+});
+
+test("loads one catalog level at a time and restores expanded branches from the URL", async () => {
+  const compiled = resource({}, true);
+  const read = (file: string) => JSON.parse(readFileSync(resolve(
+    "../../examples/ui-vega/.datapath/resources/table_browser", file), "utf8"));
+  compiled.interfaces!.home = read("ui/home.json");
+  compiled.interface = compiled.interfaces!.home;
+  compiled.routes = read("routes.json");
+  compiled.interfaces!.browse = read("ui/browse.json");
+  discovery.discoverBrowserProviders.mockResolvedValue(discovery.providers.map(item => ({
+    ...item, catalogDocument: `catalog ${item.id}`, catalogHasParent: true,
+  })));
+  const provider = "alpha";
+  const request = vi.fn(async (_url: string, init?: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init?.body));
+    const { where, offset } = variables;
+    const parent = where.parent_table?._eq;
+    let records;
+    if (query === "catalog alpha") {
+      const levels: Record<string, string[]> = { "": ["first", "other"], first: ["second"], second: ["third"] };
+      records = (levels[parent] ?? []).map(table_name => ({ table_name, relation_type: "table" }));
+    } else if (query === "catalog beta") {
+      records = [];
+    } else if (where.kind._eq === "table") {
+      expect(where.table_name._eq).toBe("third");
+      records = [{ table_name: "third", relation_type: "table", row_count: 0 }];
+    } else {
+      records = [{ column_name: "id", column_ordinal: 0, declared_type: "TEXT" }];
+    }
+    if (offset > 0) records = [];
+    return { ok: true, json: async () => ({ data: { records } }) };
+  });
+  vi.stubGlobal("fetch", request);
+  window.history.replaceState(null, "", "/?foreign=keep");
+  const mounted = render(<ResourceRenderer resource={compiled} />);
+  const resourceButton = await screen.findByRole("button", { name: provider });
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(resourceButton);
+  await screen.findByRole("button", { name: "first" });
+  expect(screen.queryByRole("button", { name: "second" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Expand first" }));
+  await screen.findByRole("button", { name: "second" });
+  fireEvent.click(screen.getByRole("button", { name: "Expand second" }));
+  await screen.findByRole("button", { name: "third" });
+  expect(request.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    .filter(({ variables }) => variables.offset === 0)
+    .map(({ query, variables }) => [query, variables.where.parent_table._eq]))
+    .toEqual([["catalog alpha", ""], ["catalog alpha", "first"], ["catalog alpha", "second"]]);
+  fireEvent.click(screen.getByRole("button", { name: "beta" }));
+  await screen.findByText("No tables are published.");
+  fireEvent.click(screen.getByRole("button", { name: "third" }));
+  await screen.findByRole("heading", { name: "third" });
+  expect(location.pathname).toBe("/sources/alpha/third");
+  expect(screen.queryByRole("navigation", { name: "Tables" })).toBeNull();
+  const params = new URLSearchParams(location.search);
+  expect(params.getAll("browseOpen")).toHaveLength(4);
+  expect(params.get("foreign")).toBe("keep");
+  mounted.unmount();
+  render(<ResourceRenderer resource={compiled} />);
+  await screen.findByRole("button", { name: "third" });
+  fireEvent.click(screen.getByRole("button", { name: provider }));
+  expect(screen.queryByRole("button", { name: "third" })).toBeNull();
+  expect(new URLSearchParams(location.search).getAll("browseOpen")).toEqual([JSON.stringify(["beta"])]);
 });

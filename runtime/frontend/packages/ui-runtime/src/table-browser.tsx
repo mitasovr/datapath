@@ -246,14 +246,23 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
 const pageSizes = ["2", "5", "10", "25", "50", "100"];
 const emptyWideFields: string[] = [];
 
-export function TableBrowserView({ table, search, read, readRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource }: {
-  navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; readRowCells?: ReadPhysicalRecords; browseRoute: string;
+export function openBrowserTable(route: string, table: string, resource?: string): DeclarativeAction {
+  return { type: "navigate", to: { route, params: { ...(resource ? { resource } : {}), table }, search: {
+    browseSort: "row_id", browseDirection: "asc", browseOrder: [], browseFilters: [], hiddenColumn: [], column: [],
+    browsePage: 0, pageSize: "25", record: "", rawRow: "", filterRecord: "", filterColumn: "", filterValue: "",
+    pageSort: "", pageDirection: "", pageFilter: "", pageSizeAtNavigation: "", pageFilterColumn: "", pageFilterValue: "",
+    layout: "physical", pivotRow: "", pivotField: "", pivotVersion: "", pivotValue: "", pivotOrder: [],
+  } } };
+}
+
+export function TableBrowserView({ table, search, read, readRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource, withCatalog }: {
+  withCatalog?: boolean; navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; readRowCells?: ReadPhysicalRecords; browseRoute: string;
   tableAliases?: Record<string, string>; recordKeyColumns?: Record<string, string>;
   dispatch: (action: DeclarativeAction) => void; error?: string;
 }) {
   const tableName = tableAliases && Object.hasOwn(tableAliases, table) ? tableAliases[table] ?? table : table;
   const recordKeyColumn = recordKeyColumns && Object.hasOwn(recordKeyColumns, tableName) ? recordKeyColumns[tableName] : undefined;
-  const catalog = usePhysicalCatalog(read);
+  const catalog = usePhysicalCatalog(read, withCatalog ? tableName : undefined);
   const object = catalog?.data?.find(candidate => candidate.table_name === tableName);
   const columnScan = usePhysicalColumns(read, object?.table_name);
   const columns = columnScan?.data;
@@ -370,14 +379,6 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
     const visibleFields = new Set(wide.fields);
     update({ pivotOrder: [...fields, ...(search.pivotOrder ?? []).filter(field => !visibleFields.has(field))] });
   }
-  function navigateTable(next: string) {
-    dispatch({ type: "navigate", to: { route: browseRoute, params: { ...(navigationResource ? { resource: navigationResource } : {}), table: next }, search: {
-      browseSort: "row_id", browseDirection: "asc", browseOrder: [], browseFilters: [], hiddenColumn: [], column: [],
-      browsePage: 0, pageSize: "25", record: "", rawRow: "", filterRecord: "", filterColumn: "", filterValue: "",
-      pageSort: "", pageDirection: "", pageFilter: "", pageSizeAtNavigation: "", pageFilterColumn: "", pageFilterValue: "",
-      layout: "physical", pivotRow: "", pivotField: "", pivotVersion: "", pivotValue: "", pivotOrder: [],
-    } } });
-  }
   const rowError = allRows?.error ?? pageRows?.error;
   const errors = [...new Set([error, catalog?.error, columnScan?.error, located?.error, rowError].filter(Boolean))];
 
@@ -387,7 +388,7 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
         {catalog?.data?.map(({ table_name, relation_type }) => {
           const selected = table_name === tableName;
           return <button key={table_name} className="tb-table-tab" type="button" aria-current={selected ? "page" : undefined}
-            onClick={() => { if (!selected) navigateTable(table_name); }}>
+            onClick={() => { if (!selected) dispatch(openBrowserTable(browseRoute, table_name, navigationResource)); }}>
             <span className="tb-nav-copy"><strong>{table_name}</strong></span>
             <span data-object-type={relation_type}>{relation_type.toUpperCase()}</span>
           </button>;

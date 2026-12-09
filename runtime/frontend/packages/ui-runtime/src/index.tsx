@@ -2,7 +2,8 @@ import { discoverBrowserProviders, selectBrowserProvider, type BrowserProvider }
 import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import type { ReadPhysicalRecords } from "./table-browser-query.js";
 export { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
-import { TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
+import { CatalogResource, type CatalogActions } from "./table-browser-catalog.js";
+import { openBrowserTable, TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
 import { sqliteLike } from "./like.js";
 import React, {
   Children,
@@ -342,6 +343,10 @@ const catalog = defineCatalog(schema, {
         }).strict(),
       ]),
       description: "Published table-browser providers and their physical records",
+    },
+    TableBrowserCatalog: {
+      props: z.object({}).strict(),
+      description: "A lazily loaded catalog of published tables",
     },
     TableBrowser: {
       props: z.object({
@@ -1519,6 +1524,52 @@ function TableBrowserQuery({ props, children }: PropsWithChildren<{ props: Table
   }}</BrowserProviders>;
 }
 
+const BrowserCatalogContext = createContext(false);
+
+function TableBrowserCatalog({ children }: PropsWithChildren) {
+  const runtime = useContext(ActionRuntimeContext);
+  const revision = useQueryRefresh(undefined);
+  const [error, setError] = useState<string>();
+  const createReader = useCallback((provider: BrowserProvider): ReadPhysicalRecords =>
+    async <Row,>(input: Record<string, unknown>, signal: AbortSignal) => {
+      const value = await fetchGraphqlValue("/graphql", provider.catalogDocument, input, ["data", "records"], signal);
+      if (!Array.isArray(value)) throw new Error(`Source ${provider.id} did not return a list.`);
+      return value as Row[];
+    }, [revision]);
+  if (!runtime) return null;
+  const expanded = new Set((runtime.context.search as { browseOpen?: string[] }).browseOpen);
+  const dispatch = (action: DeclarativeAction) => {
+    setError(undefined);
+    void runtime.dispatch(action).catch(reason => setError(reason instanceof Error ? reason.message : String(reason)));
+  };
+  const actions: CatalogActions = {
+    expanded,
+    selected: runtime.context.parameters as CatalogActions["selected"],
+    toggle: path => {
+      const key = JSON.stringify(path);
+      const descendants = key.slice(0, -1) + ",";
+      const browseOpen = expanded.has(key)
+        ? [...expanded].filter(item => item !== key && !item.startsWith(descendants))
+        : [...expanded, key];
+      dispatch({ type: "updateSearch", set: { browseOpen } });
+    },
+    openTable: (resource, table) => dispatch(openBrowserTable("browse", table, resource)),
+  };
+  return <BrowserCatalogContext.Provider value={true}>
+    <BrowserProviders>{providers => <>
+      <nav className="tb-catalog" aria-label="Table catalog">
+        <h2>Table catalog</h2>
+        {error && <p role="alert">{error}</p>}
+        {providers.length ? <ul>
+          {providers.map(provider => <CatalogResource key={provider.field} provider={provider}
+            createReader={createReader} actions={actions} />)}
+        </ul> : <p>No tables are published.</p>}
+      </nav>
+      {children}
+    </>}</BrowserProviders>
+  </BrowserCatalogContext.Provider>;
+}
+
 function TableBrowser({ props }: { props: {
   queryPrefix?: string;
   browseRoute?: string;
@@ -1526,6 +1577,7 @@ function TableBrowser({ props }: { props: {
   recordKeyColumns?: Record<string, string>;
 } }) {
   const runtime = useContext(ActionRuntimeContext);
+  const withCatalog = useContext(BrowserCatalogContext);
   const { queries } = useContext(RuntimeContext);
   const scoped = useContext(BrowserReadContext);
   const queryId = (props.queryPrefix ?? "") + "physical";
@@ -1550,6 +1602,7 @@ function TableBrowser({ props }: { props: {
   return <TableBrowserView
     key={scoped?.field}
     table={table}
+    withCatalog={withCatalog}
     search={runtime.context.search as TableBrowserSearch}
     read={scoped?.read ?? read}
     readRowCells={scoped?.readRowCells}
@@ -2293,7 +2346,7 @@ const { registry } = defineRegistry(catalog, {
     NavigationItem,
     Main,
     Card,
-    TaskTracker, TableBrowser, TableBrowserQuery,
+    TaskTracker, TableBrowser, TableBrowserCatalog, TableBrowserQuery,
     Vega,
     VegaLite,
     DataTable,

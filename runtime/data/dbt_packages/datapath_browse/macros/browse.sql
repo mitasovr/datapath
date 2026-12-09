@@ -27,7 +27,7 @@
   )
 {%- endmacro %}
 
-{% macro browse(model, key, qualify_schema=true) %}
+{% macro browse(model, key, qualify_schema=true, parent='') %}
   {% set relation = ref(model) if model is string else model %}
   {% set keys = [key] if key is string else key %}
   select cast(null as text) as kind,
@@ -41,7 +41,8 @@
          cast(null as text) as cell_value,
          cast(null as text) as relation_type,
          cast(null as text) as relation_sql,
-         cast(null as integer) as row_count
+         cast(null as integer) as row_count,
+         cast(null as text) as parent_table
    where 0
   {% set relation_id = datapath_browse.sql_literal(relation.identifier) %}
   {% set prefix = 'main.' if qualify_schema else '' %}
@@ -57,19 +58,19 @@
 
   union all
   select 'table', {{ relation_id }}, null, null, null, null, null, null, null,
-         type, sql, (select count(*) from {{ physical }})
+         type, sql, (select count(*) from {{ physical }}), {{ datapath_browse.sql_literal(parent) }}
     from {{ prefix }}sqlite_schema
    where name = {{ relation_id }} and type in ('table', 'view')
 
   union all
-  select 'column', {{ relation_id }}, name, cid, type, null, null, null, null, null, null, null
+  select 'column', {{ relation_id }}, name, cid, type, null, null, null, null, null, null, null, null
     from pragma_table_xinfo({{ relation_id }})
    where hidden <> 1
 
   {% if columns %}
   union all
   select 'cell', {{ relation_id }}, column_name, column_ordinal, null,
-         row_key, row_ordinal, typeof(cell), {{ datapath_browse.cell_text('cell') }}, null, null, null
+         row_key, row_ordinal, typeof(cell), {{ datapath_browse.cell_text('cell') }}, null, null, null, null
     from (
       select columns.name as column_name, columns.cid as column_ordinal,
              physical_rows.row_key, physical_rows.row_ordinal,

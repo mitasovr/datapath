@@ -65,24 +65,8 @@ class TableBrowserProviderTest(unittest.TestCase):
         self.assertEqual(browser["queries"], {})
 
         catalog = browser["interface"]["elements"]
-        discover, tables = [element["props"] for element in catalog.values()
-                            if element["type"] == "TableBrowserQuery"]
-        self.assertEqual(discover, {"mode": "discover", "as": "resources"})
-        self.assertEqual(catalog["resources"]["props"]["items"], {"$context": ["resources"]})
-        self.assertEqual(tables, {
-            "mode": "query", "resource": {"$context": ["source", "id"]},
-            "variables": {"where": {"kind": {"_eq": "table"}}}, "as": "tables",
-        })
-        self.assertEqual(catalog["emptyTables"]["props"]["value"], {
-            "$if": [{"$eq": [{"$context": ["tables", "length"]}, 0]}, "No tables are published.", None],
-        })
-        self.assertEqual(catalog["openTable"]["props"]["action"]["to"], {
-            "route": "browse",
-            "params": {
-                "resource": {"$context": ["source", "id"]},
-                "table": {"$context": ["table", "table_name"]},
-            },
-        })
+        self.assertEqual(catalog["catalog"]["type"], "TableBrowserCatalog")
+        self.assertEqual(catalog["catalog"]["children"], ["outlet"])
 
         browse, = browser["routes"]["root"]["children"]
         self.assertEqual(browse["path"], "sources/:resource/:table")
@@ -97,21 +81,10 @@ class TableBrowserProviderTest(unittest.TestCase):
         components = [element["type"] for element in view["elements"].values()]
         self.assertIn("TableBrowser", components)
 
-    def test_catalog_renders_a_separate_table_for_each_resource(self):
-        elements = self.compile()["interface"]["elements"]
-        self.assertEqual(elements["resources"]["children"], ["tableQuery"])
-        self.assertIn("resourceTable", elements["tableQuery"]["children"])
-        self.assertEqual(elements["resourceTable"]["type"], "Table")
-        self.assertEqual(elements["resourceHeader"]["type"], "TableHeader")
-        self.assertEqual(elements["resourceHeader"]["children"], ["resourceLabel"])
-        self.assertEqual(elements["resourceLabel"]["props"]["value"], {"$context": ["source", "id"]})
-        self.assertEqual(elements["tables"]["children"], ["tableRow"])
-        self.assertEqual(elements["tableRow"]["type"], "TableRow")
-
     def test_browse_routes_preserve_sort_filters_hidden_columns_and_wide_roles(self):
         search = self.compile()["routes"]["root"]["search"]
         self.assertEqual(search["layout"], {"type": "enum", "values": ["physical", "wide"], "default": "physical"})
         for name in ("pivotRow", "pivotField", "pivotVersion", "pivotValue"):
             self.assertEqual(search[name]["type"], "string")
-        for name in ("pivotOrder", "browseOrder", "browseFilters", "hiddenColumn"):
+        for name in ("pivotOrder", "browseOrder", "browseFilters", "hiddenColumn", "browseOpen"):
             self.assertEqual(search[name], {"type": "array", "items": {"type": "string"}, "default": []})

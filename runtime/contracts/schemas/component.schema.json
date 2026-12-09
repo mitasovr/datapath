@@ -1448,6 +1448,7 @@
         "Card",
         "DataTable",
         "TableBrowser",
+        "TableBrowserCatalog",
         "TableBrowserQuery",
         "TodoList",
         "Query",
@@ -1700,6 +1701,23 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/tableBrowserQueryProps"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TableBrowserCatalog"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "props": {
+            "type": "object",
+            "additionalProperties": false
           }
         }
       }
