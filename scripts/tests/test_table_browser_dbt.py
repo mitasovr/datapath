@@ -39,7 +39,7 @@ class TableBrowserDbtTest(unittest.TestCase):
             )
             (models / "browse_table.sql").write_text(
                 "{{ datapath_browse.browse(source('physical', 'mixed_rows'), ['first key', 'last key']) }}\n"
-                "union all\n{{ datapath_browse.browse('empty_view', 'id') }}"
+                "union all\n{{ datapath_browse.browse('empty_view', 'id', parent='MiXed \" Rows') }}"
             )
             database = root / "data.sqlite"
             with closing(sqlite3.connect(database)) as connection, connection:
@@ -72,10 +72,10 @@ class TableBrowserDbtTest(unittest.TestCase):
             with closing(sqlite3.connect(database)) as connection:
                 relation = 'MiXed " Rows'
                 tables = connection.execute(
-                    "SELECT table_name, relation_type, row_count FROM browse_table "
+                    "SELECT table_name, relation_type, row_count, parent_table FROM browse_table "
                     "WHERE kind='table' ORDER BY table_name"
                 ).fetchall()
-                self.assertEqual(tables, [("Empty View", "view", 0), (relation, "table", 4)])
+                self.assertEqual(tables, [("Empty View", "view", 0, relation), (relation, "table", 4, "")])
                 self.assertEqual(connection.execute(
                     "SELECT column_name, column_ordinal, declared_type FROM browse_table "
                     "WHERE kind='column' AND table_name=? ORDER BY column_ordinal", (relation,)

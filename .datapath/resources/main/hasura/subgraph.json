@@ -212,6 +212,15 @@
                       }
                     }
                   },
+                  "parent_table": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
                   "row_count": {
                     "type": {
                       "type": "nullable",
@@ -559,6 +568,10 @@
             "type": "String"
           },
           {
+            "name": "parent_table",
+            "type": "String"
+          },
+          {
             "name": "row_count",
             "type": "Int"
           }
@@ -624,6 +637,11 @@
               "relation_sql": {
                 "column": {
                   "name": "relation_sql"
+                }
+              },
+              "parent_table": {
+                "column": {
+                  "name": "parent_table"
                 }
               },
               "row_count": {
@@ -751,6 +769,7 @@
                 "cell_value",
                 "relation_type",
                 "relation_sql",
+                "parent_table",
                 "row_count"
               ]
             }
@@ -824,6 +843,10 @@
               },
               {
                 "fieldName": "relation_sql",
+                "booleanExpressionType": "trace_text_comparison"
+              },
+              {
+                "fieldName": "parent_table",
                 "booleanExpressionType": "trace_text_comparison"
               },
               {

@@ -7,6 +7,8 @@ export interface BrowserProvider extends BrowserOwner {
   field: string;
   document: string;
   rowCellsDocument?: string;
+  catalogDocument: string;
+  catalogHasParent: boolean;
 }
 
 interface TypeRef {
@@ -154,7 +156,16 @@ function browserDocument(field: Field, types: Map<string, SchemaType>) {
     && !relation?.args?.some(requiredWithoutDefault)
     ? query("row_key row_ordinal row_cells { column_name column_ordinal row_key row_ordinal cell_type cell_value }")
     : undefined;
-  return { document: query(Object.keys(outputFields).join("\n    ")), rowCellsDocument };
+  const parent = inputFields(types, filters.find(entry => entry.name === "parent_table")?.type);
+  const catalogHasParent = Boolean(parent
+    && isScalar(unwrap(parent.find(entry => entry.name === "_eq")?.type), "String")
+    && acceptsInputs(parent, ["_eq"]));
+  return {
+    document: query(Object.keys(outputFields).join("\n    ")),
+    catalogDocument: query("table_name relation_type"),
+    catalogHasParent,
+    rowCellsDocument,
+  };
 }
 
 export async function discoverBrowserProviders(

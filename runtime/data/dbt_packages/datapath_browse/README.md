@@ -6,6 +6,19 @@ Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite dbt project.
 name or a relation returned by `source()`, and a column name or a list of
 columns forming a unique key. The catalog uses the physical relation name.
 
+Use `parent='todo_list'` to display a relation under another published relation
+in the same resource:
+
+```sql
+{{ datapath_browse.browse('todo_list', 'uuid') }}
+union all
+{{ datapath_browse.browse('todo_events', 'event_uuid', parent='todo_list') }}
+```
+
+Use the parent's physical relation name, including any dbt alias. Each parent
+must be published, and the hierarchy must be acyclic. The parent only affects
+the catalog. Table URLs, row keys, and queries still use the relation itself.
+
 The model returns `table` rows with physical DDL and row counts, `column` rows
 with SQLite names, zero-based ordinals, and declared types, and `cell` rows with
 native SQLite storage types and one-based row ordinals in key order. The

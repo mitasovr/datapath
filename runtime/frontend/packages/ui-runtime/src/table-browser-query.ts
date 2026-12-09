@@ -73,12 +73,22 @@ function useScan<Result>(
   return enabled && settled?.read === read && settled.key === key ? settled : undefined;
 }
 
-export function usePhysicalCatalog(read: ReadPhysicalRecords) {
-  return useScan(read, "catalog", async signal => {
-    const tables = await readBatches<PhysicalTable>(read, signal, { kind: { _eq: "table" } });
+export function usePhysicalCatalog(read: ReadPhysicalRecords, table?: string) {
+  return useScan(read, JSON.stringify(["catalog", table]), async signal => {
+    const where = { kind: { _eq: "table" }, ...(table === undefined ? {} : { table_name: { _eq: table } }) };
+    const tables = table === undefined ? await readBatches<PhysicalTable>(read, signal, where)
+      : await read<PhysicalTable>({ where, limit: 1, offset: 0 }, signal);
     if (new Set(tables.map(table => table.table_name)).size !== tables.length) throw new Error(incomplete);
     return tables;
   });
+}
+
+export function useCatalogLevel(read: ReadPhysicalRecords, parent?: string) {
+  return useScan(read, JSON.stringify(["level", parent]), signal =>
+    readBatches<Pick<PhysicalTable, "table_name" | "relation_type">>(read, signal, {
+      kind: { _eq: "table" },
+      ...(parent === undefined ? {} : { parent_table: { _eq: parent } }),
+    }));
 }
 
 export function usePhysicalColumns(read: ReadPhysicalRecords, table?: string) {

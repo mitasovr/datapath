@@ -1,6 +1,6 @@
 # Physical table browser
 
-The `/tables` page lists relations published by resources. For example, `/tables/sources/main/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
+The `/tables` page shows published relations in a tree. Expand a resource to load its root relations, then expand a relation to load its immediate children. The URL records expanded paths in repeated `browseOpen` parameters and restores them on reload. For example, `/tables/sources/main/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
 
 For a wide view of `task_timeline`, assign `uuid` as the row identifier, `field` as the field name, `created_at` as the version, and `value` as the value. In `task_events`, task creation stores the identifier in `uuid` and leaves `task_uuid` empty. The timeline view normalizes the identifier across creation and subsequent events.
 
@@ -10,7 +10,7 @@ Each database exposes a `browse_table` model with three record types.
 
 | Kind | Cardinality | Fields |
 | --- | --- | --- |
-| `table` | One per relation | `table_name`, `relation_type`, `relation_sql`, `row_count` |
+| `table` | One per relation | `table_name`, `relation_type`, `relation_sql`, `row_count`, `parent_table` |
 | `column` | One per column, including columns of empty tables | `table_name`, `column_name`, zero-based `column_ordinal`, `declared_type` |
 | `cell` | One per cell, including SQL NULL | Table, column, `row_key`, one-based `row_ordinal`, `cell_type`, `cell_value` |
 
@@ -42,7 +42,7 @@ A child `ForEach` can read `{"$context":["columns"]}`. The canonical route is `/
 
 ## How pages are read
 
-The client discovers GraphQL root fields, argument types, and result fields through introspection. Project metadata maps the field prefix to a resource. Catalog, column, and cell queries share a GraphQL template with different `where`, `limit`, and `offset` inputs.
+The client discovers GraphQL root fields, argument types, and result fields through introspection. Project metadata maps the field prefix to a resource. The catalog filters each level with `parent_table._eq` and requests relation names and types. The empty string identifies root relations. Providers without the parent filter appear as flat resource branches. Opening a relation queries its metadata, columns, and cells by its own name.
 
 The client reconstructs rows from cells in source column order. Page size counts rows. Filters across columns match the same assembled row. Sorts run in header selection order before pagination. Some filters and sorts require scanning the entire relation. With a changing live source, successive GraphQL requests may see different data.
 

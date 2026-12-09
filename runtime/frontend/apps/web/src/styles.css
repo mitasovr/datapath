@@ -1850,3 +1850,63 @@ button.dp-navigation-item:hover {
     min-height: 44px;
   }
 }
+
+.tb-catalog {
+  padding: 12px clamp(12px, 3vw, 26px);
+}
+
+.tb-catalog h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.tb-catalog ul {
+  margin: 0;
+  padding-inline-start: 1rem;
+  list-style: none;
+}
+
+.tb-catalog > ul {
+  padding-inline-start: 0;
+}
+
+.tb-catalog-row {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.tb-catalog button {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tb-catalog button:hover,
+.tb-catalog button[aria-current="page"] {
+  background: rgb(0 100 85 / 10%);
+}
+
+.tb-catalog .tb-catalog-resource {
+  font-weight: 600;
+}
+
+.tb-catalog-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tb-catalog-type {
+  margin-inline-start: 4px;
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+.tb-catalog li > p {
+  margin: 4px 0 4px 1.5rem;
+}
