@@ -111,31 +111,53 @@ export function usePhysicalAnchor(
   }, Boolean(table && anchor));
 }
 
+interface RowCellMatch {
+  read: ReadPhysicalRecords;
+  field: string;
+  value: string;
+}
+
 export function usePhysicalRows(
   read: ReadPhysicalRecords, table: PhysicalTable | undefined, columns: PhysicalColumn[] | undefined,
-  start: number, size?: number,
+  start: number, size?: number, match?: RowCellMatch,
 ) {
   const count = table && size === undefined ? table.row_count : size;
-  const key = JSON.stringify([table?.table_name, table?.row_count, columns?.map(column => column.column_ordinal), start, count]);
-  return useScan(read, key, async signal => {
+  const key = JSON.stringify([table?.table_name, table?.row_count, columns?.map(column => column.column_ordinal),
+    start, count, match?.field, match?.value]);
+  const reader = match?.read ?? read;
+  return useScan(reader, key, async signal => {
     if (!table || !columns || count === undefined || !Number.isSafeInteger(count) || count < 0) {
       throw new Error(incomplete);
     }
+    const where = { kind: { _eq: "cell" }, table_name: { _eq: table.table_name } };
     const width = columns.length;
-    const cells = await readBatches<PhysicalCell>(read, signal, {
-      kind: { _eq: "cell" }, table_name: { _eq: table.table_name },
-    }, start * width, count * width);
+    const matches = match && await readBatches<{
+      row_key: string; row_ordinal: number; row_cells: PhysicalCell[];
+    }>(reader, signal, { ...where, column_name: { _eq: match.field }, cell_value: { _eq: match.value } });
+    const cells = matches
+      ? matches.flatMap(row => {
+        if (!Array.isArray(row.row_cells) || row.row_cells.length !== width) throw new Error(incomplete);
+        return [...row.row_cells].sort((a, b) => a.column_ordinal - b.column_ordinal);
+      })
+      : await readBatches<PhysicalCell>(reader, signal, where, start * width, count * width);
     const rows: PhysicalRow[] = [];
     const keys = new Set<string>();
-    for (let i = 0; i < count; i++) {
+    let lastOrdinal = 0;
+    for (let i = 0; i < (matches ? matches.length : count); i++) {
       const first = i * width;
       const rowKey = cells[first]?.row_key;
-      if (typeof rowKey !== "string" || keys.has(rowKey)) throw new Error(incomplete);
+      const matchingRow = matches?.[i];
+      const ordinal = matchingRow?.row_ordinal ?? start + i + 1;
+      if (typeof rowKey !== "string" || keys.has(rowKey) || !Number.isSafeInteger(ordinal)
+          || ordinal <= lastOrdinal || ordinal > table.row_count || (matchingRow && matchingRow.row_key !== rowKey)) {
+        throw new Error(incomplete);
+      }
+      lastOrdinal = ordinal;
       keys.add(rowKey);
       const values = new Map<string, PhysicalCell>();
       for (const [j, column] of columns.entries()) {
         const cell = cells[first + j];
-        if (!cell || cell.row_ordinal !== start + i + 1 || cell.row_key !== rowKey
+        if (!cell || cell.row_ordinal !== ordinal || cell.row_key !== rowKey
             || cell.column_ordinal !== column.column_ordinal || cell.column_name !== column.column_name
             || !isCellType(cell.cell_type) || (cell.cell_type === "null" ? cell.cell_value !== null : typeof cell.cell_value !== "string")) {
           throw new Error(incomplete);
@@ -178,6 +200,13 @@ function filterValue(text: string): unknown {
   } catch {
     return text;
   }
+}
+
+export function wideTextMatch(filters: readonly TableFilter[], rowField: string) {
+  const filter = filters.find(candidate => candidate.field === rowField);
+  if (!filter || (filter.storageType && filter.storageType !== "text") || blob.test(filter.value)) return undefined;
+  const value = filterValue(filter.value);
+  return typeof value === "string" ? { field: rowField, value } : undefined;
 }
 
 function readValue(cell: PhysicalCell) {

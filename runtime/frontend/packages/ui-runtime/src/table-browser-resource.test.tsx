@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { CompiledResource } from "@datapath/contracts";
 import { ResourceRenderer } from "./index.js";
+import { TableBrowserView } from "./table-browser.js";
 
 const directory = resolve(process.cwd(), "../../examples/ui-vega/.datapath/resources/table_browser");
 const read = (file: string) => readFileSync(resolve(directory, file), "utf8");
@@ -251,4 +252,38 @@ test("filters native records using the provider-declared column", async () => {
   fixture("sample", "?filterRecord=B-002", false, columns, { sample: "code" });
   await screen.findByText("epsilon");
   expect(grid().getAllByRole("row")).toHaveLength(2);
+});
+
+test("loads only the related cells of matching physical rows in Wide", async () => {
+  const cells = values.flatMap((row, i) => row.map((cell_value, j) => ({
+    column_name: columns[j], column_ordinal: j, row_key: `key-${i}`, row_ordinal: i + 1,
+    cell_type: cell_value === null ? "null" : j === 2 ? "integer" : "text", cell_value,
+  })));
+  const catalog = [{ table_name: "sample", relation_type: "table", row_count: values.length }];
+  const schema = columns.map((column_name, column_ordinal) => ({ column_name, column_ordinal }));
+  const readPhysical = vi.fn(async <Row,>(input: Record<string, unknown>) => {
+    const { kind } = input.where as { kind: { _eq: string } };
+    expect(kind._eq).not.toBe("cell");
+    return (input.offset !== 0 ? [] : kind._eq === "table" ? catalog : schema) as Row[];
+  });
+  const readRowCells = vi.fn(async <Row,>(input: Record<string, unknown>) => {
+    expect(input.where).toMatchObject({
+      kind: { _eq: "cell" }, table_name: { _eq: "sample" },
+      column_name: { _eq: "group" }, cell_value: { _eq: "A" },
+    });
+    if (input.offset !== 0) return [];
+    return cells.filter(cell => cell.column_name === "group" && cell.cell_value === "A").map(cell => ({
+      row_key: cell.row_key, row_ordinal: cell.row_ordinal,
+      row_cells: cells.filter(other => other.row_key === cell.row_key).reverse(),
+    })) as Row[];
+  });
+  render(<TableBrowserView table="sample" browseRoute="browse" dispatch={() => undefined}
+    read={readPhysical} readRowCells={readRowCells}
+    search={{ layout: "wide", pivotRow: "group", pivotField: "key", pivotVersion: "amount",
+      pivotValue: "payload", browseFilters: [JSON.stringify(["group", "A"])] }} />);
+  await screen.findByRole("columnheader", { name: "delta" });
+  expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label")))
+    .toEqual(["group", "alpha", "beta", "delta"]);
+  expect(grid().getAllByRole("row")).toHaveLength(2);
+  expect(readRowCells).toHaveBeenCalledTimes(2);
 });

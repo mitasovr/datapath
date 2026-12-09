@@ -17,7 +17,7 @@ export const capabilities = {
   capabilities: {
     query: {},
     mutation: {},
-    relationships: null,
+    relationships: {},
   },
 };
 
@@ -128,26 +128,33 @@ function equalityFilters(predicate: unknown, available: Set<string>): Equality[]
   return [{ column: column.name, value: value.value }];
 }
 
-export async function query(collections: Collection[], body: unknown) {
-  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error("NDC query must be an object");
-  const request = body as Record<string, unknown>;
-  const collection = collections.find((item) => item.name === request.collection);
-  if (!collection) throw new Error(`Unknown collection: ${String(request.collection)}`);
-  if (request.arguments && Object.keys(request.arguments as object).length) throw new Error("Collection arguments are not supported");
-  if (request.variables) throw new Error("Query variables are not supported");
-  const query = request.query as Record<string, unknown> | undefined;
-  if (!query || typeof query !== "object" || Array.isArray(query)) throw new Error("NDC query.query must be an object");
-  if (query.aggregates) throw new Error("Aggregates are not supported");
+type QueryField = Record<string, unknown>;
+type Row = Record<string, unknown>;
 
-  const available = new Set((await columns(collection)).map((column) => column.name));
-  const fields = query.fields as Record<string, Record<string, unknown>> | undefined;
+function queryFields(query: QueryField) {
+  const fields = query.fields;
   if (!fields || typeof fields !== "object" || Array.isArray(fields)) throw new Error("NDC query requires fields");
-  const selections = Object.entries(fields).map(([alias, field]) => {
+  return Object.entries(fields) as [string, QueryField][];
+}
+
+function selectColumns(collection: Collection, fields: [string, QueryField][], available: Set<string>) {
+  return fields.map(([alias, field]) => {
     if (field?.type !== "column" || typeof field.column !== "string" || !available.has(field.column)) {
       throw new Error(`Unsupported field: ${alias}`);
     }
     return { alias, column: field.column, element: arrayElement(collection.jsonArrayColumns, field.column) };
   });
+}
+
+function projectRow(collection: Collection, selections: ReturnType<typeof selectColumns>, row: Row) {
+  return Object.fromEntries(selections.map(({ alias, column, element }) => [
+    alias, element ? decodeArray(row[column], `${collection.name}.${column}`, element) : row[column],
+  ]));
+}
+
+async function readRows(collection: Collection, query: QueryField, available: Set<string>, selected: string[],
+  matching: { column: string; values: unknown[] }[] = []) {
+  if (query.aggregates) throw new Error("Aggregates are not supported");
   const orderBy = query.order_by as { elements?: Array<Record<string, unknown>> } | undefined;
   const ordering = (orderBy?.elements ?? []).map((element) => {
     const target = element.target as Record<string, unknown> | undefined;
@@ -159,21 +166,91 @@ export async function query(collections: Collection[], body: unknown) {
     return { column: target.name, direction: element.order_direction as "asc" | "desc" };
   });
 
-  let statement = collection.database.selectFrom(collection.name).select([...new Set(selections.map(({ column }) => column))]);
+  let statement = collection.database.selectFrom(collection.name).select([...new Set(selected)]);
   if (query.predicate != null) {
     for (const filter of equalityFilters(query.predicate, available)) {
       statement = statement.where(filter.column, "=", filter.value);
     }
+  }
+  for (const { column, values } of matching) {
+    statement = statement.where(column, "in", sql`(select value from json_each(${JSON.stringify(values)}))`);
   }
   for (const order of ordering) statement = statement.orderBy(order.column, order.direction);
   const limit = naturalNumber(query.limit, "limit");
   const offset = naturalNumber(query.offset, "offset");
   if (limit !== undefined) statement = statement.limit(limit);
   if (offset !== undefined) statement = statement.offset(offset);
-  const rows = await statement.execute();
-  return [{ rows: rows.map((row) => Object.fromEntries(selections.map(({ alias, column, element }) => [
-    alias, element ? decodeArray(row[column], `${collection.name}.${column}`, element) : row[column],
-  ]))) }];
+  return statement.execute();
+}
+
+async function planRelationship(collections: Collection[], request: QueryField, field: QueryField, available: Set<string>) {
+  const definitions = request.collection_relationships as Record<string, QueryField> | undefined;
+  const definition = typeof field.relationship === "string" && definitions && Object.hasOwn(definitions, field.relationship)
+    ? definitions[field.relationship] : undefined;
+  const target = collections.find(collection => collection.name === definition?.target_collection);
+  const nested = field.query as QueryField | undefined;
+  if (!target || !nested || Object.keys(field.arguments ?? {}).length || Object.keys(definition?.arguments ?? {}).length) {
+    throw new Error("Unsupported relationship");
+  }
+  const targetColumns = new Set((await columns(target)).map(column => column.name));
+  const mapping = Object.entries(definition?.column_mapping ?? {}).map(([source, path]) => {
+    const destination = Array.isArray(path) && path.length === 1 ? path[0] : undefined;
+    if (!available.has(source) || typeof destination !== "string" || !targetColumns.has(destination)) {
+      throw new Error("Only direct column relationship mappings are supported");
+    }
+    return [source, destination] as const;
+  });
+  if (!mapping.length) throw new Error("Relationship requires a column mapping");
+  const selections = selectColumns(target, queryFields(nested), targetColumns);
+  return { target, nested, targetColumns, mapping, selections };
+}
+
+export async function query(collections: Collection[], body: unknown) {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new Error("NDC query must be an object");
+  const request = body as QueryField;
+  const collection = collections.find(item => item.name === request.collection);
+  if (!collection) throw new Error(`Unknown collection: ${String(request.collection)}`);
+  if (Object.keys(request.arguments ?? {}).length) throw new Error("Collection arguments are not supported");
+  if (request.variables) throw new Error("Query variables are not supported");
+  const query = request.query as QueryField | undefined;
+  if (!query || typeof query !== "object") throw new Error("NDC query.query must be an object");
+
+  const available = new Set((await columns(collection)).map(column => column.name));
+  const fields = queryFields(query);
+  const selections = selectColumns(collection, fields.filter(([, field]) => field?.type !== "relationship"), available);
+  const relationships = await Promise.all(fields.filter(([, field]) => field?.type === "relationship")
+    .map(async ([alias, field]) => ({ alias, ...await planRelationship(collections, request, field, available) })));
+  const rows = await readRows(collection, query, available, [
+    ...selections.map(item => item.column),
+    ...relationships.flatMap(item => item.mapping.map(([source]) => source)),
+  ]);
+  const result = rows.map(row => projectRow(collection, selections, row));
+  for (const { alias, target, nested, targetColumns, mapping, selections } of relationships) {
+    const offset = naturalNumber(nested.offset, "offset") ?? 0;
+    const limit = naturalNumber(nested.limit, "limit");
+    const groups = new Map<string, Row[]>();
+    if (rows.length) {
+      // Read the target once for all parents, then match the complete composite key.
+      const linked = await readRows(target, { ...nested, limit: undefined, offset: undefined }, targetColumns,
+        [...selections.map(item => item.column), ...mapping.map(([, column]) => column)],
+        mapping.map(([source, column]) => ({
+          column, values: [...new Set(rows.map(row => row[source]).filter(value => value != null))],
+        })));
+      for (const row of linked) {
+        const key = JSON.stringify(mapping.map(([, column]) => row[column]));
+        const projected = projectRow(target, selections, row);
+        const group = groups.get(key);
+        if (group) group.push(projected);
+        else groups.set(key, [projected]);
+      }
+    }
+    result.forEach((projected, index) => {
+      const row = rows[index]!;
+      const key = JSON.stringify(mapping.map(([source]) => row[source]));
+      projected[alias] = { rows: (groups.get(key) ?? []).slice(offset, limit === undefined ? undefined : offset + limit) };
+    });
+  }
+  return [{ rows: result }];
 }
 
 export function openDatabase(path: string) {

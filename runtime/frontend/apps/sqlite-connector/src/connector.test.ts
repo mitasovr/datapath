@@ -22,10 +22,10 @@ function fixture(): Collection[] {
 }
 
 describe("SQLite NDC connector", () => {
-  test("advertises only core row queries", () => {
+  test("advertises row queries and local relationships", () => {
     expect(capabilities).toEqual({
       version: "0.2.4",
-      capabilities: { query: {}, mutation: {}, relationships: null },
+      capabilities: { query: {}, mutation: {}, relationships: {} },
     });
   });
 
@@ -189,4 +189,29 @@ test("serves only collections declared in the resource Hasura link", async () =>
   } finally {
     await runtime.close();
   }
+});
+
+test("returns a batched array relationship grouped by the full row identity", async () => {
+  const collections = fixture();
+  await expect(query(collections, {
+    collection: "todo_list_state",
+    collection_relationships: {
+      row_cells: {
+        relationship_type: "array", arguments: {}, target_collection: "todo_list_state",
+        column_mapping: { uuid: ["uuid"], done: ["done"] },
+      },
+    },
+    query: {
+      fields: {
+        id: { type: "column", column: "uuid" },
+        row_cells: {
+          type: "relationship", relationship: "row_cells", arguments: {},
+          query: { fields: { title: { type: "column", column: "title" } } },
+        },
+      },
+    },
+  })).resolves.toEqual([{ rows: [
+    { id: "a", row_cells: { rows: [{ title: "Test NDC" }] } },
+    { id: "b", row_cells: { rows: [{ title: "Other" }] } },
+  ] }]);
 });
