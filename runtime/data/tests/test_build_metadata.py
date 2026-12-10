@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,32 @@ from build_metadata import compile_subgraph, pascal_case
 
 
 class BuildMetadataTest(unittest.TestCase):
+    def test_personal_budget_publishes_domain_rows_and_card_relationship(self):
+        project = Path(__file__).resolve().parents[3]
+        subgraph = project / "examples/ui-vega/.datapath/resources/personal_budget/hasura/subgraph.json"
+        objects = json.loads(subgraph.read_text())["objects"]
+        models = {obj["definition"]["name"]: obj["definition"] for obj in objects if obj["kind"] == "Model"}
+        for root, collection in (
+            ("transactions", "transactions"), ("cards", "card"), ("account", "account"), ("holder", "holder"),
+        ):
+            model = models[root]
+            self.assertEqual(model["source"]["collection"], collection)
+            self.assertEqual(model["graphql"]["selectMany"]["queryRootField"], root)
+            self.assertTrue(any(
+                obj["kind"] == "ModelPermissions"
+                and obj["definition"]["modelName"] == root
+                and any(permission["role"] == "reader" for permission in obj["definition"]["permissions"])
+                for obj in objects
+            ))
+        relationship = next(obj["definition"] for obj in objects
+                            if obj["kind"] == "Relationship" and obj["definition"]["name"] == "card")
+        self.assertEqual(relationship["sourceType"], "transactions")
+        self.assertEqual(relationship["target"]["model"], {"name": "cards", "relationshipType": "Object"})
+        self.assertEqual([
+            (item["source"]["fieldPath"][0]["fieldName"], item["target"]["modelField"][0]["fieldName"])
+            for item in relationship["mapping"]
+        ], [("bank", "bank"), ("card_reference", "card_reference")])
+
     def test_converts_namespace_segments_to_graphql_type_case(self):
         self.assertEqual(pascal_case("news_feed"), "NewsFeed")
 
