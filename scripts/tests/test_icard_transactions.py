@@ -1,6 +1,8 @@
 import json
+from pathlib import Path
 import unittest
 
+from runtime.data.scripts.dbt_storage import deploy_resource
 from scripts.sqlite_test_support import build_resource
 from scripts.tests.test_personal_budget_browser import RESOURCE
 
@@ -14,13 +16,16 @@ class ICardTransactionsTest(unittest.TestCase):
         for upload in ("first", "second"):
             db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)",
                        (upload, "2026-10-25T00:00:00Z", json.dumps(statement)))
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="icard_xls_transactions")
         rows = db.execute(
             "SELECT row_id, field_unique_key, event_id, upload_id, uploaded_at, source_row, "
             "field, value_json FROM icard_transactions"
         ).fetchall()
         self.assertEqual(len(rows), len({row[2] for row in rows}))
         self.assertEqual(len(rows), db.execute(
-            "SELECT count(*) FROM icard_xls_transaction_field_events").fetchone()[0])
+            "SELECT count(*) FROM icard_xls_transactions").fetchone()[0])
         by_operation = {}
         for row_id, field_key, event, upload, uploaded_at, line, field, value in rows:
             self.assertEqual(json.loads(field_key), [row_id, field])

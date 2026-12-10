@@ -1,11 +1,14 @@
 {{ config(
     materialized='incremental',
-    pre_hook="{% if is_incremental() %}delete from {{ this }} where field = 'observed_holder_key'{% endif %}"
+    pre_hook=[
+        "{% if is_incremental() %}delete from {{ this }} where field in ('account_number', 'account_key'){% endif %}",
+        "drop table if exists card_account_observations"
+    ]
 ) }}
 
 with journal as (
-    {{ datapath_browse.to_journal('icard_account_observations', 'observation_id', 'created_at',
-        ['bank', 'name', 'account_number', 'iban', 'currency', 'holder_name']) }}
+    {{ datapath_browse.to_journal('icard_card_observations', 'observation_id', 'created_at',
+        ['bank', 'card_reference']) }}
 ), events as (
     select json_extract(row_id, '$[0]') as unique_key,
            json_extract(row_id, '$[1]') as source,
@@ -22,7 +25,7 @@ with journal as (
         from events
     )
     union all
-    select * from {{ ref('account_edit_events') }}
+    select * from {{ ref('card_edit_events') }}
 )
 select * from candidates
 {% if is_incremental() %}

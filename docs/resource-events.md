@@ -43,3 +43,46 @@ rejects duplicate uploads and publishes `file.ready` for persisted files.
 Personal Budget scans the uploader history and appends newly recognized iCard
 XLS statements, transaction field events, and account events using stable
 keys. A newly added consumer can process historical files on the next event.
+
+## Personal Budget banking models
+
+Organize models under `personal_budget/dbt/models/banking` by bank, statement format,
+and block. Apply the same naming and dependency rules to each block.
+
+```text
+banking/
+  <bank>/
+    <bank>_<block>.sql
+    statements/
+      <statement_type>/
+        <bank>_<statement_type>_blocks.sql
+        blocks/
+          <block>/
+            <models that extract and unpack this block>
+        <bank>_<statement_type>_<block>.sql
+```
+
+1. **Statement storage.** Add `<bank>_<statement_type>_blocks` when the format needs
+   to persist extracted blocks passed in a dbt variable. The iCard monthly PDF
+   uses this model. The iCard XLS already stores worksheet rows and reads them
+   directly.
+2. **Block extraction.** Keep extraction declarations, schemas, and unpacking
+   models in `blocks/<block>/`. Their output retains the structure of the source
+   block and includes the upload ID and fields derived during unpacking. Block
+   models depend on the input file data or persisted blocks.
+3. **Statement-level models.** Put one model per block at the root of its
+   statement format. It reads the unpacked blocks, performs format-specific
+   enrichment, and emits field journal events. For iCard, the transaction model
+   joins data from other blocks on `upload_id`. The monthly PDF adds
+   `holder_name`, `iban`, and `account_number`. The XLS adds `holder_name`.
+   Other banks define their own enrichment rules.
+4. **Bank-level models.** Put one union model per block directly under
+   `banking/<bank>/`. It reads the statement-level journal models for its block
+   using `ref()`. For example, `icard_transactions` combines
+   `icard_monthly_pdf_transactions` and `icard_xls_transactions`. Keep models
+   shared across banks and their supporting folders directly under
+   `personal_budget/dbt/models/`. They consume the bank-level journals.
+
+Dependencies flow from unpacked blocks through statement-level journals to
+bank-level unions. A model under `blocks/` does not reference its statement-level
+journal. Use the same layout for other blocks as their journals are added or moved.

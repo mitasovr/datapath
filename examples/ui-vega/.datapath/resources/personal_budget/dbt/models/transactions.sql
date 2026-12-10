@@ -3,7 +3,7 @@
 {% set fields = [
     'transaction_date', 'amount', 'currency', 'occurrence', 'transaction_type',
     'description', 'details', 'card_reference', 'merchant', 'description_amount',
-    'description_currency', 'source_unique_key', 'ordered_via', 'exchange_rate'
+    'description_currency', 'source_unique_key', 'ordered_via', 'exchange_rate', 'holder_name', 'iban', 'account_number'
 ] %}
 
 with wide as (
