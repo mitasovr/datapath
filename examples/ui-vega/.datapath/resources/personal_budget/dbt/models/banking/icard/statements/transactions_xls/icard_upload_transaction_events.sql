@@ -1,7 +1,7 @@
 {{ config(materialized='incremental') }}
 
 SELECT events.*
-FROM {{ ref('icard_xls_transaction_field_events') }} AS events
+FROM {{ ref('icard_xls_transactions') }} AS events
 JOIN {{ ref('icard_uploaded_statements') }} AS uploads ON uploads.uuid = events.upload_id
 WHERE 1 = 1
 {% if var('datapath_deploy', false) %}

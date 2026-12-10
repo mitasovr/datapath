@@ -13,6 +13,18 @@ RESOURCE = (
 
 
 class PersonalBudgetBrowserTest(unittest.TestCase):
+    def test_icard_holder_and_account_follow_statement_journal_structure(self):
+        banking = RESOURCE / "dbt/models/banking"
+        for block in ("holder", "account"):
+            bank_model = banking / "icard" / f"icard_{block}.sql"
+            self.assertTrue(bank_model.is_file(), bank_model)
+            for kind, prefix in (("monthly_pdf", "icard_monthly_pdf"), ("transactions_xls", "icard_xls")):
+                root = banking / "icard/statements" / kind
+                model = f"{prefix}_{block}"
+                self.assertIn(f"ref('{model}')", bank_model.read_text())
+                self.assertIn("datapath_browse.to_journal(", (root / f"{model}.sql").read_text())
+                self.assertTrue((root / "blocks" / block / f"{model}_rows.sql").is_file())
+
     def test_card_iban_edit_is_immediate_and_survives_replay(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())
         self.assertIn("card_edit", [item["type"] for item in manifest["dataTypes"]])
@@ -123,7 +135,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         ))
         db.commit()
         database = Path(db.execute("PRAGMA database_list").fetchone()[2])
-        deploy_resource(RESOURCE, database, selector="account_field_events+")
+        deploy_resource(RESOURCE, database, selector="icard_xls_account+ icard_monthly_pdf_account+")
         key = '["icard","iban","BG00TEST123"]'
         self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), (None,))
         db.execute(
@@ -149,7 +161,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "SELECT count(*) FROM account_field_events WHERE unique_key = 'unknown'"
         ).fetchone(), (0,))
         db.commit()
-        deploy_resource(RESOURCE, database, selector="account_field_events+")
+        deploy_resource(RESOURCE, database, selector="icard_xls_account+ icard_monthly_pdf_account+")
         self.assertEqual(db.execute("SELECT comment FROM account").fetchone(), ("main account for cards",))
         db.execute(
             "INSERT INTO account_edits VALUES ('release', '2026-11-25', ?, 'comment', NULL, 'release')",
@@ -201,7 +213,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         db.commit()
         database = Path(db.execute("PRAGMA database_list").fetchone()[2])
         for _ in range(2):
-            deploy_resource(RESOURCE, database, selector="account_field_events+")
+            deploy_resource(RESOURCE, database, selector="icard_xls_account+ icard_monthly_pdf_account+")
         self.assertEqual(db.execute(
             "SELECT count(*) = count(DISTINCT event_id) FROM account_field_events"
         ).fetchone(), (1,))
@@ -249,6 +261,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         edit("name", "EXAMPLE  HOLDER", "name", "Edited Holder")
         edit("alias", "EXAMPLE  HOLDER", "alias_for", "EXAMPLE HOLDER")
         upload("xls3", "EXAMPLE  HOLDER", "2026-11-25")
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="icard_xls_holder")
         journal_columns = [
             field[0] for field in db.execute("SELECT * FROM holder_field_events").description
         ]
@@ -286,11 +301,11 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         self.assertEqual(db.execute(
             "SELECT table_name FROM browse_table WHERE kind = 'table' "
             "AND table_name IN ('holder', 'holder_field_events', "
-            "'icard_xls_holder_field_events', 'icard_monthly_pdf_holder_field_events') "
+            "'icard_xls_holder', 'icard_monthly_pdf_holder') "
             "ORDER BY table_name"
         ).fetchall(), [
             ("holder",), ("holder_field_events",),
-            ("icard_monthly_pdf_holder_field_events",), ("icard_xls_holder_field_events",),
+            ("icard_monthly_pdf_holder",), ("icard_xls_holder",),
         ])
         for upload_id, name, date in (
             ("xls1", "Иван Петров", "2026-10-25"),
@@ -306,6 +321,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, ?, ?)", (
             "pdf1", "holder", json.dumps([{"label": "Name:", "lines": ["иван", "Петров"]}]),
         ))
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="icard_xls_holder icard_monthly_pdf_holder")
         self.assertCountEqual(db.execute(
             "SELECT unique_key, name, alias_for, uploaded_at FROM holder"
         ).fetchall(), [
@@ -329,8 +347,6 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             ("xls1", "2026-10-25", 3), ("xls2", "2026-10-26", 3),
             ("xls3", "2026-10-25", 3), ("pdf1", "2026-11-25", 3),
         ])
-        for model in (RESOURCE / "dbt/models").glob("**/icard_*_holder_field_events.sql"):
-            self.assertIn("datapath_browse.to_journal(", model.read_text())
 
     def test_catalog_groups_icard_sources_under_transactions(self):
         db = build_resource(self, RESOURCE)
@@ -345,20 +361,20 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "card": "",
             "card_field_events": "card",
             "card_edits": "card_field_events",
-            "icard_xls_holder_field_events": "holder_field_events",
-            "icard_monthly_pdf_holder_field_events": "holder_field_events",
+            "icard_xls_holder": "holder_field_events",
+            "icard_monthly_pdf_holder": "holder_field_events",
             "icard_transactions": "transactions",
             "icard_uploaded_statements": "icard_transactions",
-            "icard_xls_account": "icard_uploaded_statements",
-            "icard_xls_holder": "icard_uploaded_statements",
+            "icard_xls_account_rows": "icard_uploaded_statements",
+            "icard_xls_holder_rows": "icard_uploaded_statements",
             "icard_xls_unpacked_transactions": "icard_uploaded_statements",
-            "icard_xls_transaction_field_events": "icard_xls_unpacked_transactions",
-            "icard_upload_transaction_events": "icard_xls_transaction_field_events",
+            "icard_xls_transactions": "icard_xls_unpacked_transactions",
+            "icard_upload_transaction_events": "icard_xls_transactions",
             "icard_monthly_pdf_jobs": "icard_transactions",
             "pdf_extraction_events": "icard_monthly_pdf_jobs",
             "icard_monthly_pdf_blocks": "pdf_extraction_events",
-            "icard_monthly_pdf_account": "icard_monthly_pdf_blocks",
-            "icard_monthly_pdf_holder": "icard_monthly_pdf_blocks",
+            "icard_monthly_pdf_account_rows": "icard_monthly_pdf_blocks",
+            "icard_monthly_pdf_holder_rows": "icard_monthly_pdf_blocks",
         }
         records = db.execute(
             "SELECT table_name, parent_table FROM browse_table WHERE kind = 'table'"
@@ -369,12 +385,12 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         db = build_resource(self, RESOURCE)
         catalog = (
             "SELECT table_name, row_count FROM browse_table WHERE kind = 'table' "
-            "AND table_name IN ('icard_xls_holder', 'icard_xls_account', "
-            "'icard_monthly_pdf_holder', 'icard_monthly_pdf_account') ORDER BY table_name"
+            "AND table_name IN ('icard_xls_holder_rows', 'icard_xls_account_rows', "
+            "'icard_monthly_pdf_holder_rows', 'icard_monthly_pdf_account_rows') ORDER BY table_name"
         )
         self.assertEqual(db.execute(catalog).fetchall(), [
-            ("icard_monthly_pdf_account", 0), ("icard_monthly_pdf_holder", 0),
-            ("icard_xls_account", 0), ("icard_xls_holder", 0),
+            ("icard_monthly_pdf_account_rows", 0), ("icard_monthly_pdf_holder_rows", 0),
+            ("icard_xls_account_rows", 0), ("icard_xls_holder_rows", 0),
         ])
         rows = [None] * 4 + [["Титуляр на сметката", "Example Holder"],
                              ["Клиентски номер", 12345678901.0]]
@@ -391,25 +407,25 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             ("pdf1", "summary", json.dumps([{"label": "Opening balance:", "lines": ["0 EUR"]}])),
         ])
         self.assertEqual(db.execute(catalog).fetchall(), [
-            ("icard_monthly_pdf_account", 1), ("icard_monthly_pdf_holder", 2),
-            ("icard_xls_account", 0), ("icard_xls_holder", 4),
+            ("icard_monthly_pdf_account_rows", 1), ("icard_monthly_pdf_holder_rows", 2),
+            ("icard_xls_account_rows", 0), ("icard_xls_holder_rows", 4),
         ])
         self.assertEqual(db.execute(
-            "SELECT source_row, label, value, typeof(value) FROM icard_xls_holder "
+            "SELECT source_row, label, value, typeof(value) FROM icard_xls_holder_rows "
             "WHERE upload_id = 'xls1' ORDER BY source_row"
         ).fetchall(), [
             (5, "Титуляр на сметката", "Example Holder", "text"),
             (6, "Клиентски номер", 12345678901.0, "real"),
         ])
         self.assertEqual(db.execute(
-            "SELECT source_row, label, lines FROM icard_monthly_pdf_holder ORDER BY source_row"
+            "SELECT source_row, label, lines FROM icard_monthly_pdf_holder_rows ORDER BY source_row"
         ).fetchall(), [
             (1, "Name:", '["Example Holder"]'),
             (2, "Address:", '["First line","Second line"]'),
         ])
         self.assertEqual(db.execute(
             "SELECT count(DISTINCT row_key) FROM browse_table "
-            "WHERE kind = 'cell' AND table_name = 'icard_xls_holder'"
+            "WHERE kind = 'cell' AND table_name = 'icard_xls_holder_rows'"
         ).fetchone(), (4,))
 
     def test_transactions_publishes_current_bank_transactions(self):
@@ -431,11 +447,20 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             ("first", "2026-10-25", [payment, payment, credit, debit_usd]),
             ("second", "2026-10-26", [payment[:2] + ["New store"] + payment[3:]]),
         ):
-            statement = {"tables": [{"rows": [None] * 10 + rows}]}
+            header = [None] * 10
+            header[4] = ["Account holder", f"Holder {upload}"]
+            statement = {"tables": [{"rows": header + rows}]}
             db.execute("INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)",
                        (upload, date, json.dumps(statement)))
         db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, ?)",
                    ("pdf", "2026-10-24"))
+        db.executemany("INSERT INTO icard_monthly_pdf_blocks VALUES ('pdf', ?, ?)", [
+            ("holder", json.dumps([{"label": "Name:", "lines": ["PDF Holder"]}])),
+            ("account", json.dumps([
+                {"label": "IBAN:", "lines": ["BG00TEST123"]},
+                {"label": "Account number:", "lines": ["00123"]},
+            ])),
+        ])
         db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, ?, ?)", (
             "pdf", "transactions", json.dumps([{
                 "date": "20.10.2026", "time": "14:35", "type": "Payment",
@@ -444,6 +469,16 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             }]),
         ))
 
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="icard_xls_transactions icard_monthly_pdf_transactions")
+        for relation, expected in (
+            ("icard_xls_transactions", 5),
+            ("icard_monthly_pdf_transactions", 1),
+        ):
+            self.assertEqual(db.execute(
+                f"SELECT count(*) FROM {relation} WHERE field = 'holder_name'"
+            ).fetchone(), (expected,))
         self.assertCountEqual(
             db.execute(
                 "SELECT bank, unique_id, transaction_date, amount, currency, description "
@@ -461,6 +496,18 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             ],
         )
         self.assertEqual(db.execute(catalog).fetchall(), [(4,)])
+        self.assertCountEqual(db.execute(
+            "SELECT upload_id, field, json_extract(value_json, '$') FROM icard_transactions "
+            "WHERE field IN ('holder_name', 'iban', 'account_number')"
+        ).fetchall(), [
+            *(("first", "holder_name", "Holder first") for _ in range(4)),
+            ("second", "holder_name", "Holder second"),
+            ("pdf", "holder_name", "PDF Holder"), ("pdf", "iban", "BG00TEST123"),
+            ("pdf", "account_number", "00123"),
+        ])
+        self.assertEqual(db.execute(
+            "SELECT holder_name, iban, account_number FROM transactions WHERE description = 'New store'"
+        ).fetchone(), ("Holder second", "BG00TEST123", "00123"))
         self.assertEqual(db.execute(
             "SELECT count(*) FROM transactions "
             "WHERE unique_key = json_array(bank, unique_id)"
@@ -477,17 +524,17 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "WHERE kind = 'cell' AND table_name = 'transactions'"
         ).fetchone(), (4,))
 
-    def test_catalog_publishes_all_icard_views(self):
+    def test_catalog_publishes_icard_transaction_models(self):
         db = build_resource(self, RESOURCE)
         views = [
             "icard_transactions",
-            "icard_xls_transaction_field_events",
+            "icard_xls_transactions",
             "icard_xls_unpacked_transactions",
         ]
         self.assertEqual(
             db.execute(
                 "SELECT table_name, row_count FROM browse_table "
-                "WHERE kind = 'table' AND relation_type = 'view' AND table_name IN (?, ?, ?) "
+                "WHERE kind = 'table' AND table_name IN (?, ?, ?) "
                 "ORDER BY table_name",
                 views,
             ).fetchall(),
@@ -499,6 +546,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             "INSERT INTO icard_uploaded_statements VALUES (?, ?, ?)",
             [(upload, "2026-10-25", json.dumps(statement)) for upload in ("first", "second")],
         )
+        db.commit()
+        database = Path(db.execute("PRAGMA database_list").fetchone()[2])
+        deploy_resource(RESOURCE, database, selector="icard_xls_transactions")
         self.assertEqual(
             db.execute(
                 "SELECT table_name, count(DISTINCT row_key) FROM browse_table "

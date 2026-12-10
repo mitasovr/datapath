@@ -1,29 +1,5 @@
-{{ config(materialized='view') }}
-
-with raw_fields as (
-    select 'icard_xls_account' as source, raw.upload_id, statement.created_at,
-           raw.label,
-           case when typeof(raw.value) = 'real' and raw.value = cast(raw.value as integer)
-                then cast(cast(raw.value as integer) as text)
-                else cast(raw.value as text) end as value
-    from {{ ref('icard_xls_account') }} as raw
-    join {{ ref('icard_uploaded_statements') }} as statement on statement.uuid = raw.upload_id
-    union all
-    select 'icard_monthly_pdf_account', raw.upload_id, upload.uploaded_at, raw.label,
-           (select group_concat(value, ' ')
-            from (select value from json_each(raw.lines) order by key))
-    from {{ ref('icard_monthly_pdf_account') }} as raw
-    join {{ ref('icard_monthly_pdf_uploads') }} as upload using (upload_id)
-), raw_holders as (
-    select 'icard_xls_account' as source,
-           json_extract(observation_id, '$[1]') as upload_id,
-           name
-    from {{ ref('icard_xls_holder_observations') }}
-    union all
-    select 'icard_monthly_pdf_account',
-           json_extract(observation_id, '$[1]'), name
-    from {{ ref('icard_monthly_pdf_holder_observations') }}
-), holders as (
+{% macro icard_account_observations() %}
+with holders as (
     select source, upload_id, min(name) as holder_name
     from raw_holders
     group by source, upload_id
@@ -61,3 +37,4 @@ with raw_fields as (
 select json_array(unique_key, source, upload_id) as observation_id,
        created_at, 'icard' as bank, name, account_number, iban, currency, holder_name
 from keyed
+{% endmacro %}

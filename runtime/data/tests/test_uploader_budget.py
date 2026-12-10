@@ -84,7 +84,7 @@ class UploaderBudgetTest(unittest.TestCase):
                 self.assertEqual(db.execute("""
                     SELECT count(*) FROM icard_transactions WHERE upload_id=? AND field='amount'
                 """, ("a" * 64,)).fetchone(), (10,))
-                for relation in ("icard_xls_transaction_field_events",
+                for relation in ("icard_xls_transactions",
                                  "icard_upload_transaction_events", "icard_transactions"):
                     self.assertEqual(db.execute(f"""
                         SELECT source_row, json_extract(value_json, '$')
