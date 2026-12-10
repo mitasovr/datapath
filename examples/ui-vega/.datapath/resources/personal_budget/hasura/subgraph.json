@@ -174,6 +174,350 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "transactions": {
+                "fields": {
+                  "unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "bank": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "unique_id": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "transaction_date": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "amount": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "currency": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "occurrence": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "int"
+                      }
+                    }
+                  },
+                  "transaction_type": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "description": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "details": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "card_reference": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "merchant": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "description_amount": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "description_currency": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "source_unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "ordered_via": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "exchange_rate": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "holder_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "iban": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "account_number": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "card": {
+                "fields": {
+                  "unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "bank": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "card_reference": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "iban": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "account": {
+                "fields": {
+                  "unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "bank": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "account_number": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "iban": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "currency": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "holder_name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "comment": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              },
+              "holder": {
+                "fields": {
+                  "unique_key": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "name": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "alias_for": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "uploaded_at": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -182,6 +526,60 @@
                 "arguments": {},
                 "type": "browse_table",
                 "uniqueness_constraints": {}
+              },
+              {
+                "name": "transactions",
+                "arguments": {},
+                "type": "transactions",
+                "uniqueness_constraints": {
+                  "unique_key": {
+                    "unique_columns": [
+                      "unique_key"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "card",
+                "arguments": {},
+                "type": "card",
+                "uniqueness_constraints": {
+                  "unique_key": {
+                    "unique_columns": [
+                      "unique_key"
+                    ]
+                  },
+                  "bank_card_reference": {
+                    "unique_columns": [
+                      "bank",
+                      "card_reference"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "account",
+                "arguments": {},
+                "type": "account",
+                "uniqueness_constraints": {
+                  "unique_key": {
+                    "unique_columns": [
+                      "unique_key"
+                    ]
+                  }
+                }
+              },
+              {
+                "name": "holder",
+                "arguments": {},
+                "type": "holder",
+                "uniqueness_constraints": {
+                  "unique_key": {
+                    "unique_columns": [
+                      "unique_key"
+                    ]
+                  }
+                }
               }
             ],
             "functions": [],
@@ -688,6 +1086,938 @@
               "modelField": [
                 {
                   "fieldName": "row_key"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "transactions",
+        "fields": [
+          {
+            "name": "unique_key",
+            "type": "String"
+          },
+          {
+            "name": "bank",
+            "type": "String"
+          },
+          {
+            "name": "unique_id",
+            "type": "String"
+          },
+          {
+            "name": "transaction_date",
+            "type": "String"
+          },
+          {
+            "name": "amount",
+            "type": "String"
+          },
+          {
+            "name": "currency",
+            "type": "String"
+          },
+          {
+            "name": "occurrence",
+            "type": "Int"
+          },
+          {
+            "name": "transaction_type",
+            "type": "String"
+          },
+          {
+            "name": "description",
+            "type": "String"
+          },
+          {
+            "name": "details",
+            "type": "String"
+          },
+          {
+            "name": "card_reference",
+            "type": "String"
+          },
+          {
+            "name": "merchant",
+            "type": "String"
+          },
+          {
+            "name": "description_amount",
+            "type": "String"
+          },
+          {
+            "name": "description_currency",
+            "type": "String"
+          },
+          {
+            "name": "source_unique_key",
+            "type": "String"
+          },
+          {
+            "name": "ordered_via",
+            "type": "String"
+          },
+          {
+            "name": "exchange_rate",
+            "type": "String"
+          },
+          {
+            "name": "holder_name",
+            "type": "String"
+          },
+          {
+            "name": "iban",
+            "type": "String"
+          },
+          {
+            "name": "account_number",
+            "type": "String"
+          }
+        ],
+        "graphql": {
+          "typeName": "Transaction"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "personal_budget_db",
+            "dataConnectorObjectType": "transactions",
+            "fieldMapping": {
+              "unique_key": {
+                "column": {
+                  "name": "unique_key"
+                }
+              },
+              "bank": {
+                "column": {
+                  "name": "bank"
+                }
+              },
+              "unique_id": {
+                "column": {
+                  "name": "unique_id"
+                }
+              },
+              "transaction_date": {
+                "column": {
+                  "name": "transaction_date"
+                }
+              },
+              "amount": {
+                "column": {
+                  "name": "amount"
+                }
+              },
+              "currency": {
+                "column": {
+                  "name": "currency"
+                }
+              },
+              "occurrence": {
+                "column": {
+                  "name": "occurrence"
+                }
+              },
+              "transaction_type": {
+                "column": {
+                  "name": "transaction_type"
+                }
+              },
+              "description": {
+                "column": {
+                  "name": "description"
+                }
+              },
+              "details": {
+                "column": {
+                  "name": "details"
+                }
+              },
+              "card_reference": {
+                "column": {
+                  "name": "card_reference"
+                }
+              },
+              "merchant": {
+                "column": {
+                  "name": "merchant"
+                }
+              },
+              "description_amount": {
+                "column": {
+                  "name": "description_amount"
+                }
+              },
+              "description_currency": {
+                "column": {
+                  "name": "description_currency"
+                }
+              },
+              "source_unique_key": {
+                "column": {
+                  "name": "source_unique_key"
+                }
+              },
+              "ordered_via": {
+                "column": {
+                  "name": "ordered_via"
+                }
+              },
+              "exchange_rate": {
+                "column": {
+                  "name": "exchange_rate"
+                }
+              },
+              "holder_name": {
+                "column": {
+                  "name": "holder_name"
+                }
+              },
+              "iban": {
+                "column": {
+                  "name": "iban"
+                }
+              },
+              "account_number": {
+                "column": {
+                  "name": "account_number"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "TransactionBoolExp",
+        "operand": {
+          "object": {
+            "type": "transactions",
+            "comparableFields": [
+              {
+                "fieldName": "unique_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "bank",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "unique_id",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "transaction_date",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "amount",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "currency",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "occurrence",
+                "booleanExpressionType": "browse_int_comparison"
+              },
+              {
+                "fieldName": "transaction_type",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "description",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "details",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "card_reference",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "merchant",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "description_amount",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "description_currency",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "source_unique_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "ordered_via",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "exchange_rate",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "holder_name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "iban",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "account_number",
+                "booleanExpressionType": "browse_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "TransactionBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "transactions",
+        "objectType": "transactions",
+        "source": {
+          "dataConnectorName": "personal_budget_db",
+          "collection": "transactions"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "transactions"
+          },
+          "selectUniques": []
+        },
+        "orderableFields": [],
+        "filterExpressionType": "TransactionBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "transactions",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "unique_key",
+                "bank",
+                "unique_id",
+                "transaction_date",
+                "amount",
+                "currency",
+                "occurrence",
+                "transaction_type",
+                "description",
+                "details",
+                "card_reference",
+                "merchant",
+                "description_amount",
+                "description_currency",
+                "source_unique_key",
+                "ordered_via",
+                "exchange_rate",
+                "holder_name",
+                "iban",
+                "account_number"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "transactions",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "card",
+        "fields": [
+          {
+            "name": "unique_key",
+            "type": "String"
+          },
+          {
+            "name": "bank",
+            "type": "String"
+          },
+          {
+            "name": "card_reference",
+            "type": "String"
+          },
+          {
+            "name": "iban",
+            "type": "String"
+          }
+        ],
+        "graphql": {
+          "typeName": "Card"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "personal_budget_db",
+            "dataConnectorObjectType": "card",
+            "fieldMapping": {
+              "unique_key": {
+                "column": {
+                  "name": "unique_key"
+                }
+              },
+              "bank": {
+                "column": {
+                  "name": "bank"
+                }
+              },
+              "card_reference": {
+                "column": {
+                  "name": "card_reference"
+                }
+              },
+              "iban": {
+                "column": {
+                  "name": "iban"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "CardBoolExp",
+        "operand": {
+          "object": {
+            "type": "card",
+            "comparableFields": [
+              {
+                "fieldName": "unique_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "bank",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "card_reference",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "iban",
+                "booleanExpressionType": "browse_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "CardBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "cards",
+        "objectType": "card",
+        "source": {
+          "dataConnectorName": "personal_budget_db",
+          "collection": "card"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "cards"
+          },
+          "selectUniques": []
+        },
+        "orderableFields": [],
+        "filterExpressionType": "CardBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "card",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "unique_key",
+                "bank",
+                "card_reference",
+                "iban"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "cards",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "account",
+        "fields": [
+          {
+            "name": "unique_key",
+            "type": "String"
+          },
+          {
+            "name": "bank",
+            "type": "String"
+          },
+          {
+            "name": "name",
+            "type": "String"
+          },
+          {
+            "name": "account_number",
+            "type": "String"
+          },
+          {
+            "name": "iban",
+            "type": "String"
+          },
+          {
+            "name": "currency",
+            "type": "String"
+          },
+          {
+            "name": "holder_name",
+            "type": "String"
+          },
+          {
+            "name": "comment",
+            "type": "String"
+          }
+        ],
+        "graphql": {
+          "typeName": "Account"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "personal_budget_db",
+            "dataConnectorObjectType": "account",
+            "fieldMapping": {
+              "unique_key": {
+                "column": {
+                  "name": "unique_key"
+                }
+              },
+              "bank": {
+                "column": {
+                  "name": "bank"
+                }
+              },
+              "name": {
+                "column": {
+                  "name": "name"
+                }
+              },
+              "account_number": {
+                "column": {
+                  "name": "account_number"
+                }
+              },
+              "iban": {
+                "column": {
+                  "name": "iban"
+                }
+              },
+              "currency": {
+                "column": {
+                  "name": "currency"
+                }
+              },
+              "holder_name": {
+                "column": {
+                  "name": "holder_name"
+                }
+              },
+              "comment": {
+                "column": {
+                  "name": "comment"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "AccountBoolExp",
+        "operand": {
+          "object": {
+            "type": "account",
+            "comparableFields": [
+              {
+                "fieldName": "unique_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "bank",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "account_number",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "iban",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "currency",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "holder_name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "comment",
+                "booleanExpressionType": "browse_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "AccountBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "account",
+        "objectType": "account",
+        "source": {
+          "dataConnectorName": "personal_budget_db",
+          "collection": "account"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "account"
+          },
+          "selectUniques": []
+        },
+        "orderableFields": [],
+        "filterExpressionType": "AccountBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "account",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "unique_key",
+                "bank",
+                "name",
+                "account_number",
+                "iban",
+                "currency",
+                "holder_name",
+                "comment"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "account",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "holder",
+        "fields": [
+          {
+            "name": "unique_key",
+            "type": "String"
+          },
+          {
+            "name": "name",
+            "type": "String"
+          },
+          {
+            "name": "alias_for",
+            "type": "String"
+          },
+          {
+            "name": "uploaded_at",
+            "type": "String"
+          }
+        ],
+        "graphql": {
+          "typeName": "Holder"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "personal_budget_db",
+            "dataConnectorObjectType": "holder",
+            "fieldMapping": {
+              "unique_key": {
+                "column": {
+                  "name": "unique_key"
+                }
+              },
+              "name": {
+                "column": {
+                  "name": "name"
+                }
+              },
+              "alias_for": {
+                "column": {
+                  "name": "alias_for"
+                }
+              },
+              "uploaded_at": {
+                "column": {
+                  "name": "uploaded_at"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "HolderBoolExp",
+        "operand": {
+          "object": {
+            "type": "holder",
+            "comparableFields": [
+              {
+                "fieldName": "unique_key",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "name",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "alias_for",
+                "booleanExpressionType": "browse_text_comparison"
+              },
+              {
+                "fieldName": "uploaded_at",
+                "booleanExpressionType": "browse_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "HolderBoolExp"
+        }
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "holder",
+        "objectType": "holder",
+        "source": {
+          "dataConnectorName": "personal_budget_db",
+          "collection": "holder"
+        },
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "holder"
+          },
+          "selectUniques": []
+        },
+        "orderableFields": [],
+        "filterExpressionType": "HolderBoolExp"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "holder",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "unique_key",
+                "name",
+                "alias_for",
+                "uploaded_at"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "holder",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Relationship",
+      "version": "v1",
+      "definition": {
+        "name": "card",
+        "sourceType": "transactions",
+        "target": {
+          "model": {
+            "name": "cards",
+            "relationshipType": "Object"
+          }
+        },
+        "mapping": [
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "bank"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "bank"
+                }
+              ]
+            }
+          },
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "card_reference"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "card_reference"
                 }
               ]
             }
