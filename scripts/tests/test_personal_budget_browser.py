@@ -109,9 +109,9 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         self.assertCountEqual(db.execute(
             "SELECT * FROM card"
         ).fetchall(), [
-            ('["icard","0034"]', "icard", "0034", None),
-            ('["icard","0007"]', "icard", "0007", None),
-            ('["icard","0022"]', "icard", "0022", None),
+            ('["icard","0034"]', "icard", "0034", None, None),
+            ('["icard","0007"]', "icard", "0007", None, None),
+            ('["icard","0022"]', "icard", "0022", None, None),
         ])
         self.assertCountEqual(db.execute(
             "SELECT upload_id, created_at, json_extract(value_json, '$') "
@@ -225,7 +225,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         ])
         self.assertEqual(
             {column[1] for column in db.execute("PRAGMA table_info(account)")},
-            {"unique_key", "bank", "name", "account_number", "iban", "currency", "holder_name", "comment"},
+            {"unique_key", "bank", "name", "account_number", "iban", "currency", "holder_name", "comment", "account_uid"},
         )
         self.assertCountEqual(db.execute(
             "SELECT upload_id, created_at, json_extract(value_json, '$') "
@@ -442,7 +442,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
 
         payment = ["20.10.2026 14:35", "Payment", "Old store", "", 4.5, "EUR", None, None]
         credit = ["20.10.2026 14:35", "Credit", "Credit", "", None, None, 4.5, "EUR"]
-        debit_usd = ["20.10.2026 14:35", "Payment", "USD store", "", 4.5, "USD", None, None]
+        debit_usd = ["20.10.2026 14:35", "Payment", "*0034, USD store, -4.5 USD", "", 4.5, "USD", None, None]
         for upload, date, rows in (
             ("first", "2026-10-25", [payment, payment, credit, debit_usd]),
             ("second", "2026-10-26", [payment[:2] + ["New store"] + payment[3:]]),
@@ -472,6 +472,29 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         db.commit()
         database = Path(db.execute("PRAGMA database_list").fetchone()[2])
         deploy_resource(RESOURCE, database, selector="icard_xls_transactions icard_monthly_pdf_transactions")
+        deploy_resource(RESOURCE, database, selector="icard_monthly_pdf_account+")
+        uid, = db.execute("SELECT account_uid FROM account WHERE iban = 'BG00TEST123'").fetchone()
+        self.assertTrue(uid)
+        self.assertEqual(db.execute(
+            "SELECT account_uid FROM transactions WHERE description = 'New store'"
+        ).fetchone(), (uid,))
+        self.assertEqual(db.execute(
+            "SELECT account_uid FROM transactions WHERE description = 'Credit'"
+        ).fetchone(), (None,))
+        db.execute(
+            "INSERT INTO card (unique_key, bank, card_reference, iban) VALUES (?, 'icard', '0034', 'BG00TEST123')",
+            ('["icard","0034"]',),
+        )
+        self.assertEqual(db.execute(
+            "SELECT account_uid FROM transactions WHERE card_reference = '0034'"
+        ).fetchone(), (uid,))
+        db.execute("UPDATE card SET iban = NULL, account_number = '00123' WHERE card_reference = '0034'")
+        self.assertEqual(db.execute(
+            "SELECT account_uid FROM transactions WHERE card_reference = '0034'"
+        ).fetchone(), (uid,))
+        db.commit()
+        deploy_resource(RESOURCE, database, selector="account_identities account")
+        self.assertEqual(db.execute("SELECT account_uid FROM account").fetchone(), (uid,))
         for relation, expected in (
             ("icard_xls_transactions", 5),
             ("icard_monthly_pdf_transactions", 1),
@@ -491,7 +514,7 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
                     ("-4.5", "EUR", 1, "New store"),
                     ("-4.5", "EUR", 2, "Old store"),
                     ("4.5", "EUR", 1, "Credit"),
-                    ("-4.5", "USD", 1, "USD store"),
+                    ("-4.5", "USD", 1, debit_usd[2]),
                 )
             ],
         )

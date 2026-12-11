@@ -24,6 +24,7 @@ with wide as (
         row_id='unique_key', field='field', version='version', value='value_json',
         order_by='event_id', column_order=fields) }}
 )
-select unique_key
+select wide.unique_key, identities.account_uid
        {% for field in fields %}, json_extract({{ field }}, '$') as {{ field }}{% endfor %}
 from wide
+join {{ ref('account_identities') }} as identities on identities.unique_key = wide.unique_key

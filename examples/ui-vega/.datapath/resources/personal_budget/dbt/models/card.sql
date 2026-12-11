@@ -17,7 +17,7 @@ end
 {% endset %}
 {{ config(materialized='table', post_hook=apply_card_edit) }}
 
-{% set fields = ['bank', 'card_reference', 'iban'] %}
+{% set fields = ['bank', 'card_reference', 'iban', 'account_number'] %}
 
 with wide as (
     {{ datapath_browse.wide('card_field_events',
