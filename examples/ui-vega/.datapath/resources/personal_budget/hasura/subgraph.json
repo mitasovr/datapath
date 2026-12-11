@@ -356,6 +356,15 @@
                         "name": "text"
                       }
                     }
+                  },
+                  "account_uid": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
                   }
                 },
                 "foreign_keys": {}
@@ -474,6 +483,15 @@
                         "name": "text"
                       }
                     }
+                  },
+                  "account_uid": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
                   }
                 },
                 "foreign_keys": {}
@@ -565,6 +583,11 @@
                   "unique_key": {
                     "unique_columns": [
                       "unique_key"
+                    ]
+                  },
+                  "account_uid": {
+                    "unique_columns": [
+                      "account_uid"
                     ]
                   }
                 }
@@ -1178,6 +1201,10 @@
           {
             "name": "account_number",
             "type": "String"
+          },
+          {
+            "name": "account_uid",
+            "type": "String"
           }
         ],
         "graphql": {
@@ -1286,6 +1313,11 @@
               "account_number": {
                 "column": {
                   "name": "account_number"
+                }
+              },
+              "account_uid": {
+                "column": {
+                  "name": "account_uid"
                 }
               }
             }
@@ -1446,7 +1478,8 @@
                 "exchange_rate",
                 "holder_name",
                 "iban",
-                "account_number"
+                "account_number",
+                "account_uid"
               ]
             }
           }
@@ -1656,6 +1689,10 @@
           {
             "name": "comment",
             "type": "String"
+          },
+          {
+            "name": "account_uid",
+            "type": "String"
           }
         ],
         "graphql": {
@@ -1704,6 +1741,11 @@
               "comment": {
                 "column": {
                   "name": "comment"
+                }
+              },
+              "account_uid": {
+                "column": {
+                  "name": "account_uid"
                 }
               }
             }
@@ -1804,7 +1846,8 @@
                 "iban",
                 "currency",
                 "holder_name",
-                "comment"
+                "comment",
+                "account_uid"
               ]
             }
           }
@@ -2018,6 +2061,38 @@
               "modelField": [
                 {
                   "fieldName": "card_reference"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Relationship",
+      "version": "v1",
+      "definition": {
+        "name": "account",
+        "sourceType": "transactions",
+        "target": {
+          "model": {
+            "name": "account",
+            "relationshipType": "Object"
+          }
+        },
+        "mapping": [
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "account_uid"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "account_uid"
                 }
               ]
             }
