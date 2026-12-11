@@ -406,6 +406,24 @@
                         "name": "text"
                       }
                     }
+                  },
+                  "account_number": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "account_uid": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
                   }
                 },
                 "foreign_keys": {}
@@ -1522,6 +1540,14 @@
           {
             "name": "iban",
             "type": "String"
+          },
+          {
+            "name": "account_number",
+            "type": "String"
+          },
+          {
+            "name": "account_uid",
+            "type": "String"
           }
         ],
         "graphql": {
@@ -1550,6 +1576,16 @@
               "iban": {
                 "column": {
                   "name": "iban"
+                }
+              },
+              "account_number": {
+                "column": {
+                  "name": "account_number"
+                }
+              },
+              "account_uid": {
+                "column": {
+                  "name": "account_uid"
                 }
               }
             }
@@ -1630,7 +1666,9 @@
                 "unique_key",
                 "bank",
                 "card_reference",
-                "iban"
+                "iban",
+                "account_number",
+                "account_uid"
               ]
             }
           }
@@ -2074,6 +2112,38 @@
       "definition": {
         "name": "account",
         "sourceType": "transactions",
+        "target": {
+          "model": {
+            "name": "account",
+            "relationshipType": "Object"
+          }
+        },
+        "mapping": [
+          {
+            "source": {
+              "fieldPath": [
+                {
+                  "fieldName": "account_uid"
+                }
+              ]
+            },
+            "target": {
+              "modelField": [
+                {
+                  "fieldName": "account_uid"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Relationship",
+      "version": "v1",
+      "definition": {
+        "name": "account",
+        "sourceType": "card",
         "target": {
           "model": {
             "name": "account",

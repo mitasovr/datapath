@@ -89,7 +89,10 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         ):
             db.execute("INSERT INTO icard_monthly_pdf_uploads VALUES (?, '2026-11-25')", (upload,))
             db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'account', ?)", (
-                upload, json.dumps([{"label": "Account number:", "lines": [account_number]}]),
+                upload, json.dumps([
+                    {"label": "Account number:", "lines": [account_number]},
+                    {"label": "IBAN:", "lines": ["BG00TEST" + account_number]},
+                ]),
             ))
             db.execute("INSERT INTO icard_monthly_pdf_blocks VALUES (?, 'transactions', ?)", (
                 upload, json.dumps([
@@ -100,18 +103,19 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
             ))
         db.execute(
             "INSERT INTO card_field_events (event_id, field, value_json) "
-            "VALUES ('legacy-account-number', 'account_number', '\"00111\"')"
+            "VALUES ('legacy-account-key', 'account_key', '\"obsolete\"')"
         )
         db.commit()
         database = Path(db.execute("PRAGMA database_list").fetchone()[2])
         for _ in range(2):
-            deploy_resource(RESOURCE, database, selector="card_field_events+")
+            deploy_resource(RESOURCE, database, selector="icard_monthly_pdf_account+ card_field_events+")
+        uids = dict(db.execute("SELECT iban, account_uid FROM account"))
         self.assertCountEqual(db.execute(
-            "SELECT * FROM card"
+            "SELECT unique_key, bank, card_reference, iban, account_number, account_uid FROM card"
         ).fetchall(), [
-            ('["icard","0034"]', "icard", "0034", None, None),
-            ('["icard","0007"]', "icard", "0007", None, None),
-            ('["icard","0022"]', "icard", "0022", None, None),
+            ('["icard","0034"]', "icard", "0034", "BG00TEST00111", "00111", uids["BG00TEST00111"]),
+            ('["icard","0007"]', "icard", "0007", None, None, None),
+            ('["icard","0022"]', "icard", "0022", "BG00TEST00222", "00222", uids["BG00TEST00222"]),
         ])
         self.assertCountEqual(db.execute(
             "SELECT upload_id, created_at, json_extract(value_json, '$') "
@@ -123,7 +127,19 @@ class PersonalBudgetBrowserTest(unittest.TestCase):
         ])
         self.assertEqual(db.execute(
             "SELECT count(*), count(DISTINCT event_id) FROM card_field_events"
-        ).fetchone(), (10, 10))
+        ).fetchone(), (16, 16))
+        db.execute(
+            "INSERT INTO card_edits VALUES ('override', '2026-11-25', ?, 'iban', 'OTHER', 'set')",
+            ('["icard","0034"]',),
+        )
+        self.assertEqual(db.execute("SELECT iban FROM card WHERE card_reference = '0034'").fetchone(), ("OTHER",))
+        db.execute(
+            "INSERT INTO card_edits VALUES ('release', '2026-11-25', ?, 'iban', NULL, 'release')",
+            ('["icard","0034"]',),
+        )
+        self.assertEqual(db.execute(
+            "SELECT iban, account_uid FROM card WHERE card_reference = '0034'"
+        ).fetchone(), ("BG00TEST00111", uids["BG00TEST00111"]))
 
     def test_account_comment_edits_are_visible_and_survive_replay(self):
         manifest = json.loads((RESOURCE / "index.json").read_text())

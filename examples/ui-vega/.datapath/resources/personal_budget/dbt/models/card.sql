@@ -11,19 +11,12 @@ begin
     where event_id = json_array('card_edit', new.uuid);
 
     update card
-    set iban = case when new."override" = 'set' then new.value end
+    set (iban, account_uid) = (
+        select iban, account_uid from card_resolved where unique_key = new.unique_key
+    )
     where unique_key = new.unique_key and new.field = 'iban';
 end
 {% endset %}
-{{ config(materialized='table', post_hook=apply_card_edit) }}
+{{ config(materialized='table', pre_hook='drop trigger if exists card_apply_edit', post_hook=apply_card_edit) }}
 
-{% set fields = ['bank', 'card_reference', 'iban', 'account_number'] %}
-
-with wide as (
-    {{ datapath_browse.wide('card_field_events',
-        row_id='unique_key', field='field', version='version', value='value_json',
-        order_by='event_id', column_order=fields) }}
-)
-select unique_key
-       {% for field in fields %}, json_extract({{ field }}, '$') as {{ field }}{% endfor %}
-from wide
+select * from {{ ref('card_resolved') }}

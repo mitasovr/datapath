@@ -36,6 +36,18 @@ class BuildMetadataTest(unittest.TestCase):
             (item["source"]["fieldPath"][0]["fieldName"], item["target"]["modelField"][0]["fieldName"])
             for item in relationship["mapping"]
         ], [("bank", "bank"), ("card_reference", "card_reference")])
+        account_relationships = [
+            obj["definition"] for obj in objects
+            if obj["kind"] == "Relationship" and obj["definition"]["name"] == "account"
+        ]
+        self.assertCountEqual([relationship["sourceType"] for relationship in account_relationships],
+                              ["transactions", "card"])
+        for relationship in account_relationships:
+            self.assertEqual(relationship["target"]["model"], {"name": "account", "relationshipType": "Object"})
+            self.assertEqual(relationship["mapping"], [{
+                "source": {"fieldPath": [{"fieldName": "account_uid"}]},
+                "target": {"modelField": [{"fieldName": "account_uid"}]},
+            }])
 
     def test_converts_namespace_segments_to_graphql_type_case(self):
         self.assertEqual(pascal_case("news_feed"), "NewsFeed")
