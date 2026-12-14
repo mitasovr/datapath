@@ -73,6 +73,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^4.3.4
         version: 4.7.0(vite@6.4.4(@types/node@26.6.5)(lightningcss@1.33.0))
+      esbuild:
+        specifier: 0.25.12
+        version: 0.25.12
       typescript:
         specifier: latest
         version: 7.0.2
@@ -112,6 +115,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.0(react@19.3.0)
+      ses:
+        specifier: ^2.4.1
+        version: 2.4.1
       uuid:
         specifier: 13.0.0
         version: 13.0.0
@@ -270,6 +276,15 @@ packages:
   '@csstools/css-tokenizer@4.0.2':
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
+
+  '@endo/cache-map@1.1.0':
+    resolution: {integrity: sha512-owFGshs/97PDw9oguZqU/px8Lv1d0KjAUtDUiPwKHNXRVUE/jyettEbRoTbNJR1OaI8biMn6bHr9kVJsOh6dXw==}
+
+  '@endo/env-options@1.1.11':
+    resolution: {integrity: sha512-p9OnAPsdqoX4YJsE98e3NBVhIr2iW9gNZxHhAI2/Ul5TdRfoOViItzHzTqrgUVopw6XxA1u1uS6CykLMDUxarA==}
+
+  '@endo/immutable-arraybuffer@2.0.1':
+    resolution: {integrity: sha512-ocltySiYlxLHggOJl//spjS604xuy1D9zvtH8PSK7h37kzn+8JmPOVrMRaGnKHs7RaXbAyVNUTqaPnny6sfc6Q==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -1540,6 +1555,9 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
+  ses@2.4.1:
+    resolution: {integrity: sha512-GEVWpqSeS8FBrJCxzLLhyO9A+XbOtqllBi55DCv0EwKvWd4agw2IQm9MPwIO1BqTvwTeqwkC34IScCkVqguN6g==}
+
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
     engines: {node: '>=8'}
@@ -2149,6 +2167,12 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.2':
     optional: true
+
+  '@endo/cache-map@1.1.0': {}
+
+  '@endo/env-options@1.1.11': {}
+
+  '@endo/immutable-arraybuffer@2.0.1': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
@@ -3265,6 +3289,12 @@ snapshots:
   semver@6.3.1: {}
 
   semver@7.8.5: {}
+
+  ses@2.4.1:
+    dependencies:
+      '@endo/cache-map': 1.1.0
+      '@endo/env-options': 1.1.11
+      '@endo/immutable-arraybuffer': 2.0.1
 
   shebang-command@2.0.0:
     dependencies:

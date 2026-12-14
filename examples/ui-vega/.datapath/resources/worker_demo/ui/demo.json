@@ -1,0 +1,16 @@
+{
+  "root": "main",
+  "elements": {
+    "main": { "type": "Main", "props": {}, "children": ["first", "second"] },
+    "first": {
+      "type": "ResourceWorker",
+      "props": { "script": { "$file": "echo.js" }, "message": "first" },
+      "children": []
+    },
+    "second": {
+      "type": "ResourceWorker",
+      "props": { "script": { "$file": "echo.js" }, "message": "second" },
+      "children": []
+    }
+  }
+}

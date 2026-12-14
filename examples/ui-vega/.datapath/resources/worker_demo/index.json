@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "id": "worker_demo",
+  "queries": [],
+  "entrypoint": { "interface": "demo" },
+  "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
+}

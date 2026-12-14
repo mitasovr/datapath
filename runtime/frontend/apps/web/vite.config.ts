@@ -1,3 +1,4 @@
+import { build as bundle } from "esbuild";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -45,6 +46,48 @@ async function watchedDirectories(): Promise<string[]> {
       ? [path.resolve(projectDirectory, entry.path)]
       : []),
   ];
+}
+
+const resourceWorkerPath = "assets/resource-worker-entry.js";
+const resourceWorkerPolicy = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'";
+
+function resourceWorkerPlugin(): Plugin {
+  const bundleWorker = async () => {
+    const result = await bundle({
+      entryPoints: [path.resolve(currentDirectory, "../../packages/ui-runtime/src/resource-worker-entry.ts")],
+      bundle: true,
+      format: "iife",
+      banner: { js: '"use strict";' },
+      write: false,
+      minify: true,
+    });
+    const [output] = result.outputFiles;
+    if (!output) throw new Error("Resource worker bundle is empty");
+    return output.text;
+  };
+  return {
+    name: "datapath-resource-worker-entry",
+    async configureServer(server) {
+      const source = await bundleWorker();
+      server.middlewares.use((request, response, next) => {
+        if (request.url !== `/${resourceWorkerPath}`) return next();
+        response.setHeader("Content-Type", "text/javascript");
+        response.setHeader("Content-Security-Policy", resourceWorkerPolicy);
+        response.end(source);
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url === `/${resourceWorkerPath}`) {
+          response.setHeader("Content-Security-Policy", resourceWorkerPolicy);
+        }
+        next();
+      });
+    },
+    async generateBundle() {
+      this.emitFile({ type: "asset", fileName: resourceWorkerPath, source: await bundleWorker() });
+    },
+  };
 }
 
 function datapathResourcePlugin(): Plugin {
@@ -127,7 +170,7 @@ function datapathResourcePlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), datapathResourcePlugin()],
+  plugins: [react(), resourceWorkerPlugin(), datapathResourcePlugin()],
   server: {
     proxy: {
       "/graphql": process.env.DATAPATH_GRAPHQL ?? "http://127.0.0.1:3281",

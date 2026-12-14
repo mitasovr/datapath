@@ -1,3 +1,4 @@
+import { ResourceWorker, resourceWorkerProps } from "./resource-worker-view";
 import { discoverBrowserProviders, selectBrowserProvider, type BrowserProvider } from "./browser-discovery.js";
 import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import type { ReadPhysicalRecords } from "./table-browser-query.js";
@@ -358,6 +359,7 @@ const catalog = defineCatalog(schema, {
       description: "An engineering workspace for published SQLite tables",
     },
     TaskTracker: { props: chartPropsSchema, description: "A GraphQL-backed task tracker" },
+    ResourceWorker: { props: resourceWorkerProps, description: "A resource script running in a dedicated worker" },
     Vega: { props: chartPropsSchema, description: "A native Vega chart" },
     VegaLite: { props: chartPropsSchema, description: "A Vega-Lite chart" },
     DataTable: {
@@ -2347,6 +2349,7 @@ const { registry } = defineRegistry(catalog, {
     Main,
     Card,
     TaskTracker, TableBrowser, TableBrowserCatalog, TableBrowserQuery,
+    ResourceWorker,
     Vega,
     VegaLite,
     DataTable,
