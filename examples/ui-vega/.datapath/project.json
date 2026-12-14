@@ -7,6 +7,10 @@
   },
   "resources": [
     {
+      "path": "resources/worker_demo",
+      "prefix": "worker-demo"
+    },
+    {
       "path": "resources/dashboard",
       "prefix": "home"
     },

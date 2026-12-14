@@ -26,7 +26,7 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput", "MatchPreview",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
@@ -607,6 +607,15 @@ def validate_resource(resource: Path, report: Report):
             if not isinstance(props, dict):
                 report.error("DP025", path, f"UI element {element_id!r} props must be an object.")
                 continue
+            if component == "ResourceWorker":
+                reject_unknown(props, {"script", "message"}, path, report, component)
+                script = props.get("script")
+                reference = script.get("$file") if isinstance(script, dict) else None
+                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
+                    report.error("DP003", path, "ResourceWorker requires a relative script.$file.")
+                else:
+                    relative = path.parent.relative_to(resource.resolve()) / reference
+                    resolve_inside(resource, str(relative), report, path)
             if component in {"Vega", "VegaLite", "TaskTracker"}:
                 data = props.get("data")
                 if not isinstance(data, dict) or data.get("source") != "graphql":
