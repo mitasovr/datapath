@@ -14,6 +14,17 @@ export function resourceURL(value: string, base: string, prefix: string): string
   } catch { return; }
 }
 
+// Host-only anchor policy. Worker navigation always uses resourceURL directly.
+export function resourceLinkURL(value: string, base: string, prefix: string, registered: readonly string[]) {
+  const local = resourceURL(value, base, prefix);
+  if (local || !prefix || typeof value !== "string" || value.length > 16384) return local;
+  try {
+    const path = new URL(value, base).pathname;
+    const match = registered.find(name => path === "/" + name || path === "/" + name + "/");
+    return match ? resourceURL(value, base, match) : undefined;
+  } catch { return; }
+}
+
 export function installLocation(target: Window, initial: string, prefix: string, send: Navigate) {
   let current = new URL(initial);
   let state: unknown = null;

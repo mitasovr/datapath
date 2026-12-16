@@ -63,9 +63,17 @@ Paths resolve relative to the interface JSON and must stay inside the resource. 
 Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx).
 
 - The Worker runs SES lockdown and evaluates Happy DOM and the bundle in a compartment. Use the supplied `document`, `window` and mediated `fetch`. Avoid global prototype patches, native Worker messaging, shared storage, external scripts and dynamic imports. Never fall back to executing the bundle on the host. A standalone preview may use synthetic data for debugging.
-- Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Inputs, canvas, image tags, navigation through href, inline styles and disabled attributes are unavailable. Guard actions in handlers.
+- Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Text-only input is experimental. Canvas, image tags, inline styles and disabled attributes are unavailable. Guard actions in handlers.
 - Use supported mouse and focus events. Avoid keyboard or pointer-specific logic, coordinates, live layout measurements and imperative DOM calls. Keep stable keys and verify clicks after conditional updates. For charts, render supported inline SVG in JSX and handle clicks on the group or shape.
 - Import `*.module.css` and use `className={styles.card}`. Set base font, colors and spacing on a rendered wrapper. Styles injected into the virtual head are invisible. Host CSS is applied verbatim, so keep assets local and never put user data in external URLs. SES and Shadow DOM alone do not ensure confidentiality.
+
+## Resource links
+
+Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix.
+Use the configured `resources[].prefix`, for example `<a href="/tasktracker?detail=DP-0FCDB#notes">Open task</a>`.
+Query parameters and fragments are allowed. The host strips `href` for unknown roots,
+subpaths of other resources, external origins and the reserved `resource` query parameter.
+Verify the link in the host Shadow DOM and click through. See [resource location](../../../docs/24-resource-ui.md#resource-location).
 
 ## Read and write through fetch
 

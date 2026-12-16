@@ -8,7 +8,7 @@ the checkout root after editing the JSX, CSS or query documents.
 
 The default resource at `/main` uses a static list in
 `.datapath/resources/main/ui/app.jsx` at the repository root. Update it when paths change.
-The host strips destinations outside the current resource prefix. Open
+The host permits links to registered resource roots. Open
 `/tasktracker` directly for the project journal or `/hacker-news` for Hacker News.
 Run `node examples/ui-vega/build-tracker.mjs` from the checkout root to rebuild
 the catalog and tracker.

@@ -13,13 +13,14 @@ runtime before committing to a design.
 
 | Need | Supported approach | Isolation limit |
 | --- | --- | --- |
-| State and interaction | Hooks, buttons, delegated click, mouse and focus handlers | No input, keyboard, pointer or wheel bridge, live layout or host router access |
-| Lists and charts | Semantic HTML tables, lists and inline SVG shapes in JSX | No canvas, images, iframe, custom elements or navigation links |
+| State and interaction | Hooks, buttons, delegated click, mouse and focus handlers | Experimental text input only. No live layout or direct host router access |
+| Lists and charts | Semantic HTML tables, lists and inline SVG shapes in JSX | No canvas, images, iframe, or custom elements |
+| Navigation | User-followed anchors to registered roots, including query and fragment | Programmatic URL changes stay within the current prefix |
 | Styling | CSS Modules and className, bundled stylesheet | Inline styles and style injection into the virtual head do not reach the page |
 | Data | Mediated JSON POST to /graphql and /api/forms | No arbitrary network, file picker, multipart or direct Worker messaging |
 
 Unsupported tags hide their entire subtree. Attributes such as id, disabled,
-style and href are dropped. Guard actions in handlers. Evaluate third-party
+and style are dropped. Guard actions in handlers. Evaluate third-party
 libraries by their DOM, layout, event and network requirements. Test uncertain
 behavior in the running resource.
 
@@ -27,10 +28,36 @@ behavior in the running resource.
 State the affected requirement, what you verified, the visible consequence,
 a supported alternative with its trade-off, and any runtime capability needed
 for full support. Ask before changing user-visible semantics. Continue independent
-work. For example, “The requested free-text filter cannot accept typing because
-the host removes inputs and forwards no input events. I can offer fixed category
-buttons, which would lose free-text search. Full search needs input support in
-the host and event bridge.” Never silently omit the control or weaken isolation.
+work. For example, “The host removed the external article link’s href.
+Readers can still see the title. I can show the full address for manual
+copying. Opening it directly would require a change to the host link policy.”
+Never silently omit the control or weaken isolation.
+
+### Resource links
+
+For links between resources, look up the destination prefix in the active
+project configuration (`resources[].prefix`). Use the public prefix, which
+can differ from the resource ID. Only the host sees the registered prefix list
+at runtime. For example, from `/main` with `tasktracker` registered, render
+
+```jsx
+<a href="/tasktracker?detail=DP-0FCDB&interval=7d#notes">Open task</a>
+```
+
+The user can follow this same-origin link with or without a trailing slash
+on the root. Query parameters and fragments are preserved. Keep secrets out
+of URLs. The host strips `href` but keeps the text for unknown roots, nested
+destinations such as `/tasktracker/details`, external origins and URLs with
+the reserved `resource` query parameter. Paths below the current prefix are
+allowed. A link grants no additional data access.
+
+Verify the rendered `href` in the host Shadow DOM and follow the link.
+Check the destination URL including query and fragment. A Worker DOM
+snapshot alone cannot confirm that the host accepted the link.
+
+Read initial state from `window.location` at startup. Use `location` and
+`history` only within the current prefix. Listen for `popstate` and
+`hashchange` for browser navigation.
 
 ## Assemble and ship
 

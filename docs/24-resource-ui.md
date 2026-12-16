@@ -34,7 +34,7 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text inputs only. No selects, forms, file picker or multipart uploads. The Form API accepts data independently of which controls can render. |
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
-| Navigation and sharing | Local React views and resource entry routes | Links and location changes must stay within the active resource prefix. |
+| Navigation and sharing | Local React views and resource entry routes | Anchors may link to registered resource roots. Programmatic navigation stays within the current prefix. |
 | Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | No arbitrary network targets, cross-resource reads or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
@@ -264,8 +264,29 @@ The host provides the current URL before the script runs. Use `window.location`,
 `location.assign`, `location.replace`, `history.pushState` and `history.replaceState`.
 Browser navigation updates the Worker via `popstate` and `hashchange`.
 The host validates URL writes and anchor destinations on insertion and update.
-Use query strings, hashes or full paths under the current prefix. External
-origins, sibling resources and the legacy `resource` parameter are rejected.
+Programmatic navigation stays within the current prefix.
+
+For links between resources, look up the destination prefix in the active
+project configuration (`resources[].prefix`). Use the public prefix, which
+can differ from the resource ID. Only the host sees the registered prefix list
+at runtime. For example, from `/main` with `tasktracker` registered, render
+
+```jsx
+<a href="/tasktracker?detail=DP-0FCDB&interval=7d#notes">Open task</a>
+```
+
+The user can follow this same-origin link with or without a trailing slash
+on the root. Query parameters and fragments are preserved. Keep secrets out
+of URLs. The host strips `href` but keeps the text for unknown roots, nested
+destinations such as `/tasktracker/details`, external origins and URLs with
+the reserved `resource` query parameter. Paths below the current prefix are
+allowed. A link grants no additional data access.
+
+Verify the rendered `href` in the host Shadow DOM and follow the link.
+Check the destination URL including query and fragment. A Worker DOM
+snapshot alone cannot confirm that the host accepted the link.
+
+
 Location writes are same-document navigation. Reload, programmatic history
 traversal and restoring history state objects are unsupported.
 

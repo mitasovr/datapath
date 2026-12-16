@@ -22,6 +22,7 @@
   Interface JSON only mounts the worker and references its assets. Existing
   declarative interfaces remain supported for compatibility. Do not copy or
   extend their component trees, mix in built-in widgets, or migrate unrelated UI.
+- Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix. See [resource location](docs/24-resource-ui.md#resource-location).
 - Check [React capabilities and limits](docs/24-resource-ui.md#react-capabilities)
   before promising behavior. When limited, tell the resource author promptly
   what fails, why, what remains possible and what would require runtime work.

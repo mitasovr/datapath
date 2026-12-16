@@ -21,6 +21,8 @@ compatibility. Preserve it without extending it or using it as a fallback.
 Avoid unrelated migrations. If the project has `$create-react-resource-ui`,
 use it for repository-specific build and verification steps.
 
+Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix.
+
 Check feasibility first. Tell the author immediately and at handoff when
 isolation limits a requested feature. Explain the affected behavior, evidence,
 supported alternatives, trade-offs and missing runtime capability. Obtain

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { resourceLinkURL } from "./resource-location";
 import { expect, test } from "vitest";
 import { ROOT_ID } from "@remote-dom/core";
 import { connectResourceDOM } from "./resource-worker-dom";
@@ -89,4 +90,23 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
     vi.unstubAllGlobals();
     window.history.replaceState(null, "", initial);
   }
+});
+
+test("only anchors can cross to registered roots with query and fragment", () => {
+  const links = (href: string) => resourceLinkURL(href, base, "main", ["main", "tables"]);
+  const root = document.createElement("section");
+  const dom = connectResourceDOM(root, () => {}, links);
+  const href = "/tables?x=1&x=2#row";
+  dom.update([[0, ROOT_ID, { id: "a", type: 1, element: "a", attributes: {href}, children: [] }, 0]]);
+  expect(root.querySelector("a")?.href).toBe("https://example.test" + href);
+  expect(safe(href)).toBeUndefined();
+  expect(links("/main/child")).toBe(safe("/main/child"));
+  for (const bad of ["/tables2", "/unknown", "/tables/child", "/graphql", "/tables?resource=other", "//evil.test/tables"]) {
+    expect(links(bad)).toBeUndefined();
+  }
+  dom.update([[3, "a", "href", "/other"]]);
+  expect(root.querySelector("a")?.hasAttribute("href")).toBe(false);
+  dom.update([[3, "a", "href", "/tables/#ok"]]);
+  expect(root.querySelector("a")?.hash).toBe("#ok");
+  dom.close();
 });
