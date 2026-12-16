@@ -33,7 +33,7 @@ datapath validate --project /path/to/project/.datapath
 datapath validate --project /path/to/project/.datapath --json
 ```
 
-Validation covers JSON syntax, manifest structure, safe relative paths, file existence, identifier uniqueness, entrypoint resolution, UI tree references, query references, visualization bindings, environment references, and the custom Steampipe and Hasura wrappers. Native tools still validate GraphQL execution, Hasura OpenDD semantics, SQL execution, and Vega-Lite rendering during build or startup.
+Validation covers JSON syntax, manifest structure, safe relative paths, file existence, identifier uniqueness, resource-relative ui.script and ui.styles paths, UTF-8 asset sizes, query references, environment references, and the custom Steampipe and Hasura wrappers. Native tools still validate GraphQL execution, Hasura OpenDD semantics, and SQL execution during build or startup.
 
 Diagnostics contain a severity, stable `DP` code, file, message, and optional remediation hint. The command exits with status 1 when errors exist.
 
@@ -122,4 +122,4 @@ database.
 
 ## Contracts
 
-Versioned JSON Schemas live in `runtime/contracts/schemas`. They cover Datapath-owned declarations. GraphQL, SQL, Vega-Lite, and the Hasura OpenDD objects inside the subgraph wrapper remain native specifications.
+Versioned JSON Schemas live in `runtime/contracts/schemas`. They cover Datapath-owned declarations. GraphQL, SQL, and the Hasura OpenDD objects inside the subgraph wrapper remain native specifications.

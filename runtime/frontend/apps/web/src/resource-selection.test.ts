@@ -33,15 +33,12 @@ describe("resolveProjectLocation", () => {
     });
   });
 
-  test("canonicalizes a legacy resource query without retaining the selector", () => {
-    expect(resolveProjectLocation(
-      new URL("https://example.test/?resource=todos&view=all#top"),
-      index,
-    )).toEqual({
-      canonicalUrl: "/todos?view=all#top",
-      entry: index.resources[1],
-      internalPath: "/",
-    });
+  test("does not allow a query parameter to select another resource", () => {
+    for (const path of ["/", "/home"]) {
+      expect(() => resolveProjectLocation(
+        new URL("https://example.test" + path + "?resource=todos"), index,
+      )).toThrow("Reserved query parameter");
+    }
   });
 
   test("rejects an unknown top-level prefix", () => {

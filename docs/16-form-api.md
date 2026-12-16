@@ -1,9 +1,8 @@
 # Form API contract
 
 For new resource UI, [submit JSON from React in ResourceWorker](24-resource-ui.md#write-to-a-resource-journal).
-The service also supports other clients. Multipart, type inference and shared
-types are unavailable to Workers. The declarative components described below
-are compatibility documentation for existing interfaces only.
+Workers must name an exclusively owned type. For one file, use
+[host-mediated upload](24-resource-ui.md#worker-permissions).
 
 The Form API is the schema-driven write boundary for Datapath resources. A
 resource registers a discriminator, JSON Schema, SQLite table, and storage
@@ -11,12 +10,9 @@ location. Clients submit complete entities to `/api/forms`; the API validates
 them and persists the schema properties without assigning domain meaning to
 their names.
 
-This document defines the portable contract implemented by the shared Rust
-Form API and the declarative form components that submit to it. The runtime
-supports a single JSON object, transactional JSON entity arrays, multipart
-CSV, TSV, XLS, XLSX, and native-text PDF uploads, `UUIDInput`, and client-side `FieldGroup` composition. Multipart
-batches remain intentionally unsupported until a concrete resource defines
-their file-to-entity mapping.
+The shared Rust service accepts one JSON object, a transactional JSON
+array or a single multipart submission containing a CSV, TSV, XLS, XLSX
+or native-text PDF file. Multipart batches are unsupported.
 
 ## Entity contract
 
@@ -196,41 +192,6 @@ that structure under the appropriate property of the resource JSON Schema.
 Create the target table through dbt. A query over its stored JSON can use
 SQLite JSON functions to project nested rows.
 
-## Declarative Form behavior
-
-`Form` owns one random UUID namespace for the current submission attempt. It
-collects inputs and submits either one entity or an array of complete entities.
-
-When a form has no `FieldGroup` children, all successful controls form one
-entity, preserving existing behavior.
-
-When a form contains one or more `FieldGroup` children:
-
-1. controls directly under `Form` are common fields;
-2. each `FieldGroup` collects its descendant controls into one entity;
-3. common fields are copied into every grouped entity;
-4. the form submits the resulting entity array in declaration order.
-
-A common field and grouped field must not use the same name. The renderer must
-report the collision instead of silently choosing one value. Nested
-`FieldGroup` components are not supported in the initial contract.
-
-## Inline editing and draft preview
-
-`Form.initialValues` declares the initial draft as value expressions. Descendants
-read `{"$context": ["form", "values", "fieldName"]}`; named input changes update
-that context without storing the transient draft in URL search parameters.
-`TextInput.defaultValue` and `SelectInput.defaultValue` can read the draft.
-`SelectInput` declares a name, label, and an array of `{value, label}` options.
-Submission still collects successful named controls and posts through Form API.
-
-`Details` supplies a native inline disclosure.
-
-Use `Form.onSuccess: {"type": "refreshQueries", "queryIds": [...]}` to refetch
-declared queries in the current resource after a successful write. Omitting
-`queryIds` refreshes every mounted query in that resource. This action does not
-change route parameters or reload the document.
-
 ## SQLite write checks
 
 A data type may set `writeCheck` to the name of a dbt-managed SQLite view
@@ -240,58 +201,6 @@ views check the entire relation. For a single POST object, checks decide
 which destinations keep the record. If all candidates reject it, the API
 returns HTTP 422 with `no_matching_type`. A broken check query is a storage
 error. JSON batches use the transaction rules above.
-
-## UUIDInput
-
-`UUIDInput` is an ordinary field component that renders an HTML hidden input:
-
-```jsx
-<UUIDInput name="container_uuid" seed="form" />
-```
-
-Its value is a deterministic UUID derived from the form namespace and `seed`.
-Equal seeds in one form namespace produce equal UUIDs. Different seeds or form
-namespaces produce different UUIDs.
-
-The namespace remains stable while a submission is retried after validation,
-network, or storage failure. After a successful submission, the form creates a
-new namespace before the next submission.
-
-`UUIDInput` has no knowledge of containers, records, rows, or events. A resource
-chooses the field name and seed convention.
-
-## FieldGroup
-
-`FieldGroup` only establishes one entity boundary. It has no `name`,
-`uuidSeed`, or event-specific properties. UUID generation is composed through
-an explicit child `UUIDInput`:
-
-```jsx
-<Form>
-  <HiddenInput name="type" value="record_field_event" />
-  <UUIDInput name="container_uuid" seed="form" />
-
-  <FieldGroup>
-    <UUIDInput name="record_uuid" seed="row1" />
-    <HiddenInput name="field" value="product" />
-    <HiddenInput name="value" value="MVP1" />
-  </FieldGroup>
-
-  <FieldGroup>
-    <UUIDInput name="record_uuid" seed="row1" />
-    <HiddenInput name="field" value="price" />
-    <TextInput name="value" label="Price" />
-  </FieldGroup>
-</Form>
-```
-
-The two groups produce two complete entities with the same `container_uuid`
-and `record_uuid`. The Form API sees only the resulting array and remains
-unaware of `FieldGroup`.
-
-A future `RecordGroup` may combine `FieldGroup` with a conventional
-`record_uuid` input as optional syntactic sugar. It is not part of the initial
-component set or protocol.
 
 ## Recommended field-journal convention
 

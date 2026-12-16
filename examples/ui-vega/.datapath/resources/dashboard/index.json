@@ -1,16 +1,13 @@
 {
   "version": 1,
   "id": "dashboard",
-  "entrypoint": {
-    "interface": "dashboard"
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
   },
-  "interfaces": [
-    {
-      "id": "dashboard",
-      "file": "ui/dashboard.json"
-    }
-  ],
-  "routing": {"file": "routes.json"},
+  "routing": {
+    "file": "routes.json"
+  },
   "queries": [
     {
       "id": "top_stories",
@@ -26,6 +23,8 @@
     }
   ],
   "steampipe": "steampipe/plugin.json",
-  "sql": ["sql/hackernews.sql"],
+  "sql": [
+    "sql/hackernews.sql"
+  ],
   "hasura": "hasura/subgraph.json"
 }

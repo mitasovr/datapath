@@ -20,13 +20,8 @@
       "file": "graphql/board.graphql"
     }
   ],
-  "entrypoint": {
-    "interface": "game"
-  },
-  "interfaces": [
-    {
-      "id": "game",
-      "file": "ui/game.json"
-    }
-  ]
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  }
 }

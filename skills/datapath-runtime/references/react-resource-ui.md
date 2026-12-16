@@ -1,9 +1,10 @@
 # React resource UI
 
-Use this path for all new resource UI, including simple pages. Leave existing
-declarative screens working. When a requested change would require migrating
-an existing screen, explain the impact and agree on scope before replacing it.
-Never add legacy widgets or a second execution mode to bypass a missing feature.
+Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
+in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
+to the resource directory. All routes share this Worker. Component trees,
+`$file` wrappers and declarative UI actions are rejected. Keep layout, state,
+events and data access in the resource.
 
 ## Decide what is feasible
 
@@ -77,24 +78,10 @@ Read initial state from `window.location` at startup. Use `location` and
 
 ## Assemble and ship
 
-1. Register the interface in the resource index and select it through its
-   entrypoint or route. For example, use `{"id":"app","file":"ui/app.json"}`
-   in `interfaces`. Use only the worker mount in the interface file.
+1. Put this fragment directly in the resource’s `index.json`.
 
 ```json
-{
-  "root": "app",
-  "elements": {
-    "app": {
-      "type": "ResourceWorker",
-      "props": {
-        "script": {"$file": "bundle.js"},
-        "styles": {"$file": "bundle.css"}
-      },
-      "children": []
-    }
-  }
-}
+{"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}
 ```
 
 2. Keep the React source, imported UI modules, styles and built files together
@@ -104,7 +91,7 @@ Read initial state from `window.location` at startup. Use `location` and
    esbuild, use a browser IIFE, bundle React and ReactDOM, automatic JSX,
    production mode, minification, CSS Modules and a text loader for imported
    GraphQL files. Rebuild JS and CSS together after source edits. Each asset
-   must be UTF-8, at most 800,000 bytes, and referenced relative to the interface
+   must be UTF-8, at most 800,000 bytes, and referenced relative to the resource directory
    without escaping the resource. Omit styles if no stylesheet is emitted.
 4. Use `fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)})`.
    For `/graphql`, send query and variables, check HTTP and GraphQL errors,

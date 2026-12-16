@@ -18,6 +18,7 @@ export interface CompiledProject {
 
 const compiledIndexSchema = z.object({
   defaultResource: z.string().min(1),
+  graphqlResources: z.record(z.string(), z.object({ id: z.string(), scope: z.string() })).optional(),
   resources: z.array(z.object({
     id: z.string().min(1),
     label: z.string().min(1),

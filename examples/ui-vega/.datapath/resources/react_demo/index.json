@@ -1,14 +1,26 @@
 {
   "version": 1,
   "id": "react_demo",
-  "storage": { "driver": "sqlite", "path": "react_demo.sqlite" },
-  "dataTypes": [{
-    "type": "react_demo_selection",
-    "schema": "schemas/selection.json",
-    "table": "selection_events"
-  }],
+  "storage": {
+    "driver": "sqlite",
+    "path": "react_demo.sqlite"
+  },
+  "dataTypes": [
+    {
+      "type": "react_demo_selection",
+      "schema": "schemas/selection.json",
+      "table": "selection_events"
+    }
+  ],
   "hasura": "hasura/subgraph.json",
-  "queries": [{ "id": "rates", "file": "graphql/rates.graphql" }],
-  "entrypoint": { "interface": "demo" },
-  "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
+  "queries": [
+    {
+      "id": "rates",
+      "file": "graphql/rates.graphql"
+    }
+  ],
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  }
 }

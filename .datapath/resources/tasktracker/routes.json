@@ -2,7 +2,6 @@
   "version": 1,
   "root": {
     "id": "projectTasks",
-    "interface": "main",
     "search": {
       "interval": {
         "type": "enum",

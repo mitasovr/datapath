@@ -51,7 +51,7 @@ not depend on Swift, Objective-C, Kotlin, Java, browser, or Node.js packages.
 | Native-text PDF | owns portable parser and normalized Layout IR | invokes | invokes through binding | invokes through binding |
 | OCR pixels | consumes normalized adapter output | optional desktop adapter | Vision adapter | PDF renderer and OCR adapter |
 | Background execution | exposes resumable work | service/process policy | BackgroundTasks and extension policy | WorkManager policy |
-| Resource UI | emits/queryable resource state | web/json-render | Swift host plus web/json-render | Android host plus web/json-render |
+| Resource UI | emits/queryable resource state | web/ResourceWorker | Swift host plus web/ResourceWorker | Android host plus web/ResourceWorker |
 | Hasura composition | exposes data sources and metadata | full composition by default | benchmark-selected composition | benchmark-selected composition |
 
 Shared Rust owns every rule that changes the meaning of a resource entity or

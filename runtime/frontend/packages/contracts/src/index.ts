@@ -128,7 +128,6 @@ export interface RouteNode {
   id: string;
   path?: string;
   index?: true;
-  interface?: string;
   search?: SearchParameterDeclarations;
   children?: RouteNode[];
 }
@@ -137,7 +136,6 @@ export const routeNodeSchema: z.ZodType<RouteNode> = z.lazy(() => z.object({
   id: identifierSchema,
   path: routePathSchema.optional(),
   index: z.literal(true).optional(),
-  interface: identifierSchema.optional(),
   search: searchParameterDeclarationsSchema.optional(),
   children: z.array(routeNodeSchema).optional(),
 }).strict().superRefine((node, context) => {
@@ -173,7 +171,6 @@ function normalizedRoutePath(path: string): string {
 
 export function validateRouteTree(
   tree: RouteTree,
-  interfaceIds: ReadonlySet<string>,
 ): string[] {
   const issues: string[] = [];
   const routeIds = new Set<string>();
@@ -194,9 +191,6 @@ export function validateRouteTree(
       effectiveSearch.add(name);
     }
 
-    if (node.interface !== undefined && !interfaceIds.has(node.interface)) {
-      issues.push(`route "${node.id}" references unknown interface "${node.interface}"`);
-    }
 
     const dynamicParameters = (node.path ?? "")
       .split("/")
@@ -242,10 +236,7 @@ const dataTypeEntrySchema = z.object({
 export const resourceManifestSchema = z.object({
   version: z.literal(1),
   id: z.string().min(1),
-  entrypoint: z.object({
-    interface: z.string().min(1),
-  }),
-  interfaces: z.array(fileEntrySchema).min(1),
+  ui: z.object({ script: z.string().min(1), styles: z.string().min(1).optional() }).strict(),
   queries: z.array(queryEntrySchema),
   routing: z.object({
     file: z.string().min(1),
@@ -261,35 +252,8 @@ export const resourceManifestSchema = z.object({
   hasura: z.string().min(1).optional(),
 }).strict();
 
-const graphqlDataSourceShape = {
-  source: z.literal("graphql"),
-  queryId: z.string().min(1),
-  endpoint: z.string().min(1),
-  variables: z.record(z.string(), z.unknown()).optional(),
-  parameterBindings: z.record(z.string().min(1), z.string().min(1)).optional(),
-  resultPath: z.array(z.string().min(1)).min(1),
-};
-
-function rejectDuplicateVariableSources(
-  value: { variables?: Record<string, unknown>; parameterBindings?: Record<string, string> },
-  context: z.RefinementCtx,
-) {
-  for (const name of Object.keys(value.parameterBindings ?? {})) {
-    if (Object.hasOwn(value.variables ?? {}, name)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["parameterBindings", name],
-        message: `GraphQL variable ${JSON.stringify(name)} cannot be declared in both variables and parameterBindings`,
-      });
-    }
-  }
-}
-
-export const graphqlDataSourceSchema = z.object(graphqlDataSourceShape)
-  .superRefine(rejectDuplicateVariableSources);
-
 export type ResourceManifest = z.infer<typeof resourceManifestSchema>;
-export type GraphqlDataSource = z.infer<typeof graphqlDataSourceSchema>;
+export interface CompiledInterface { source: string; styles?: string }
 
 export interface CompiledQuery {
   id: string;
@@ -301,8 +265,7 @@ export interface CompiledResource {
   workerQueryFields?: readonly string[];
   workerFormTypes?: readonly string[];
   id: string;
-  interface: Record<string, unknown>;
-  interfaces?: Record<string, Record<string, unknown>>;
+  ui: CompiledInterface;
   routes?: RouteTree;
   queries: Record<string, CompiledQuery>;
 }

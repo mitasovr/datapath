@@ -10,11 +10,9 @@ COVERAGE_MANIFEST = REPOSITORY_ROOT / "docs/20-first-release-test-coverage.json"
 AUDITED_TASKS = {
     "DP-2989E",
     "DP-34032",
-    "DP-39F7C",
     "DP-4CA91",
     "DP-7063E",
     "DP-7A3CD",
-    "DP-8FCDA",
     "DP-9D09A",
     "DP-C541C",
     "DP-DB1C1",

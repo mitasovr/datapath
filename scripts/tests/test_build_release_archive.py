@@ -35,6 +35,13 @@ class BuildReleaseArchiveTest(unittest.TestCase):
             self.assertFalse(any("/.git/" in name for name in names))
             self.assertFalse(any("node_modules" in name for name in names))
             installation = Path(temporary) / "datapath-test"
+            cli = installation / "runtime/cli/datapath.py"
+            starter = Path(temporary) / "new-project"
+            subprocess.run([sys.executable, cli, "init", starter], cwd=temporary,
+                           check=True, capture_output=True)
+            subprocess.run([sys.executable, cli, "validate", "--project", starter / ".datapath"],
+                           cwd=temporary, check=True, capture_output=True)
+            self.assertTrue((starter / ".datapath/resources/main/ui/bundle.js").is_file())
             example = (installation / "examples/ui-vega").resolve()
             project = example / ".datapath"
             manifest = json.loads((project / "project.json").read_text())

@@ -34,8 +34,8 @@ class SourceWatcherTest(unittest.TestCase):
             project = self.compiled_project(root)
             frontend = root / "state/compiled/frontend"
             old = json.loads((frontend / "revision.json").read_text())
-            ui = project / "resources/main/ui/main.json"
-            self.write_json(ui, {"root": "main", "elements": {"main": {"type": "Card", "props": {"title": "New title"}, "children": []}}})
+            ui = project / "resources/main/ui/app.js"
+            ui.write_text("New title")
             with patch("source_watcher.git_revision", return_value=None), patch("source_watcher.subprocess.run") as run:
                 result = compile_snapshot(root / "state", "test", project, root / "manage.py")
                 run.assert_not_called()
@@ -46,9 +46,9 @@ class SourceWatcherTest(unittest.TestCase):
             for pointer in [old, new]:
                 index = json.loads((frontend / pointer["index"]).read_text())
                 resource = json.loads((frontend / index["resources"][0]["file"]).read_text())
-                title = resource["interface"]["elements"]["main"]["props"].get("title")
-                self.assertEqual(title, "New title" if pointer == new else None)
-            ui.write_text("{")
+                title = resource["ui"]["source"]
+                self.assertEqual(title == "New title", pointer == new)
+            (project / "resources/main/index.json").write_text("{")
             invalid = compile_snapshot(root / "state", "test", project, root / "manage.py")
             self.assertEqual(invalid["status"], "invalid")
             self.assertEqual(json.loads((frontend / "revision.json").read_text()), new)
@@ -93,22 +93,19 @@ class SourceWatcherTest(unittest.TestCase):
         self.write_json(project / "resources/main/index.json", {
             "version": 1,
             "id": "main",
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "ui": {"script": "ui/app.js"},
             "queries": [],
 
         })
-        self.write_json(project / "resources/main/ui/main.json", {
-            "root": "main",
-            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-        })
+        (project / 'resources/main/ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+        (project / 'resources/main/ui/app.js').write_text("run()")
         return project
 
     def test_fingerprint_changes_with_file_content(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
             before = project_fingerprint(project)
-            (project / "resources/main/ui/main.json").write_text("changed")
+            (project / "resources/main/ui/app.js").write_text("changed")
             self.assertNotEqual(before, project_fingerprint(project))
 
     def test_fingerprint_includes_external_resource_directories(self):
@@ -119,15 +116,12 @@ class SourceWatcherTest(unittest.TestCase):
             self.write_json(external / "index.json", {
                 "version": 1,
                 "id": "external",
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
             })
-            self.write_json(external / "ui/main.json", {
-                "root": "main",
-                "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-            })
+            (external / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (external / 'ui/app.js').write_text("run()")
             manifest = json.loads((project / "project.json").read_text())
             manifest["resources"].append({
                 "path": str(external.resolve()),
@@ -136,7 +130,7 @@ class SourceWatcherTest(unittest.TestCase):
             self.write_json(project / "project.json", manifest)
 
             before = project_fingerprint(project)
-            (external / "ui/main.json").write_text("changed")
+            (external / "ui/app.js").write_text("changed")
 
             self.assertNotEqual(before, project_fingerprint(project))
 
@@ -174,7 +168,7 @@ class SourceWatcherTest(unittest.TestCase):
                 while not (state / "source-watcher.pid").exists() and time.monotonic() < deadline:
                     time.sleep(0.05)
                 self.assertTrue((state / "source-watcher.pid").exists())
-                ui = project / "resources/main/ui/main.json"
+                ui = project / "resources/main/ui/app.js"
                 ui.write_text(ui.read_text() + "\n")
                 status = state / "diagnostics/source-watcher.json"
                 deadline = time.monotonic() + 15

@@ -21,21 +21,15 @@ class TaskTrackerResourceTest(unittest.TestCase):
             self.assertNotIn("todos", resources)
             self.assertEqual(resources["tasktracker"], RESOURCE_ROOT)
             self.assertEqual(json.loads((resources["main"] / "index.json").read_text())["id"], "main")
-            catalog = json.loads((resources["main"] / "ui/main.json").read_text())
-            self.assertEqual(catalog["elements"][catalog["root"]]["type"], "ResourceWorker")
+            catalog = json.loads((resources["main"] / "index.json").read_text())["ui"]
+            self.assertIn("script", catalog)
 
     def test_tracker_mounts_only_its_resource_worker(self) -> None:
         resource = json.loads(RESOURCE_INDEX_PATH.read_text(encoding="utf-8"))
-        entrypoint = resource["entrypoint"]["interface"]
-        interface_path = RESOURCE_ROOT / next(
-            interface["file"] for interface in resource["interfaces"] if interface["id"] == entrypoint
-        )
-        interface = json.loads(interface_path.read_text(encoding="utf-8"))
-        self.assertEqual(list(interface["elements"]), [interface["root"]])
-        worker = interface["elements"][interface["root"]]
-        self.assertEqual(worker["type"], "ResourceWorker")
+        interface = resource["ui"]
+        self.assertEqual(set(interface), {"script", "styles"})
         for key in ("script", "styles"):
-            asset = interface_path.parent / worker["props"][key]["$file"]
+            asset = RESOURCE_ROOT / interface[key]
             self.assertTrue(0 < asset.stat().st_size <= 800000)
         self.assertIn("tasktracker__tasks__task_timeline", asset.with_suffix(".js").read_text())
 

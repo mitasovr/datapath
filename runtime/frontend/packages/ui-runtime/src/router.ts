@@ -1,9 +1,4 @@
-import type { CompiledResource, RouteNode, RouteTree } from "@datapath/contracts";
-
-export interface RuntimeRouteNode extends RouteNode {
-  resourceId: string;
-  children?: RuntimeRouteNode[];
-}
+import type { RouteNode, RouteTree } from "@datapath/contracts";
 
 export interface RouteMatch {
   routes: RouteNode[];
@@ -27,36 +22,6 @@ export const ROUTER_LOCATION_CHANGE_EVENT = "datapath:locationchange";
 
 export function notifyRouterLocationChange(target: Window): void {
   target.dispatchEvent(new Event(ROUTER_LOCATION_CHANGE_EVENT));
-}
-
-export type ResourceCatalog = Readonly<Record<string, CompiledResource>>;
-
-export function composeResourceRoutes(
-  resource: CompiledResource,
-  resources: ResourceCatalog,
-): RouteTree {
-  if (!resource.routes) {
-    throw new Error(`Resource ${JSON.stringify(resource.id)} does not declare routes`);
-  }
-
-  function composeNode(
-    scope: CompiledResource,
-    node: RouteNode,
-  ): RuntimeRouteNode {
-    let children = (node.children ?? []).map((child) => (
-      composeNode(scope, child)
-    ));
-    return {
-      ...node,
-      resourceId: scope.id,
-      children,
-    };
-  }
-
-  return {
-    version: 1,
-    root: composeNode(resource, resource.routes.root),
-  };
 }
 
 function decodePathname(pathname: string): string[] | null {

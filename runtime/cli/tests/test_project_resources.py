@@ -20,15 +20,12 @@ class ProjectResourcesTest(unittest.TestCase):
         self.write_json(path / "index.json", {
             "version": 1,
             "id": resource_id,
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "ui": {"script": "ui/app.js"},
             "queries": [],
 
         })
-        self.write_json(path / "ui/main.json", {
-            "root": "main",
-            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-        })
+        (path / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+        (path / 'ui/app.js').write_text("run()")
 
     def create_project(self, root: Path) -> Path:
         project = root / ".datapath"

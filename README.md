@@ -4,7 +4,7 @@ Datapath is a local runtime for data apps defined in files. A resource can decla
 
 Build resource interfaces with [React in ResourceWorker](docs/24-resource-ui.md).
 Use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
-for new screens and interactions. Older declarative screens remain supported.
+for new screens and interactions. Interface files point directly to the script and optional stylesheet.
 
 The example project includes a live Hacker News dashboard, a file uploader, a project tracker, and a browser for published tables.
 

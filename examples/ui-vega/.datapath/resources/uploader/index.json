@@ -1,15 +1,10 @@
 {
   "version": 1,
   "id": "uploader",
-  "entrypoint": {
-    "interface": "upload"
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
   },
-  "interfaces": [
-    {
-      "id": "upload",
-      "file": "ui/upload.json"
-    }
-  ],
   "queries": [],
   "hasura": "hasura/subgraph.json",
   "storage": {

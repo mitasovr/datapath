@@ -3,8 +3,7 @@
 Status: MVP 1 contract, version 1, updated 2026-10-14.
 
 For every new resource UI, follow [React in ResourceWorker](24-resource-ui.md).
-The component catalog and action examples below document compatibility for
-existing resources. Do not use them to implement new UI.
+Interface files reference the React bundle and optional stylesheet directly.
 
 For the schema-driven write protocol,
 see [Form API contract](16-form-api.md).
@@ -151,8 +150,7 @@ Version 1 example:
 {
   "version": 1,
   "id": "news_feed",
-  "entrypoint": {"interface": "dashboard"},
-  "interfaces": [{"id": "dashboard", "file": "ui/dashboard.json"}],
+  "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
   "routing": {"file": "routes.json"},
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
   "steampipe": "steampipe/plugins.json",
@@ -164,7 +162,7 @@ Version 1 example:
 `routing.file` optionally references a versioned, resource-relative route tree.
 Route paths are always relative to the resource mount point; absolute paths and
 `.` or `..` path segments are invalid. Route IDs are stable within the complete
-tree, while each node may select an interface, define an index route, or contain
+tree, while each node may define an index route or contain
 ordered child routes:
 
 ```json
@@ -172,29 +170,24 @@ ordered child routes:
   "version": 1,
   "root": {
     "id": "root",
-    "interface": "layout",
     "children": [
-      {"id": "index", "index": true, "interface": "dashboard"},
-      {"id": "article", "path": "articles/:articleId", "interface": "article"}
+      {"id": "index", "index": true},
+      {"id": "article", "path": "articles/:articleId"}
     ]
   }
 }
 ```
 
-The compiler rejects unknown interface references, duplicate route IDs,
+The compiler rejects duplicate route IDs,
 colliding sibling paths, multiple index children, malformed dynamic segments,
 and route files that escape their resource directory. Compiled frontend
-resources contain the complete interface map and the validated route tree;
-the legacy entrypoint interface remains available for resources without a route
-tree.
+resources contain the script, optional styles and validated route tree.
 
 The web runtime matches the browser pathname against the compiled tree. Static
 routes take precedence over dynamic siblings, path parameters are URL-decoded,
-and index children match an exhausted parent path. A routed layout places the
-active child interface at a declarative `Outlet` element. A `popstate` update
-replaces the nested interface without remounting an unchanged parent layout.
-Unknown paths render a controlled not-found state. Resource selection may still
-use the `resource` query parameter; page selection does not.
+and index children match an exhausted parent path. All matching routes share the resource UI.
+An unchanged script and stylesheet keep the same Worker across URL changes.
+Unknown paths render a not-found state. Without a route tree, the resource UI handles the resource prefix and its paths.
 
 Route nodes may also declare typed page state stored in URL query parameters:
 
@@ -202,7 +195,6 @@ Route nodes may also declare typed page state stored in URL query parameters:
 {
   "id": "analytics",
   "path": "analytics",
-  "interface": "analytics",
   "search": {
     "interval": {
       "type": "enum",
@@ -225,136 +217,9 @@ chain; a descendant cannot redeclare a name owned by an ancestor. Resources
 that use the same public query key must declare compatible URL contracts so
 that cross-resource navigation cannot reinterpret a preserved value.
 
-The following URL and action contracts describe existing host integrations.
-ResourceWorker cannot dispatch host actions or read the host search context.
-
-### URL codec rules
-
-Scalar parameters accept exactly one query value. A duplicate scalar key makes
-the complete parameter invalid. Array parameters consume repeated keys in URL
-order; if any item is invalid, the complete array is invalid. An invalid or
-missing parameter resolves to its declared `default`, or remains absent when no
-default exists. Parsing never rewrites browser history.
-
-Strings preserve their decoded value, except that an empty value is invalid
-when `allowEmpty` is `false`. Enum matching is exact and case-sensitive.
-Booleans accept only `true` and `false`. Integers and numbers use plain decimal
-grammar: an optional `+` or `-`, decimal digits, and an optional fractional part
-with digits after the dot; a leading dot is also accepted. Whitespace,
-exponents, hexadecimal notation, `NaN`, and infinities are invalid. Integer
-parameters additionally reject fractional values. Minimum and maximum bounds
-are inclusive.
-
-Writing uses the canonical scalar representation produced from the typed
-value: booleans become `true` or `false`, and JavaScript numbers use their
-normalized decimal string. Explicit values are serialized even when equal to a
-declared default. A key is omitted only when it is absent, `undefined`, or
-explicitly removed by an action. Parsing an alternative accepted decimal such
-as `+1` does not itself canonicalize the address; the next write of that typed
-value emits `1`. Known keys are written once for scalars or as repeated keys for
-arrays. Unknown keys, including repeated unknown keys, retain their existing
-values and order.
-
-### External location producers
-
-`RouterAdapter` is the public notification boundary for URL state. Browser
-`popstate` and `hashchange` are subscribed automatically. Code that changes
-history outside the adapter must publish the change explicitly because
-`history.pushState` and `history.replaceState` do not emit `popstate`:
-
-```ts
-window.history.replaceState(null, "", nextUrl);
-router.notifyLocationChange();
-```
-
-`notifyLocationChange()` emits the same adapter notification used by
-`navigate()`, so every subscriber reads a fresh `RouterLocation` snapshot
-through `getLocation()`. External code must not synthesize `popstate`.
-
-Declarative components change page parameters through `updateSearch`:
-
-```json
-{
-  "type": "updateSearch",
-  "set": {"interval": "24h", "tag": ["backend", "urgent"]},
-  "remove": ["obsolete"],
-  "history": "push"
-}
-```
-
-The action updates the current URL atomically. Keys not mentioned by the action,
-including unknown repeated keys, are preserved. `push` creates a browser-history
-step; `replace` updates the current step. Route navigation follows the same
-preservation rule and overlays its explicitly supplied search values.
-
-`PageFilter` provides controlled text, select, multi-select, boolean, and date
-inputs for declared parameters. Its canonical value always comes from the
-typed `search` context; a user interaction dispatches `updateSearch` and the
-control changes only when the router publishes the resulting location.
-
-```json
-{
-  "type": "PageFilter",
-  "props": {
-    "control": "select",
-    "parameter": "interval",
-    "label": "Interval",
-    "options": [
-      {"value": "1h", "label": "Last hour"},
-      {"value": "24h", "label": "Last day"}
-    ],
-    "history": "push",
-    "clearable": true
-  },
-  "children": []
-}
-```
-
-`multi-select` writes arrays as repeated query keys. Static option values may
-be strings, numbers, or booleans and retain that type when dispatched.
-`PageDateRangeFilter` binds its two native date inputs to separate string
-parameters through `startParameter` and `endParameter`. Both components support
-labels, disabled state, explicit `push` or `replace`, and removal through clear.
-Text filters default to `replace`; discrete choices and dates default to
-`push`. Temporary browser interaction state is local, but selected values are
-never duplicated in component state.
-
-For a finite list supplied by GraphQL, `select` and `multi-select` accept
-`optionSource` instead of `options`:
-
-```json
-{
-  "type": "PageFilter",
-  "props": {
-    "control": "multi-select",
-    "parameter": "tag",
-    "label": "Tags",
-    "optionSource": {
-      "source": "graphql",
-      "queryId": "tags",
-      "endpoint": "/graphql",
-      "parameterBindings": {"category": "category"},
-      "resultPath": ["data", "tags"],
-      "valueField": "id",
-      "labelField": "name",
-      "descriptionField": "description",
-      "countField": "count"
-    }
-  },
-  "children": []
-}
-```
-
-The runtime loads the complete option list eagerly and reloads it only when a
-resolved GraphQL variable changes. `valueField` and `labelField` are required;
-`descriptionField` becomes the native option tooltip and `countField` is shown
-after the label. Loading, empty data, GraphQL failures, and malformed rows are
-rendered explicitly. A selected URL value that is absent from the response is
-kept as an `unavailable` option instead of being removed from the URL. This is
-important for shared links, browser history, and dependent filters: the URL
-remains the only source of truth even while the available option set changes.
-
-Version 1 JSON Schemas are stored in `runtime/contracts/schemas`. Semantic rules that cross file boundaries are enforced by `datapath validate`.
+The host validates route declarations during compilation. React reads the
+current URL through `window.location` and owns the search parameter encoding,
+defaults and UI state. See [resource location](24-resource-ui.md#resource-location).
 
 ### File imports
 
@@ -404,7 +269,7 @@ The system does not attempt to replace every external format with one language.
 | GraphQL | Native `.graphql` files |
 | SQL | Native `.sql` files |
 | React in ResourceWorker | JSX, CSS and built browser assets with a JSON mount |
-| Vega/Vega-Lite | Native specification referenced from a UI component |
+| Resource UI | React bundle and optional stylesheet |
 | Airbyte | Orchestration DSL; custom connectors remain in native Airbyte format |
 | Steampipe | DSL for plugin selection, versions, connections, and composition |
 | Proxy | Platform DSL when no suitable external contract exists |
@@ -425,182 +290,19 @@ The runtime must validate that the variable exists without disclosing its value 
 
 ## UI and visualization
 
-Build the screen in React. Use interface JSON only to mount ResourceWorker
-and point to the compiled JS and CSS. Follow [the React UI guide](24-resource-ui.md)
-and [report isolation limits](24-resource-ui.md#report-a-limitation) to the author.
-
-### Compatibility reference for existing declarative screens
-
-The following built-in components, bindings and composable table examples
-explain existing projects. Keep them working. Do not use them for new UI or
-as a fallback when a Worker capability is missing.
-
-Built-in component props are defined by
-`runtime/contracts/schemas/component.schema.json`, which is referenced by the
-top-level UI schema. Props are strict: a component declaration cannot contain a
-property that its component contract does not declare. Action-bearing props
-reference the shared action schema and annotate the context they provide with
-the extension keyword `x-datapath-action-context`. Standard JSON Schema
-validators ignore the extension, while Datapath semantic validation uses it to
-check context scopes.
-
-For example, `DataTable.rowAction` provides an open `row` object and a
-non-negative integer `rowIndex`. The row fields remain dynamic and are checked
-when an action is resolved unless a future data-source result schema can refine
-them statically. Components and callbacks that do not exist in the runtime are
-not predeclared by the schema.
-
-`Query` publishes the value selected by `resultSelector` under its `as` alias
-without changing the value's JSON shape. `ForEach` explicitly repeats its child
-template when that value is an array:
+Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
+in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
+to the resource directory. All routes share this Worker. Component trees,
+`$file` wrappers and declarative UI actions are rejected. Keep layout, state,
+events and data access in the resource.
 
 ```json
-{
-  "type": "ForEach",
-  "props": {
-    "items": {"$context": ["todos"]},
-    "as": "todo",
-    "indexAs": "todoIndex",
-    "itemKey": ["uuid"]
-  },
-  "children": ["todo-title"]
-}
+{"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}
 ```
 
-Each iteration adds the item alias and optional zero-based index alias to the
-inherited runtime context. Nested loops retain outer aliases. `itemKey` is a
-plain non-empty string path inside each item, not an expression object; it is
-used only for a stable render key. Empty arrays render no children, while a
-non-array `items` value produces a controlled runtime error.
-
-After structural validation, CLI and compiler semantic validation inspect every
-reference nested in an action and check its first path segment against the
-scopes declared by the action-bearing prop. CLI diagnostics use `DP062` and
-include the element, prop, and complete reference location. Validation stops at
-the scope boundary for open objects such as `row`; missing row fields remain a
-runtime concern.
-
-The `navigate` action addresses a local route by its stable ID. The runtime
-materializes `params` and `search` through the shared action resolver, requires
-an exact set of dynamic path parameters, URL-encodes path values, and performs a
-round-trip match before changing browser history. Search keys and structured
-JSON values are serialized deterministically. `history` defaults to `push` and
-may be set to `replace`.
-
-Resources are independent declarations. They do not import, mount, or assign
-URL prefixes to other resources. The project owns composition, prefixes, and
-the default selection. At runtime, every resource receives a safe catalog:
-
-```json
-[
-  {"id": "dashboard", "label": "dashboard", "isDefault": true, "isCurrent": true},
-  {"id": "todos", "label": "todos", "isDefault": false, "isCurrent": false}
-]
-```
-
-The catalog is available as `$context.resources`; it intentionally excludes
-filesystem paths and project-owned prefixes. A resource table of contents can
-iterate over it with `ForEach`. Cross-resource navigation addresses the target
-by resource ID and may additionally name one of that resource's internal routes:
-
-```json
-{
-  "type": "navigate",
-  "to": {
-    "resource": {"$context": ["availableResource", "id"]}
-  }
-}
-```
-
-The runtime resolves the target prefix from the compiled project catalog.
-Unknown resource IDs fail without partially changing browser history. The `/`
-URL redirects to the default resource prefix; it is not part of that resource's
-internal route space. Every resource, including the default, remains isolated
-below its prefix, preventing route collisions.
-
-`DataTable.rowAction` adds the selected `row` and zero-based `rowIndex` to the
-common action context. Actionable rows remain native table rows, enter the tab
-order, and respond to Enter or Space as well as pointer activation. Events from
-interactive descendants such as links and buttons do not bubble into a second
-row action. Resolver or handler failures are shown without changing the current
-route.
-
-For selection-oriented tables, `rowSelection` replaces `rowAction` with a
-controlled selection backed by a declared string search parameter. Its
-`valueField` names the scalar row field written through `updateSearch`; the
-matching row exposes `aria-selected=true` and the `is-selected` visual state.
-Pointer activation, Enter, Space, browser history, and direct URLs therefore
-share the same state transition. `rowActions` adds a per-row accessible actions
-menu. Every item has a label and a declarative action resolved with the same
-open `row` and `rowIndex` context. Menu interaction never triggers row
-selection.
-
-```json
-{
-  "rowSelection": {"parameter": "task", "valueField": "uuid"},
-  "rowActions": [
-    {
-      "label": "Edit",
-      "action": {
-        "type": "navigate",
-        "to": {
-          "route": "editTodo",
-          "params": {"todoId": {"$context": ["row", "uuid"]}}
-        }
-      }
-    }
-  ]
-}
-```
-
-Declare a chart with `Vega` or `VegaLite`. The project task tracker uses its own React ResourceWorker. The declarative chart components declare their GraphQL query and reference a
-separate specification directly.
-
-```json
-{
-  "type": "VegaLite",
-  "props": {
-    "spec": {"$file": "../visualizations/articles-by-day.vl.json"},
-    "data": {
-      "source": "graphql",
-      "queryId": "article_count",
-      "endpoint": "/graphql",
-      "parameterBindings": {"interval": "interval", "tags": "tags"},
-      "resultPath": ["data", "news__feed__articles_by_day"]
-    }
-  },
-  "children": []
-}
-```
-
-The compiler resolves `props.spec.$file` relative to the UI file, within the
-resource directory. A native Vega spec declares `{"name": "source"}` in its
-`data` array. Datapath inserts GraphQL rows there and preserves other datasets.
-For Vega-Lite, Datapath supplies the top-level data.
-
-`parameterBindings` maps a GraphQL variable name (left) to a declared page parameter (right). The runtime passes typed values directly. Numbers and booleans remain scalars, and repeated query parameters remain arrays. A variable can be defined through only one of `variables` and `parameterBindings`. Bindings to undeclared page parameters are invalid.
-
-The resolved GraphQL variables determine request identity. Changing a bound parameter reloads the relevant `Query`, `DataTable`, `Vega`, or `VegaLite`. Unbound parameter changes leave that request alone. Rapid changes cancel the previous request and prevent a late response from overwriting newer state.
-
-### Composable tables
-
-Use `Table`, `TableHead`, `TableBody`, `TableRow`, `TableHeader`, and `TableCell` to customize headers and actions. Load data with `Query` and repeat rows with `ForEach`. An `ActionButton` in a header or cell performs a declarative action. Set `TableCell.value` to an expression and `format` to `text`, `number`, `datetime`, or `link`. Cells can also render child components. `TableHeader.sort` sets `aria-sort` to `none`, `ascending`, `descending`, or `other`.
-
-Store sorting in typed route parameters. Header buttons call `updateSearch`. GraphQL `order_by`, the direction indicator, and `aria-sort` all use the same `search` context. Sorting runs on the server. See `banking/ui/transactions.json` in `examples/ui-vega` for a complete declaration from the banking example.
-
-Use `ActionGroup` inside `Toolbar` to switch layouts or data levels. Buttons derive `pressed` from a route parameter and call `updateSearch`. Use `disabled` for unavailable actions, such as navigating past the last page.
-
-Set `TableRow.selected` to highlight the current row. `TableCell.action` makes the value a keyboard-accessible button. For history drilldown, pass `actionLabel`, `expanded`, and optionally `selected` using the record and field coordinates used to fetch history. Browser Back restores the URL-backed state.
-
-Value expressions support these operators:
-
-- `$eq: [left, right]` compares values for strict equality.
-- `$if: [condition, then, else]` evaluates only the selected branch.
-- `$object: [[key, value], ...]` builds an object with computed keys.
-
-`$object` rejects empty, duplicate, or unsafe keys such as `__proto__`, `prototype`, and `constructor`. Restrict sort fields and directions using route enums. Pass structured GraphQL variables. To sort on additional fields, add keys to the `order_by` array. SQLite currently sorts nulls first for `asc` and last for `desc`.
-
-The [table browser guide](131-table-browser.md) explains how one page reconstructs rows and columns from a shared dbt model and supports drilldown across resources.
+See [React resource UI](24-resource-ui.md) for asset limits, permissions
+and lifecycle. The [table browser guide](131-table-browser.md) describes
+how the React interface reconstructs rows from published models.
 
 ## Contract between skills and runtime
 

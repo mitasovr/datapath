@@ -11,7 +11,7 @@ The system consists of two distributed parts:
 1. a local runtime that compiles file-based project declarations into configuration and an execution plan for the UI, Hasura, and other services;
 2. a set of skills that teaches a coding agent to explore sources, create declarations, invoke the CLI, fix errors, and verify the result.
 
-Users operate the system through a coding agent and project files. There is no separate administration interface, studio, or control panel. The browser UI is the user's resulting data application, not a platform-management interface. The agent does not generate application-specific frontend or backend code.
+Users operate the system through a coding agent and project files. There is no separate administration interface, studio, or control panel. The browser UI is the user's resulting data application, not a platform-management interface. The agent builds React interfaces inside resources.
 
 ## Principles
 
@@ -29,7 +29,7 @@ Users operate the system through a coding agent and project files. There is no s
 
 - CLI, schemas, validators, compiler, and diagnostics;
 - a planned explicit dependency graph for incremental rebuilds;
-- ResourceWorker with React, plus legacy UI adapters for existing interfaces;
+- React in ResourceWorker with resource-owned JS and CSS;
 - implemented mechanisms for configuring and running Hasura and Steampipe;
 - planned adapters for Airbyte and proxy services;
 - environment-variable resolution without writing secrets into committed configuration;
@@ -69,7 +69,6 @@ The primary unit in a user project is a resource. A resource consists of an inde
       hasura/
       sql/
       ui/
-      visualizations/
       steampipe/
       airbyte/
       proxy/
@@ -83,10 +82,9 @@ Not every directory is required. The set of supported entities will grow. See [0
   their URL prefixes.
 - `ResourceManifest`: index of one resource and references to its declarations.
 - `Resource`: GraphQL operation, variables, dependencies, and refresh rules.
-- `View`: visualization specification and mapping from a resource result into a dataset.
-- `Binding`: reference to state or to a resource or view result.
-- `Action`: an allowed operation such as changing a filter, navigating, or refreshing, without arbitrary code.
-- `FilterDeclaration` after MVP 1: description of an input required by a resource.
+- `ResourceWorker`: executes the resource's React script in isolation.
+- Interface files declare the script and optional stylesheet. React owns
+  rendering, filtering, event handlers and local state.
 - `SourceAdapter` later: normalization of a source without an API into records for Airbyte or Steampipe.
 
 Resource UI flows from React in a Worker through Happy DOM and filtered
@@ -105,7 +103,7 @@ Example files for a simple resource:
       index.json
       hasura/*.json
       graphql/*.graphql
-      ui/app.json
+      ui/bundle.js
       ui/app.jsx
       ui/app.module.css
       ui/bundle.js
@@ -170,6 +168,6 @@ Migration between contract versions; cross-repository identities; GraphQL result
 typing beyond explicit paths; pagination; authentication propagation; reactive
 state; caching policy; trust rules for external plugins and connectors; and
 operational state requirements for connectors. Version 1 project, resource,
-visualization, UI, Steampipe, and Hasura-wrapper contracts have JSON Schemas and
+UI, Steampipe, and Hasura-wrapper contracts have JSON Schemas and
 semantic CLI validation. See [00-development-status.md](./00-development-status.md)
 for the implementation checklist.

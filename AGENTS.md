@@ -18,10 +18,9 @@
 - For any resource UI request, use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
   before choosing the implementation, even if the request never mentions React.
   This includes dashboards, tables, forms, charts, games and changes to existing UI.
-- Build all new screens and interactions in React inside `ResourceWorker`.
-  Interface JSON only mounts the worker and references its assets. Existing
-  declarative interfaces remain supported for compatibility. Do not copy or
-  extend their component trees, mix in built-in widgets, or migrate unrelated UI.
+- Render every interface in React inside `ResourceWorker`. Set `ui` directly in
+  the resource’s `index.json` with `script` and optional `styles` paths relative
+  to the resource directory. All routes share this UI. The renderer rejects component trees and declarative UI actions.
 - Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix. See [resource location](docs/24-resource-ui.md#resource-location).
 - Check [React capabilities and limits](docs/24-resource-ui.md#react-capabilities)
   before promising behavior. When limited, tell the resource author promptly

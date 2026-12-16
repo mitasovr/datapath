@@ -7,15 +7,10 @@ import "./styles.css";
 import { watchRuntimeConfiguration } from "./runtime-config.js";
 import {
   createProjectRouterAdapter,
-  projectUrl,
   resolveProjectLocation,
   type ProjectLocation,
   type RuntimeIndex,
 } from "./resource-selection.js";
-
-function notifyLocationChange() {
-  window.dispatchEvent(new Event("popstate"));
-}
 
 function RuntimeApplication() {
   const [index, setIndex] = useState<RuntimeIndex>();
@@ -73,19 +68,6 @@ function RuntimeApplication() {
     <ResourceScopeContext.Provider value={{...location.entry, linkPrefixes}}>
     <ResourceRenderer
       resource={resource}
-      resources={resources}
-      projectResources={index.resources.map((entry) => ({
-        id: entry.id,
-        isDefault: entry.isDefault,
-        label: entry.label,
-      }))}
-      navigateResource={(resourceId, internalUrl, history) => {
-        const target = index.resources.find((entry) => entry.id === resourceId);
-        if (!target) throw new Error(`Unknown runtime resource: ${resourceId}`);
-        const method = history === "replace" ? "replaceState" : "pushState";
-        window.history[method](null, "", projectUrl(target, internalUrl));
-        notifyLocationChange();
-      }}
       router={router}
     />
     </ResourceScopeContext.Provider>

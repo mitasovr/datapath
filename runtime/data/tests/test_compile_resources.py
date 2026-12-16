@@ -36,58 +36,22 @@ class CompileResourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
             resource = root / "example"
-            index = {"id": "example", "entrypoint": {"interface": "demo"},
-                     "interfaces": [{"id": "demo", "file": "ui/demo.json"}]}
-            props = {"script": {"$file": "demo.js"}}
-            ui = {"root": "app", "elements": {
-                "app": {"type": "ResourceWorker", "props": props, "children": []},
-            }}
-            path = resource / "ui/demo.json"
-            self.write_json(path, ui)
-            path.with_suffix(".js").write_text("run()")
-            path.with_suffix(".css").write_text("button { color: red }")
+            ui = {"script": "ui/demo.js"}
+            index = {"id": "example", "ui": ui}
+            (resource / "ui").mkdir(parents=True)
+            (resource / "ui/demo.js").write_text("run()")
+            (resource / "ui/demo.css").write_text("button { color: red }")
 
             def compile_props():
-                self.write_json(path, ui)
-                return compile_frontend_resource(resource, index)["interface"]["elements"]["app"]["props"]
+                return compile_frontend_resource(resource, index)["ui"]
 
             self.assertEqual(compile_props(), {"source": "run()"})
-            props["styles"] = {"$file": "demo.css"}
+            ui["styles"] = "ui/demo.css"
             self.assertEqual(compile_props()["styles"], "button { color: red }")
             (root / "outside.css").write_text("")
-            props["styles"]["$file"] = "../../outside.css"
+            ui["styles"] = "../outside.css"
             with self.assertRaisesRegex(ValueError, "escapes resource directory"):
                 compile_props()
-
-    def test_compiles_chart_spec_relative_to_ui_and_rejects_escape(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary).resolve()
-            resource = root / "banking"
-            self.write_json(resource / "charts/ridge.json", {"data": [{"name": "source"}]})
-            self.write_json(root / "outside.json", {})
-            props = {
-                "spec": {"$file": "../charts/ridge.json"},
-                "data": {"source": "graphql", "queryId": "daily", "endpoint": "/graphql",
-                         "resultPath": ["data", "daily"]},
-            }
-            index = {
-                "id": "banking",
-                "entrypoint": {"interface": "analytics"},
-                "interfaces": [{"id": "analytics", "file": "ui/analytics.json"}],
-                "queries": [{"id": "daily", "file": "daily.graphql"}],
-            }
-            ui = {"root": "chart", "elements": {
-                "chart": {"type": "Vega", "props": props, "children": []},
-            }}
-            (resource / "daily.graphql").write_text("query Daily { daily { amount } }")
-            self.write_json(resource / "ui/analytics.json", ui)
-            compiled = compile_frontend_resource(resource, index)
-            self.assertEqual(compiled["interface"]["elements"]["chart"]["props"]["spec"],
-                             {"data": [{"name": "source"}]})
-            props["spec"]["$file"] = "../../outside.json"
-            self.write_json(resource / "ui/analytics.json", ui)
-            with self.assertRaisesRegex(ValueError, "escapes resource directory"):
-                compile_frontend_resource(resource, index)
 
     def create_resource(self, project: Path, resource_id: str, connection_name: str):
         resource = project / "resources" / resource_id
@@ -296,8 +260,7 @@ class CompileResourcesTest(unittest.TestCase):
         resource = project / "resources" / resource_id
         index = json.loads((resource / "index.json").read_text())
         index.update({
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "ui": {"script": "ui/app.js"},
             "queries": [],
 
             "routing": {"file": "routes.json"},
@@ -307,10 +270,8 @@ class CompileResourcesTest(unittest.TestCase):
         if route_exports is not None:
             index["routeExports"] = route_exports
         self.write_json(resource / "index.json", index)
-        self.write_json(resource / "ui/main.json", {
-            "root": "main",
-            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-        })
+        (resource / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+        (resource / 'ui/app.js').write_text("run()")
         self.write_json(resource / "routes.json", routes)
 
     def test_compiles_route_exports_dependencies_and_mounts(self):
@@ -324,9 +285,8 @@ class CompileResourcesTest(unittest.TestCase):
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "main",
                     "children": [
-                        {"id": "details", "path": ":todoId", "interface": "main"},
+                        {"id": "details", "path": ":todoId"},
                     ],
                 },
             }, route_exports=[{"id": "todoDetails", "route": "details"}])
@@ -334,7 +294,6 @@ class CompileResourcesTest(unittest.TestCase):
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "main",
                     "children": [{
                         "id": "todosMount",
                         "path": "workspaces/:workspaceId/todos",
@@ -342,26 +301,8 @@ class CompileResourcesTest(unittest.TestCase):
                     }],
                 },
             }, dependencies=[{"alias": "todos", "resource": "todos"}])
-            self.write_json(project / "resources/shell/ui/main.json", {
-                "root": "navigation",
-                "elements": {
-                    "navigation": {
-                        "type": "NavigationItem",
-                        "props": {
-                            "label": "Todo",
-                            "action": {
-                                "type": "navigate",
-                                "to": {
-                                    "dependency": "todos",
-                                    "route": "todoDetails",
-                                    "params": {"todoId": "one", "workspaceId": "main"},
-                                },
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
+            (project / 'resources/shell/ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (project / 'resources/shell/ui/app.js').write_text("run()")
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "composition",
@@ -403,56 +344,6 @@ class CompileResourcesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dependencies|routeExports|mount"):
                 compile_project(project, root / "compiled")
 
-    def test_rejects_unknown_dependency_exports_in_actions(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = root / ".datapath"
-            for resource_id in ("shell", "todos"):
-                self.create_sqlite_resource(project, resource_id)
-            self.configure_frontend_resource(project, "todos", {
-                "version": 1,
-                "root": {"id": "root", "interface": "main"},
-            }, route_exports=[{"id": "home", "route": "root"}])
-            self.configure_frontend_resource(project, "shell", {
-                "version": 1,
-                "root": {
-                    "id": "root",
-                    "interface": "main",
-                    "children": [{
-                        "id": "todosMount",
-                        "mount": {"dependency": "todos"},
-                    }],
-                },
-            }, dependencies=[{"alias": "todos", "resource": "todos"}])
-            self.write_json(project / "resources/shell/ui/main.json", {
-                "root": "navigation",
-                "elements": {
-                    "navigation": {
-                        "type": "NavigationItem",
-                        "props": {
-                            "label": "Missing",
-                            "action": {
-                                "type": "navigate",
-                                "to": {"dependency": "todos", "route": "missing"},
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-            self.write_json(project / "project.json", {
-                "version": 1,
-                "id": "exports",
-                "defaultResource": "shell",
-                "resources": [
-                    {"path": "resources/shell", "prefix": "shell"},
-                    {"path": "resources/todos", "prefix": "todos"},
-                ],
-            })
-
-            with self.assertRaisesRegex(ValueError, "unsupported fields"):
-                compile_project(project, root / "compiled")
-
     def test_rejects_invalid_cross_resource_mount_graphs(self):
         cases = [
             (
@@ -476,13 +367,12 @@ class CompileResourcesTest(unittest.TestCase):
                 self.create_sqlite_resource(project, "target")
                 self.configure_frontend_resource(project, "target", {
                     "version": 1,
-                    "root": {"id": "root", "interface": "main"},
+                    "root": {"id": "root"},
                 })
                 self.configure_frontend_resource(project, "shell", {
                     "version": 1,
                     "root": {
                         "id": "root",
-                        "interface": "main",
                         "children": [{"id": "mount", "mount": mount}],
                     },
                 }, dependencies=dependencies)
@@ -509,7 +399,6 @@ class CompileResourcesTest(unittest.TestCase):
                     "version": 1,
                     "root": {
                         "id": "root",
-                        "interface": "main",
                         "children": [{
                             "id": f"{dependency}Mount",
                             "mount": {"dependency": dependency},
@@ -598,11 +487,9 @@ class CompileResourcesTest(unittest.TestCase):
                 self.create_resource(project, name, name)
                 manifest = project / f"resources/{name}/index.json"
                 index = json.loads(manifest.read_text())
-                index["entrypoint"] = {"interface": "main"}
-                index["interfaces"] = [{"id": "main", "file": "ui.json"}]
-                self.write_json(manifest.parent / "ui.json", {
-                    "root": "main", "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-                })
+                index["ui"] = {"script": "app.js"}
+                (manifest.parent / 'app.js').parent.mkdir(parents=True, exist_ok=True)
+                (manifest.parent / 'app.js').write_text("run()")
                 entry = index["dataTypes"][0]
                 if name != "gamma":
                     entry["type"] = "shared_event"
@@ -669,11 +556,11 @@ class CompileResourcesTest(unittest.TestCase):
             self.create_sqlite_resource(project, "beta")
             self.configure_frontend_resource(project, "alpha", {
                 "version": 1,
-                "root": {"id": "root", "interface": "main"},
+                "root": {"id": "root"},
             })
             self.configure_frontend_resource(project, "beta", {
                 "version": 1,
-                "root": {"id": "root", "interface": "main"},
+                "root": {"id": "root"},
             })
             self.write_json(project / "project.json", {
                 "version": 1,
@@ -720,7 +607,7 @@ class CompileResourcesTest(unittest.TestCase):
             self.create_sqlite_resource(external_project, "external")
             self.configure_frontend_resource(external_project, "external", {
                 "version": 1,
-                "root": {"id": "root", "interface": "main"},
+                "root": {"id": "root"},
             })
             external = external_project / "resources/external"
             self.write_json(project / "project.json", {
@@ -736,7 +623,7 @@ class CompileResourcesTest(unittest.TestCase):
             self.assertEqual(index["defaultResource"], "external")
             self.assertNotIn(str(external), json.dumps(index))
 
-    def test_compiles_all_interfaces_and_resource_routes(self):
+    def test_compiles_ui_and_resource_routes(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             project = root / ".datapath"
@@ -745,23 +632,18 @@ class CompileResourcesTest(unittest.TestCase):
             resource = project / "resources/tasks"
             index = json.loads((resource / "index.json").read_text())
             index.update({
-                "entrypoint": {"interface": "main"},
-                "interfaces": [
-                    {"id": "main", "file": "ui/main.json"},
-                    {"id": "details", "file": "ui/details.json"},
-                ],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
                 "routing": {"file": "routes.json"},
             })
             self.write_json(resource / "index.json", index)
-            self.write_json(resource / "ui/main.json", {"root": "main", "elements": {}})
-            self.write_json(resource / "ui/details.json", {"root": "details", "elements": {}})
+            (resource / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (resource / 'ui/app.js').write_text("run()")
             routes = {
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "main",
                     "search": {
                         "interval": {
                             "type": "enum",
@@ -770,7 +652,7 @@ class CompileResourcesTest(unittest.TestCase):
                         },
                     },
                     "children": [
-                        {"id": "details", "path": ":todoId", "interface": "details"},
+                        {"id": "details", "path": ":todoId"},
                     ],
                 },
             }
@@ -785,7 +667,7 @@ class CompileResourcesTest(unittest.TestCase):
             compile_project(project, output)
 
             compiled = json.loads((output / "frontend/resources/tasks.json").read_text())
-            self.assertEqual(list(compiled["interfaces"]), ["main", "details"])
+            self.assertEqual(compiled["ui"], {"source": "run()"})
             self.assertEqual(compiled["routes"], routes)
 
     def test_rejects_incompatible_public_search_parameters_across_resources(self):
@@ -802,7 +684,6 @@ class CompileResourcesTest(unittest.TestCase):
                     "version": 1,
                     "root": {
                         "id": "root",
-                        "interface": "main",
                         "search": {"filter": declaration},
                     },
                 })
@@ -822,55 +703,6 @@ class CompileResourcesTest(unittest.TestCase):
             ):
                 compile_project(project, output)
 
-    def test_rejects_action_reference_scope_not_declared_by_component_prop(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = root / ".datapath"
-            output = root / "compiled"
-            self.create_sqlite_resource(project, "tasks")
-            resource = project / "resources/tasks"
-            index = json.loads((resource / "index.json").read_text())
-            index.update({
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
-                "queries": [],
-
-            })
-            self.write_json(resource / "index.json", index)
-            self.write_json(resource / "ui/main.json", {
-                "root": "navigation",
-                "elements": {
-                    "navigation": {
-                        "type": "NavigationItem",
-                        "props": {
-                            "label": "Details",
-                            "action": {
-                                "type": "navigate",
-                                "to": {
-                                    "route": "details",
-                                    "params": {
-                                        "todoId": {"$context": ["row", "uuid"]},
-                                    },
-                                },
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-            self.write_json(project / "project.json", {
-                "version": 1,
-                "id": "action-context",
-                "defaultResource": "tasks",
-                "resources": [{"path": "resources/tasks", "prefix": "tasks"}],
-            })
-
-            with self.assertRaisesRegex(
-                ValueError,
-                r"navigation.*props\.action\.to\.params\.todoId\.\$context.*row",
-            ):
-                compile_project(project, output)
-
     def test_rejects_a_routing_file_that_escapes_the_resource(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -880,14 +712,14 @@ class CompileResourcesTest(unittest.TestCase):
             resource = project / "resources/tasks"
             index = json.loads((resource / "index.json").read_text())
             index.update({
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
                 "routing": {"file": "../routes.json"},
             })
             self.write_json(resource / "index.json", index)
-            self.write_json(resource / "ui/main.json", {"root": "main", "elements": {}})
+            (resource / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (resource / 'ui/app.js').write_text("run()")
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "routing",

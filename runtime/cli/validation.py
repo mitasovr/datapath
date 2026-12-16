@@ -12,7 +12,7 @@ RUNTIME = Path(__file__).resolve().parents[1]
 if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
-from contracts.action_context import validate_interface_action_context
+from contracts.worker_ui import load_ui
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -24,18 +24,6 @@ RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
 ROUTE_PATH = re.compile(
     r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
 )
-UI_COMPONENTS = {
-    "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "DataTable", "Query", "Text", "ForEach",
-    "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
-    "Details", "SelectInput",
-    "ActiveFilters", "PageFilter", "PageDateRangeFilter",
-    "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton",
-    "EmptyState",
-    "Outlet",
-}
-
-
 @dataclass(frozen=True)
 class Diagnostic:
     severity: str
@@ -125,31 +113,6 @@ def reject_unknown(value, allowed, path, report, label):
         report.error("DP060", path, f"Unknown {label} field: {key}")
 
 
-def validate_parameter_bindings(value, path, report, label):
-    if not isinstance(value, dict):
-        return
-    variables = value.get("variables")
-    bindings = value.get("parameterBindings")
-    if bindings is None:
-        return
-    if not isinstance(bindings, dict) or any(
-        not isinstance(name, str) or not name
-        or not isinstance(parameter, str) or not parameter
-        for name, parameter in bindings.items()
-    ):
-        report.error(
-            "DP063", path,
-            f"{label} parameterBindings must map non-empty GraphQL variable names to non-empty page parameter names.",
-        )
-        return
-    if isinstance(variables, dict):
-        for name in sorted(set(variables) & set(bindings)):
-            report.error(
-                "DP063", path,
-                f"{label} GraphQL variable {name!r} cannot be declared in both variables and parameterBindings.",
-            )
-
-
 def validate_file_entries(value, label, resource, index_file, report):
     entries = {}
     if not isinstance(value, list):
@@ -194,7 +157,7 @@ def validate_env_references(value, path, report):
                 validate_env_references(item, path, report)
 
 
-def validate_route_tree(value, interfaces, path, report):
+def validate_route_tree(value, path, report):
     if not isinstance(value, dict):
         report.error("DP061", path, "Routing declaration must be an object.")
         return
@@ -317,7 +280,7 @@ def validate_route_tree(value, interfaces, path, report):
         if not isinstance(node, dict):
             report.error("DP061", path, "Route node must be an object.")
             return
-        for key in sorted(set(node) - {"id", "path", "index", "interface", "search", "children"}):
+        for key in sorted(set(node) - {"id", "path", "index", "search", "children"}):
             report.error("DP061", path, f"Unknown route field: {key}")
 
         route_id = node.get("id")
@@ -339,13 +302,6 @@ def validate_route_tree(value, interfaces, path, report):
         index = node.get("index")
         if index is not None and index is not True:
             report.error("DP061", path, f"Route {route_id!r} index must be true.")
-
-        interface_id = node.get("interface")
-        if interface_id is not None and interface_id not in interfaces:
-            report.error(
-                "DP061", path,
-                f"Route {route_id!r} references unknown interface: {interface_id!r}",
-            )
 
         children = node.get("children", [])
         if not isinstance(children, list):
@@ -394,29 +350,6 @@ def validate_route_tree(value, interfaces, path, report):
     visit(root)
 
 
-def validate_vega_spec(renderer, spec_path, report):
-    spec_value = read_json(spec_path, report)
-    if not isinstance(spec_value, dict):
-        if spec_value is not None:
-            report.error("DP016", spec_path, "Chart spec must be an object.")
-        return
-    if renderer == "vega-lite" and "data" in spec_value:
-        report.error(
-            "DP016", spec_path, "Vega-Lite data must be supplied by the runtime, not embedded in the spec.",
-        )
-    if renderer == "vega":
-        datasets = spec_value.get("data")
-        sources = [
-            dataset for dataset in datasets
-            if isinstance(dataset, dict) and dataset.get("name") == "source"
-        ] if isinstance(datasets, list) else []
-        if len(sources) != 1 or any(key in sources[0] for key in ("values", "url", "source")):
-            report.error(
-                "DP016", spec_path,
-                "Vega requires one dataset named source with no values, url, or source.",
-            )
-
-
 def validate_resource(resource: Path, report: Report):
     index_file = resource / "index.json"
     index = read_json(index_file, report)
@@ -426,7 +359,7 @@ def validate_resource(resource: Path, report: Report):
         report.error("DP010", index_file, "Resource version must be 1.")
     reject_unknown(
         index,
-        {"version", "id", "entrypoint", "interfaces", "queries", "routing", "schemas",
+        {"version", "id", "ui", "queries", "routing", "schemas",
          "storage", "dataTypes", "steampipe", "sql", "hasura", "eventSource", "triggers"},
         index_file,
         report,
@@ -435,7 +368,6 @@ def validate_resource(resource: Path, report: Report):
     resource_id = index.get("id")
     require_identifier(resource_id, "Resource id", index_file, report)
 
-    interfaces = validate_file_entries(index.get("interfaces"), "interfaces", resource, index_file, report)
     queries = validate_file_entries(index.get("queries"), "queries", resource, index_file, report)
     for position, entry in enumerate(index.get("queries", [])):
         if not isinstance(entry, dict):
@@ -450,11 +382,6 @@ def validate_resource(resource: Path, report: Report):
                 f"queries[{position}].smokeVariables must be an object.",
             )
     schemas = validate_file_entries(index.get("schemas", []), "schemas", resource, index_file, report)
-    entrypoint = index.get("entrypoint")
-    entrypoint_id = entrypoint.get("interface") if isinstance(entrypoint, dict) else None
-    if entrypoint_id not in interfaces:
-        report.error("DP011", index_file, f"Unknown entrypoint interface: {entrypoint_id!r}")
-
     routes = None
     routing = index.get("routing")
     if routing is not None:
@@ -465,7 +392,7 @@ def validate_resource(resource: Path, report: Report):
             routing_path = resolve_inside(resource, routing.get("file"), report, index_file)
             if routing_path:
                 routes = read_json(routing_path, report)
-                validate_route_tree(routes, interfaces, routing_path, report)
+                validate_route_tree(routes, routing_path, report)
 
     for schema_id, path in schemas.items():
         value = read_json(path, report)
@@ -557,86 +484,10 @@ def validate_resource(resource: Path, report: Report):
             schema = read_json(schema_path, report)
             if not isinstance(schema, dict):
                 report.error("DP060", schema_path, "Data type schema must be an object.")
-    for interface_id, path in interfaces.items():
-        value = read_json(path, report)
-        if not isinstance(value, dict):
-            continue
-        reject_unknown(value, {"root", "elements"}, path, report, "interface")
-        elements = value.get("elements")
-        root = value.get("root")
-        if not isinstance(elements, dict) or root not in elements:
-            report.error("DP020", path, "UI root must reference an element in the elements object.")
-            continue
-        for element_id, element in elements.items():
-            if not isinstance(element, dict):
-                report.error("DP021", path, f"UI element {element_id!r} must be an object.")
-                continue
-            reject_unknown(element, {"type", "props", "children"}, path, report, f"UI element {element_id!r}")
-            component = element.get("type")
-            if component not in UI_COMPONENTS:
-                report.error("DP022", path, f"Unknown UI component: {component!r}")
-            children = element.get("children")
-            if not isinstance(children, list):
-                report.error("DP023", path, f"UI element {element_id!r} children must be an array.")
-            else:
-                for child in children:
-                    if child not in elements:
-                        report.error("DP024", path, f"UI element {element_id!r} references unknown child {child!r}.")
-            props = element.get("props")
-            if not isinstance(props, dict):
-                report.error("DP025", path, f"UI element {element_id!r} props must be an object.")
-                continue
-            if component == "ResourceWorker":
-                reject_unknown(props, {"script", "styles"}, path, report, component)
-                for field in ("script", "styles"):
-                    if field == "styles" and field not in props:
-                        continue
-                    descriptor = props.get(field)
-                    reference = descriptor.get("$file") if isinstance(descriptor, dict) else None
-                    if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                        report.error("DP003", path, f"ResourceWorker requires a relative {field}.$file.")
-                    else:
-                        relative = path.parent.relative_to(resource.resolve()) / reference
-                        resolve_inside(resource, str(relative), report, path)
-            if component in {"Vega", "VegaLite"}:
-                data = props.get("data")
-                if not isinstance(data, dict) or data.get("source") != "graphql":
-                    report.error("DP014", path, f"{component} data must declare the graphql source.")
-                else:
-                    validate_parameter_bindings(data, path, report, component)
-                    if data.get("queryId") not in queries:
-                        report.error("DP015", path, f"Unknown chart query: {data.get('queryId')!r}")
-                    if not data.get("endpoint") or not isinstance(data.get("resultPath"), list) or not data["resultPath"]:
-                        report.error("DP016", path, f"{component} data requires an endpoint and resultPath.")
-                spec = props.get("spec")
-                reference = spec.get("$file") if isinstance(spec, dict) else None
-                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                    report.error("DP003", path, f"{component} requires a relative spec.$file.")
-                else:
-                    relative = path.parent.relative_to(resource.resolve()) / reference
-                    spec_path = resolve_inside(resource, str(relative), report, path)
-                    if spec_path:
-                        validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
-            if component == "DataTable":
-                if props.get("queryId") not in queries:
-                    report.error("DP027", path, f"Unknown table query: {props.get('queryId')!r}")
-                if not isinstance(props.get("resultPath"), list) or not props["resultPath"]:
-                    report.error("DP028", path, "DataTable resultPath must be a non-empty array.")
-                if not isinstance(props.get("columns"), list) or not props["columns"]:
-                    report.error("DP029", path, "DataTable columns must be a non-empty array.")
-            if component in {"DataTable", "Query"}:
-                validate_parameter_bindings(props, path, report, component)
-            if component == "PageFilter" and isinstance(props.get("optionSource"), dict):
-                option_source = props["optionSource"]
-                if option_source.get("queryId") not in queries:
-                    report.error(
-                        "DP064", path,
-                        f"Unknown PageFilter option query: {option_source.get('queryId')!r}",
-                    )
-                validate_parameter_bindings(option_source, path, report, "PageFilter optionSource")
-
-        for issue in validate_interface_action_context(value):
-            report.error("DP062", path, issue.message)
+    try:
+        load_ui(resource, index.get("ui"), report.checked_files)
+    except (ValueError, OSError) as exc:
+        report.error("DP020", index_file, str(exc))
 
     for query_id, path in queries.items():
         text = path.read_text() if path and path.is_file() else ""

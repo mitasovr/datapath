@@ -10,7 +10,7 @@ For new UI, follow [React in ResourceWorker](24-resource-ui.md). The React
 demo reads prices and restores saved choices through GraphQL and writes
 selection events through the Form API.
 
-The earlier dashboard remains a working compatibility example:
+The Hacker News resource follows this data path.
 
 ```text
 Hacker News API
@@ -19,8 +19,7 @@ Hacker News API
   → Hasura PostgreSQL NDC
   → Hasura v3 GraphQL Engine
   → GraphQL operations
-  → json-render UI
-  → Vega-Lite chart and data table
+  → React in ResourceWorker
 ```
 
 The example has a two-column interface, a navigation tree, a chart of stories by
@@ -42,7 +41,7 @@ GraphQL root fields use the `resource__scope__table` namespace.
   cross-resource navigation by resource ID;
 - compilation of every UI resource into runtime JSON loaded by the generic
   frontend at runtime rather than embedded during the image build;
-- native GraphQL, SQL, Vega-Lite, and Hasura OpenDD content where a platform DSL
+- native GraphQL, SQL, and Hasura OpenDD content where a platform DSL
   is unnecessary.
 
 ### Runtime
@@ -51,7 +50,7 @@ GraphQL root fields use the `resource__scope__table` namespace.
 - SQL bootstrap and view creation;
 - Hasura PostgreSQL NDC introspection;
 - Hasura v3 metadata generation and a shared GraphQL endpoint;
-- React, json-render, Vega-Lite, and GraphQL-backed table rendering;
+- React ResourceWorker interfaces with scoped GraphQL access;
 - production frontend and GraphQL gateway in one nginx-based image;
 - Docker Compose lifecycle and health checks;
 - instance state stored outside project repositories by the public CLI.
@@ -110,13 +109,13 @@ files directly into container volumes.
 - direct user-owned PostgreSQL example;
 - KPI or metric component;
 - interactive filters and reactive GraphQL variables;
-- multiple pages and navigation actions;
+- multiple pages and resource links;
 - multiple databases and cross-source relationships;
 - Airbyte declarations and execution;
 - authenticated and custom Steampipe plugins;
 - proxy or extraction adapters;
 - permissions and production authentication;
-- stronger native GraphQL, Vega-Lite, SQL, and OpenDD validation;
+- stronger native GraphQL, SQL, and OpenDD validation;
 - pagination, caching, query limits, and observability.
 
 ### Agent experience

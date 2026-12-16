@@ -6,11 +6,11 @@ even for a single button, static page, game, table or chart. JSON registers
 the interface and mounts the worker. Put layout, interaction and data access
 in the resource's React code.
 
-Existing declarative screens remain supported for compatibility. Keep them
-working without adding new catalog components. Never switch to a declarative
-screen, plain script or host-side React when a feature is unavailable. For a
-change that requires migrating an existing screen, explain the affected scope
-and agree on it with the author. Leave unrelated interfaces alone.
+Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
+in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
+to the resource directory. All routes share this Worker. Component trees,
+`$file` wrappers and declarative UI actions are rejected. Keep layout, state,
+events and data access in the resource.
 
 **Use trusted resources.** The Worker and Shadow DOM separate execution and
 presentation. They do not guarantee confidentiality for untrusted code.
@@ -78,7 +78,7 @@ resource. Adapt the registration and names to the target project.
    { "path": "resources/react_demo", "prefix": "react-demo" }
    ```
 
-2. Select the initial interface in `resources/react_demo/index.json`.
+2. Declare the UI in `resources/react_demo/index.json`.
 
    ```json
    {
@@ -92,35 +92,26 @@ resource. Adapt the registration and names to the target project.
        "table": "selection_events"
      }],
      "queries": [{ "id": "rates", "file": "graphql/rates.graphql" }],
-     "entrypoint": { "interface": "demo" },
-     "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
+     "ui": { "script": "ui/bundle.js", "styles": "ui/bundle.css" }
    }
    ```
 
-3. Declare the component in `resources/react_demo/ui/demo.json`.
-
-   ```json
-   {
-     "root": "plan",
-     "elements": {
-       "plan": {
-         "type": "ResourceWorker",
-         "props": {
-           "script": { "$file": "bundle.js" },
-           "styles": { "$file": "bundle.css" }
-         },
-         "children": []
-       }
-     }
-   }
-   ```
-
-4. Supply the files next to `demo.json`. Both paths resolve relative to the
-   interface file and must stay inside the resource. Each file must be UTF-8
+3. Supply the assets in `resources/react_demo/ui/`. Both paths resolve relative
+   to the resource directory and must stay inside the resource. Each file must be UTF-8
    and at most **800,000 bytes**. Omit the entire `styles` property for an
    unstyled component. Datapath embeds the file contents in the compiled
    interface. The author builds JSX, TypeScript, CSS Modules and dependencies
    before compilation.
+
+### Start a project
+
+`datapath init <directory>` creates a ready-built React screen in
+`.datapath/resources/main/ui`. Edit `app.tsx` and `app.css`, then rebuild
+`bundle.js` and `bundle.css` with the frontend toolchain. The CLI copies
+built assets and does not install Node dependencies. In this repository,
+`node examples/ui-vega/build-resource-ui.mjs` rebuilds the CLI template,
+Personal Budget, Table Browser and Uploader. Rebuild a generated project
+separately after editing it.
 
 ## Write the UI
 
@@ -271,7 +262,7 @@ position for later updates. For example, wrapping a supported button in a
 An anchor keeps its text when the filter drops `href`. Attributes such as
 `id`, `data-*`, `disabled`, `style` and inline `onclick` do not reach the page.
 Use classes for styling and listeners for events. Implement disabled behavior
-in your handler. Inputs, images, canvas, iframes and custom elements are
+in your handler. Images, canvas, iframes and custom elements are
 outside the current set.
 
 ### Resource location
@@ -323,7 +314,7 @@ reflect the live page. Remote DOM method calls are unsupported.
 
 ### CSS
 
-Use `styles.$file` for plain CSS or compiled CSS Modules. Only the body tree
+Use `styles` for plain CSS or compiled CSS Modules. Only the body tree
 is observed. Styles injected into the Worker's `head` stay there. The host
 inserts the supplied stylesheet directly into the shadow root. Select the
 elements you render rather than `html` or `body`.

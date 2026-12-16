@@ -34,3 +34,11 @@ To compile the data declarations without starting containers:
 ```sh
 python3 runtime/data/scripts/manage.py compile
 ```
+
+## React interfaces
+
+Each resource declares its UI in `index.json`,
+for example `{"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}`. Run
+`node examples/ui-vega/build-resource-ui.mjs` from the checkout root to
+rebuild Personal Budget, Table Browser, Uploader and the CLI starter template.
+Personal Budget links to the registered Uploader root with a native anchor.

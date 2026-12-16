@@ -1,4 +1,4 @@
 {
   "version": 1,
-  "root": {"id": "personalBudget", "interface": "layout"}
+  "root": {"id": "personalBudget"}
 }
