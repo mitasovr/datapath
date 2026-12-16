@@ -1,4 +1,5 @@
-import { useState } from "react";
+import query from "../graphql/rates.graphql";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import styles from "./plan.module.css";
 
@@ -33,7 +34,28 @@ function SeatChart({ seats, rate, annual, onSelect }) {
 function Plan() {
   const [annual, setAnnual] = useState(false);
   const [seats, setSeats] = useState(3);
-  const rate = annual ? 120 : 12;
+  const [rates, setRates] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    async function load() {
+      const response = await fetch("/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { data, errors } = await response.json();
+      const monthly = data?.rates?.find(row => row.period === "monthly");
+      const yearly = data?.rates?.find(row => row.period === "yearly");
+      if (errors?.length || !monthly || !yearly) throw new Error("Missing rates");
+      setRates({ monthly, yearly });
+    }
+    load().catch(e => setError(e.message));
+  }, []);
+  if (error) return <p>Cannot load prices: {error}</p>;
+  if (!rates) return <p>Loading prices…</p>;
+  const rate = (annual ? rates.yearly : rates.monthly).price;
+  const savings = Math.round(100 * (1 - rates.yearly.price / (12 * rates.monthly.price)));
   return (
     <article className={styles.card}>
       <header className={styles.header}>
@@ -42,9 +64,9 @@ function Plan() {
       </header>
       <div className={styles.period}>
         <button className={annual ? "" : styles.active}
-          onClick={() => setAnnual(false)}>Monthly</button>
+          onClick={() => setAnnual(false)}>{rates.monthly.label}</button>
         <button className={annual ? styles.active : ""}
-          onClick={() => setAnnual(true)}>Yearly · Save 17%</button>
+          onClick={() => setAnnual(true)}>{rates.yearly.label} · Save {savings}%</button>
       </div>
       <div className={styles.row}>
         <div>Team seats<p>{`$${rate} per seat / ${annual ? "year" : "month"}`}</p></div>

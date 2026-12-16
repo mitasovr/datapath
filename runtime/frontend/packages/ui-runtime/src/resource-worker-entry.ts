@@ -1,6 +1,20 @@
+import "ses";
+import type { createDOM } from "./resource-dom-environment";
+import { workerFetch, type ResourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
 import type { RemoteMutationRecord } from "@remote-dom/core";
-import { GlobalWindow } from "happy-dom-without-node";
+
+// Bundled separately so Happy DOM captures the compartment global, never the Worker.
+declare const RESOURCE_DOM_SOURCE: string;
+
+lockdown();
+
+function schedule(timer: typeof setTimeout | typeof setInterval) {
+  return (callback: () => void, delay = 0, ...args: unknown[]) => {
+    if (typeof callback !== "function") throw new TypeError("Expected a callback");
+    return timer(() => Reflect.apply(callback, undefined, args), delay);
+  };
+}
 
 export interface ResourceEvent {
   id: string;
@@ -11,48 +25,23 @@ export interface ResourceEvent {
   detail: number;
 }
 
-export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>) {
+export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>, request: ResourceRequest) {
   if (typeof source !== "string" || source.length > 800_000) throw new Error();
-  const window = new GlobalWindow({
-    settings: {
-      disableJavaScriptEvaluation: true,
-      disableJavaScriptFileLoading: true,
-      disableCSSFileLoading: true,
-      disableIframePageLoading: true,
-    },
+  const compartment = new Compartment({
+    Float32Array, Float64Array, TextEncoder, TextDecoder, URL, URLSearchParams,
+    ReadableStream, WritableStream, TransformStream,
+    Date, Math, performance: harden({ now: () => performance.now() }),
+    setTimeout: schedule(setTimeout), setInterval: schedule(setInterval),
+    clearTimeout: (id: number) => clearTimeout(id),
+    clearInterval: (id: number) => clearInterval(id),
+    queueMicrotask: (callback: () => void) => queueMicrotask(() => callback()),
   });
-  // Shopify reads these constructors at module initialization.
-  Object.assign(globalThis, {
-    MutationObserver: window.MutationObserver,
-    HTMLElement: window.HTMLElement,
-    Element: window.Element,
-  });
-  const { RemoteMutationObserver, remoteId } = await import("@remote-dom/core/elements");
-
-  const execute = new Function("window", "document", `"use strict";\n${source}`);
-  execute(window, window.document);
-  const observer = new RemoteMutationObserver({
-    mutate(records) { void mutate(records); },
-    call() { throw new Error("Remote DOM methods are unsupported"); },
-  });
-  const body = window.document.body;
-  observer.observe(body as unknown as Node);
-
-  return ({ id, path, type, bubbles, cancelable, detail }: ResourceEvent) => {
-    let target: Node = body as unknown as Node;
-    for (const index of path) {
-      const child = target.childNodes[index];
-      if (!child) return;
-      target = child;
-    }
-    // A render may have replaced the target while the event was in transit.
-    if (remoteId(target) !== id) return;
-    const options = { bubbles, detail, cancelable };
-    const event = type.startsWith("focus") || type === "blur"
-      ? new window.FocusEvent(type, options)
-      : new window.MouseEvent(type, options);
-    target.dispatchEvent(event as unknown as Event);
-  };
+  const setup: typeof createDOM = compartment.evaluate(RESOURCE_DOM_SOURCE);
+  const fetch = workerFetch(request);
+  const { observe, window } = await setup(fetch);
+  Object.assign(compartment.globalThis, { window, document: window.document, fetch });
+  compartment.evaluate(source);
+  return observe(mutate);
 }
 
 ThreadWebWorker.self.export({ run });

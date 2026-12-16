@@ -8,10 +8,26 @@ import sys
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
-from compile_resources import compile_frontend_resource, compile_project
+from compile_resources import compile_frontend_resource, compile_project, validate_composition
 
 
 class CompileResourcesTest(unittest.TestCase):
+    def test_relationships_stay_in_the_declaring_subgraph(self):
+        for kind in ("model", "command"):
+            target = {"name": "rates"}
+            relationship = {"kind": "Relationship", "definition": {
+                "name": "prices", "target": {kind: target},
+            }}
+            graphs = {"demo": {"name": "demo", "graphql": {"scope": "pricing"},
+                               "objects": [relationship]}}
+            validate_composition(graphs)
+            for name in (None, "demo"):
+                target["subgraph"] = name
+                validate_composition(graphs)
+            target["subgraph"] = "other"
+            with self.assertRaisesRegex(ValueError, "demo.*prices.*other"):
+                validate_composition(graphs)
+
     def write_json(self, path: Path, value):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value))

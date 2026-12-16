@@ -489,6 +489,7 @@ const catalog = defineCatalog(schema, {
 });
 
 interface RuntimeDeclarations {
+  resourceId?: string;
   queries: Record<string, CompiledQuery>;
 }
 
@@ -2349,7 +2350,7 @@ const { registry } = defineRegistry(catalog, {
     Main,
     Card,
     TaskTracker, TableBrowser, TableBrowserCatalog, TableBrowserQuery,
-    ResourceWorker,
+    ResourceWorker: ({ props }) => <ResourceWorker props={props} resourceId={useContext(RuntimeContext).resourceId} />,
     Vega,
     VegaLite,
     DataTable,
@@ -2390,6 +2391,7 @@ function InterfaceRenderer({
   const interfaceSpec = spec as unknown as ComponentProps<typeof Renderer>["spec"];
   return (
     <RuntimeContext.Provider value={{
+      resourceId: resource.id,
       queries: resource.queries,
     }}>
       <ActionRuntimeContext.Provider value={actionRuntime}>

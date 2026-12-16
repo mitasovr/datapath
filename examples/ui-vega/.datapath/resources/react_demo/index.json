@@ -1,7 +1,9 @@
 {
   "version": 1,
   "id": "react_demo",
-  "queries": [],
+  "storage": { "driver": "sqlite", "path": "react_demo.sqlite" },
+  "hasura": "hasura/subgraph.json",
+  "queries": [{ "id": "rates", "file": "graphql/rates.graphql" }],
   "entrypoint": { "interface": "demo" },
   "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
 }
