@@ -155,7 +155,6 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(len(tracker["elements"]), 1)
         declarations = [
             project / "resources/incoming_files/ui/incoming-files.json",
-            CLI.parents[1] / "examples/ui-vega/.datapath/resources/dashboard/ui/dashboard.json",
         ]
         for declaration in declarations:
             ui = json.loads(declaration.read_text())
@@ -187,6 +186,20 @@ class ValidationTest(unittest.TestCase):
 
         report = validate_project(project)
         self.assertEqual(report.errors, 0, report.diagnostics)
+
+    def test_hacker_news_home_is_a_single_worker_without_navigation(self):
+        project = CLI.parents[1] / "examples/ui-vega/.datapath"
+        entries = json.loads((project / "project.json").read_text())["resources"]
+        home = project / next(entry["path"] for entry in entries if entry["prefix"] == "hacker-news")
+        interface = json.loads((home / "ui/dashboard.json").read_text())
+        self.assertEqual(list(interface["elements"]), [interface["root"]])
+        worker = interface["elements"][interface["root"]]
+        self.assertEqual(worker["type"], "ResourceWorker")
+        source = (home / "ui" / worker["props"]["script"]["$file"]).read_text()
+        for value in ("Hacker News", "Latest stories", "NewsByDay", "RecentNews"):
+            self.assertIn(value, source)
+        self.assertNotIn("Available resources", source)
+        self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / ".datapath/resources/main/ui/app.jsx").read_text())
 
     def test_gateway_keeps_project_redirects_on_the_public_origin(self):
         nginx = (
