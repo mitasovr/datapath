@@ -5,6 +5,7 @@ WORKDIR /source
 COPY runtime/frontend/package.json runtime/frontend/pnpm-lock.yaml runtime/frontend/pnpm-workspace.yaml runtime/frontend/tsconfig.base.json ./
 COPY runtime/frontend/apps/web ./apps/web
 COPY runtime/frontend/packages ./packages
+COPY runtime/frontend/patches ./patches
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @datapath/web build
 

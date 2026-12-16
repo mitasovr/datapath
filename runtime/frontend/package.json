@@ -15,5 +15,10 @@
     "@vitest/coverage-v8": "3.2.4",
     "happy-dom": "20.0.2",
     "vitest": "3.2.4"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "@remote-dom/core@1.12.1": "patches/remote-dom-svg.patch"
+    }
   }
 }

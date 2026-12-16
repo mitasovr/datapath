@@ -608,7 +608,7 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP025", path, f"UI element {element_id!r} props must be an object.")
                 continue
             if component == "ResourceWorker":
-                reject_unknown(props, {"script", "message"}, path, report, component)
+                reject_unknown(props, {"script"}, path, report, component)
                 script = props.get("script")
                 reference = script.get("$file") if isinstance(script, dict) else None
                 if not isinstance(reference, str) or not reference or Path(reference).is_absolute():

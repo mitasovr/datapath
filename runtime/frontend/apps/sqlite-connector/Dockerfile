@@ -4,6 +4,7 @@ RUN corepack enable
 WORKDIR /source
 COPY runtime/frontend/package.json runtime/frontend/pnpm-lock.yaml runtime/frontend/pnpm-workspace.yaml runtime/frontend/tsconfig.base.json ./
 COPY runtime/frontend/apps/sqlite-connector ./apps/sqlite-connector
+COPY runtime/frontend/patches ./patches
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @datapath/sqlite-connector build
 RUN pnpm --filter @datapath/sqlite-connector deploy --prod /release

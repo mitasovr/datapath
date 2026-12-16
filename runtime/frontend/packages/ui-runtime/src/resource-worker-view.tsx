@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { connectResourceDOM } from "./resource-worker-dom";
 import { startResourceWorker } from "./resource-worker";
 
 export const resourceWorkerProps = z.object({
   source: z.string().max(800_000),
-  message: z.json(),
 }).strict();
 
 export function ResourceWorker({ props }: { props: z.infer<typeof resourceWorkerProps> }) {
-  const channel = useRef<ReturnType<typeof startResourceWorker> | null>(null);
-  const [reply, setReply] = useState<unknown>();
+  const container = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
+
   useEffect(() => {
-    setReply(undefined);
+    const root = container.current!;
     setError("");
     try {
-      const connection = startResourceWorker(props.source, setReply, setError);
-      channel.current = connection;
+      const dom = connectResourceDOM(root);
+      const connection = startResourceWorker(props.source, dom.update, (message) => {
+        dom.close();
+        setError(message);
+      });
       return () => {
-        channel.current = null;
         connection.close();
+        dom.close();
       };
     } catch {
       setError("Resource worker could not start");
@@ -27,10 +30,5 @@ export function ResourceWorker({ props }: { props: z.infer<typeof resourceWorker
     }
   }, [props.source]);
 
-  return <section>
-    {error ? <p role="alert">{error}</p> : <>
-      <button type="button" onClick={() => channel.current?.postMessage(props.message)}>Send message</button>
-      {reply !== undefined && <pre>{JSON.stringify(reply)}</pre>}
-    </>}
-  </section>;
+  return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }

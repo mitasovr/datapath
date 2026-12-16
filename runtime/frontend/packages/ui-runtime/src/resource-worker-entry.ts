@@ -1,42 +1,52 @@
-import "ses";
+import { ThreadWebWorker } from "@quilted/threads";
+import type { RemoteMutationRecord } from "@remote-dom/core";
+import { GlobalWindow, PropertySymbol } from "happy-dom-without-node";
 
-lockdown();
+export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>) {
+  if (typeof source !== "string" || source.length > 800_000) throw new Error();
+  const window = new GlobalWindow({
+    settings: {
+      disableJavaScriptEvaluation: true,
+      disableJavaScriptFileLoading: true,
+      disableCSSFileLoading: true,
+      disableIframePageLoading: true,
+    },
+  });
+  // Shopify reads these constructors at module initialization.
+  Object.assign(globalThis, {
+    MutationObserver: window.MutationObserver,
+    HTMLElement: window.HTMLElement,
+    Element: window.Element,
+  });
+  const { RemoteMutationObserver, updateRemoteElementEventListener } =
+    await import("@remote-dom/core/elements");
 
-const worker = self as unknown as {
-  postMessage(message: unknown): void;
-  onmessage: ((event: MessageEvent) => void) | null;
-  close(): void;
-};
-let initialized = false;
-let receive: ((message: unknown) => void) | undefined;
-
-worker.onmessage = ({ data }) => {
-  try {
-    if (initialized) {
-      receive?.(harden(data.message));
-      return;
+  // One remote callback per event type. Happy DOM handles individual listeners and once.
+  const prototype = window.Element.prototype;
+  const { addEventListener, removeEventListener } = prototype;
+  prototype.addEventListener = function (type, listener, options) {
+    const first = !this[PropertySymbol.listeners][type]?.length;
+    addEventListener.call(this, type, listener, options);
+    if (first) {
+      updateRemoteElementEventListener(this as unknown as Element, type, (detail) => {
+        this.dispatchEvent(new window.CustomEvent(type, { detail, bubbles: true }));
+      });
     }
-    initialized = true;
-    if (typeof data?.source !== "string" || data.source.length > 800_000) throw new Error();
-    const compartment = new Compartment();
-    const emit = harden((message: string) => {
-      if (typeof message !== "string" || message.length > 100_000) throw new Error();
-      worker.postMessage({ message });
-    });
-    const onMessage = harden((handler: typeof receive) => {
-      if (typeof handler !== "function") throw new Error();
-      receive = handler;
-    });
-    const makePostMessage = compartment.evaluate(
-      "(emit) => { const stringify = JSON.stringify; return (message) => emit(stringify(message)); }",
-    );
-    Object.defineProperties(compartment.globalThis, {
-      postMessage: { value: harden(makePostMessage(emit)) },
-      onMessage: { value: onMessage },
-    });
-    compartment.evaluate(data.source);
-  } catch {
-    worker.postMessage({ error: true });
-    worker.close();
-  }
-};
+  };
+  prototype.removeEventListener = function (type, listener) {
+    removeEventListener.call(this, type, listener);
+    if (!this[PropertySymbol.listeners][type]?.length) {
+      updateRemoteElementEventListener(this as unknown as Element, type, undefined);
+    }
+  };
+
+  const execute = new Function("window", "document", `"use strict";\n${source}`);
+  execute(window, window.document);
+  const observer = new RemoteMutationObserver({
+    mutate(records) { void mutate(records); },
+    call() { throw new Error("Remote DOM methods are unsupported"); },
+  });
+  observer.observe(window.document.body as unknown as Node);
+}
+
+ThreadWebWorker.self.export({ run });
