@@ -1,9 +1,34 @@
 ---
 name: create-react-resource-ui
-description: Create, adapt, build, or troubleshoot React interfaces owned by Datapath resources and rendered by ResourceWorker. Use for JSX, CSS Modules, inline SVG, SES compatibility, resource GraphQL reads and Form API writes. For host React components or declarative JSON-only interfaces, use the corresponding runtime or resource documentation.
+description: Use for every Datapath resource UI request, even without React keywords. Create or change pages, dashboards, tables, charts, forms, games and interactions using React in ResourceWorker. Diagnose SES, Remote DOM, build, GraphQL and Form API limits and explain them to the author. Excludes the runtime host UI.
 ---
 
 # Build a React UI for a Datapath resource
+
+Use React in `ResourceWorker` for every new UI feature, including small static screens.
+Keep JSON limited to registration, routing and the worker mount. Never implement
+the feature with the legacy component catalog, plain scripts or host React.
+Preserve existing declarative screens unless migration is requested. For a change
+to one, isolate the requested surface and agree on any necessary migration if
+it affects existing behavior. Keep unrelated screens and data contracts intact.
+
+## Check feasibility and tell the author
+
+Before implementation, map each requested interaction to the
+[capability matrix](../../../docs/24-resource-ui.md#react-capabilities).
+Check uncertain library dependencies against the actual host filter, event
+bridge and SES environment. A successful build alone proves no UI behavior.
+
+When isolation limits the result, [tell the author](../../../docs/24-resource-ui.md#report-a-limitation)
+as soon as discovered and again in the final response, in their language.
+Name the affected behavior, observed evidence or documented constraint,
+what still works, and the closest supported React option with its trade-off.
+Get agreement before changing the requested behavior. Continue independent
+work. If nothing equivalent exists, name the missing runtime capability.
+Never silently drop functionality, weaken SES or CSP, bypass fetch, extend the
+host or switch renderers as a workaround.
+
+## Scope the resource
 
 Follow the repository task tracker, test plan and instance rules. Identify the target project, resource ID, route prefix, and requested interactions. Check the existing manifest and data contracts before adding dependencies or storage. Keep local-only state local. Include reads or writes only when needed.
 
@@ -13,7 +38,7 @@ Use [react_demo](../../../examples/ui-vega/.datapath/resources/react_demo/) as a
 
 - For a new resource, register its path and unique prefix in the project's `project.json`. Preserve the existing default. For an existing resource, preserve routes and unrelated declarations.
 - In `index.json`, register an interface such as `{"id":"demo","file":"ui/demo.json"}` in `interfaces`. Select it through the entrypoint or the requested route. See the [manifest](../../../examples/ui-vega/.datapath/resources/react_demo/index.json).
-- Use this shape for a standalone interface. For a larger interface, insert the worker element in the appropriate parent.
+- Use this mount for each React interface. Compose the entire screen in JSX.
 
 ```json
 {

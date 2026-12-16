@@ -58,7 +58,8 @@ For every development task:
 Documentation, investigation, and operational work must use the same sequence
 with executable verification checks, but does not require artificial unit tests.
 
-The TDD requirement does not expand the Datapath resource format. Never place
+[React UI sources and ResourceWorker assets](24-resource-ui.md) belong inside
+the resource. Keep verification and build tooling outside it. Never place
 an executable test, helper, or test runner under `.datapath/resources/**`.
 Express resource invariants with supported declarations where possible and keep
 executable verification in repository-level test infrastructure. If no

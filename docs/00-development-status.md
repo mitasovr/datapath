@@ -6,7 +6,11 @@ Last reviewed: 2026-11-02.
 
 ## Current working system
 
-The repository contains one working end-to-end example:
+For new UI, follow [React in ResourceWorker](24-resource-ui.md). The React
+demo reads prices and restores saved choices through GraphQL and writes
+selection events through the Form API.
+
+The earlier dashboard remains a working compatibility example:
 
 ```text
 Hacker News API

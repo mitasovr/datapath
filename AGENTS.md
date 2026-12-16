@@ -13,6 +13,21 @@
   Apply its guidance on API behavior, pagination, incremental state, and
   verification.
 
+## Resource UI authoring
+
+- For any resource UI request, use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
+  before choosing the implementation, even if the request never mentions React.
+  This includes dashboards, tables, forms, charts, games and changes to existing UI.
+- Build all new screens and interactions in React inside `ResourceWorker`.
+  Interface JSON only mounts the worker and references its assets. Existing
+  declarative interfaces remain supported for compatibility. Do not copy or
+  extend their component trees, mix in built-in widgets, or migrate unrelated UI.
+- Check [React capabilities and limits](docs/24-resource-ui.md#react-capabilities)
+  before promising behavior. When limited, tell the resource author promptly
+  what fails, why, what remains possible and what would require runtime work.
+  Report the gap again at handoff. Never silently omit a feature, substitute
+  legacy UI, weaken isolation or change the runtime to bypass a limit.
+
 ## Test-driven development
 
 Use TDD for every development task in every session:
@@ -31,9 +46,10 @@ Documentation, investigation, and operational tasks still require a written
 test plan with executable verification checks. Do not invent unit tests where
 they cannot provide value.
 
-TDD does not permit executable files inside Datapath resources. Keep
-`.datapath/resources/**` strictly declarative: no shell, Python, JavaScript,
-TypeScript, test runners, or helper programs. Put executable verification in
+Keep data and service configuration declarative. The resource UI directory
+contains React source (JSX/TSX), imported UI modules, styles and built
+ResourceWorker assets. This exception does not cover shell scripts, Python,
+build tools, test runners or unrelated programs. Put executable verification in
 repository-level test infrastructure. When a resource invariant cannot be
 expressed with the installed declaration vocabulary, discuss the missing
 declarative test capability as separate scope instead of embedding a script.

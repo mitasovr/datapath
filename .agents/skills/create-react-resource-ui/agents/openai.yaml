@@ -1,4 +1,4 @@
 interface:
   display_name: "Datapath React Resource UI"
   short_description: "Build isolated React UIs for Datapath resources"
-  default_prompt: "Use $create-react-resource-ui to build and verify an isolated React resource UI with GraphQL reads and Form API writes."
+  default_prompt: "Use $create-react-resource-ui to build the requested resource UI in React inside ResourceWorker, verify it in Datapath and explain any isolation limits."

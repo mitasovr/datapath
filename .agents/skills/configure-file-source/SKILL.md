@@ -32,6 +32,14 @@ XLS and XLSX use the same table structure and may carry typed cells. TSV uses th
 3. Create the receiving SQLite table with a resource dbt model. Include server-owned `uuid` and `created_at`, and one column per top-level data property. The selector `type` has no storage column. Store nested objects and arrays as JSON text. Follow the [Form API storage contract](../../../docs/16-form-api.md) for types and nullability. Add a resource-owned dbt view for nested rows only when a consumer needs it.
 4. For a business rule that needs database state, optionally declare a `writeCheck` view returning the violating event's `uuid` and a text `message`. It runs after insertion and before commit. For a single object, a violation rolls back this destination. Other matching destinations can accept the same submission.
 
+## Separate file ingestion from resource UI
+
+Multipart works at the service boundary. React in ResourceWorker has no file
+picker or multipart transport. If asked for upload UI, use
+[$create-react-resource-ui](../create-react-resource-ui/SKILL.md) and tell the
+author this limitation before proposing a separate ingestion workflow.
+Do not add a declarative file input as a fallback.
+
 ## Verify through the normal entry point
 
 Validate the target project and apply its declarations before testing the running service. Submit representative multipart fixtures to `POST /api/forms`. An explicit text field `type` selects declarations with that name across resources. Omitting it tries all registered schemas. Check each accepting destination for the generated UUID, timestamp and stored file fields. HTTP 201 means the transaction committed.

@@ -1,5 +1,9 @@
 # Physical table browser
 
+This is a reference for the existing host table browser and its data providers.
+For new resource tables, use [React in ResourceWorker](24-resource-ui.md).
+Worker queries are scoped to the resource's own subgraph.
+
 The `/tables` page shows published relations in a tree. Expand a resource to load its root relations, then expand a relation to load its immediate children. The URL records expanded paths in repeated `browseOpen` parameters and restores them on reload. For example, `/tables/sources/main/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
 
 For a wide view of `task_timeline`, assign `uuid` as the row identifier, `field` as the field name, `created_at` as the version, and `value` as the value. In `task_events`, task creation stores the identifier in `uuid` and leaves `task_uuid` empty. The timeline view normalizes the identifier across creation and subsequent events.
