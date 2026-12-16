@@ -1,0 +1,84 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 100svh;
+  padding: 28px 18px;
+  color: #202c46;
+  background: radial-gradient(#cfd9ec 0.9px, transparent 1px) center / 20px 20px, #f3f6fc;
+  font: 500 16px/1.35 system-ui, sans-serif;
+}
+.game {
+  width: min(100%, 416px, 60svh);
+  min-width: min(280px, 100%);
+}
+.game h1 {
+  margin: 0 0 24px;
+  text-align: center;
+  font-size: clamp(26px, 5vw, 37px);
+  line-height: 1.1;
+  letter-spacing: -.05em;
+}
+.info, .info strong, .reset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.info { justify-content: space-between; margin: 0 4px 14px; }
+.info strong { font-size: 19px; letter-spacing: -.03em; }
+.info svg { width: 22px; }
+.info > span { color: #62708a; font-size: 14px; }
+.info b { margin-left: 4px; color: #202c46; font-variant-numeric: tabular-nums; }
+.X { color: #385be5; --tint: #e2e9ff; }
+.O { color: #da4f29; --tint: #ffe6d9; }
+.grid {
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  aspect-ratio: 1;
+  gap: 9px;
+  padding: 11px;
+  background: #dce4f3;
+  border-radius: 28px;
+  box-shadow: inset 0 1px 3px #5672a42b, 0 12px 26px #34497512;
+}
+.game button { border: 0; padding: 0; font-family: inherit; }
+.cell {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 3px 0 #c6d1e6;
+  transition: background .16s, transform .16s;
+}
+.cell svg { display: block; width: 60%; animation: appear .18s ease-out; }
+.game button * { pointer-events: none; }
+.game svg.X circle, .game svg.O path, .game .hidden, .game p:empty { display: none; }
+.empty svg { opacity: 0; animation: none; }
+.free, .reset { cursor: pointer; }
+.win { background: var(--tint); box-shadow: inset 0 0 0 3px currentColor; }
+@media (hover: hover) {
+  .free:hover { transform: translateY(-2px); }
+  .free:hover svg { opacity: .24; }
+  .reset:hover { background: #354765; }
+}
+.game button:focus-visible { outline: 3px solid #5575f0; outline-offset: 3px; }
+.free:active, .reset:active { transform: translateY(2px); }
+.reset {
+  justify-content: center;
+  margin-top: 22px;
+  width: 100%;
+  height: 52px;
+  background: #202c46;
+  color: white;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 650;
+  box-shadow: 0 5px 12px #20345220;
+}
+.reset svg { width: 20px; }
+.game p { color: #a13622; text-align: center; }
+@keyframes appear { from { transform: scale(.74); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cell, .cell svg { animation: none; transition: none; }
+}

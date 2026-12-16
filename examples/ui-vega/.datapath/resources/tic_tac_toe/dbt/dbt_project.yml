@@ -1,0 +1,4 @@
+name: tic_tac_toe
+version: '1.0'
+config-version: 2
+profile: datapath_sqlite

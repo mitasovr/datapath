@@ -1,0 +1,245 @@
+{
+  "name": "tic_tac_toe",
+  "graphql": {
+    "scope": "game"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "tic_tac_toe_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/tic_tac_toe"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "board": {
+                "fields": {
+                  "cell": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "version": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "available": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "symbol": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "board",
+                "arguments": {},
+                "type": "board",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "tic_tac_toe_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "tic_tac_toe_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "board",
+        "fields": [
+          {
+            "name": "cell",
+            "type": "String!"
+          },
+          {
+            "name": "version",
+            "type": "String!"
+          },
+          {
+            "name": "status",
+            "type": "String!"
+          },
+          {
+            "name": "available",
+            "type": "String!"
+          },
+          {
+            "name": "symbol",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "GameCell"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "tic_tac_toe_db",
+            "dataConnectorObjectType": "board",
+            "fieldMapping": {
+              "cell": {
+                "column": {
+                  "name": "cell"
+                }
+              },
+              "version": {
+                "column": {
+                  "name": "version"
+                }
+              },
+              "status": {
+                "column": {
+                  "name": "status"
+                }
+              },
+              "available": {
+                "column": {
+                  "name": "available"
+                }
+              },
+              "symbol": {
+                "column": {
+                  "name": "symbol"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "board",
+        "objectType": "board",
+        "source": {
+          "dataConnectorName": "tic_tac_toe_db",
+          "collection": "board"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "board"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "board",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "cell",
+                "version",
+                "status",
+                "available",
+                "symbol"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "board",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

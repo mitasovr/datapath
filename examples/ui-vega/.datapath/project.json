@@ -41,6 +41,10 @@
     {
       "path": "resources/table_browser",
       "prefix": "tables"
+    },
+    {
+      "path": "resources/tic_tac_toe",
+      "prefix": "tic-tac-toe"
     }
   ]
 }
