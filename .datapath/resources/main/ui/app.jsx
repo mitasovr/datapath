@@ -2,7 +2,7 @@ import {createRoot} from "react-dom/client";
 import "./catalog.css";
 
 const resources = [
-  { label: "Dashboard", prefix: "home" },
+  { label: "Hacker News", prefix: "hacker-news" },
   { label: "Incoming Files", prefix: "incoming-files" },
   { label: "Inventory", prefix: "inventory" },
   { label: "Main", prefix: "main" },

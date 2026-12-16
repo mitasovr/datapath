@@ -205,8 +205,9 @@ def main():
         old_pointer = runtime_config(port, "revision.json")
         interface = json.loads(watched_file.read_text())
         title = "Delivery acceptance dashboard"
-        interface["elements"]["navigation"]["props"]["title"] = title
-        watched_file.write_text(json.dumps(interface))
+        props = interface["elements"][interface["root"]]["props"]
+        sheet = watched_file.parent / props["styles"]["$file"]
+        sheet.write_text(sheet.read_text() + f"\n/* {title} */\n")
         watcher = wait_for_watcher(state, previous_success)
         if watcher.get("mode") != "frontend-only":
             raise RuntimeError("An interface-only change rebuilt the backend")

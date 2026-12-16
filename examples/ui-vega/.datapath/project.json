@@ -12,7 +12,7 @@
     },
     {
       "path": "resources/dashboard",
-      "prefix": "home"
+      "prefix": "hacker-news"
     },
     {
       "path": "resources/inventory",

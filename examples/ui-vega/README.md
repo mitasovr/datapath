@@ -1,36 +1,17 @@
-# UI and Vega example
+# Hacker News and React resources
 
-A minimal resource with a credential-free live data source. It demonstrates:
-
-- a json-render interface with a two-level navigation tree in the left column;
-- a main column that occupies all remaining width;
-- a visualization declaration that binds a GraphQL operation and response path to a renderer;
-- a Vega-Lite specification that receives live data from the frontend runtime;
-- a pinned Hacker News Steampipe plugin;
-- a SQL view exposed by a native Hasura OpenDD subgraph;
-- a reusable GraphQL operation.
-Resource-owned GraphQL entities use the `resource__scope__table` namespace. The chart queries `dashboard__hackernews__hackernews_news_by_day`.
+Open `/hacker-news` for the Hacker News daily chart and ten most recent stories.
+The `dashboard` resource keeps its original GraphQL namespace. The React
+interface imports the daily and recent queries from the resource and draws
+the chart with SVG. Click a story domain to reveal its URL for copying. Run `node examples/ui-vega/build-hacker-news.mjs` from
+the checkout root after editing the JSX, CSS or query documents.
 
 The default resource at `/main` uses a static list in
 `.datapath/resources/main/ui/app.jsx` at the repository root. Update it when paths change.
 The host strips destinations outside the current resource prefix. Open
-`/tasktracker` directly for the project journal or `/home` for the dashboard.
+`/tasktracker` directly for the project journal or `/hacker-news` for Hacker News.
 Run `node examples/ui-vega/build-tracker.mjs` from the checkout root to rebuild
 the catalog and tracker.
-
-The visualization declaration connects the layers without embedding data in the Vega-Lite specification:
-
-```json
-{
-  "data": {
-    "source": "graphql",
-    "queryId": "news_by_day",
-    "endpoint": "/graphql",
-    "resultPath": ["data", "dashboard__hackernews__hackernews_news_by_day"]
-  },
-  "spec": {"$file": "news-by-day.vl.json"}
-}
-```
 
 Start the data runtime from the repository root:
 

@@ -20,7 +20,7 @@ python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
 python3 runtime/cli/datapath.py start --instance local --project examples/ui-vega/.datapath --build-images
 ```
 
-Open the [resource catalog](http://127.0.0.1:3281/main), [project tracker](http://127.0.0.1:3281/tasktracker) or [Hacker News dashboard](http://127.0.0.1:3281/home). The first start builds local images and pulls upstream images. Run `python3 runtime/cli/datapath.py status --instance local` for the configured endpoint and service status.
+Open the [resource catalog](http://127.0.0.1:3281/main), [project tracker](http://127.0.0.1:3281/tasktracker) or [Hacker News dashboard](http://127.0.0.1:3281/hacker-news). The first start builds local images and pulls upstream images. Run `python3 runtime/cli/datapath.py status --instance local` for the configured endpoint and service status.
 
 To stop the example:
 
