@@ -6,15 +6,15 @@ and [Form API](16-form-api.md).
 
 For a custom, client-side interaction, the web runtime also has an experimental
 `ResourceWorker` component. It runs a script in a dedicated browser Worker and
-mirrors the supported part of its DOM into the page. The examples below use
-local state. The component currently accepts a script and optional CSS only.
+mirrors the supported part of its DOM into the page. The pricing example reads
+rates from SQLite through Hasura. The component accepts a script and optional CSS.
 It has no input for query results, form submission or shared application state.
 
 **Use trusted resources.** The Worker and Shadow DOM separate execution and
 presentation. They do not guarantee confidentiality for untrusted code.
 The host applies resource CSS verbatim, including external URLs. The sample
-gateway sets a CSP on the Worker script only. Worker globals such as
-`BroadcastChannel` and IndexedDB can also be available to same-origin code.
+gateway sets a CSP on the Worker script only. SES cannot control CSS loaded by
+the host or bound the script’s CPU and memory consumption.
 
 ## Wire up a resource
 
@@ -36,7 +36,9 @@ this prototype.
    {
      "version": 1,
      "id": "react_demo",
-     "queries": [],
+     "storage": { "driver": "sqlite", "path": "react_demo.sqlite" },
+     "hasura": "hasura/subgraph.json",
+     "queries": [{ "id": "rates", "file": "graphql/rates.graphql" }],
      "entrypoint": { "interface": "demo" },
      "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
    }
@@ -87,6 +89,40 @@ button.addEventListener("click", () => {
 document.body.append(button);
 ```
 
+### Read the resource’s GraphQL data
+
+The example includes a [dbt model](../examples/ui-vega/.datapath/resources/react_demo/dbt/models/plan_rates.sql)
+and [Hasura subgraph](../examples/ui-vega/.datapath/resources/react_demo/hasura/subgraph.json).
+The builder imports the GraphQL document as text. Use the same relative
+endpoint in the Worker as in the browser.
+
+```js
+const response = await fetch("/graphql", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ query: "{ react_demo__pricing__plan_rates { price } }" }),
+});
+if (!response.ok) throw new Error(`HTTP ${response.status}`);
+const { data, errors } = await response.json();
+```
+
+The Worker sends the URL, method and body to the host via Threads. The host
+checks every operation in the document, even when an operation name is supplied.
+Only queries are allowed. Every root field must match the rendering resource’s
+compiled subgraph prefix, including fields reached through fragments or aliased
+in the response. A resource without a subgraph has no access.
+
+Hasura validates nested selections, filters, sorting and other arguments against
+the schema and role permissions. The compiler rejects relationships to models
+or commands in another subgraph. Relationships within the same subgraph work.
+
+Only the literal path `/graphql` is supported. The host ignores custom headers,
+omits credentials and refuses redirects. Invalid JSON or syntax returns 400,
+policy violations 403, other methods 405, bodies over 65,536 UTF-16 code units
+413 and network failures 502. The parser accepts up to 4,096 tokens. Check both
+the HTTP status and GraphQL errors. The response carries status, content type
+and text body. Streaming and cancellation through a caller signal are unsupported.
+
 ### React and CSS Modules
 
 The [pricing component](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx)
@@ -112,10 +148,14 @@ createRoot(document.body).render(<Counter />);
 ```
 
 Build one self-contained browser script with React and ReactDOM bundled.
-The runtime executes the script as a strict function with `window` and
-`document` arguments. Top-level module imports, external chunks and a
-pre-existing `#root` element are unavailable. Use the supplied `window`
-for DOM constructors. `globalThis` belongs to the Worker.
+The dedicated Worker runs SES lockdown, then creates Happy DOM and evaluates
+the bundle in the same SES compartment. Both `globalThis` and `window.global`
+refer to the compartment. The script has a virtual `window` and `document`,
+the mediated `fetch`, callback timers and selected web APIs. Native Worker
+messaging, IndexedDB and BroadcastChannel are unavailable. Use `window` for DOM
+constructors. Do not rely on mutating built-in prototypes, loading external
+chunks, module imports or a pre-existing `#root`. If evaluation fails, the
+runtime stops the resource without retrying outside SES.
 
 From the repository root, install the frontend dependencies once, then run
 the [example builder](../examples/ui-vega/build-react-demo.mjs) after each
@@ -221,7 +261,7 @@ rules above.
 5. For **Resource worker failed**, check the bundle entry point and the size
    of each update. A mutation batch exceeding 100,000 characters in its
    JSON representation stops the Worker. Split large updates or paginate.
-   The Worker CSP blocks network connections and nested workers. The runtime
+   The Worker CSP blocks direct network connections and nested workers. The runtime
    disables Happy DOM script evaluation and external script, CSS and iframe
    loading.
 

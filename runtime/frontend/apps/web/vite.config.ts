@@ -1,4 +1,4 @@
-import { build as bundle } from "esbuild";
+import { bundleWorker } from "./bundle-worker";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -52,19 +52,6 @@ const resourceWorkerPath = "assets/resource-worker-entry.js";
 const resourceWorkerPolicy = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'";
 
 function resourceWorkerPlugin(): Plugin {
-  const bundleWorker = async () => {
-    const result = await bundle({
-      entryPoints: [path.resolve(currentDirectory, "../../packages/ui-runtime/src/resource-worker-entry.ts")],
-      bundle: true,
-      format: "iife",
-      banner: { js: '"use strict";' },
-      write: false,
-      minify: true,
-    });
-    const [output] = result.outputFiles;
-    if (!output) throw new Error("Resource worker bundle is empty");
-    return output.text;
-  };
   return {
     name: "datapath-resource-worker-entry",
     async configureServer(server) {

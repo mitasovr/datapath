@@ -120,6 +120,9 @@ importers:
       '@remote-dom/core':
         specifier: 1.12.1
         version: 1.12.1(patch_hash=f5zmnpfxge44neyctt6o2so2ua)(@preact/signals-core@1.15.0)
+      graphql:
+        specifier: ^16
+        version: 16.15.0
       happy-dom-without-node:
         specifier: ^14.12.3
         version: 14.12.3
@@ -129,6 +132,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.0(react@19.3.0)
+      ses:
+        specifier: ^2.4.1
+        version: 2.4.1
       uuid:
         specifier: 13.0.0
         version: 13.0.0
@@ -287,6 +293,15 @@ packages:
   '@csstools/css-tokenizer@4.0.2':
     resolution: {integrity: sha512-OoKoR0f76dCY666JlcbhmVTs2drYj1GUXZTYTcbUgJjh9Nv41aFfZ21bPQTERm5+L5cBDo466NltB2lplS5GBw==}
     engines: {node: '>=20.19.0'}
+
+  '@endo/cache-map@1.1.0':
+    resolution: {integrity: sha512-owFGshs/97PDw9oguZqU/px8Lv1d0KjAUtDUiPwKHNXRVUE/jyettEbRoTbNJR1OaI8biMn6bHr9kVJsOh6dXw==}
+
+  '@endo/env-options@1.1.11':
+    resolution: {integrity: sha512-p9OnAPsdqoX4YJsE98e3NBVhIr2iW9gNZxHhAI2/Ul5TdRfoOViItzHzTqrgUVopw6XxA1u1uS6CykLMDUxarA==}
+
+  '@endo/immutable-arraybuffer@2.0.1':
+    resolution: {integrity: sha512-ocltySiYlxLHggOJl//spjS604xuy1D9zvtH8PSK7h37kzn+8JmPOVrMRaGnKHs7RaXbAyVNUTqaPnny6sfc6Q==}
 
   '@esbuild/aix-ppc64@0.25.12':
     resolution: {integrity: sha512-Hhmwd6CInZ3dwpuGTF8fJG6yoWmsToE+vYgD4nytZVxcu1ulHpUQRAB1UJ8+N1Am3Mz4+xOByoQoSZf4D+CpkA==}
@@ -1232,6 +1247,10 @@ packages:
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
     hasBin: true
 
+  graphql@16.15.0:
+    resolution: {integrity: sha512-32kz9FecohDiC/tgcViwnRXM7HFBVTPiW7pHO+DikKOI5KjhU/jNULOReXsrFqt2WAYbE9xFXsTffJw6iTO8qw==}
+    engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
+
   happy-dom-without-node@14.12.3:
     resolution: {integrity: sha512-1wp8+GFneT8mBjVnzancXHRuscEUH3vnb38lfCHPxuSu6OiRw1kQzHFbTGYlNCU2YXOlVIlzsS6xg9nAr7Xg6Q==}
     engines: {node: '>=16.0.0'}
@@ -1599,6 +1618,9 @@ packages:
     resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
     engines: {node: '>=10'}
     hasBin: true
+
+  ses@2.4.1:
+    resolution: {integrity: sha512-GEVWpqSeS8FBrJCxzLLhyO9A+XbOtqllBi55DCv0EwKvWd4agw2IQm9MPwIO1BqTvwTeqwkC34IScCkVqguN6g==}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -2221,6 +2243,12 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.2':
     optional: true
+
+  '@endo/cache-map@1.1.0': {}
+
+  '@endo/env-options@1.1.11': {}
+
+  '@endo/immutable-arraybuffer@2.0.1': {}
 
   '@esbuild/aix-ppc64@0.25.12':
     optional: true
@@ -2992,6 +3020,8 @@ snapshots:
       package-json-from-dist: 1.0.1
       path-scurry: 1.11.1
 
+  graphql@16.15.0: {}
+
   happy-dom-without-node@14.12.3:
     dependencies:
       entities: 4.5.0
@@ -3368,6 +3398,12 @@ snapshots:
   semver@6.3.1: {}
 
   semver@7.8.5: {}
+
+  ses@2.4.1:
+    dependencies:
+      '@endo/cache-map': 1.1.0
+      '@endo/env-options': 1.1.11
+      '@endo/immutable-arraybuffer': 2.0.1
 
   shebang-command@2.0.0:
     dependencies:

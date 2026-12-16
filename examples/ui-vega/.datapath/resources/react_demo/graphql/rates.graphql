@@ -1,0 +1,7 @@
+query PlanRates {
+  rates: react_demo__pricing__plan_rates {
+    period
+    label
+    price
+  }
+}

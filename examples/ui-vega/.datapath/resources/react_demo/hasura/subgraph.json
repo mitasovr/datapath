@@ -1,0 +1,213 @@
+{
+  "name": "react_demo",
+  "graphql": {
+    "scope": "pricing"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "react_demo_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/react_demo"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "int": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "plan_rates": {
+                "fields": {
+                  "period": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "label": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "price": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "plan_rates",
+                "arguments": {},
+                "type": "plan_rates",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "react_demo_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "react_demo_db",
+        "dataConnectorScalarType": "int",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "plan_rates",
+        "fields": [
+          {
+            "name": "period",
+            "type": "String!"
+          },
+          {
+            "name": "label",
+            "type": "String!"
+          },
+          {
+            "name": "price",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "PlanRate"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "react_demo_db",
+            "dataConnectorObjectType": "plan_rates",
+            "fieldMapping": {
+              "period": {
+                "column": {
+                  "name": "period"
+                }
+              },
+              "label": {
+                "column": {
+                  "name": "label"
+                }
+              },
+              "price": {
+                "column": {
+                  "name": "price"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "plan_rates",
+        "objectType": "plan_rates",
+        "source": {
+          "dataConnectorName": "react_demo_db",
+          "collection": "plan_rates"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "plan_rates"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "plan_rates",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "period",
+                "label",
+                "price"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "plan_rates",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

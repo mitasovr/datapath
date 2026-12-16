@@ -533,7 +533,7 @@ def sqlite_collections(resource_id, subgraph):
 
 
 def validate_composition(subgraphs):
-    """Reject names that would collide in the composed GraphQL schema."""
+    """Reject schema collisions and relationships crossing resource boundaries."""
     root_fields = {}
     type_names = {}
     for subgraph in subgraphs.values():
@@ -547,7 +547,17 @@ def validate_composition(subgraphs):
         )
         type_prefix = f"{pascal(subgraph['name'])}__{pascal(scope)}__"
         for item in subgraph["objects"]:
-            graphql = item.get("definition", {}).get("graphql", {})
+            definition = item.get("definition", {})
+            if item.get("kind") == "Relationship":
+                target = definition.get("target", {})
+                for kind in ("model", "command"):
+                    destination = (target.get(kind) or {}).get("subgraph")
+                    if destination is not None and destination != subgraph["name"]:
+                        raise ValueError(
+                            f"Subgraph {subgraph['name']} relationship {definition.get('name')} "
+                            f"cannot target subgraph {destination}"
+                        )
+            graphql = definition.get("graphql", {})
             for key in ("queryRootField", "subscriptionRootField"):
                 value = graphql.get("selectMany", {}).get(key) or graphql.get(key)
                 if isinstance(value, str):

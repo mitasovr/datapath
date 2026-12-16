@@ -10,6 +10,7 @@ await build({
   outfile: "bundle.js",
   jsx: "automatic",
   define: { "process.env.NODE_ENV": '"production"' },
+  loader: { ".graphql": "text" },
   bundle: true,
   minify: true,
 });
