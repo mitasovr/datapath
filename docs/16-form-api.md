@@ -58,12 +58,12 @@ Declare the target in the resource's `index.json`:
 
 ```json
 {
-  "storage": {"driver": "sqlite", "path": "todos.sqlite"},
+  "storage": {"driver": "sqlite", "path": "journal.sqlite"},
   "dataTypes": [{
-    "type": "todo_action",
-    "schema": "schemas/todo-action.schema.json",
-    "table": "todo_list",
-    "writeCheck": "todo_write_violations"
+    "type": "journal_action",
+    "schema": "schemas/journal-action.schema.json",
+    "table": "journal_entries",
+    "writeCheck": "journal_write_violations"
   }]
 }
 ```
@@ -71,7 +71,7 @@ Declare the target in the resource's `index.json`:
 The resource's dbt project lives in `dbt/` and uses the `datapath_sqlite` profile.
 For a persistent form table, import the shared local package
 `{{ env_var('DATAPATH_DBT_PACKAGES_ROOT') }}/datapath_browse` in `packages.yml`.
-A table model contains the SQLite column definitions. For `todo_list.sql`:
+A table model contains the SQLite column definitions. For `journal_entries.sql`:
 
 ```sql
 {{ config(materialized='datapath_table') }}
@@ -89,7 +89,7 @@ above. Integer and boolean properties use `INTEGER` (false/true become 0/1).
 Numbers use `REAL`; strings, arrays and objects use `TEXT` (containers are
 JSON-encoded). A string enum can omit the explicit type. A property is
 `NOT NULL` when it is both required and excludes null. Missing optional values
-and explicit nulls are written as SQL NULL. For Todos, `value` is required in
+and explicit nulls are written as SQL NULL. In this example, `value` is required in
 the request but permits null. Column order is immaterial. Validation compares
 the complete set of columns, their types, primary key and nullability.
 
@@ -225,12 +225,7 @@ that context without storing the transient draft in URL search parameters.
 `SelectInput` declares a name, label, and an array of `{value, label}` options.
 Submission still collects successful named controls and posts through Form API.
 
-`Details` supplies a native inline disclosure. `MatchPreview` counts SQLite
-`like` matches (backslash escape, ASCII case folding), or literal case-sensitive
-`exact` or `prefix` matches in a supplied complete `items` array,
-using `field`, `pattern`, `matchType`, and optional `scope` field/value pairs.
-An empty scope value means unrestricted. Do not supply a paginated or filtered
-subset when previewing an operation that affects the complete dataset.
+`Details` supplies a native inline disclosure.
 
 Use `Form.onSuccess: {"type": "refreshQueries", "queryIds": [...]}` to refetch
 declared queries in the current resource after a successful write. Omitting

@@ -143,9 +143,9 @@ class ValidationTest(unittest.TestCase):
                 Path(entry["path"]).name: entry["prefix"]
                 for entry in manifest["resources"]
             },
-            {"main": "main", "incoming_files": "incoming-files"},
+            {"main": "main", "tasktracker": "tasktracker", "incoming_files": "incoming-files"},
         )
-        main_resource = project / "resources/main"
+        main_resource = project / "resources/tasktracker"
         main_index = json.loads((main_resource / "index.json").read_text())
         self.assertEqual(main_index["routing"], {"file": "routes.json"})
         routes = json.loads((main_resource / "routes.json").read_text())
@@ -156,8 +156,6 @@ class ValidationTest(unittest.TestCase):
         declarations = [
             project / "resources/incoming_files/ui/incoming-files.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/dashboard/ui/dashboard.json",
-            CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/layout.json",
-            CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/todos.json",
         ]
         for declaration in declarations:
             ui = json.loads(declaration.read_text())
@@ -874,32 +872,14 @@ class ValidationTest(unittest.TestCase):
             self.assertTrue(any("field: visualizations" in d.message for d in report.diagnostics),
                             report.diagnostics)
 
-    def test_accepts_task_tracker_component(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
-            self.write_json(resource / "index.json", index)
-            query = resource / "graphql/tasks.graphql"
-            query.parent.mkdir(parents=True, exist_ok=True)
-            query.write_text("query Tasks { tasks { uuid } }")
-            self.write_json(resource / "ui/main.json", {"root": "tracker", "elements": {
-                "tracker": {"type": "TaskTracker", "props": {
-                    "data": {
-                        "source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
-                        "resultPath": ["data", "tasks"],
-                    },
-                    "spec": {"$file": "../visualizations/tracker.task-tracker.json"},
-                }, "children": []},
-            }})
-            self.write_json(resource / "visualizations/tracker.task-tracker.json", {
-                "rowHeight": 42,
-            })
-
-            report = validate_project(project)
-
-            self.assertEqual(report.errors, 0, report.diagnostics)
+    def test_retired_widgets_are_rejected(self):
+        for kind in ("TaskTracker", "TodoList", "TodoSummary", "TodoItems", "MatchPreview"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
+                project = self.create_project(Path(temporary))
+                self.write_json(project / "resources/main/ui/main.json", {
+                    "root": "widget", "elements": {"widget": {"type": kind, "props": {}, "children": []}}
+                })
+                self.assertGreater(validate_project(project).errors, 0)
 
     def test_accepts_vega_with_a_graphql_source_dataset(self):
         with tempfile.TemporaryDirectory() as temporary:

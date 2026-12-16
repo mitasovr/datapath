@@ -391,7 +391,7 @@ class RuntimeSmokeTest(unittest.TestCase):
                 '{"resources":[{"id":"todos","file":"resources/todos.json"}]}'
             )
             (resources / "todos.json").write_text(
-                '{"queries":{"todo_list":{"document":"query TodoList { todos }"}}}'
+                '{"queries":{"entries":{"document":"query Entries { entries }"}}}'
             )
             queries = []
 
@@ -399,14 +399,14 @@ class RuntimeSmokeTest(unittest.TestCase):
                 queries.append(query)
                 if query == "query { __typename }":
                     return {"data": {"__typename": "Query"}}
-                return {"data": {"todos": []}}
+                return {"data": {"entries": []}}
 
             with patch.object(manage, "graphql_request", side_effect=graphql_request):
                 manage.smoke_test(env_file, root / "compiled")
 
             self.assertEqual(
                 queries,
-                ["query { __typename }", "query TodoList { todos }"],
+                ["query { __typename }", "query Entries { entries }"],
             )
 
     def test_retries_a_transient_internal_error_for_compiled_queries(self):
@@ -419,9 +419,9 @@ class RuntimeSmokeTest(unittest.TestCase):
             (root / "compiled/frontend/index.json").write_text(
                 '{"resources":[{"id":"main","file":"resources/main.json"}]}'
             )
-            query = "query ProjectTaskTimeline { main__tasks__task_timeline { uuid } }"
+            query = "query ProjectEntries { main__example__entries { uuid } }"
             (resources / "main.json").write_text(json.dumps({
-                "queries": {"task_timeline": {
+                "queries": {"entries": {
                     "document": query,
                     "smokeVariables": {"limit": 1},
                 }},
@@ -440,7 +440,7 @@ class RuntimeSmokeTest(unittest.TestCase):
                         "data": None,
                         "errors": [{"message": "internal error"}],
                     }
-                return {"data": {"main__tasks__task_timeline": []}}
+                return {"data": {"main__example__entries": []}}
 
             with patch.object(
                 manage, "graphql_request", side_effect=graphql_request

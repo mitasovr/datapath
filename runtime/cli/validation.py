@@ -26,11 +26,11 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "TaskTracker", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "TodoList", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
-    "Details", "SelectInput", "MatchPreview",
+    "Details", "SelectInput",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
-    "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton", "TodoSummary", "TodoItems",
+    "Form", "FieldGroup", "TextInput", "FileInput", "HiddenInput", "UUIDInput", "SubmitButton",
     "EmptyState",
     "Outlet",
 }
@@ -619,7 +619,7 @@ def validate_resource(resource: Path, report: Report):
                     else:
                         relative = path.parent.relative_to(resource.resolve()) / reference
                         resolve_inside(resource, str(relative), report, path)
-            if component in {"Vega", "VegaLite", "TaskTracker"}:
+            if component in {"Vega", "VegaLite"}:
                 data = props.get("data")
                 if not isinstance(data, dict) or data.get("source") != "graphql":
                     report.error("DP014", path, f"{component} data must declare the graphql source.")
@@ -660,7 +660,7 @@ def validate_resource(resource: Path, report: Report):
                     report.error("DP028", path, "DataTable resultPath must be a non-empty array.")
                 if not isinstance(props.get("columns"), list) or not props["columns"]:
                     report.error("DP029", path, "DataTable columns must be a non-empty array.")
-            if component in {"DataTable", "TodoList", "Query"}:
+            if component in {"DataTable", "Query"}:
                 validate_parameter_bindings(props, path, report, component)
             if component == "PageFilter" and isinstance(props.get("optionSource"), dict):
                 option_source = props["optionSource"]

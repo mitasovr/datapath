@@ -7,12 +7,12 @@ from scripts.sqlite_test_support import build_resource
 
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN = ROOT / ".datapath/resources/main"
+TRACKER = ROOT / ".datapath/resources/tasktracker"
 
 
 class TaskTableBrowserTest(unittest.TestCase):
     def setUp(self):
-        self.db = build_resource(self, MAIN)
+        self.db = build_resource(self, TRACKER)
         self.db.executemany("insert into task_events(uuid, created_at, task_uuid, field, value) values (?, ?, ?, ?, ?)", [
             ("task-a", "2026-01-01", None, "title", "Test task"),
             ("z-status", "2026-01-02", "task-a", "status", "in_progress"),
@@ -24,7 +24,7 @@ class TaskTableBrowserTest(unittest.TestCase):
         ])
 
     def test_graphql_collections_match_sql_columns(self):
-        metadata = json.loads((MAIN / "hasura/subgraph.json").read_text())
+        metadata = json.loads((TRACKER / "hasura/subgraph.json").read_text())
         schema = metadata["objects"][0]["definition"]["schema"]["schema"]
         for name, spec in schema["object_types"].items():
             with self.subTest(collection=name):

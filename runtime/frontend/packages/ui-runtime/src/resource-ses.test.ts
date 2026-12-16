@@ -32,6 +32,7 @@ test("runs the bundled DOM and resource in a locked compartment", async () => {
 test("hydrates location before user code and ignores queued snapshots older than startup", async () => {
   const worker = await bundleWorker();
   const source = `
+    if (window.datapath?.resources !== undefined) throw Error("Worker received the project catalog");
     if (location !== window.location || location.search !== "?initial") throw Error("missing initial location");
     const result = document.createElement("p");
     result.textContent = location.href;
@@ -49,6 +50,7 @@ test("hydrates location before user code and ignores queued snapshots older than
     const writes = [], mutations = [];
     const bridge = {
       prefix: "main",
+      catalog: JSON.stringify([{id:"main", label:"Main", prefix:"main"}]),
       async read() { return { href: "https://example.test/main?initial", version: 3 }; },
       async write(...args) { writes.push(args); }
     };

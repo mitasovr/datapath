@@ -580,7 +580,7 @@ For Vega-Lite, Datapath supplies the top-level data.
 
 `parameterBindings` maps a GraphQL variable name (left) to a declared page parameter (right). The runtime passes typed values directly. Numbers and booleans remain scalars, and repeated query parameters remain arrays. A variable can be defined through only one of `variables` and `parameterBindings`. Bindings to undeclared page parameters are invalid.
 
-The resolved GraphQL variables determine request identity. Changing a bound parameter reloads the relevant `Query`, `DataTable`, `Vega`, `VegaLite`, or `TaskTracker`. Unbound parameter changes leave that request alone. Rapid changes cancel the previous request and prevent a late response from overwriting newer state.
+The resolved GraphQL variables determine request identity. Changing a bound parameter reloads the relevant `Query`, `DataTable`, `Vega`, or `VegaLite`. Unbound parameter changes leave that request alone. Rapid changes cancel the previous request and prevent a late response from overwriting newer state.
 
 ### Composable tables
 
@@ -685,6 +685,6 @@ supergraph composition before activating the common GraphQL endpoint.
 
 Start with the resource's consumers. For each page, report, or external GraphQL query, identify the tables or views, fields, filters, ordering, and read role it needs. Declare the models and permissions in the subgraph referenced by `index.json`. Creating a table in SQLite does not expose it through GraphQL.
 
-In Todos, the task list reads `todo_list_state` and the table browser reads `browse_table`, which includes the `todo_list` journal. The Form API reads `todo_write_violations` within the transaction. The first two models cover the GraphQL consumers.
+The task tracker reads the `task_timeline` projection. The table browser uses `browse_table` for published collections.
 
 For a nested query, declare a relationship in the resource subgraph. The compiler rejects a relationship whose target model or command belongs to a different subgraph. Omit the target’s `subgraph` to use the current subgraph. Choose the cardinality, specify the source and target fields, and check target uniqueness for object relationships. Verify the consumer role can read the target fields and preserve existing root field names. Run `datapath validate` and execute the relevant query under the consumer role.

@@ -1,18 +1,18 @@
 # Datapath SQLite table browser
 
 Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite dbt project. Call
-`{{ datapath_browse.browse('todo_list', 'uuid') }}` once per relation in
+`{{ datapath_browse.browse('entries', 'uuid') }}` once per relation in
 `browse_table.sql`, separating calls with SQL `union all`. Pass a dbt model
 name or a relation returned by `source()`, and a column name or a list of
 columns forming a unique key. The catalog uses the physical relation name.
 
-Use `parent='todo_list'` to display a relation under another published relation
+Use `parent='entries'` to display a relation under another published relation
 in the same resource:
 
 ```sql
-{{ datapath_browse.browse('todo_list', 'uuid') }}
+{{ datapath_browse.browse('entries', 'uuid') }}
 union all
-{{ datapath_browse.browse('todo_events', 'event_uuid', parent='todo_list') }}
+{{ datapath_browse.browse('entry_events', 'event_uuid', parent='entries') }}
 ```
 
 Use the parent's physical relation name, including any dbt alias. Each parent
@@ -100,20 +100,13 @@ For a wide model, first filter the history in a dbt model with
 and JSON empty string `""` are both valid winning values; a missing field
 produces SQL NULL. An entity with no eligible fields has no wide row.
 
-Todos supplies all events through `POST /api/forms`. The `todo_action` type
-appends to `todo_list`, using the API-assigned `created_at` as its version. The
-`todo_edit` type appends to `todo_edits` and accepts a fixed-width UTC version
-supplied by the caller. Use the creation event UUID as the row ID. Todos
-combines both tables in `todo_field_events` and checks for duplicate versions
-across both inputs. Example override request body:
+For a resource that registers an `entry_edit` event type, an override request
+to `POST /api/forms` might contain this object.
 
 ```json
-{"type":"todo_edit","row_id":"<task UUID>","field":"title","version":"2026-11-26T10:30:00.000Z","source":"reviewer","override":"set","value_json":"\"Reviewed title\""}
+{"type":"entry_edit","row_id":"<task UUID>","field":"title","version":"2026-11-26T10:30:00.000Z","source":"reviewer","override":"set","value_json":"\"Reviewed title\""}
 ```
 
 For release, use a later version, set `override` to `release` and omit
 `value_json`. For ordinary edits or pins, send JSON text produced by one JSON
-serialization of the logical value. The priority-aware projection is
-`todo_priority_wide`; the full history is `todo_field_history`. In the Todos
-details page select a field under **Field history**. The original journal and
-the existing Todos list retain their original read semantics.
+serialization of the logical value.

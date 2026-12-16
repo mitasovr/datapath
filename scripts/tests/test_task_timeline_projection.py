@@ -5,13 +5,14 @@ from pathlib import Path
 from scripts.sqlite_test_support import model_sql
 
 
-ROOT = Path(__file__).resolve().parents[3]
-RESOURCE = ROOT / ".datapath/resources/main"
+ROOT = Path(__file__).resolve().parents[2]
+RESOURCE = ROOT / ".datapath/resources/tasktracker"
 
 
 class TaskTimelineProjectionTests(unittest.TestCase):
     def test_projects_exactly_one_compact_row_per_journal_event(self):
         connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
         connection.execute(
             """
             create table task_events (

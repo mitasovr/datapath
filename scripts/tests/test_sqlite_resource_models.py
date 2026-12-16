@@ -5,11 +5,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 RESOURCES = {
-    "main": ROOT / ".datapath/resources/main",
+    "tasktracker": ROOT / ".datapath/resources/tasktracker",
     "incoming_files": ROOT / ".datapath/resources/incoming_files",
     **{
         name: ROOT / "examples/ui-vega/.datapath/resources" / name
-        for name in ("inventory", "todos")
+        for name in ("inventory",)
     },
 }
 

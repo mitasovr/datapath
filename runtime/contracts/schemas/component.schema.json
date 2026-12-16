@@ -384,58 +384,6 @@
         }
       }
     },
-    "todoListProps": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source",
-        "queryId",
-        "endpoint",
-        "resultPath",
-        "mutationEndpoint"
-      ],
-      "properties": {
-        "source": {
-          "const": "graphql"
-        },
-        "queryId": {
-          "type": "string",
-          "minLength": 1
-        },
-        "endpoint": {
-          "type": "string",
-          "minLength": 1
-        },
-        "variables": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
-          }
-        },
-        "parameterBindings": {
-          "type": "object",
-          "propertyNames": {
-            "minLength": 1
-          },
-          "additionalProperties": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "resultPath": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "mutationEndpoint": {
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
     "queryProps": {
       "type": "object",
       "additionalProperties": false,
@@ -934,18 +882,6 @@
         }
       }
     },
-    "todoItemsProps": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "emptyMessage"
-      ],
-      "properties": {
-        "emptyMessage": {
-          "type": "string"
-        }
-      }
-    },
     "emptyStateProps": {
       "type": "object",
       "additionalProperties": false,
@@ -1227,40 +1163,6 @@
         }
       ]
     },
-    "matchPreviewProps": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "items": {
-          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
-        },
-        "field": {
-          "type": "string",
-          "minLength": 1
-        },
-        "matchType": {
-          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
-        },
-        "pattern": {
-          "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
-        },
-        "scope": {
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "https://datapath.local/schemas/action.schema.json#/$defs/valueExpression"
-          }
-        },
-        "label": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "items",
-        "field",
-        "matchType",
-        "pattern"
-      ]
-    },
     "chartProps": {
       "type": "object",
       "additionalProperties": false,
@@ -1450,7 +1352,6 @@
         "TableBrowser",
         "TableBrowserCatalog",
         "TableBrowserQuery",
-        "TodoList",
         "Query",
         "Text",
         "ForEach",
@@ -1463,8 +1364,6 @@
         "HiddenInput",
         "UUIDInput",
         "SubmitButton",
-        "TodoSummary",
-        "TodoItems",
         "EmptyState",
         "Outlet",
         "Table",
@@ -1476,10 +1375,8 @@
         "ActionButton",
         "Details",
         "SelectInput",
-        "MatchPreview",
         "Vega",
         "VegaLite",
-        "TaskTracker",
         "ActiveFilters",
         "Toolbar",
         "ActionGroup"
@@ -1621,22 +1518,6 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/dataTableProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "TodoList"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/todoListProps"
           }
         }
       }
@@ -1907,38 +1788,6 @@
       "if": {
         "properties": {
           "type": {
-            "const": "TodoSummary"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/emptyProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "TodoItems"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/todoItemsProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
             "const": "EmptyState"
           }
         }
@@ -2115,22 +1964,6 @@
       "if": {
         "properties": {
           "type": {
-            "const": "MatchPreview"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/matchPreviewProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
             "const": "ActionGroup"
           }
         }
@@ -2165,8 +1998,7 @@
           "type": {
             "enum": [
               "Vega",
-              "VegaLite",
-              "TaskTracker"
+              "VegaLite"
             ]
           }
         }

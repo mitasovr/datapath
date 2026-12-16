@@ -1,5 +1,5 @@
 {
-  "name": "main",
+  "name": "tasktracker",
   "graphql": {
     "scope": "tasks"
   },
@@ -8,10 +8,10 @@
       "kind": "DataConnectorLink",
       "version": "v1",
       "definition": {
-        "name": "main_db",
+        "name": "tasktracker_db",
         "url": {
           "singleUrl": {
-            "value": "http://sqlite-connector:3000/ndc/main"
+            "value": "http://sqlite-connector:3000/ndc/tasktracker"
           }
         },
         "headers": {},
@@ -258,7 +258,7 @@
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
       "definition": {
-        "dataConnectorName": "main_db",
+        "dataConnectorName": "tasktracker_db",
         "dataConnectorScalarType": "text",
         "representation": "String"
       }
@@ -303,7 +303,7 @@
         },
         "dataConnectorTypeMapping": [
           {
-            "dataConnectorName": "main_db",
+            "dataConnectorName": "tasktracker_db",
             "dataConnectorObjectType": "task_timeline",
             "fieldMapping": {
               "event_uuid": {
@@ -353,7 +353,7 @@
         "name": "task_timeline",
         "objectType": "task_timeline",
         "source": {
-          "dataConnectorName": "main_db",
+          "dataConnectorName": "tasktracker_db",
           "collection": "task_timeline"
         },
         "orderableFields": [
@@ -421,7 +421,7 @@
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
       "definition": {
-        "dataConnectorName": "main_db",
+        "dataConnectorName": "tasktracker_db",
         "dataConnectorScalarType": "int",
         "representation": "Int"
       }
@@ -442,7 +442,7 @@
             ],
             "dataConnectorOperatorMapping": [
               {
-                "dataConnectorName": "main_db",
+                "dataConnectorName": "tasktracker_db",
                 "dataConnectorScalarType": "text",
                 "operatorMapping": {
                   "_eq": "_eq"
@@ -478,7 +478,7 @@
             ],
             "dataConnectorOperatorMapping": [
               {
-                "dataConnectorName": "main_db",
+                "dataConnectorName": "tasktracker_db",
                 "dataConnectorScalarType": "int",
                 "operatorMapping": {
                   "_eq": "_eq"
@@ -512,7 +512,7 @@
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
       "definition": {
-        "dataConnectorName": "main_db",
+        "dataConnectorName": "tasktracker_db",
         "dataConnectorScalarType": "json",
         "representation": "TaskBrowserJson"
       }
@@ -581,7 +581,7 @@
         },
         "dataConnectorTypeMapping": [
           {
-            "dataConnectorName": "main_db",
+            "dataConnectorName": "tasktracker_db",
             "dataConnectorObjectType": "browse_table",
             "fieldMapping": {
               "kind": {
@@ -661,7 +661,7 @@
         "name": "browse_table",
         "objectType": "browse_table",
         "source": {
-          "dataConnectorName": "main_db",
+          "dataConnectorName": "tasktracker_db",
           "collection": "browse_table"
         },
         "graphql": {

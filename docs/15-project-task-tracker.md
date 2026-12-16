@@ -1,8 +1,12 @@
 # Project task tracker
 
 The repository owns a file-defined Datapath task-tracking resource in
-`/.datapath/resources/main`. It stores an append-only SQLite event journal and
+`/.datapath/resources/tasktracker`. It stores an append-only SQLite event journal and
 renders the current or historical project state as a Gantt chart.
+
+Open `/tasktracker` for the timeline. Both project manifests point the
+tracker to the existing journal directory `.datapath-data/main`. The catalog
+at `/main` has no access to the tracker’s database.
 
 ## Task relationship graph
 
@@ -77,7 +81,7 @@ Every development description must contain an explicit `Test plan` before the
 task enters `in_progress`. If scope changes, update both the plan and expected
 results before continuing implementation.
 
-The compact `main__tasks__task_timeline` event stream exposes description
+The compact `tasktracker__tasks__task_timeline` event stream exposes description
 changes to the task-tracker client. The client folds them into the current
 description shown in the task detail dialog. Updating a description appends
 another event; it never rewrites the previous text.
@@ -101,7 +105,7 @@ edit the SQLite database directly. Each write uses the
 ```
 
 Creation omits `task_uuid` and writes the initial `title` event. Query
-`main__tasks__task_timeline` through `/graphql` to resolve the generated UUID,
+`tasktracker__tasks__task_timeline` through `/graphql` to resolve the generated UUID,
 then append `related_uuid`, `status`, `source`, and optional date events.
 
 The system-owned `created_at` is the journal's sole timestamp. Clients cannot
@@ -137,7 +141,7 @@ Shareable task-tracker state is owned by the active route search parameters:
   timeline, and task cloud;
 - `detail` identifies the open task by its short task ID.
 
-The React interface in `.datapath/resources/main/ui` reads the Worker location,
+The React interface in `.datapath/resources/tasktracker/ui` reads the Worker location,
 uses `history.pushState` for changes and restores filters on `popstate`. Unknown
 query keys and fragments survive edits. Both UUIDs and short IDs work for
 selection. The page number and collapsed branches are local. Pages contain

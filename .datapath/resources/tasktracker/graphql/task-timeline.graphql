@@ -1,5 +1,5 @@
 query ProjectTaskTimeline($limit: Int) {
-  main__tasks__task_timeline(
+  tasktracker__tasks__task_timeline(
     order_by: [{created_at: asc}, {event_order: asc}]
     limit: $limit
   ) {
