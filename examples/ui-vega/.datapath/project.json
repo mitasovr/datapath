@@ -15,10 +15,6 @@
       "prefix": "hacker-news"
     },
     {
-      "path": "resources/inventory",
-      "prefix": "inventory"
-    },
-    {
       "path": "resources/uploader",
       "prefix": "uploader"
     },

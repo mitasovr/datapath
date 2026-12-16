@@ -12,18 +12,16 @@ from scripts import test_docker_acceptance as acceptance
 
 
 class DockerAcceptanceProjectTest(unittest.TestCase):
-    def test_inventory_acceptance_expects_form_api_payload_limit(self):
-        project = acceptance.REPOSITORY / "examples/ui-vega"
-        invalid_batch = HTTPError("http://localhost", 400, "Bad request", {}, BytesIO())
-        oversized_file = HTTPError(
-            "http://localhost", 413, "Payload too large", {},
-            BytesIO(b'{"code":"body_too_large"}'),
-        )
-        with patch.object(acceptance, "require_inventory") as require_inventory, patch.object(
-            acceptance, "upload_csv", side_effect=[{}, {}, invalid_batch, oversized_file],
+    def test_upload_acceptance_expects_duplicate_and_payload_limit_errors(self):
+        duplicate = HTTPError("http://localhost", 422, "Duplicate", {}, BytesIO())
+        oversized = HTTPError("http://localhost", 413, "Payload too large", {},
+                              BytesIO(b'{"code":"body_too_large"}'))
+        with patch.object(acceptance, "require_upload_count") as check, patch.object(
+            acceptance, "upload_csv", side_effect=[{}, duplicate, oversized],
         ):
-            acceptance.inventory_smoke_test(3281, project)
-        require_inventory.assert_called_with(3281, acceptance.INVENTORY_EXPECTED)
+            acceptance.upload_smoke_test(3281)
+        self.assertEqual([call.args for call in check.call_args_list],
+                         [(3281, 0), (3281, 1), (3281, 1), (3281, 1)])
 
     def test_staged_example_is_self_contained_and_valid(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -32,6 +30,7 @@ class DockerAcceptanceProjectTest(unittest.TestCase):
             manifest = project / ".datapath/project.json"
             document = json.loads(manifest.read_text())
             resources = [(manifest.parent / entry["path"]).resolve() for entry in document["resources"]]
+            self.assertNotIn("inventory", {path.name for path in resources})
             self.assertTrue(all(path.is_relative_to(project) for path in resources))
             self.assertTrue({"main", "tasktracker", "incoming_files"} <= {path.name for path in resources})
             self.assertTrue((manifest.parent / document["data"]["path"]).resolve().is_relative_to(workspace))

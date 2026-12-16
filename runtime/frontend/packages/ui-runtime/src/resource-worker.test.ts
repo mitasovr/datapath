@@ -64,7 +64,7 @@ it("binds GraphQL permissions to the host connection even with identical scripts
   const foreign = vi.fn();
   const source = "{ demo__pricing__rates { price } }";
   const a = startResourceWorker(source, own, vi.fn(), ["demo__pricing__"]);
-  const b = startResourceWorker(source, foreign, vi.fn(), ["inventory__stock__"]);
+  const b = startResourceWorker(source, foreign, vi.fn(), ["uploader__files__"]);
   try {
     await vi.waitFor(() => expect(own).toHaveBeenCalledWith(200));
     await vi.waitFor(() => expect(foreign).toHaveBeenCalledWith(403));

@@ -168,7 +168,7 @@ and replaced in its original field before schema selection and validation.
 CSV and TSV produce a file object of this form:
 
 ```json
-{"meta":{"fileName":"inventory.csv","mediaType":"text/csv"},"tables":[{"name":"","columns":["SKU","Item","On hand"],"rows":[["P1","Notebook","3"]]}]}
+{"meta":{"fileName":"example.csv","mediaType":"text/csv"},"tables":[{"name":"","columns":["Name","Value"],"rows":[["Example","42"]]}]}
 ```
 
 XLS and XLSX also produce an object with `meta` and `tables`. Each
@@ -194,8 +194,7 @@ prevents the entire write. File bytes are used only for parsing.
 To register a file input, inspect representative parser output and describe
 that structure under the appropriate property of the resource JSON Schema.
 Create the target table through dbt. A query over its stored JSON can use
-SQLite JSON functions to project nested rows. Inventory demonstrates this
-with the `items` field.
+SQLite JSON functions to project nested rows.
 
 ## Declarative Form behavior
 

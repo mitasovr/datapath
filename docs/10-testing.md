@@ -106,7 +106,7 @@ cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 | --- | --- | --- |
 | Extraction | Native PDF geometry and Unicode, BIFF XLS, XLSX, CSV/TSV, and malformed files | Rust parser and Form API fixtures |
 | Form API | JSON and multipart requests follow the same schema and atomic write rules; oversized and invalid inputs do not write rows | Rust Form API and Form Runtime integration tests |
-| Inventory | Stored generic CSV uploads and existing imports resolve to the Inventory dbt view | Repository SQLite model test and Docker GraphQL acceptance |
+| Uploader | Uploaded files appear in the table browser and duplicate files are rejected | SQLite model and Docker GraphQL tests |
 | Web and configuration | Routed components render and a valid config revision reloads | Frontend DOM and source watcher tests |
 | Release artifact | A clean archive install resolves all resources using its versioned images | Archive portability and release acceptance |
 
@@ -114,9 +114,9 @@ cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 
 The acceptance test creates an isolated temporary user data directory and
 project copy, chooses an unused port, and builds and starts a named runtime.
-It uploads a synthetic Inventory CSV through the gateway and checks exact
-GraphQL rows, duplicate uploads, rejection of an invalid batch and an
-oversized file, and persistence through a watched update and restart. It removes its containers, volumes, and files:
+It uploads a synthetic CSV through the gateway, checks the file count via
+GraphQL, verifies rejection of duplicate and oversized files, and checks
+persistence after a watched update and restart. It removes its containers, volumes, and files:
 
 ```sh
 python3 scripts/test_docker_acceptance.py
@@ -132,7 +132,7 @@ the Homebrew formula, extracts it into a temporary installation prefix, and
 runs that installed CLI without Git metadata or repository-relative Python
 paths. It builds locally tagged images using the final
 `namespace/image:version` convention, starts the installed runtime with those
-preloaded images, verifies Inventory rows through GraphQL,
+preloaded images, verifies the Uploader file count through GraphQL,
 and cleans up the instance and images:
 
 ```sh

@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 from urllib.request import Request, urlopen
 from uuid import uuid4
-from test_docker_acceptance import inventory_smoke_test, require_stopped
+from test_docker_acceptance import upload_smoke_test, require_stopped
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -130,8 +130,8 @@ def main():
         run(cli + ["start", "--project", str(project), "--instance", instance], environment=environment)
         graphql_smoke_test(port)
         print("PASS archive-install")
-        inventory_smoke_test(port, project)
-        print("PASS inventory")
+        upload_smoke_test(port)
+        print("PASS upload")
         run(cli + ["status", "--instance", instance], environment=environment)
         print(f"Release archive acceptance passed on port {port}.")
         return 0
