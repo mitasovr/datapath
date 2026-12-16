@@ -58,7 +58,9 @@ For each development task in every session:
 Documentation, investigation, and operational tasks use executable verification
 checks in their test plan; do not add artificial unit tests.
 
-TDD does not expand the resource declaration vocabulary. Never add executable
+For resource UI, use [$create-react-resource-ui](../create-react-resource-ui/SKILL.md).
+React source and compiled ResourceWorker assets belong in the resource.
+The following restriction applies to verification and tooling. Never add executable
 tests, runners, or helpers under `.datapath/resources/**`. Keep executable
 verification in repository-level test infrastructure and prefer supported
 declarative contracts for resource invariants. If no declaration can preserve

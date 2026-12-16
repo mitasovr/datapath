@@ -1,5 +1,10 @@
 # Form API contract
 
+For new resource UI, [submit JSON from React in ResourceWorker](24-resource-ui.md#write-to-a-resource-journal).
+The service also supports other clients. Multipart, type inference and shared
+types are unavailable to Workers. The declarative components described below
+are compatibility documentation for existing interfaces only.
+
 The Form API is the schema-driven write boundary for Datapath resources. A
 resource registers a discriminator, JSON Schema, SQLite table, and storage
 location. Clients submit complete entities to `/api/forms`; the API validates

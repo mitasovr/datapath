@@ -6,6 +6,12 @@ package beside the runtime. It teaches an AI assistant how to author, validate,
 run, and diagnose Datapath resources while leaving deterministic validation and
 lifecycle operations to the CLI.
 
+For any resource UI request, the package includes a standalone
+[React authoring reference](../skills/datapath-runtime/references/react-resource-ui.md).
+In this repository use [$create-react-resource-ui](../.agents/skills/create-react-resource-ui/SKILL.md)
+and [the capability matrix](24-resource-ui.md#react-capabilities).
+Build only React in ResourceWorker. Report isolation limits to the author.
+
 ## Installation
 
 Inspect every supported integration:
@@ -64,7 +70,7 @@ datapath agent uninstall all --scope project --project /path/to/repository --yes
 ## Packaging boundary
 
 The skill contains instructions and focused references, not a second compiler
-or Docker controller. It calls the public CLI, edits only source declarations,
+or Docker controller. It calls the public CLI, edits resource sources and builds their UI assets,
 and explicitly avoids generated runtime state. This keeps behavior consistent
 across assistants and makes the same package installable through ecosystem Agent
 Skills tooling in addition to `datapath agent install`.

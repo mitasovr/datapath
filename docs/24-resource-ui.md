@@ -1,14 +1,16 @@
 # Build a web UI for a resource
 
-Start with a JSON interface. Use the built-in components for queries, tables,
-forms and charts with Datapath data bindings. See the [resource model](05-resource-model.md#ui-and-visualization)
-and [Form API](16-form-api.md).
+Build **every new resource UI in React inside ResourceWorker**. Use
+[$create-react-resource-ui](../.agents/skills/create-react-resource-ui/SKILL.md)
+even for a single button, static page, game, table or chart. JSON registers
+the interface and mounts the worker. Put layout, interaction and data access
+in the resource's React code.
 
-For a custom, client-side interaction, the web runtime also has an experimental
-`ResourceWorker` component. It runs a script in a dedicated browser Worker and
-mirrors the supported part of its DOM into the page. The pricing example reads
-rates from SQLite through Hasura. The component accepts a script and optional CSS.
-The script can query GraphQL and submit JSON to the Form API through the host.
+Existing declarative screens remain supported for compatibility. Keep them
+working without adding new catalog components. Never switch to a declarative
+screen, plain script or host-side React when a feature is unavailable. For a
+change that requires migrating an existing screen, explain the affected scope
+and agree on it with the author. Leave unrelated interfaces alone.
 
 **Use trusted resources.** The Worker and Shadow DOM separate execution and
 presentation. They do not guarantee confidentiality for untrusted code.
@@ -16,12 +18,56 @@ The host applies resource CSS verbatim, including external URLs. The sample
 gateway sets a CSP on the Worker script only. SES cannot control CSS loaded by
 the host or bound the script’s CPU and memory consumption.
 
+## React capabilities
+
+Check this table **before choosing a design or dependency**. React renders
+into Happy DOM in an SES compartment. Only a filtered copy of the body
+reaches the browser. A React component can mount successfully in the Worker
+even when the user sees nothing. The limits below belong to this runtime.
+See [the exact DOM and event lists](#what-reaches-the-page).
+
+| Author needs | Works in the current runtime | Limit to disclose if relevant |
+| --- | --- | --- |
+| Local state and logic | Function components, props, hooks, reducers, effects, context, timers and bundled pure JS utilities | State resets on remount. Worker globals, IndexedDB and BroadcastChannel are unavailable. |
+| A dashboard or table | JSX lists, tables, conditional rendering, pagination and button-driven sorting | Unknown tags remove entire subtrees. Large mutation batches can terminate the Worker. |
+| Clicks and focus | Native buttons, React click delegation, supported mouse and focus events | No keyboard, pointer, input or wheel event forwarding. Coordinates and modifiers are unavailable. |
+| Editing and saving | Discrete choices, steppers and buttons posting typed JSON | No text inputs, selects, forms, file picker or multipart uploads. The Form API accepts data independently of which controls can render. |
+| Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
+| Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
+| Navigation and sharing | Local React views and resource entry routes | No host URL or history bridge. Anchor destinations are filtered. A local view change cannot provide a shareable deep link. |
+| Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | No arbitrary network targets, cross-resource reads or shared form types. |
+| Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
+
+## Report a limitation
+
+Tell the resource author **as soon as a limit affects the request**. Repeat
+unresolved gaps in the final answer, even if the remaining features work.
+Use the author's language.
+
+1. Name the requested behavior and what the user would see or lose.
+2. Identify the boundary and evidence. Distinguish a documented restriction
+   from a suspected library incompatibility. For uncertainty, check the filter,
+   reproduce in Datapath and compare the actual shadow tree and event behavior.
+3. Explain what still works, the closest supported React solution and its
+   trade-off. Obtain agreement before substituting different behavior. Continue
+   independent parts of the request.
+4. If full support needs runtime work, name the specific missing capability.
+   Keep that change separate. Never relax SES, CSP or the host filters, inject
+   code into the page or fall back to another renderer.
+
+Example message for an author requesting free-text filtering:
+
+> The search box would be invisible. The host drops input elements and does
+> not forward typing events. I can still render the results and sort them.
+> Category buttons would support predefined filters only. Would that meet
+> your needs? Free-text search requires host support for editable controls
+> and value changes.
+
 ## Wire up a resource
 
 The [React example](../examples/ui-vega/.datapath/resources/react_demo/) includes
 source files and compiled assets. Keep the build tool and tests outside the
-resource. The steps below reproduce the example in a project that supports
-this prototype.
+resource. Adapt the registration and names to the target project.
 
 1. Add this entry to the `resources` array in [project.json](../examples/ui-vega/.datapath/project.json).
    Choose a unique prefix. This example opens at `/react-demo`.
@@ -76,21 +122,53 @@ this prototype.
 
 ## Write the UI
 
-### Plain JavaScript
+### React and CSS Modules
 
-For a single script, point `script.$file` directly at `counter.js`. Create
-elements using the supplied `document` and append them under `document.body`.
+The [pricing component](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx)
+uses React state, delegated `onClick` handlers and inline SVG. A minimal entry
+point using its [CSS module](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.module.css)
+looks like this.
 
-```js
-let count = 0;
-const button = document.createElement("button");
-button.textContent = "Count: 0";
-button.addEventListener("click", () => {
-  count += 1;
-  button.textContent = "Count: " + count;
-});
-document.body.append(button);
+```jsx
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import styles from "./plan.module.css";
+
+function Counter() {
+  const [count, setCount] = useState(0);
+  return (
+    <article className={styles.card}>
+      <button onClick={() => setCount(n => n + 1)}>Count: {count}</button>
+    </article>
+  );
+}
+
+createRoot(document.body).render(<Counter />);
 ```
+
+Build one self-contained browser script with React and ReactDOM bundled.
+The dedicated Worker runs SES lockdown, then creates Happy DOM and evaluates
+the bundle in the same SES compartment. Both `globalThis` and `window.global`
+refer to the compartment. The script has a virtual `window` and `document`,
+the mediated `fetch`, callback timers and selected web APIs. Native Worker
+messaging, IndexedDB and BroadcastChannel are unavailable. Use `window` for DOM
+constructors. Do not rely on mutating built-in prototypes, loading external
+chunks, module imports or a pre-existing `#root`. If evaluation fails, the
+runtime stops the resource without retrying outside SES.
+
+From the repository root, install the frontend dependencies once, then run
+the [example builder](../examples/ui-vega/build-react-demo.mjs) after each
+change to the JSX or CSS module.
+
+```sh
+pnpm --dir runtime/frontend install --frozen-lockfile
+node examples/ui-vega/build-react-demo.mjs
+datapath validate --project examples/ui-vega/.datapath --json
+```
+
+Ship both generated files, `bundle.js` and `bundle.css`, together. The
+builder rewrites class names in both. Editing the sources alone leaves
+the previous bundle active.
 
 ### Read the resource’s GraphQL data
 
@@ -151,54 +229,6 @@ row to `selection_events`. The `current_selection` view reads the latest row
 by insertion order. Only that view and the rates are published to GraphQL.
 The demo shares one selection across clients. It starts with three monthly
 seats when the journal is empty. Wait for **Saved** before leaving the page.
-
-### React and CSS Modules
-
-The [pricing component](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx)
-uses React state, delegated `onClick` handlers and inline SVG. A minimal entry
-point using its [CSS module](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.module.css)
-looks like this.
-
-```jsx
-import { useState } from "react";
-import { createRoot } from "react-dom/client";
-import styles from "./plan.module.css";
-
-function Counter() {
-  const [count, setCount] = useState(0);
-  return (
-    <article className={styles.card}>
-      <button onClick={() => setCount(n => n + 1)}>Count: {count}</button>
-    </article>
-  );
-}
-
-createRoot(document.body).render(<Counter />);
-```
-
-Build one self-contained browser script with React and ReactDOM bundled.
-The dedicated Worker runs SES lockdown, then creates Happy DOM and evaluates
-the bundle in the same SES compartment. Both `globalThis` and `window.global`
-refer to the compartment. The script has a virtual `window` and `document`,
-the mediated `fetch`, callback timers and selected web APIs. Native Worker
-messaging, IndexedDB and BroadcastChannel are unavailable. Use `window` for DOM
-constructors. Do not rely on mutating built-in prototypes, loading external
-chunks, module imports or a pre-existing `#root`. If evaluation fails, the
-runtime stops the resource without retrying outside SES.
-
-From the repository root, install the frontend dependencies once, then run
-the [example builder](../examples/ui-vega/build-react-demo.mjs) after each
-change to the JSX or CSS module.
-
-```sh
-pnpm --dir runtime/frontend install --frozen-lockfile
-node examples/ui-vega/build-react-demo.mjs
-datapath validate --project examples/ui-vega/.datapath --json
-```
-
-Ship both generated files, `bundle.js` and `bundle.css`, together. The
-builder rewrites class names in both. Editing the sources alone leaves
-the previous bundle active.
 
 ## What reaches the page
 
@@ -297,5 +327,6 @@ rules above.
 These limits describe the current implementation. See the
 [host filter](../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts),
 [Worker entry](../runtime/frontend/packages/ui-runtime/src/resource-worker-entry.ts)
+[fetch policy](../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts)
 and [style mount](../runtime/frontend/packages/ui-runtime/src/resource-worker-styles.ts)
 when checking a different runtime revision.

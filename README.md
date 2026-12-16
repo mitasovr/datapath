@@ -2,6 +2,10 @@
 
 Datapath is a local runtime for data apps defined in files. A resource can declare how data enters the app, how it is stored and transformed, which models are exposed over GraphQL, and how the web UI presents them. Datapath validates the declarations and runs the services with Docker Compose.
 
+Build resource interfaces with [React in ResourceWorker](docs/24-resource-ui.md).
+Use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
+for new screens and interactions. Older declarative screens remain supported.
+
 The example project includes a live Hacker News dashboard, an inventory import, a task list, and a browser for published tables.
 
 ## Quick Start

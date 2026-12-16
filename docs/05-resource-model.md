@@ -2,7 +2,11 @@
 
 Status: MVP 1 contract, version 1, updated 2026-10-14.
 
-For the schema-driven write protocol and declarative form grouping contract,
+For every new resource UI, follow [React in ResourceWorker](24-resource-ui.md).
+The component catalog and action examples below document compatibility for
+existing resources. Do not use them to implement new UI.
+
+For the schema-driven write protocol,
 see [Form API contract](16-form-api.md).
 For the optional event-modeling pattern built on that generic contract, see
 [Append-only field journals](21-append-only-field-journals.md).
@@ -75,8 +79,7 @@ A resource is a portable package describing a coherent set of related data-appli
 - SQL operations and views for data preparation;
 - versioned `contractMappings` that bind a recognized source format to a stable
   contract and a resource-owned staging view;
-- json-render UI;
-- visualizations and data bindings;
+- React UI source, styles and built ResourceWorker assets;
 - references to Steampipe plugins;
 - Airbyte connector and synchronization declarations;
 - custom plugins and connectors;
@@ -99,11 +102,12 @@ Example structure:
       sql/
         daily-article-count.sql
       ui/
-        page.json
+        dashboard.json
+        app.jsx
+        app.module.css
+        bundle.js
+        bundle.css
       routes.json
-      visualizations/
-        articles-by-day.json
-        articles-by-day.vl.json
       steampipe/
         plugins.json
       airbyte/
@@ -113,20 +117,15 @@ Example structure:
         source.json
 ```
 
-Not every directory is required. A resource may contain only a GraphQL operation and a visualization, or only a source declaration.
+Not every directory is required. A data-only resource can omit the UI entirely.
 
 ## Strict declarative boundary
 
-The default resource format is declarative. The web-only
-[ResourceWorker prototype](24-resource-ui.md) includes `react_demo` with resource-owned
-UI source and browser artifacts. Its build helper and tests live outside the
-resource directory.
-
-For declarative resources, keep only declarations in the source directory. Supported native formats
-such as SQL, GraphQL, JSON Schema, Hasura OpenDD, and Vega/Vega-Lite remain
-declarative inputs even when the runtime executes the resulting plan. Do not put
-shell scripts, Python, JavaScript, TypeScript, test runners, build helpers, or
-other executable application code under `.datapath/resources/<resource>/`.
+Keep data, connectors and service configuration declarative. The web UI
+is the exception. Store React source, imported UI modules, styles and the
+built browser bundle in the resource's UI directory. Keep shell scripts,
+Python, build helpers, test runners and unrelated programs outside resources.
+Use [the React guide](24-resource-ui.md) for the build and verification steps.
 
 Repository tests may validate a resource from outside the resource directory.
 They may invoke `datapath validate`, compile declarations, run an isolated
@@ -225,6 +224,9 @@ Supported scalar types are `string`, `enum`, `integer`, `number`, and
 chain; a descendant cannot redeclare a name owned by an ancestor. Resources
 that use the same public query key must declare compatible URL contracts so
 that cross-resource navigation cannot reinterpret a preserved value.
+
+The following URL and action contracts describe existing host integrations.
+ResourceWorker cannot dispatch host actions or read the host search context.
 
 ### URL codec rules
 
@@ -401,7 +403,7 @@ The system does not attempt to replace every external format with one language.
 | Hasura | Primarily native Hasura format |
 | GraphQL | Native `.graphql` files |
 | SQL | Native `.sql` files |
-| json-render | Native UI specification with platform references |
+| React in ResourceWorker | JSX, CSS and built browser assets with a JSON mount |
 | Vega/Vega-Lite | Native specification referenced from a UI component |
 | Airbyte | Orchestration DSL; custom connectors remain in native Airbyte format |
 | Steampipe | DSL for plugin selection, versions, connections, and composition |
@@ -423,10 +425,15 @@ The runtime must validate that the variable exists without disclosing its value 
 
 ## UI and visualization
 
-See [Build a web UI for a resource](24-resource-ui.md) for the interface entry
-point, the DOM and React examples, and the current web renderer limits.
+Build the screen in React. Use interface JSON only to mount ResourceWorker
+and point to the compiled JS and CSS. Follow [the React UI guide](24-resource-ui.md)
+and [report isolation limits](24-resource-ui.md#report-a-limitation) to the author.
 
-json-render describes interface structure but must not contain application-specific data-fetching logic. Each chart or task tracker is a UI component with its own data binding and specification.
+### Compatibility reference for existing declarative screens
+
+The following built-in components, bindings and composable table examples
+explain existing projects. Keep them working. Do not use them for new UI or
+as a fallback when a Worker capability is missing.
 
 Built-in component props are defined by
 `runtime/contracts/schemas/component.schema.json`, which is referenced by the

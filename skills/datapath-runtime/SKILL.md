@@ -6,14 +6,26 @@ description: Create, validate, connect, run, and troubleshoot file-defined Datap
 # Datapath runtime
 
 Use the installed `datapath` CLI as the authority for validation and runtime
-lifecycle. The agent's authoring task is to create or change declarations inside
-the target resource. Do not change Datapath runtime code, shared schemas,
-connectors, compiler behavior, UI component implementations, or files outside
-that resource to make a declaration work. Never edit instance state, compiled
-outputs, connector metadata, or generated Hasura metadata directly. If the
-installed declaration vocabulary cannot express the request, report the missing
-capability and ask for a separate runtime change instead of silently expanding
-the implementation scope.
+lifecycle. Keep edits scoped to the target resource and necessary project
+registration and UI build files. Never edit runtime code, shared schemas,
+compiler behavior, host widgets, instance state or generated server metadata
+to make a resource work.
+
+## Resource UI policy
+
+For every resource interface request, including tables, charts, forms, games
+and dashboards, read [React resource UI](references/react-resource-ui.md).
+Build new screens and interactions only in React inside `ResourceWorker`.
+JSON only registers and mounts the worker. Existing declarative UI is for
+compatibility. Preserve it without extending it or using it as a fallback.
+Avoid unrelated migrations. If the project has `$create-react-resource-ui`,
+use it for repository-specific build and verification steps.
+
+Check feasibility first. Tell the author immediately and at handoff when
+isolation limits a requested feature. Explain the affected behavior, evidence,
+supported alternatives, trade-offs and missing runtime capability. Obtain
+agreement before changing behavior. Continue unaffected work. Never weaken
+isolation or change runtime code as an implicit part of resource authoring.
 
 ## Route the request
 
@@ -54,13 +66,6 @@ endpoint together throughout authoring, validation, API calls, and replay.
 Use the bound project's resource data types and schemas for upload validation.
 Resource models project the stored form data for queries.
 
-Shareable page state (sorting, filters, pagination, and selected records) belongs
-to declared route query parameters. Change it through `updateSearch` actions;
-derive GraphQL variables and controlled UI indicators from the same typed
-search context. Read the page-state section in
-[resource-authoring.md](references/resource-authoring.md) before adding these
-interactions and use composable table components for declarative headers.
-
 1. When working in the Datapath repository itself, follow
    `docs/15-project-task-tracker.md`: select or create the relevant task and
    persist `in_progress` before implementation. A task is not complete until
@@ -69,7 +74,7 @@ interactions and use composable table components for declarative headers.
    manifest and source resources. Preserve conventions and unrelated changes.
 3. Check `datapath --version`. Check Docker only when the request requires a
    running local instance.
-4. Make the smallest declaration change inside the target resource that
+4. Make the smallest source change, including the React build when needed, that
    satisfies the request. Project-manifest changes are allowed only when needed
    to register a resource, assign its prefix, or select the default resource.
 5. Run `datapath validate --project <path> --json` and resolve every error.

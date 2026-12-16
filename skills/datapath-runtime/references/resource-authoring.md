@@ -17,15 +17,12 @@ datapath init <repository>
 
 Inspect the versioned schemas and a nearby working resource before adding new
 declaration kinds. Prefer native formats where Datapath already delegates to a
-platform: GraphQL documents, SQL, Vega-Lite specifications, and Hasura OpenDD.
+platform, such as GraphQL documents, SQL and Hasura OpenDD.
 
-Resource authoring is declaration work. Limit edits to the resource directory
-and, for a new resource, the owning `.datapath/project.json` resource entry. Do
-not modify `/runtime`, shared contracts, the compiler, connectors, generic UI
-components, generated files, or another resource. Existing runtime behavior is
-the vocabulary available to the declaration. When that vocabulary is
-insufficient, describe the unsupported capability and keep the runtime change as
-a separate, explicitly authorized task.
+Keep the data layer declarative. For any UI work follow
+[React resource UI](react-resource-ui.md). Store JSX or TSX, styles and built
+worker assets in the resource. Keep build helpers and tests outside it.
+Do not change runtime contracts or other resources to make the UI work.
 
 Durable storage is resolved by the project. `project.data.path` provides a
 default root and `resources[].data.path` may override one resource. The resource
@@ -35,56 +32,15 @@ before changing either project-level path.
 
 ## Resource index
 
-### Page state and server-side sorting
-
-Use route query parameters as the source of truth for shareable state: sorting,
-filters, pagination, and selected entities. Declare parameter types, defaults,
-and allowed values in the resource route schema. UI actions dispatch
-`updateSearch`; derive GraphQL variables through `parameterBindings` or
-`variables` expressions reading the typed `search` context. Derive active UI
-state from that same context, so direct links, reload, and browser Back/Forward
-restore both the query and its controls. Preserve unrelated query parameters.
-Keep temporary hover, focus, and open-menu state local.
-
-For table sorting, the intended flow is column-header action -> `updateSearch`
--> typed route search -> GraphQL `order_by` variables and the header's direction
-indicator/`aria-sort`. Sort the full dataset on the server and declare stable
-tie-breakers, numeric/date types, and null ordering. Do not use an independent
-component sort state or silently sort just the loaded rows. Allowlist sort
-fields and directions; URL input must not become arbitrary SQL or GraphQL text.
-
-Compose interactive tables with `Table`, `TableHead`, `TableBody`, `TableRow`,
-`TableHeader`, and `TableCell`. Use `Query` and `ForEach` for rows, and put
-`ActionButton` children in headers or action cells. `TableHeader.sort` resolves
-to `none`, `ascending`, or `descending` and controls `aria-sort`;
-`TableCell.value` resolves a context expression and accepts an optional `format`.
-The legacy DataTable remains available, but its columns do not expose header
-actions. Prefer composition when the declaration must own header behavior.
-
-Value expressions support `$context`, lazy `$if: [condition, then, else]`,
-`$eq: [left, right]`, and `$object: [[key, value], ...]`. Build GraphQL order
-objects from allowlisted typed route values, e.g.
-`{"$object": [[{"$context": ["search", "sort"]}, {"$context": ["search", "direction"]}]]}`.
-Use the same search expressions in header actions, indicators, and query
-variables; neither the table nor the button owns an independent sort state.
-
-Verify direct URL entry, invalid parameter handling, each sort direction,
-active header state, GraphQL variables, reload, Back/Forward, and preservation
-of unrelated search parameters.
+Keep local interactions in React state. For paginated tables, use allowlisted
+sort fields and directions, stable tie-breakers and GraphQL variables for
+server-side sorting. The worker has no host router bridge. Tell the author
+if deep links, Back/Forward or shared URL filters are required.
 
 The resource `index.json` is the inventory. Add a file to the index only when it
 exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection, query, interface, and visualization identities must remain
 collision-safe inside the project.
-
-For the currently supported UI path:
-
-1. Declare the GraphQL operation in the resource index.
-2. Declare a visualization that names that query and references its Vega-Lite
-   specification.
-3. Reference the visualization from the json-render interface tree.
-4. Keep data extraction or transformation explicit in the visualization
-   declaration rather than hiding it in the renderer.
 
 For Steampipe and Hasura:
 
@@ -106,10 +62,9 @@ declaration is operational until the runtime health and requested query pass.
 
 ## Declare a writable form resource
 
-A writable resource is still assembled entirely from declarations. Use a nearby
-working resource, currently `examples/ui-vega/.datapath/resources/todos`, as the
-shape reference and adapt identifiers and fields rather than copying generated
-metadata.
+Declare the data contract in the resource. Build its UI with React in
+ResourceWorker. For an example see `examples/ui-vega/.datapath/resources/react_demo`
+when working in the Datapath repository.
 
 The normal resource-local files are:
 
@@ -117,6 +72,10 @@ The normal resource-local files are:
 <resource>/
   index.json
   ui/<interface>.json
+  ui/app.jsx
+  ui/app.module.css
+  ui/bundle.js
+  ui/bundle.css
   schemas/<data-type>.schema.json
   dbt/dbt_project.yml
   dbt/packages.yml
@@ -132,7 +91,6 @@ Declare their relationships in `index.json`:
 - `storage` declares `driver: "sqlite"`, a resource-relative database `path`. Keep the path portable; never write an absolute path.
 - `dataTypes` contains inline declarations with `type`, `schema`, `table` and optional `writeCheck`.
 - `hasura` points to the resource-owned OpenDD declaration.
-- `visualizations` remains an array even when the resource has none.
 
 The `type` discriminator is runtime-wide, not merely resource-local. Namespace
 it when a generic name could collide with another installed resource.
@@ -172,48 +130,18 @@ Use JSON Schema Draft 2020-12 and make action variants explicit. In particular:
 - use `format: "uuid"` for entity references;
 - include `"null"` in a property's type only when clearing a value is a valid
   event;
-- remember that HTML form controls submit strings, so stored action values such
-  as flags should be represented consistently with the schema.
+- send JSON values matching the schema, including numbers and booleans.
 
 Only the schema's top-level properties become table columns. Supported logical
 types are string, integer, number, boolean, UUID-formatted string, object, and
 array; objects and arrays are stored as JSON. Do not depend on conditional
 subschemas to introduce columns absent from top-level `properties`.
 
-Build the UI as a json-render element tree. Every element has a stable id, a
-supported `type`, `props`, and a `children` array. For a basic form, compose
-`Form`, named `TextInput` fields, `HiddenInput` values for `type` and fixed action
-fields, and `SubmitButton`. Use `TwoColumnLayout.columns` with two `px` or `%`
-sizes when fields should share a desktop row; the runtime provides the responsive
-mobile layout. Do not invent component types or props that are absent from the
-installed UI schema/catalog.
-
-For a writable list, declare the GraphQL read operation separately and give the
-list component its `queryId`, `/graphql` endpoint, `/api/forms` mutation endpoint,
-and exact `resultPath`. A successful write should be followed by the declared
-query again so the database read model, rather than optimistic local state,
-remains authoritative. Verify create, update, reload, empty state, and error
-behavior in the running UI.
-
-For file ingestion, declare a named `FileInput`. Each uploaded file replaces
-its own field in the POST. CSV, TSV, XLS and XLSX produce `{meta,tables}`;
-PDF produces `{meta,layout}`. Inspect representative parsed files to design
-the resource schema. Repeated files under one name produce an ordered array.
-Form API validates the full transformed object, tries every schema named by the optional type selector (all schemas when omitted),
-and stores the object in each destination that accepts it.
-See `docs/16-form-api.md` for the complete request and storage contracts.
+Use the worker fetch bridge to post typed JSON and refresh the GraphQL
+projection on success. Report missing controls or upload support to the author.
+Server-side file ingestion via multipart is separate from the Worker API.
 
 ## Model changes as an event journal
-
-For inline editing, compose `Details` and `Form` in a `TableCell`. Seed
-`Form.initialValues`; descendants can read the live `form.values` context for
-defaults and previews. Use `SelectInput` for enum choices. `MatchPreview` supports
-SQLite `like` matching (`%`, `_`, backslash escape, ASCII case folding), literal
-exact/prefix matching, an optional `label`, and scopes over a complete supplied
-dataset; never preview global changes against only one loaded page.
-Declare `Form.onSuccess` as `refreshQueries` with the affected `queryIds` to
-refresh results after a successful Form API write. Keep persisted corrections
-in resource-owned event tables and apply them in views above source data.
 
 Use an append-only field journal when entities need flexible attributes, history,
 or reversible state without generating a table or update operation for every
@@ -302,7 +230,7 @@ writes, pin, newer ordinary writes, release, and history before publishing.
 After validation, verify the complete declared path rather than only the form
 endpoint:
 
-1. Open the resource UI and submit a valid form.
+1. Exercise the React action that submits a valid JSON entity.
 2. Confirm `/api/forms` returns the transformed request payload and the stored
    row receives a generated `uuid` and `created_at`.
 3. Confirm an invalid action receives a validation error and writes no row.
@@ -313,7 +241,7 @@ endpoint:
 7. Confirm a storage or view initialization failure is reported as a server
    failure rather than a validation error.
 
-Use only source declarations to correct failures. If verification shows that a
+Correct failures in resource sources and rebuild affected UI assets. If verification shows that a
 component, schema feature, connector behavior, or projection mechanism is not
 supported by the installed runtime, stop at that boundary and report the needed
 runtime capability separately.
