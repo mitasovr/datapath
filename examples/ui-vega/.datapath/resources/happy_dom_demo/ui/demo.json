@@ -4,7 +4,8 @@
     "counter": {
       "type": "ResourceWorker",
       "props": {
-        "script": { "$file": "counter.js" }
+        "script": { "$file": "counter.js" },
+        "styles": { "$file": "counter.css" }
       },
       "children": []
     }

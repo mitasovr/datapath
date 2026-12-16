@@ -16,6 +16,33 @@ class CompileResourcesTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value))
 
+    def test_resource_worker_styles_are_optional_and_scoped_to_resource(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            resource = root / "example"
+            index = {"id": "example", "entrypoint": {"interface": "demo"},
+                     "interfaces": [{"id": "demo", "file": "ui/demo.json"}]}
+            props = {"script": {"$file": "demo.js"}}
+            ui = {"root": "app", "elements": {
+                "app": {"type": "ResourceWorker", "props": props, "children": []},
+            }}
+            path = resource / "ui/demo.json"
+            self.write_json(path, ui)
+            path.with_suffix(".js").write_text("run()")
+            path.with_suffix(".css").write_text("button { color: red }")
+
+            def compile_props():
+                self.write_json(path, ui)
+                return compile_frontend_resource(resource, index)["interface"]["elements"]["app"]["props"]
+
+            self.assertEqual(compile_props(), {"source": "run()"})
+            props["styles"] = {"$file": "demo.css"}
+            self.assertEqual(compile_props()["styles"], "button { color: red }")
+            (root / "outside.css").write_text("")
+            props["styles"]["$file"] = "../../outside.css"
+            with self.assertRaisesRegex(ValueError, "escapes resource directory"):
+                compile_props()
+
     def test_compiles_chart_spec_relative_to_ui_and_rejects_escape(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
