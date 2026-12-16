@@ -37,10 +37,6 @@
       }
     },
     {
-      "path": "../../../.datapath/resources/incoming_files",
-      "prefix": "incoming-files"
-    },
-    {
       "path": "resources/table_browser",
       "prefix": "tables"
     },

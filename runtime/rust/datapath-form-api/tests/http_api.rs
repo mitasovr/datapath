@@ -102,7 +102,7 @@ fn spreadsheet_registry(root: &std::path::Path) -> DataTypeRegistry {
 }
 
 fn pdf_registry(root: &std::path::Path) -> DataTypeRegistry {
-    common::provision_database(root, "incoming_files", "incoming-files.sqlite",
+    common::provision_database(root, "pdf_imports", "pdf-imports.sqlite",
         "CREATE TABLE IF NOT EXISTS pdf_imports (uuid TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL, documents TEXT NOT NULL);",
     );
     HashMap::from([(
@@ -110,10 +110,10 @@ fn pdf_registry(root: &std::path::Path) -> DataTypeRegistry {
         RegistryDataType {
             type_name: "pdf_import".into(),
             table: "pdf_imports".into(),
-            resource_id: "incoming_files".into(),
+            resource_id: "pdf_imports".into(),
             storage: RegistryStorage {
                 driver: "sqlite".into(),
-                path: "incoming-files.sqlite".into(),
+                path: "pdf-imports.sqlite".into(),
             },
             write_check: None,
             schema: json!({
@@ -670,7 +670,7 @@ async fn parses_pdf_layout_through_the_shared_parser() {
     };
     assert_eq!(*layout, serde_json::to_value(expected).unwrap());
     assert_eq!(body["documents"]["meta"]["fileName"], "statement.pdf");
-    assert!(!root.path().join("incoming_files/uploads").exists());
+    assert!(!root.path().join("pdf_imports/uploads").exists());
 }
 
 #[tokio::test]

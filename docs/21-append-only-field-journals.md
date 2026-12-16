@@ -62,7 +62,7 @@ as one atomic JSON array:
 
 ```jsx
 <Form>
-  <HiddenInput name="type" value="extracted_field_event" />
+  <HiddenInput name="type" value="cell_update" />
   <UUIDInput name="container_uuid" seed="form" />
 
   <FieldGroup>

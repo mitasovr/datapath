@@ -3,7 +3,6 @@ import "./catalog.css";
 
 const resources = [
   { label: "Hacker News", prefix: "hacker-news" },
-  { label: "Incoming Files", prefix: "incoming-files" },
   { label: "Main", prefix: "main" },
   { label: "Personal Budget", prefix: "personal-budget" },
   { label: "React Demo", prefix: "react-demo" },

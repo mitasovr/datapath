@@ -16,19 +16,6 @@
       ]
     },
     {
-      "task_id": "DP-30B1F",
-      "title": "Define the extracted field-event resource",
-      "behaviors": [
-        {
-          "id": "extracted-field-addressing",
-          "requirement": "Extracted field events require complete container, record, field, value, and ordering data and expose history and current values.",
-          "evidence": [
-            {"repository": "datapath", "path": "scripts/tests/test_extracted_field_resource.py"}
-          ]
-        }
-      ]
-    },
-    {
       "task_id": "DP-34032",
       "title": "Implement the Rust form and SQLite core",
       "behaviors": [
@@ -156,19 +143,6 @@
           "evidence": [
             {"repository": "datapath", "path": "scripts/tests/test_form_api_cutover.py"},
             {"repository": "datapath", "path": "runtime/rust/datapath-form-api/tests/http_api.rs"}
-          ]
-        }
-      ]
-    },
-    {
-      "task_id": "DP-DB9B3",
-      "title": "Build table and row projections",
-      "behaviors": [
-        {
-          "id": "table-row-projections",
-          "requirement": "Current table and row projections preserve first-seen order, latest values, deterministic ties, visible counts, and tombstones.",
-          "evidence": [
-            {"repository": "datapath", "path": "scripts/tests/test_extracted_field_resource.py"}
           ]
         }
       ]

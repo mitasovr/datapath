@@ -143,7 +143,7 @@ class ValidationTest(unittest.TestCase):
                 Path(entry["path"]).name: entry["prefix"]
                 for entry in manifest["resources"]
             },
-            {"main": "main", "tasktracker": "tasktracker", "incoming_files": "incoming-files"},
+            {"main": "main", "tasktracker": "tasktracker"},
         )
         main_resource = project / "resources/tasktracker"
         main_index = json.loads((main_resource / "index.json").read_text())
@@ -153,32 +153,6 @@ class ValidationTest(unittest.TestCase):
         tracker = json.loads((main_resource / "ui/main.json").read_text())
         self.assertEqual(tracker["elements"][tracker["root"]]["type"], "ResourceWorker")
         self.assertEqual(len(tracker["elements"]), 1)
-        declarations = [
-            project / "resources/incoming_files/ui/incoming-files.json",
-        ]
-        for declaration in declarations:
-            ui = json.loads(declaration.read_text())
-            elements = ui["elements"]
-            sidebar = next(
-                element for element in elements.values()
-                if element["type"] == "Sidebar"
-            )
-            navigation = elements[sidebar["children"][0]]
-            resources_group = elements[navigation["children"][-1]]
-            self.assertEqual(resources_group["type"], "NavigationGroup", declaration)
-            self.assertEqual(resources_group["props"]["label"], "Available resources", declaration)
-            catalog = elements[resources_group["children"][0]]
-            self.assertEqual(catalog["type"], "ForEach", declaration)
-            self.assertEqual(catalog["props"]["items"], {"$context": ["resources"]}, declaration)
-            item_types = [elements[child]["type"] for child in catalog["children"]]
-            self.assertEqual(item_types, ["Text", "NavigationItem"], declaration)
-            open_item = elements[catalog["children"][1]]
-            self.assertEqual(
-                open_item["props"]["action"]["to"]["resource"],
-                {"$context": [catalog["props"]["as"], "id"]},
-                declaration,
-            )
-
         runtime_source = (
             CLI.parents[1] / "runtime/frontend/packages/ui-runtime/src/index.tsx"
         ).read_text()
