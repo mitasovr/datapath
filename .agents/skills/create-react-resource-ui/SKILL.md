@@ -1,0 +1,105 @@
+---
+name: create-react-resource-ui
+description: Create, adapt, build, or troubleshoot React interfaces owned by Datapath resources and rendered by ResourceWorker. Use for JSX, CSS Modules, inline SVG, SES compatibility, resource GraphQL reads and Form API writes. For host React components or declarative JSON-only interfaces, use the corresponding runtime or resource documentation.
+---
+
+# Build a React UI for a Datapath resource
+
+Follow the repository task tracker, test plan and instance rules. Identify the target project, resource ID, route prefix, and requested interactions. Check the existing manifest and data contracts before adding dependencies or storage. Keep local-only state local. Include reads or writes only when needed.
+
+Use [react_demo](../../../examples/ui-vega/.datapath/resources/react_demo/) as a working example. Its pricing model, shared selection and route are specific to that demo. The [UI guide](../../../docs/24-resource-ui.md) describes the runtime limits.
+
+## Wire the interface
+
+- For a new resource, register its path and unique prefix in the project's `project.json`. Preserve the existing default. For an existing resource, preserve routes and unrelated declarations.
+- In `index.json`, register an interface such as `{"id":"demo","file":"ui/demo.json"}` in `interfaces`. Select it through the entrypoint or the requested route. See the [manifest](../../../examples/ui-vega/.datapath/resources/react_demo/index.json).
+- Use this shape for a standalone interface. For a larger interface, insert the worker element in the appropriate parent.
+
+```json
+{
+  "root": "app",
+  "elements": {
+    "app": {
+      "type": "ResourceWorker",
+      "props": {
+        "script": { "$file": "bundle.js" },
+        "styles": { "$file": "bundle.css" }
+      },
+      "children": []
+    }
+  }
+}
+```
+
+Paths resolve relative to the interface JSON and must stay inside the resource. Omit `styles` if no CSS is emitted. The compiler supplies inline source, styles and access metadata. Keep JSX, CSS Modules, query documents and generated browser assets in the resource. Keep build helpers, tests and dependency installation outside it.
+
+## Write for the isolated DOM
+
+Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx).
+
+- The Worker runs SES lockdown and evaluates Happy DOM and the bundle in a compartment. Use the supplied `document`, `window` and mediated `fetch`. Avoid global prototype patches, native Worker messaging, shared storage, external scripts and dynamic imports. Never fall back to executing the bundle on the host. A standalone preview may use synthetic data for debugging.
+- Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Inputs, canvas, image tags, navigation through href, inline styles and disabled attributes are unavailable. Guard actions in handlers.
+- Use supported mouse and focus events. Avoid keyboard or pointer-specific logic, coordinates, live layout measurements and imperative DOM calls. Keep stable keys and verify clicks after conditional updates. For charts, render supported inline SVG in JSX and handle clicks on the group or shape.
+- Import `*.module.css` and use `className={styles.card}`. Set base font, colors and spacing on a rendered wrapper. Styles injected into the virtual head are invisible. Host CSS is applied verbatim, so keep assets local and never put user data in external URLs. SES and Shadow DOM alone do not ensure confidentiality.
+
+## Read and write through fetch
+
+Use literal relative endpoints, JSON and POST. The [host policy](../../../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts) ignores caller headers, omits credentials, rejects redirects and limits request bodies to 65,536 UTF-16 code units. Handle non-2xx responses before decoding success data. Show loading, empty and error states.
+
+### GraphQL
+
+When changing Hasura metadata, follow [publish-resource-graphql](../publish-resource-graphql/SKILL.md). Reuse published fields and permissions. Keep model and command relationships inside the subgraph. Store reusable queries as `.graphql` files, declare them in the manifest and import them as text in the bundle.
+
+```js
+import query from "../graphql/rates.graphql";
+
+async function load(variables = {}) {
+  const response = await fetch("/graphql", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { data, errors } = await response.json();
+  if (errors?.length || !data) throw new Error("Cannot load data");
+  return data;
+}
+```
+
+Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every root field must belong to this resource. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
+
+### Form API
+
+Use the [Form API contract](../../../docs/16-form-api.md). Declare storage, a schema, a table and a unique `dataTypes` entry. The compiler derives `workerFormTypes`. Shared types can fan out to multiple resources and are blocked. Every item in a nonempty JSON batch must pass the same check. Multipart is unavailable.
+
+```js
+async function save(period, seats) {
+  const response = await fetch("/api/forms", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "react_demo_selection", period, seats }),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+```
+
+Replace the example discriminator and fields with the target contract. Missing types yield 400, foreign or shared types 403. Surface server validation failures. Leave UUID and created_at generation to the server.
+
+For a journal, use a persistent [datapath_table](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
+
+## Build and verify
+
+Adapt the [esbuild helper](../../../examples/ui-vega/build-react-demo.mjs) outside the resource. Adjust the UI directory, entry point and paths to the frontend workspace. Bundle React and ReactDOM into one minified production browser script with automatic JSX, CSS Modules and the GraphQL text loader. Avoid external chunks. Rebuild after changing source, CSS or query documents. Ship the generated JS and CSS together, each at most 800,000 UTF-8 bytes.
+
+For the reference project, run from the repository root. Install dependencies only if needed.
+
+```sh
+pnpm --dir runtime/frontend install --frozen-lockfile
+node examples/ui-vega/build-react-demo.mjs
+datapath validate --project examples/ui-vega/.datapath --json
+pnpm --dir runtime/frontend test resource-fetch resource-ses resource-worker
+```
+
+Substitute the actual builder and project paths. Inspect the compiled interface and verify the assets match the source build. Keep each serialized mutation batch within 100,000 characters.
+
+Use the existing healthy instance bound to the target project per repository instructions. Verify the actual route inside Datapath. Inspect the shadow root, test styling and clicks after updates, and confirm the expected totals or other visible results. For persistence, use authorized test data, confirm the journal and reload after acknowledgement. Test failure and retry with a simulated response. Check foreign access with mocked network calls and assert no request is forwarded. Report what was verified, any untested paths and any shared state changed during verification.
