@@ -1,0 +1,12 @@
+{
+  "root": "counter",
+  "elements": {
+    "counter": {
+      "type": "ResourceWorker",
+      "props": {
+        "script": { "$file": "counter.js" }
+      },
+      "children": []
+    }
+  }
+}

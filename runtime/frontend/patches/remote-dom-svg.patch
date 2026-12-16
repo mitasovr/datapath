@@ -1,0 +1,39 @@
+--- a/build/cjs/receivers/DOMRemoteReceiver.cjs
++++ b/build/cjs/receivers/DOMRemoteReceiver.cjs
+@@ -180,7 +180,9 @@
+       switch (node.type) {
+         case constants.NODE_TYPE_ELEMENT:
+           {
+-            normalizedChild = document.createElement(node.element);
++            normalizedChild = node.namespaceURI === 'http://www.w3.org/2000/svg'
++              ? document.createElementNS(node.namespaceURI, node.element)
++              : document.createElement(node.element);
+             nodePolicies.set(normalizedChild, policyFor(node.element));
+             if (node.properties) {
+               REMOTE_PROPERTIES.set(normalizedChild, Object.assign(Object.create(null), node.properties));
+--- a/build/esm/receivers/DOMRemoteReceiver.mjs
++++ b/build/esm/receivers/DOMRemoteReceiver.mjs
+@@ -176,7 +176,9 @@
+       switch (node.type) {
+         case NODE_TYPE_ELEMENT:
+           {
+-            normalizedChild = document.createElement(node.element);
++            normalizedChild = node.namespaceURI === 'http://www.w3.org/2000/svg'
++              ? document.createElementNS(node.namespaceURI, node.element)
++              : document.createElement(node.element);
+             nodePolicies.set(normalizedChild, policyFor(node.element));
+             if (node.properties) {
+               REMOTE_PROPERTIES.set(normalizedChild, Object.assign(Object.create(null), node.properties));
+--- a/build/esnext/receivers/DOMRemoteReceiver.esnext
++++ b/build/esnext/receivers/DOMRemoteReceiver.esnext
+@@ -161,7 +161,9 @@
+       let normalizedChild;
+       switch (node.type) {
+         case NODE_TYPE_ELEMENT: {
+-          normalizedChild = document.createElement(node.element);
++          normalizedChild = node.namespaceURI === 'http://www.w3.org/2000/svg'
++              ? document.createElementNS(node.namespaceURI, node.element)
++              : document.createElement(node.element);
+           nodePolicies.set(normalizedChild, policyFor(node.element));
+           if (node.properties) {
+             REMOTE_PROPERTIES.set(

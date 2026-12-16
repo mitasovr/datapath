@@ -28,7 +28,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 11
+CACHE_VERSION = 15
 
 
 def read_json(path: Path):
@@ -277,7 +277,7 @@ def compile_frontend_resource(resource_directory: Path, index):
                     source = file.read(800_001)
                 if len(source) > 800_000:
                     raise ValueError("Resource worker script exceeds its size limit")
-                element["props"] = {"source": source.decode("utf-8"), "message": props.get("message")}
+                element["props"] = {"source": source.decode("utf-8")}
             if element["type"] in {"Vega", "VegaLite", "TaskTracker"}:
                 props = element["props"]
                 reference = props.get("spec", {}).get("$file")

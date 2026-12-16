@@ -7,8 +7,8 @@
   },
   "resources": [
     {
-      "path": "resources/worker_demo",
-      "prefix": "worker-demo"
+      "path": "resources/happy_dom_demo",
+      "prefix": "happy-dom-demo"
     },
     {
       "path": "resources/dashboard",

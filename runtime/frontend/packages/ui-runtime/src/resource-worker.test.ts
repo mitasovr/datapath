@@ -1,36 +1,38 @@
+import { ThreadMessagePort } from "@quilted/threads";
 import { expect, it, vi } from "vitest";
 import { startResourceWorker } from "./resource-worker";
 
-it("keeps bidirectional messages bound to each worker", () => {
-  const receiveA = vi.fn();
-  const receiveB = vi.fn();
-  const workers: FakeWorker[] = [];
+it("keeps Threads callbacks bound to each worker", async () => {
+  const workers: MessagePort[] = [];
   class FakeWorker {
-    onmessage?: (event: { data: unknown }) => void;
-    postMessage = vi.fn();
-    terminate = vi.fn();
-    constructor() { workers.push(this); }
+    constructor() {
+      const { port1, port2 } = new MessageChannel();
+      workers.push(port2);
+      ThreadMessagePort.export(port2, {
+        async run(source: string, update: (data: unknown) => Promise<void>) {
+          await update({ reply: () => source });
+        },
+      });
+      port1.start();
+      port2.start();
+      return Object.assign(port1, { terminate: () => port1.close() });
+    }
   }
   vi.stubGlobal("Worker", FakeWorker);
+  const receiveA = vi.fn();
+  const receiveB = vi.fn();
+  const a = startResourceWorker("A", receiveA, vi.fn());
+  const b = startResourceWorker("B", receiveB, vi.fn());
   try {
-    const a = startResourceWorker("script A", receiveA, vi.fn());
-    const b = startResourceWorker("script B", receiveB, vi.fn());
-    a.postMessage("only A");
-    b.postMessage("only B");
-    expect(workers[0]?.postMessage.mock.calls).toEqual([[{ source: "script A" }], [{ message: "only A" }]]);
-    expect(workers[1]?.postMessage.mock.calls).toEqual([[{ source: "script B" }], [{ message: "only B" }]]);
-    workers[0]?.onmessage?.({ data: { message: '"A reply"' } });
-    expect(receiveA).toHaveBeenCalledWith("A reply");
-    expect(receiveB).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(receiveA).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(receiveB).toHaveBeenCalledOnce());
+    expect(await receiveA.mock.calls[0][0].reply()).toBe("A");
     a.close();
-    workers[0]?.onmessage?.({ data: { message: '"late"' } });
-    workers[1]?.onmessage?.({ data: { message: '"B reply"' } });
-    expect(receiveA).toHaveBeenCalledTimes(1);
-    expect(receiveB).toHaveBeenCalledWith("B reply");
-    expect(workers[0]?.terminate).toHaveBeenCalledOnce();
-    expect(workers[1]?.terminate).not.toHaveBeenCalled();
-    b.close();
+    expect(await receiveB.mock.calls[0][0].reply()).toBe("B");
   } finally {
+    a.close();
+    b.close();
+    workers.forEach((port) => port.close());
     vi.unstubAllGlobals();
   }
 });

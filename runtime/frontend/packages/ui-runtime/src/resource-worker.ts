@@ -1,14 +1,19 @@
+import { ThreadWebWorker } from "@quilted/threads";
+import type { run } from "./resource-worker-entry";
+
 export function startResourceWorker(
   source: string,
-  onMessage: (message: unknown) => void,
+  update: (message: unknown) => void,
   onError: (message: string) => void,
 ) {
   const worker = new Worker("/assets/resource-worker-entry.js");
+  const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
   let closed = false;
 
   function close() {
     if (closed) return;
     closed = true;
+    thread.close();
     worker.terminate();
   }
 
@@ -20,27 +25,13 @@ export function startResourceWorker(
 
   worker.onerror = fail;
   worker.onmessageerror = fail;
-  worker.onmessage = ({ data }) => {
+  void thread.imports.run(source, async (records) => {
     if (closed) return;
-    if (typeof data?.message !== "string" || data.message.length > 100_000) {
-      fail();
-      return;
-    }
-    let message: unknown;
     try {
-      message = JSON.parse(data.message);
+      update(records);
     } catch {
       fail();
-      return;
     }
-    onMessage(message);
-  };
-
-  worker.postMessage({ source });
-  return {
-    postMessage(message: unknown) {
-      if (!closed) worker.postMessage({ message });
-    },
-    close,
-  };
+  }).catch(fail);
+  return { close };
 }
