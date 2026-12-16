@@ -1,6 +1,6 @@
 import { Kind, parse, type SelectionSetNode } from "graphql";
 
-type Message = { url: string; method: string; body: string };
+type Message = { url: string; method: string; body: string; upload?: {key:string; field:string} };
 type Reply = { status: number; body: string; contentType: string };
 export type ResourceRequest = (message: Message) => Promise<Reply>;
 
@@ -17,7 +17,7 @@ export function workerFetch(send: ResourceRequest): typeof fetch {
   };
 }
 
-function allowed(query: string, prefixes: readonly string[]) {
+function allowed(query: string, prefixes: readonly string[], fields: readonly string[]) {
   const { definitions } = parse(query, { maxTokens: 4096, noLocation: true });
   const operations = definitions.filter(d => d.kind === Kind.OPERATION_DEFINITION);
   if (!operations.length || operations.some(op => op.operation !== "query")) return false;
@@ -44,7 +44,7 @@ function allowed(query: string, prefixes: readonly string[]) {
         checked.add(name);
         return true;
       }
-      return prefixes.some(prefix => node.name.value.startsWith(prefix));
+      return fields.includes(node.name.value) || prefixes.some(prefix => node.name.value.startsWith(prefix));
     });
   }
   return operations.every(op => check(op.selectionSet));
@@ -67,6 +67,8 @@ function validateForm(payload: unknown, types: readonly string[]): Reply | undef
 
 export function resourceRequest(
   prefixes: readonly string[], signal: AbortSignal, formTypes: readonly string[] = [],
+  queryFields: readonly string[] = [],
+  resolveFile?: (key: string) => File | undefined,
 ): ResourceRequest {
   return async message => {
     const url = message?.url;
@@ -74,13 +76,24 @@ export function resourceRequest(
     if (message.method !== "POST") return error(405, "POST required");
     if (typeof message.body !== "string") return error(400, "Expected JSON");
     if (message.body.length > 65536) return error(413, "Request too large");
-    let body: string;
+    let body: string | FormData;
+    if (message.upload && url !== "/api/forms") return error(403,"Upload outside forms");
     try {
       const payload = JSON.parse(message.body);
       if (url === "/api/forms") {
         const failure = validateForm(payload, formTypes);
         if (failure) return failure;
-        body = JSON.stringify(payload);
+        if (message.upload) {
+          const {field,key} = message.upload;
+          if (Array.isArray(payload) || Object.keys(payload).length !== 1 ||
+              typeof field !== "string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(field) ||
+              field === "type" || typeof key !== "string") return error(400,"Invalid upload");
+          const file = resolveFile?.(key);
+          if (!file) return error(403,"File selection expired");
+          body = new FormData();
+          body.append("type",payload.type);
+          body.append(field,file);
+        } else body = JSON.stringify(payload);
       } else {
         const { query, variables, operationName } = payload;
         if (typeof query !== "string" ||
@@ -88,7 +101,7 @@ export function resourceRequest(
             (operationName != null && typeof operationName !== "string")) {
           return error(400, "Invalid GraphQL request");
         }
-        if (!allowed(query, prefixes)) return error(403, "Query outside resource policy");
+        if (!allowed(query, prefixes, queryFields)) return error(403, "Query outside resource policy");
         body = JSON.stringify({ query, variables, operationName });
       }
     } catch {
@@ -96,7 +109,7 @@ export function resourceRequest(
     }
     try {
       const response = await fetch(url, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", ...(typeof body === "string" && {headers: { "Content-Type": "application/json" }}),
         credentials: "omit", redirect: "error", body, signal,
       });
       return {

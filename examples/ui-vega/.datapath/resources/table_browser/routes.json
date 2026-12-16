@@ -149,7 +149,7 @@
       {
         "id": "browse",
         "path": "sources/:resource/:table",
-        "interface": "browse"
+        "interface": "home"
       }
     ]
   }

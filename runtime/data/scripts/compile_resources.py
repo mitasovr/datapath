@@ -766,6 +766,13 @@ def compile_project(project_directory: Path, output_directory: Path):
         resource_id = contribution["resource"]["id"]
         if resource_id in prefixes:
             raise ValueError(f"Duplicate resource id: {resource_id}")
+        fields = resource_ref.get("workerQueryFields", [])
+        if (not isinstance(fields, list)
+                or any(not isinstance(field, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", field) for field in fields)
+                or len(fields) != len(set(fields))):
+            raise ValueError("workerQueryFields must list unique GraphQL field names")
+        if fields and contribution.get("frontend"):
+            contribution["frontend"]["workerQueryFields"] = fields
         prefixes[resource_id] = prefix
         contributions.append(contribution)
     sqlite_resources = {item["resource"]["id"] for item in contributions if "sqliteCollections" in item}

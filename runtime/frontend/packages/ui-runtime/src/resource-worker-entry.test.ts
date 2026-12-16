@@ -75,3 +75,58 @@ test("mirrors input values across Happy DOM without losing the browser selection
     vi.unstubAllGlobals();
   }
 });
+
+test("keeps sibling positions and click paths when a catalog expands, replaces and collapses", async () => {
+  const root = document.createElement("section");
+  let dispatch: ReturnType<Awaited<ReturnType<typeof import("./resource-dom-environment").createDOM>>["observe"]>;
+  const {update,close} = connectResourceDOM(root,event=>dispatch(event));
+  for (const name of ["MutationObserver","HTMLElement","Element","Node","Event","CustomEvent"] as const) {
+    vi.stubGlobal(name,globalThis[name]);
+  }
+  try {
+    const {createDOM} = await import("./resource-dom-environment");
+    const {observe,window:dom} = await createDOM(vi.fn());
+    const body = dom.document.body;
+    const label = dom.document.createElement("button");
+    label.textContent = "open";
+    body.append(label);
+    dispatch = observe(async records => update(records));
+    const child = dom.document.createElement("button");
+    child.textContent = "table";
+    const clicked = vi.fn();
+    child.addEventListener("click",clicked);
+    body.append(child);
+    await vi.waitFor(() => expect(root.textContent).toBe("opentable"));
+    root.querySelectorAll("button")[1]!.click();
+    expect(clicked).toHaveBeenCalledOnce();
+    child.remove();
+    await vi.waitFor(() => expect(root.textContent).toBe("open"));
+    expect(root.querySelector("button")).toBeTruthy();
+  } finally { close(); vi.unstubAllGlobals(); }
+});
+
+test("mirrors a large grid without exceeding the host mutation limit", async () => {
+  const root = document.createElement("section");
+  const {update,close} = connectResourceDOM(root,vi.fn());
+  for (const name of ["MutationObserver","HTMLElement","Element","Node","Event","CustomEvent"] as const) {
+    vi.stubGlobal(name,globalThis[name]);
+  }
+  try {
+    const {createDOM} = await import("./resource-dom-environment");
+    const {observe,window:dom} = await createDOM(vi.fn());
+    const grid = dom.document.createElement("section");
+    for(let i=0;i<200;i++){
+      const row = dom.document.createElement("div");
+      row.textContent = String(i)+"x".repeat(600);
+      grid.append(row);
+    }
+    dom.document.body.append(grid);
+    const sizes:number[]=[];
+    observe(async records => {
+      sizes.push(JSON.stringify(records).length);
+      if (sizes.at(-1)! <= 100000) update(records);
+    });
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(100000);
+    expect(root.textContent).toBe(grid.textContent);
+  } finally { close(); vi.unstubAllGlobals(); }
+});

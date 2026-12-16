@@ -26,7 +26,7 @@ ROUTE_PATH = re.compile(
 )
 UI_COMPONENTS = {
     "TwoColumnLayout", "Sidebar", "Navigation", "NavigationGroup",
-    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "DataTable", "TableBrowser", "TableBrowserCatalog", "TableBrowserQuery", "Query", "Text", "ForEach",
+    "NavigationItem", "Main", "Card", "ResourceWorker", "Vega", "VegaLite", "DataTable", "Query", "Text", "ForEach",
     "Table", "TableHead", "TableBody", "TableRow", "TableHeader", "TableCell", "ActionButton", "Toolbar", "ActionGroup",
     "Details", "SelectInput",
     "ActiveFilters", "PageFilter", "PageDateRangeFilter",
@@ -123,27 +123,6 @@ def require_identifier(value, label, path, report):
 def reject_unknown(value, allowed, path, report, label):
     for key in sorted(set(value) - set(allowed)):
         report.error("DP060", path, f"Unknown {label} field: {key}")
-
-
-def validate_table_browser_query(props, path, report):
-    mode = props.get("mode")
-    if mode not in ("discover", "query"):
-        report.error("DP072", path, "TableBrowserQuery mode must be discover or query.")
-        return
-    allowed = {"mode", "as"}
-    if mode == "query":
-        allowed |= {"resource", "table", "variables"}
-        for name in sorted({"resource", "table"} & props.keys()):
-            value = props.get(name)
-            if not ((isinstance(value, str) and value) or (isinstance(value, dict) and value)):
-                report.error("DP072", path, f"TableBrowserQuery {name} must be a non-empty string or expression.")
-        if "variables" in props and not isinstance(props["variables"], dict):
-            report.error("DP072", path, "TableBrowserQuery variables must be an object or expression.")
-    for name in sorted(props.keys() - allowed):
-        report.error("DP072", path, f"TableBrowserQuery {name} is not valid for {mode} mode.")
-    alias = props.get("as")
-    if (mode == "discover" or "as" in props) and (not isinstance(alias, str) or not alias):
-        report.error("DP072", path, "TableBrowserQuery as must be a non-empty string.")
 
 
 def validate_parameter_bindings(value, path, report, label):
@@ -638,21 +617,6 @@ def validate_resource(resource: Path, report: Report):
                     spec_path = resolve_inside(resource, str(relative), report, path)
                     if spec_path:
                         validate_vega_spec({"Vega": "vega", "VegaLite": "vega-lite"}.get(component), spec_path, report)
-            if component == "TableBrowserQuery":
-                validate_table_browser_query(props, path, report)
-            if component == "TableBrowser":
-                string_props = {"queryPrefix", "browseRoute"}
-                mapping_props = {"tableAliases", "recordKeyColumns"}
-                reject_unknown(props, string_props | mapping_props, path, report, "TableBrowser props")
-                for key in sorted(mapping_props & props.keys()):
-                    mapping = props[key]
-                    if not isinstance(mapping, dict) or any(
-                        not name or not isinstance(target, str) or not target for name, target in mapping.items()
-                    ):
-                        report.error("DP071", path, f"TableBrowser {key} must map non-empty names to non-empty names.")
-                for key in sorted(string_props & props.keys()):
-                    if not isinstance(props[key], str) or not props[key]:
-                        report.error("DP071", path, f"TableBrowser {key} must be a non-empty string.")
             if component == "DataTable":
                 if props.get("queryId") not in queries:
                     report.error("DP027", path, f"Unknown table query: {props.get('queryId')!r}")
@@ -764,9 +728,14 @@ def validate_project(project: Path):
             )
             continue
         reject_unknown(
-            entry, {"path", "prefix", "data"}, project / "project.json", report,
+            entry, {"path", "prefix", "data", "workerQueryFields"}, project / "project.json", report,
             f"project resource at position {position}",
         )
+        fields = entry.get("workerQueryFields", [])
+        if (not isinstance(fields, list)
+                or any(not isinstance(field, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", field) for field in fields)
+                or len(fields) != len(set(fields))):
+            report.error("DP104", project / "project.json", "workerQueryFields must list unique GraphQL field names.")
         resource_data = entry.get("data")
         if resource_data is not None:
             if not isinstance(resource_data, dict):

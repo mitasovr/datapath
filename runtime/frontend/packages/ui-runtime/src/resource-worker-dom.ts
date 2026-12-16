@@ -21,7 +21,7 @@ const tags = new Set([
   "td", "th", "thead", "tr", "ul",
 ]);
 const attributes = ["title", "class", "lang", "dir", "aria-label", "aria-hidden", "role"];
-const events = ["input", "click", "dblclick", "mouseenter", "mouseleave", "mouseover", "mouseout",
+const events = ["input", "change", "click", "dblclick", "mouseenter", "mouseleave", "mouseover", "mouseout",
   "focus", "blur", "focusin", "focusout"];
 const svgTags = new Set([
   "svg", "g", "path", "circle", "ellipse", "rect", "line", "polygon", "polyline",
@@ -37,7 +37,7 @@ const svgAttributes = [
 ];
 const elements = Object.fromEntries([
   ...Array.from(tags, (tag) => [
-    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text"] : tag === "a" ? [...attributes, "href"] : attributes, events: {} },
+    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text", "type", "accept"] : tag === "a" ? [...attributes, "href"] : attributes, events: {} },
   ]),
   ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events: {} }]),
 ]);
@@ -77,7 +77,7 @@ const nodeSchema = z.object({
   children: z.array(z.unknown()).optional(),
 });
 
-function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, resolve?: (href: string) => string | undefined): RemoteNodeSerialization | undefined {
+function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFiles: boolean, resolve?: (href: string) => string | undefined): RemoteNodeSerialization | undefined {
   const parsed = nodeSchema.safeParse(value);
   if (!parsed.success || seen.has(parsed.data.id)) return;
   const node = parsed.data;
@@ -101,10 +101,19 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, resolve?:
     }
     if (typeof value === "string" && allowedAttribute(node.element, key, value)) allowed[key] = value;
   }
+  if (allowFiles && node.element === "input") {
+    const attrs = node.attributes as Record<string,unknown> | undefined;
+    if (attrs?.type === "file") {
+      allowed.type = "file";
+      if (typeof attrs.accept === "string" && /^(\.[a-z0-9]+)(,\.[a-z0-9]+)*$/i.test(attrs.accept)) {
+        allowed.accept = attrs.accept;
+      }
+    }
+  }
   if (node.element === "button") allowed.type = "button";
   const children: RemoteNodeSerialization[] = [];
   for (const child of node.children ?? []) {
-    const filtered = filterNode(child, seen, svg, resolve);
+    const filtered = filterNode(child, seen, svg, allowFiles, resolve);
     if (!filtered) return;
     children.push(filtered);
   }
@@ -117,12 +126,14 @@ export function connectResourceDOM(
   root: HTMLElement,
   dispatch: (event: ResourceEvent) => void,
   resolve?: (href: string) => string | undefined,
+  allowFiles = false,
 ) {
   const receiver = new DOMRemoteReceiver({ root, elements });
   const attached = new Map<string, RemoteNodeSerialization>();
   const rootChildren: RemoteNodeSerialization[] = [];
 
   const nodes = new Map<string, Node>([[ROOT_ID, root]]);
+  const files = new Map<string,{key:string; file:File}>();
   const fields = new Map<string, { input: HTMLInputElement; revision: number }>();
 
   function applyText(id: string, value: unknown) {
@@ -141,7 +152,8 @@ export function connectResourceDOM(
     else attached.delete(node.id);
     if (node.type === NODE_TYPE_ELEMENT) {
       if (node.element === "input") {
-        if (insert && native instanceof HTMLInputElement) {
+        files.delete(node.id);
+        if (insert && native instanceof HTMLInputElement && native.type !== "file") {
           native.autocomplete = "off";
           fields.set(node.id, { input: native, revision: 0 });
           applyText(node.id, node.attributes?.["data-text"]);
@@ -159,7 +171,7 @@ export function connectResourceDOM(
       node?.type === NODE_TYPE_ELEMENT ? node.children as RemoteNodeSerialization[] : undefined;
     if (operation === MUTATION_TYPE_INSERT_CHILD && children && index.safeParse(value).success) {
       const seen = new Set<string>();
-      const child = filterNode(key, seen, node?.type === NODE_TYPE_ELEMENT && svgTags.has(node.element), resolve);
+      const child = filterNode(key, seen, node?.type === NODE_TYPE_ELEMENT && svgTags.has(node.element), allowFiles, resolve);
       if (!child || Array.from(seen).some((id) => attached.has(id))) return;
       receiver.connection.mutate([[operation, target, child, value]]);
       children.splice(value, 0, child);
@@ -217,9 +229,21 @@ export function connectResourceDOM(
       children = target.children;
     }
     if (!target) return;
+    let selection;
+    if (event.type === "change") {
+      if (!(current === root && event.target instanceof HTMLInputElement && event.target.type === "file"
+          && nodes.get(target.id) === event.target && allowFiles)) return;
+      files.delete(target.id);
+      const file = event.target.files?.[0];
+      if (file) {
+        selection = {key: crypto.randomUUID(), name:file.name};
+        files.set(target.id,{key:selection.key,file});
+      }
+    }
     const field = event.type === "input" ? fields.get(target.id) : undefined;
     if (event.type === "input" && (!field || event.target !== field.input)) return;
     dispatch({
+      ...(selection && {selection}),
       ...(field && { value: field.input.value, revision: ++field.revision }),
       id: target.id,
       path,
@@ -237,9 +261,18 @@ export function connectResourceDOM(
     root.replaceChildren();
     attached.clear();
     nodes.clear();
+    files.clear();
     fields.clear();
     rootChildren.length = 0;
   }
 
-  return { receiver, update, close };
+  function file(key:string) {
+    for (const [id,selected] of files) {
+      const input = nodes.get(id);
+      if (selected.key === key && input instanceof HTMLInputElement && input.files?.[0] === selected.file) {
+        return selected.file;
+      }
+    }
+  }
+  return { receiver, update, close, file };
 }

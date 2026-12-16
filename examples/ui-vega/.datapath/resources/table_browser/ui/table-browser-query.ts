@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { TableFilter, TableSort } from "./table-browser-controls.js";
 
+interface ScanSignal { aborted: boolean; throwIfAborted(): void }
+
 export interface PhysicalTable {
   table_name: string;
   relation_type: "table" | "view";
@@ -31,14 +33,14 @@ export interface PhysicalRow {
 }
 
 export type ReadPhysicalRecords = <Row>(
-  variables: Record<string, unknown>, signal: AbortSignal,
+  variables: Record<string, unknown>, signal: ScanSignal,
 ) => Promise<Row[]>;
 
 const batchSize = 1000;
 const incomplete = "Could not retrieve all table rows";
 
 async function readBatches<Row>(
-  read: ReadPhysicalRecords, signal: AbortSignal, where: Record<string, unknown>,
+  read: ReadPhysicalRecords, signal: ScanSignal, where: Record<string, unknown>,
   offset = 0, count?: number,
 ) {
   const rows: Row[] = [];
@@ -54,20 +56,23 @@ async function readBatches<Row>(
 }
 
 function useScan<Result>(
-  read: ReadPhysicalRecords, key: string, load: (signal: AbortSignal) => Promise<Result>, enabled = true,
+  read: ReadPhysicalRecords, key: string, load: (signal: ScanSignal) => Promise<Result>, enabled = true,
 ) {
   const [settled, setSettled] = useState<{ read: ReadPhysicalRecords; key: string; data?: Result; error?: string }>();
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
-    load(controller.signal).then(data => {
-      if (!controller.signal.aborted) setSettled({ key, read, data });
+    // The isolated fetch bridge does not accept a native AbortSignal.
+    const signal = {aborted: false, throwIfAborted() {
+      if (this.aborted) throw new Error("Scan cancelled");
+    }};
+    load(signal).then(data => {
+      if (!signal.aborted) setSettled({ key, read, data });
     }).catch((error: unknown) => {
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         setSettled({ key, read, error: error instanceof Error ? error.message : String(error) });
       }
     });
-    return () => controller.abort();
+    return () => { signal.aborted = true; };
     // key identifies every request argument. load is recreated by its caller on render.
   }, [read, key, enabled]);
   return enabled && settled?.read === read && settled.key === key ? settled : undefined;
@@ -213,6 +218,7 @@ function filterValue(text: string): unknown {
 }
 
 export function serverTextMatch(filters: readonly TableFilter[], column?: string) {
+  if (filters.some(filter => filter.sourceRow !== undefined)) return;
   for (const filter of filters) {
     if ((column && filter.field !== column)
         || (filter.storageType && filter.storageType !== "text")
@@ -243,11 +249,18 @@ export function comparePhysicalCells(left: PhysicalCell, right: PhysicalCell) {
 export function applyPhysicalOperations(
   rows: PhysicalRow[], sorts: readonly TableSort[], filters: readonly TableFilter[], record: string, recordKeyColumn?: string,
 ) {
-  const conditions = filters.map(filter => ({ ...filter, parsed: filterValue(filter.value), hex: blob.exec(filter.value)?.[1]?.toUpperCase() }));
+  const conditions = filters.map(filter => ({
+    ...filter,
+    reference: filter.sourceRow === undefined ? undefined
+      : rows.find(row => row.key === filter.sourceRow)?.cells.get(filter.field),
+    parsed: filterValue(filter.value), hex: blob.exec(filter.value)?.[1]?.toUpperCase() }));
   const selected = rows.filter(row => (!record || row.key === record || matchesNativeRecord(row, record, recordKeyColumn)) &&
-    conditions.every(({ field, value, exact, storageType, parsed, hex }) => {
+    conditions.every(({ field, value, exact, storageType, parsed, hex, sourceRow, reference }) => {
       const cell = row.cells.get(field);
       if (!cell || (storageType && cell.cell_type !== storageType)) return false;
+      if (sourceRow !== undefined) {
+        return cell.cell_type === reference?.cell_type && cell.cell_value === reference.cell_value;
+      }
       if (cell.cell_type === "blob") return cell.cell_value === hex;
       if (cell.cell_type === "real" && storageType === "real") return cell.cell_value === value;
       const stored = readValue(cell);

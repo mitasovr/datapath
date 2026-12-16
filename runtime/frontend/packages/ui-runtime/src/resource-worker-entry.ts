@@ -25,6 +25,7 @@ export interface ResourceEvent {
   detail: number;
   value?: string;
   revision?: number;
+  selection?: {key:string; name:string};
 }
 
 export interface LocationBridge {
@@ -35,7 +36,7 @@ export interface LocationBridge {
 export type LocationUpdate = { href: string; version: number };
 
 export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>,
-  request: ResourceRequest, bridge?: LocationBridge) {
+  request: ResourceRequest, bridge?: LocationBridge, queryFields: readonly string[] = []) {
   if (typeof source !== "string" || source.length > 800_000) throw new Error();
   const compartment = new Compartment({
     Float32Array, Float64Array, TextEncoder, TextDecoder, URL, URLSearchParams,
@@ -64,6 +65,14 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
     });
   }
   Object.assign(compartment.globalThis, { window, document: window.document, fetch });
+  Object.assign(window, {
+    workerQueryFields: [...queryFields],
+    async uploadFile(type:string, field:string, key:string) {
+      if ([type,field,key].some(value => typeof value !== "string")) throw new TypeError("Invalid upload");
+      const reply = await request({url:"/api/forms",method:"POST",body:JSON.stringify({type}),upload:{field,key}});
+      return new Response(reply.body, {status:reply.status,headers:{"Content-Type":reply.contentType}});
+    },
+  });
   compartment.evaluate(source);
   const dispatch = observe(mutate);
   return (message: ResourceEvent | LocationUpdate) => {

@@ -63,7 +63,7 @@ Paths resolve relative to the interface JSON and must stay inside the resource. 
 Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx).
 
 - The Worker runs SES lockdown and evaluates Happy DOM and the bundle in a compartment. Use the supplied `document`, `window` and mediated `fetch`. Avoid global prototype patches, native Worker messaging, shared storage, external scripts and dynamic imports. Never fall back to executing the bundle on the host. A standalone preview may use synthetic data for debugging.
-- Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Text-only input is experimental. Canvas, image tags, inline styles and disabled attributes are unavailable. Guard actions in handlers.
+- Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Text input is experimental. File selection requires an exclusively owned form type. Canvas, image tags, inline styles and disabled attributes are unavailable. Guard actions in handlers.
 - Use supported mouse and focus events. Avoid keyboard or pointer-specific logic, coordinates, live layout measurements and imperative DOM calls. Keep stable keys and verify clicks after conditional updates. For charts, render supported inline SVG in JSX and handle clicks on the group or shape.
 - Import `*.module.css` and use `className={styles.card}`. Set base font, colors and spacing on a rendered wrapper. Styles injected into the virtual head are invisible. Host CSS is applied verbatim, so keep assets local and never put user data in external URLs. SES and Shadow DOM alone do not ensure confidentiality.
 
@@ -78,6 +78,22 @@ Verify the link in the host Shadow DOM and click through. See [resource location
 ## Read and write through fetch
 
 Use literal relative endpoints, JSON and POST. The [host policy](../../../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts) ignores caller headers, omits credentials, rejects redirects and limits request bodies to 65,536 UTF-16 code units. Handle non-2xx responses before decoding success data. Show loading, empty and error states.
+
+### Worker permissions
+
+The project owner may grant additional exact GraphQL query roots via
+`resources[].workerQueryFields` in `project.json`. Read the list from
+`window.workerQueryFields`. The host checks aliases and fragments against
+the original grants. A resource cannot grant itself access. Never add a
+cross-resource grant without authorization.
+
+Resources with exclusively owned form types can render `<input type="file">`.
+Read `event.currentTarget.files[0]` in React `onChange`. It contains only
+`name` and an opaque `key`. Call `await window.uploadFile(type, field, key)`
+and check the returned Response. The host submits one file to `/api/forms`
+as multipart with the explicit form type. Replacing the selection or removing
+the input invalidates its key. Keep the input mounted until submission finishes.
+Ordinary fetch remains JSON-only.
 
 ### GraphQL
 
@@ -99,11 +115,11 @@ async function load(variables = {}) {
 }
 ```
 
-Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every root field must belong to this resource. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
+Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every root field must belong to this resource or match an explicit project grant. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
 
 ### Form API
 
-Use the [Form API contract](../../../docs/16-form-api.md). Declare storage, a schema, a table and a unique `dataTypes` entry. The compiler derives `workerFormTypes`. Shared types can fan out to multiple resources and are blocked. Every item in a nonempty JSON batch must pass the same check. Multipart is unavailable.
+Use the [Form API contract](../../../docs/16-form-api.md). Declare storage, a schema, a table and a unique `dataTypes` entry. The compiler derives `workerFormTypes`. Shared types can fan out to multiple resources and are blocked. Every item in a nonempty JSON batch must pass the same check. For a single file use the host upload helper.
 
 ```js
 async function save(period, seats) {

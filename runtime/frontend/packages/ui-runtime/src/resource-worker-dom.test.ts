@@ -101,3 +101,21 @@ test("only text inputs echo current edits and ignore stale worker replies", () =
   expect(input.value).toBe("AB");
   close();
 });
+
+test("file selection is scoped to the mounted input and only exposes a handle and name", () => {
+  const root = document.createElement("section");
+  const send = vi.fn();
+  const dom = connectResourceDOM(root, send, undefined, true);
+  dom.update([[0, ROOT_ID, {type:1,id:"f",element:"input",attributes:{type:"file",accept:".csv,.pdf"},children:[]},0]]);
+  const input = root.querySelector("input")!;
+  expect(input.type).toBe("file");
+  const file = new File(["private"],"a.csv");
+  Object.defineProperty(input,"files",{value:[file]});
+  input.dispatchEvent(new Event("change",{bubbles:true}));
+  const {selection} = send.mock.calls[0]![0];
+  expect(selection).toEqual({key:expect.any(String),name:"a.csv"});
+  expect(dom.file(selection.key)).toBe(file);
+  dom.update([[1,ROOT_ID,0]]);
+  expect(dom.file(selection.key)).toBeUndefined();
+  dom.close();
+});

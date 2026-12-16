@@ -20,7 +20,7 @@ def read(path):
 
 
 class TableBrowserProviderTest(unittest.TestCase):
-    def compile(self, *additional_resources):
+    def compile(self, *additional_resources, fields=None):
         with tempfile.TemporaryDirectory() as work:
             workspace = Path(work)
             project = workspace / ".datapath"
@@ -41,7 +41,8 @@ class TableBrowserProviderTest(unittest.TestCase):
                 "version": 1,
                 "defaultResource": "table_browser",
                 "resources": [
-                    {"path": "resources/table_browser", "prefix": "tables"},
+                    {"path": "resources/table_browser", "prefix": "tables",
+                     **({"workerQueryFields": fields} if fields is not None else {})},
                     {"path": "resources/metadata", "prefix": "metadata"},
                     *[{"path": f"resources/{name}", "prefix": name} for name in additional_resources],
                 ],
@@ -55,9 +56,23 @@ class TableBrowserProviderTest(unittest.TestCase):
 
     def test_example_mounts_the_reusable_browser_directly(self):
         bindings = read(PROJECT / "project.json")["resources"]
-        self.assertIn({"path": "resources/table_browser", "prefix": "tables"}, bindings)
+        browser = next(item for item in bindings if item["path"] == "resources/table_browser")
+        self.assertEqual(browser["prefix"], "tables")
+        self.assertCountEqual(browser["workerQueryFields"], [
+            "tasktracker__tasks__browse_table", "uploader__files__browse_table",
+            "personal_budget__budget__browse_table",
+        ])
+        self.assertFalse(any("workerQueryFields" in item for item in bindings if item != browser))
         self.assertFalse((PROJECT / "compositions/table_browser").exists())
         self.assertFalse((BROWSER / "templates").exists())
+
+    def test_compiler_passes_only_project_grants(self):
+        field = "warehouse__items__browse_table"
+        self.assertNotIn("workerQueryFields", self.compile())
+        self.assertEqual(self.compile(fields=[field])["workerQueryFields"], [field])
+        for invalid in [["__schema"], ["warehouse*"], [field, field], field]:
+            with self.subTest(fields=invalid), self.assertRaisesRegex(AssertionError, "workerQueryFields must list"):
+                self.compile(fields=invalid)
 
     def test_browser_is_independent_of_installed_resources(self):
         browser = self.compile()
@@ -65,21 +80,13 @@ class TableBrowserProviderTest(unittest.TestCase):
         self.assertEqual(browser["queries"], {})
 
         catalog = browser["interface"]["elements"]
-        self.assertEqual(catalog["catalog"]["type"], "TableBrowserCatalog")
-        self.assertEqual(catalog["catalog"]["children"], ["outlet"])
-
+        self.assertEqual(list(catalog), ["app"])
+        self.assertEqual(catalog["app"]["type"], "ResourceWorker")
+        self.assertTrue(catalog["app"]["props"]["source"])
+        self.assertTrue(catalog["app"]["props"]["styles"])
         browse, = browser["routes"]["root"]["children"]
         self.assertEqual(browse["path"], "sources/:resource/:table")
-        view = browser["interfaces"][browse["interface"]]
-        query = view["elements"][view["root"]]
-        self.assertEqual(query["type"], "TableBrowserQuery")
-        self.assertEqual(query["props"], {
-            "mode": "query",
-            "resource": {"$context": ["parameters", "resource"]},
-            "table": {"$context": ["parameters", "table"]},
-        })
-        components = [element["type"] for element in view["elements"].values()]
-        self.assertIn("TableBrowser", components)
+        self.assertEqual(browse["interface"], "home")
 
     def test_browse_routes_preserve_sort_filters_hidden_columns_and_wide_roles(self):
         search = self.compile()["routes"]["root"]["search"]

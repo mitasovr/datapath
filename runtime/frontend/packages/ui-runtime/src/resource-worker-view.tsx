@@ -11,8 +11,9 @@ export const resourceWorkerProps = z.object({
   source: z.string().max(800_000),
 }).strict();
 
-export function ResourceWorker({ props, resourceId, formTypes }: {
+export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
   resourceId?: string;
+  queryFields?: readonly string[];
   formTypes?: readonly string[];
   props: z.infer<typeof resourceWorkerProps>;
 }) {
@@ -29,7 +30,8 @@ export function ResourceWorker({ props, resourceId, formTypes }: {
     try {
       const root = mountResourceRoot(host, props.styles);
       const dom = connectResourceDOM(root, (event) => connection.dispatch(event),
-        href => prefix && linkPrefixes ? resourceLinkURL(href, window.location.href, prefix, linkPrefixes) : undefined);
+        href => prefix && linkPrefixes ? resourceLinkURL(href, window.location.href, prefix, linkPrefixes) : undefined,
+        Boolean(formTypes?.length));
       const entries = Object.entries(owners ?? {});
       const prefixes = entries.filter(([prefix, owner]) =>
         owner.id === resourceId && !entries.some(([other, candidate]) =>
@@ -39,7 +41,7 @@ export function ResourceWorker({ props, resourceId, formTypes }: {
       const connection = startResourceWorker(props.source, dom.update, (message) => {
         dom.close();
         setError(message);
-      }, prefixes, formTypes, prefix);
+      }, prefixes, formTypes, prefix, queryFields, dom.file);
       return () => {
         connection.close();
         dom.close();
@@ -48,7 +50,7 @@ export function ResourceWorker({ props, resourceId, formTypes }: {
       setError("Resource worker could not start");
       return undefined;
     }
-  }, [props.source, props.styles, owners, resourceId, formTypes, prefix, linkPrefixes]);
+  }, [props.source, props.styles, owners, resourceId, formTypes, queryFields, prefix, linkPrefixes]);
 
   return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }
