@@ -10,7 +10,11 @@ export const resourceWorkerProps = z.object({
   source: z.string().max(800_000),
 }).strict();
 
-export function ResourceWorker({ props, resourceId }: { resourceId?: string; props: z.infer<typeof resourceWorkerProps> }) {
+export function ResourceWorker({ props, resourceId, formTypes }: {
+  resourceId?: string;
+  formTypes?: readonly string[];
+  props: z.infer<typeof resourceWorkerProps>;
+}) {
   const owners = useContext(GraphqlResourceIdsContext);
   const container = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
@@ -30,7 +34,7 @@ export function ResourceWorker({ props, resourceId }: { resourceId?: string; pro
       const connection = startResourceWorker(props.source, dom.update, (message) => {
         dom.close();
         setError(message);
-      }, prefixes);
+      }, prefixes, formTypes);
       return () => {
         connection.close();
         dom.close();
@@ -39,7 +43,7 @@ export function ResourceWorker({ props, resourceId }: { resourceId?: string; pro
       setError("Resource worker could not start");
       return undefined;
     }
-  }, [props.source, props.styles, owners, resourceId]);
+  }, [props.source, props.styles, owners, resourceId, formTypes]);
 
   return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }

@@ -1,7 +1,0 @@
-{
-  "version": 1,
-  "id": "happy_dom_demo",
-  "queries": [],
-  "entrypoint": { "interface": "demo" },
-  "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
-}

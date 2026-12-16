@@ -1,4 +1,4 @@
-import { graphqlRequest } from "./resource-fetch";
+import { resourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
 import type { run, ResourceEvent } from "./resource-worker-entry";
 
@@ -7,6 +7,7 @@ export function startResourceWorker(
   update: (message: unknown) => void,
   onError: (message: string) => void,
   prefixes: readonly string[] = [],
+  formTypes: readonly string[] = [],
 ) {
   const worker = new Worker("/assets/resource-worker-entry.js");
   const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
@@ -36,7 +37,7 @@ export function startResourceWorker(
     } catch {
       fail();
     }
-  }, graphqlRequest(prefixes, controller.signal)).catch(fail);
+  }, resourceRequest(prefixes, controller.signal, formTypes)).catch(fail);
 
   function dispatch(event: ResourceEvent) {
     void ready.then((send) => {

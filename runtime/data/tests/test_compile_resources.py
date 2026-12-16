@@ -598,6 +598,11 @@ class CompileResourcesTest(unittest.TestCase):
                 self.create_resource(project, name, name)
                 manifest = project / f"resources/{name}/index.json"
                 index = json.loads(manifest.read_text())
+                index["entrypoint"] = {"interface": "main"}
+                index["interfaces"] = [{"id": "main", "file": "ui.json"}]
+                self.write_json(manifest.parent / "ui.json", {
+                    "root": "main", "elements": {"main": {"type": "Main", "props": {}, "children": []}},
+                })
                 entry = index["dataTypes"][0]
                 if name != "gamma":
                     entry["type"] = "shared_event"
@@ -612,6 +617,8 @@ class CompileResourcesTest(unittest.TestCase):
             registry = json.loads((output / "form-api/data-types.json").read_text())
             self.assertEqual(list(registry), ["alpha:shared_event", "beta:shared_event", "gamma_event"])
             for name in resources:
+                ui = json.loads((output / f"frontend/resources/{name}.json").read_text())
+                self.assertEqual(ui.get("workerFormTypes", []), ["gamma_event"] if name == "gamma" else [])
                 type_name = "gamma_event" if name == "gamma" else "shared_event"
                 key = type_name if name == "gamma" else f"{name}:{type_name}"
                 self.assertEqual(registry[key]["resourceId"], name)

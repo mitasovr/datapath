@@ -1,5 +1,5 @@
 import query from "../graphql/rates.graphql";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import styles from "./plan.module.css";
 
@@ -32,8 +32,10 @@ function SeatChart({ seats, rate, annual, onSelect }) {
 }
 
 function Plan() {
-  const [annual, setAnnual] = useState(false);
-  const [seats, setSeats] = useState(3);
+  const latest = useRef({ period: "monthly", seats: 3 });
+  const queue = useRef(Promise.resolve());
+  const [selection, setSelection] = useState(latest.current);
+  const [status, setStatus] = useState("");
   const [rates, setRates] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -48,12 +50,44 @@ function Plan() {
       const monthly = data?.rates?.find(row => row.period === "monthly");
       const yearly = data?.rates?.find(row => row.period === "yearly");
       if (errors?.length || !monthly || !yearly) throw new Error("Missing rates");
+      if (data.selection.length) {
+        latest.current = data.selection[0];
+        setSelection(latest.current);
+        setStatus("Saved");
+      }
       setRates({ monthly, yearly });
     }
     load().catch(e => setError(e.message));
   }, []);
   if (error) return <p>Cannot load prices: {error}</p>;
   if (!rates) return <p>Loading prices…</p>;
+  const { period, seats } = selection;
+  const annual = period === "yearly";
+
+  function save(next) {
+    latest.current = next;
+    setSelection(next);
+    setStatus("Saving…");
+    // Serialize writes so a slow request cannot overwrite a more recent choice.
+    queue.current = queue.current.then(async () => {
+      const response = await fetch("/api/forms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "react_demo_selection", ...next }),
+      });
+      if (!response.ok) throw new Error();
+      if (latest.current === next) setStatus("Saved");
+    }).catch(() => {
+      if (latest.current === next) setStatus("Could not save");
+    });
+  }
+
+  function choose(changes) {
+    const current = latest.current;
+    const next = { ...current, ...changes };
+    if (next.period !== current.period || next.seats !== current.seats) save(next);
+  }
+
   const rate = (annual ? rates.yearly : rates.monthly).price;
   const savings = Math.round(100 * (1 - rates.yearly.price / (12 * rates.monthly.price)));
   return (
@@ -64,24 +98,28 @@ function Plan() {
       </header>
       <div className={styles.period}>
         <button className={annual ? "" : styles.active}
-          onClick={() => setAnnual(false)}>{rates.monthly.label}</button>
+          onClick={() => choose({ period: "monthly" })}>{rates.monthly.label}</button>
         <button className={annual ? styles.active : ""}
-          onClick={() => setAnnual(true)}>{rates.yearly.label} · Save {savings}%</button>
+          onClick={() => choose({ period: "yearly" })}>{rates.yearly.label} · Save {savings}%</button>
       </div>
       <div className={styles.row}>
         <div>Team seats<p>{`$${rate} per seat / ${annual ? "year" : "month"}`}</p></div>
         <div className={styles.stepper}>
           <button aria-label="Remove seat"
-            onClick={() => setSeats(n => Math.max(1, n - 1))}>−</button>
+            onClick={() => choose({ seats: Math.max(1, latest.current.seats - 1) })}>−</button>
           <span>{seats}</span>
           <button aria-label="Add seat"
-            onClick={() => setSeats(n => n + 1)}>+</button>
+            onClick={() => choose({ seats: latest.current.seats + 1 })}>+</button>
         </div>
       </div>
-      <SeatChart seats={seats} rate={rate} annual={annual} onSelect={setSeats} />
+      <SeatChart seats={seats} rate={rate} annual={annual} onSelect={count => choose({ seats: count })} />
       <div className={styles.total}>
         <span>{annual ? "Annual total" : "Monthly total"}</span>
         <strong>{`$${seats * rate}`}</strong>
+      </div>
+      <div className={styles.save} role="status">
+        <span>{status}</span>
+        <button onClick={() => save(selection)}>{status === "Could not save" ? "Retry" : ""}</button>
       </div>
     </article>
   );

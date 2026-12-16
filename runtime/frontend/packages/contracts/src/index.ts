@@ -298,6 +298,7 @@ export interface CompiledQuery {
 }
 
 export interface CompiledResource {
+  workerFormTypes?: readonly string[];
   id: string;
   interface: Record<string, unknown>;
   interfaces?: Record<string, Record<string, unknown>>;

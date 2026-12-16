@@ -489,6 +489,7 @@ const catalog = defineCatalog(schema, {
 });
 
 interface RuntimeDeclarations {
+  workerFormTypes?: readonly string[];
   resourceId?: string;
   queries: Record<string, CompiledQuery>;
 }
@@ -2350,7 +2351,10 @@ const { registry } = defineRegistry(catalog, {
     Main,
     Card,
     TaskTracker, TableBrowser, TableBrowserCatalog, TableBrowserQuery,
-    ResourceWorker: ({ props }) => <ResourceWorker props={props} resourceId={useContext(RuntimeContext).resourceId} />,
+    ResourceWorker: ({ props }) => {
+      const { resourceId, workerFormTypes } = useContext(RuntimeContext);
+      return <ResourceWorker props={props} resourceId={resourceId} formTypes={workerFormTypes} />;
+    },
     Vega,
     VegaLite,
     DataTable,
@@ -2393,6 +2397,7 @@ function InterfaceRenderer({
     <RuntimeContext.Provider value={{
       resourceId: resource.id,
       queries: resource.queries,
+      workerFormTypes: resource.workerFormTypes,
     }}>
       <ActionRuntimeContext.Provider value={actionRuntime}>
         <RouteOutletContext.Provider value={outlet}>
