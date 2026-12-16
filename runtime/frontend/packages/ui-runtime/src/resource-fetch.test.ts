@@ -61,3 +61,35 @@ it("allows only explicitly owned Form API entities, including every batch item",
     expect((await post([own, own])).status).toBe(201);
   } finally { network.mockRestore(); }
 });
+
+it("allows only exact additional project fields, without introspection or prefix expansion", async () => {
+  const network = vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("{}"));
+  try {
+    const send = resourceRequest([],new AbortController().signal,[],["other__db__items"]);
+    expect((await send(request("{ alias: other__db__items { name } }"))).status).toBe(200);
+    for (const q of ["{ other__db__items_more { name } }","{ __schema { types { name } } }",
+      "{ ...F } fragment F on Query { other__db__secret { name } }"]) {
+      expect((await send(request(q))).status).toBe(403);
+    }
+    expect(network).toHaveBeenCalledTimes(1);
+  } finally { network.mockRestore(); }
+});
+
+it("resolves selected files on host only for local types and the forms endpoint", async () => {
+  const file = new File(["sample"],"a.csv");
+  const network = vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("{}"));
+  try {
+    const send = resourceRequest([],new AbortController().signal,["local"],[],key => key==="valid" ? file : undefined);
+    const msg = {url:"/api/forms",method:"POST",body:JSON.stringify({type:"local"}),upload:{field:"file",key:"valid"}};
+    for (const invalid of [{...msg,url:"/graphql"},{...msg,body:'{"type":"other"}'},
+      {...msg,upload:{field:"type",key:"valid"}},{...msg,upload:{field:"file",key:"expired"}}]) {
+      expect((await send(invalid)).status).toBeGreaterThanOrEqual(400);
+    }
+    expect(network).not.toHaveBeenCalled();
+    expect((await send(msg)).status).toBe(200);
+    const body = network.mock.calls[0]![1]!.body as FormData;
+    expect(body.get("type")).toBe("local");
+    expect((body.get("file") as File).name).toBe("a.csv");
+    expect(network.mock.calls[0]![1]?.headers).toBeUndefined();
+  } finally { network.mockRestore(); }
+});

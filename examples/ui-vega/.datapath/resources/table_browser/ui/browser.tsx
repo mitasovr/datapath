@@ -1,0 +1,74 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { CatalogResource, type CatalogActions } from "./table-browser-catalog";
+import { TableBrowserView, openBrowserTable } from "./table-browser";
+import { nextUrl, readRoute, type TableAction } from "./navigation";
+import type { ReadPhysicalRecords } from "./table-browser-query";
+
+export interface Provider {
+  id: string;
+  document: string;
+  catalogDocument: string;
+  catalogHasParent: boolean;
+  rowCellsDocument?: string;
+}
+
+function reader(query: string): ReadPhysicalRecords {
+  return async (variables, signal) => {
+    signal.throwIfAborted();
+    const response = await fetch("/graphql", {method:"POST", body:JSON.stringify({query,variables})});
+    const result = await response.json();
+    if (!response.ok || result.errors?.length || !Array.isArray(result.data?.records)) {
+      throw new Error(result.errors?.[0]?.message ?? "Could not load table records");
+    }
+    return result.data.records;
+  };
+}
+
+const catalogReader = (provider: Provider) => reader(provider.catalogDocument);
+
+export function useTableRoute() {
+  const snapshot = () => readRoute(new URL(window.location.href));
+  const [route, setRoute] = useState(snapshot);
+  useEffect(() => {
+    const refresh = () => setRoute(snapshot());
+    window.addEventListener("popstate", refresh);
+    return () => window.removeEventListener("popstate", refresh);
+  }, []);
+  function dispatch(action: TableAction) {
+    const url = nextUrl(new URL(window.location.href), action);
+    window.history.pushState(null, "", url.href);
+    setRoute(snapshot());
+  }
+  return {...route, dispatch};
+}
+
+export function Browser({providers}: {providers: Provider[]}) {
+  const {search, resource, table, dispatch} = useTableRoute();
+  const provider = providers.find(p => p.id === resource);
+  const read = useMemo(() => provider && reader(provider.document), [provider]);
+  const readRowCells = useMemo(() => provider?.rowCellsDocument ? reader(provider.rowCellsDocument) : undefined, [provider]);
+  const expanded = new Set<string>(search.browseOpen);
+  const actions: CatalogActions = {
+    expanded,
+    selected: resource && table ? {resource,table} : undefined,
+    toggle(path) {
+      const key = JSON.stringify(path);
+      const descendants = key.slice(0,-1) + ",";
+      const browseOpen = expanded.has(key)
+        ? [...expanded].filter(item => item !== key && !item.startsWith(descendants))
+        : [...expanded,key];
+      dispatch({type:"updateSearch",set:{browseOpen}});
+    },
+    openTable: (id,name) => dispatch(openBrowserTable("browse",name,id)),
+  };
+  return <main className="tables">
+    <nav className="tb-catalog" aria-label="Table catalog">
+      <h2>Table catalog</h2>
+      {providers.length ? <ul>{providers.map(p => <CatalogResource key={p.id} provider={p}
+        createReader={catalogReader} actions={actions} />)}</ul> : <p>No tables are published.</p>}
+    </nav>
+    {table && (read ? <TableBrowserView key={JSON.stringify([resource,table])} table={table} search={search}
+      read={read} readRowCells={readRowCells} browseRoute="browse" dispatch={dispatch} withCatalog />
+      : <p role="alert">Source {resource} is not available.</p>)}
+  </main>;
+}

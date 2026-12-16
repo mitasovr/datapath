@@ -12,6 +12,8 @@ export function startResourceWorker(
   prefixes: readonly string[] = [],
   formTypes: readonly string[] = [],
   prefix?: string,
+  queryFields: readonly string[] = [],
+  file?: (key:string) => File | undefined,
 ) {
   const worker = new Worker("/assets/resource-worker-entry.js");
   const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
@@ -80,7 +82,7 @@ export function startResourceWorker(
     } catch {
       fail();
     }
-  }, resourceRequest(prefixes, controller.signal, formTypes), bridge).catch(fail);
+  }, resourceRequest(prefixes, controller.signal, formTypes, queryFields, file), bridge, queryFields).catch(fail);
 
   function dispatch(event: ResourceEvent | LocationUpdate) {
     void ready.then((send) => {

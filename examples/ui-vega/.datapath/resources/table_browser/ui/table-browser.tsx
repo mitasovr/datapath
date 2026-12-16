@@ -1,9 +1,9 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
-  TableColumnControls, TableFilters, collapsedColumnWidth, cycleTableSort,
+  TableColumnControls, TableFilters, cycleTableSort,
   type TableFilter, type TableSort,
 } from "./table-browser-controls.js";
-import type { DeclarativeAction } from "./actions.js";
+import type { TableAction as DeclarativeAction } from "./navigation";
 import {
   applyPhysicalOperations, exactCellFilter, formatCell, isCellType, matchesNativeRecord,
   usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows, serverTextMatch,
@@ -79,22 +79,26 @@ function readSorts(search: TableBrowserSearch): TableSort[] {
 }
 
 function readFilters(search: TableBrowserSearch): TableFilter[] {
-  return search.browseFilters?.length ? search.browseFilters.flatMap(entry => {
+  return search.browseFilters?.length ? search.browseFilters.flatMap<TableFilter>(entry => {
     const [field, value, exact, storage] = readPair(entry) ?? [];
     if (!field || value === undefined) return [];
+    if (exact === "sourceRow") return [{field, sourceRow:value, value:"Same as row "+value}];
     return [{ field, value, exact: exact === true ? true : undefined, storageType: isCellType(storage) ? storage : undefined }];
   }) : search.filterColumn && search.filterValue ? [{ field: search.filterColumn, value: search.filterValue }] : [];
 }
 
 function writeFilters(filters: TableFilter[]) {
-  return filters.map(({ field, value, exact, storageType }) => JSON.stringify(
+  return filters.map(({ field, value, exact, storageType, sourceRow }) => JSON.stringify(
+    sourceRow !== undefined ? [field,sourceRow,"sourceRow"] :
     storageType ? [field, value, true, storageType] : exact ? [field, value, true] : [field, value],
   ));
 }
 
 function Schema({ table, columns }: { table: PhysicalTable; columns: PhysicalColumn[] }) {
-  return <details className="tb-schema">
-    <summary>Schema</summary>
+  const [open, setOpen] = useState(false);
+  return <section className="tb-schema">
+    <button type="button" className="tb-control" onClick={() => setOpen(!open)}>Schema</button>
+    {open && <>
     <p>Row source · <code>{table.relation_type.toUpperCase()} {table.table_name}</code></p>
     {table.relation_sql && <pre><code>{table.relation_sql}</code></pre>}
     <div className="tb-grid-wrap"><table className="tb-grid">
@@ -103,57 +107,51 @@ function Schema({ table, columns }: { table: PhysicalTable; columns: PhysicalCol
         <td><code>{column.column_name}</code></td><td>{column.declared_type || "—"}</td>
       </tr>)}</tbody>
     </table></div>
-  </details>;
+  </>}
+  </section>;
 }
 
-const minColumnWidth = 72;
-const maxColumnWidth = 1200;
-
-function ResizeHandle({ label, width, onResize }: { label: string; width: number; onResize: (width: number) => void }) {
-  const drag = useRef<{ pointerId: number; x: number; width: number } | null>(null);
-  return <span className="tb-resize-handle" role="separator" aria-orientation="vertical" tabIndex={0}
-    aria-label={`Column width for ${label}`} aria-valuemin={minColumnWidth} aria-valuemax={maxColumnWidth}
-    aria-valuenow={width} aria-valuetext={`${width} px`}
-    onPointerDown={event => {
-      if (event.button !== 0 || drag.current) return;
-      event.preventDefault();
-      event.currentTarget.focus({ preventScroll: true });
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-      drag.current = { pointerId: event.pointerId, x: event.clientX, width };
-    }}
-    onPointerMove={event => {
-      if (drag.current?.pointerId !== event.pointerId) return;
-      onResize(drag.current.width + event.clientX - drag.current.x);
-    }}
-    onPointerUp={event => {
-      if (drag.current?.pointerId !== event.pointerId) return;
-      onResize(drag.current.width + event.clientX - drag.current.x);
-      drag.current = null;
-    }}
-    onLostPointerCapture={event => {
-      if (drag.current?.pointerId === event.pointerId) drag.current = null;
-    }}
-    onPointerCancel={event => {
-      if (drag.current?.pointerId === event.pointerId) drag.current = null;
-    }}
-    onKeyDown={event => {
-      const step = event.shiftKey ? 48 : 16;
-      switch (event.key) {
-        case "ArrowLeft": onResize(width - step); break;
-        case "ArrowRight": onResize(width + step); break;
-        case "Home": onResize(minColumnWidth); break;
-        case "End": onResize(maxColumnWidth); break;
-        default: return;
-      }
-      event.preventDefault();
-    }} />;
+function RolePicker({id,role,choose}: {id:string; role?: PivotRole; choose:(role:PivotRole|"")=>void}) {
+  const [open,setOpen] = useState(false);
+  return <div>
+    <button type="button" className="tb-pivot-role" aria-label={`Column role for ${id}`}
+      onClick={() => setOpen(!open)}>{role ? pivotRoles[role].label : "No role"} ▾</button>
+    {open && <div className="tb-options">{(["",...pivotRoleNames] as const).map(item =>
+      <button key={item} type="button" className="tb-control" aria-label={item ? "Assign "+item : "Clear role"}
+        onClick={() => { choose(item); setOpen(false); }}>{item ? pivotRoles[item].label : "No role"}</button>)}</div>}
+  </div>;
 }
 
-function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColumn, sortColumn, resizeColumn, filterCell,
+// Keep large JSON and binary values out of attributes, URLs and single DOM messages.
+const previewLimit = 1024;
+function LongValue({value, filter}: {value:string; filter?:()=>void}) {
+  const [page,setPage] = useState(-1);
+  const size = 8000;
+  const pages = Math.ceil(value.length / size);
+  const boundary = (n:number) => {
+    const index = n * size;
+    const code = value.charCodeAt(index);
+    return code >= 0xdc00 && code <= 0xdfff ? index - 1 : index;
+  };
+  return <div className="tb-long">
+    {page < 0 ? <span className="tb-cell-value">{value.slice(0,200)}…</span> : <>
+      <pre>{value.slice(boundary(page),boundary(page+1))}</pre>
+      <span>Segment {page+1} of {pages}</span>
+      {page > 0 && <button className="tb-control" onClick={() => setPage(page-1)}>Previous segment</button>}
+      {page+1 < pages && <button className="tb-control" onClick={() => setPage(page+1)}>Next segment</button>}
+    </>}
+    <button className="tb-control" onClick={() => setPage(page < 0 ? 0 : -1)}>
+      {page < 0 ? "View full value" : "Collapse value"}
+    </button>
+    {filter && <button className="tb-control" onClick={filter}>Filter by this value</button>}
+  </div>;
+}
+
+function BrowserGrid({ rows, columns, anchor, hidden, sorts, toggleColumn, sortColumn, filterCell,
   selectRow, roleFor, assignRole }: {
   rows: PhysicalRow[]; columns: PhysicalColumn[]; anchor?: string;
-  hidden: ReadonlySet<string>; widths?: ReadonlyMap<string, number>; sorts: TableSort[];
-  toggleColumn: (id: string) => void; sortColumn: (id: string) => void; resizeColumn: (id: string, width: number) => void;
+  hidden: ReadonlySet<string>; sorts: TableSort[];
+  toggleColumn: (id: string) => void; sortColumn: (id: string) => void;
   filterCell: (filter: TableFilter) => void; selectRow: (key: string) => void;
   roleFor: (column: string) => PivotRole | undefined;
   assignRole: (column: string, role: PivotRole | "") => void;
@@ -161,40 +159,34 @@ function BrowserGrid({ rows, columns, anchor, hidden, widths, sorts, toggleColum
   const firstVisible = columns.find(column => !hidden.has(column.column_name))?.column_name;
   const headings = columns.map(({ column_name: id }) => ({
     id, collapsed: hidden.has(id),
-    width: hidden.has(id) ? collapsedColumnWidth : widths?.get(id) ?? 160,
   }));
-  return <div className="tb-grid-wrap"><table className="tb-grid" data-layout="physical"
-    style={{ width: headings.reduce((total, heading) => total + heading.width, 0) }} aria-label="Table rows">
-    <colgroup>{headings.map(({ id, width }) => <col key={id} style={{ width }} />)}</colgroup>
-    <thead><tr>{headings.map(({ id, width, collapsed }) => {
+  return <div className="tb-grid-wrap"><table className="tb-grid tb-data" data-layout="physical" aria-label="Table rows">
+    <thead><tr>{headings.map(({ id, collapsed }) => {
       const primaryDirection = sorts[0]?.field === id ? sorts[0].direction : undefined;
-      return <th scope="col" key={id} aria-label={id} title={id} data-collapsed={collapsed || undefined}
+      return <th scope="col" key={id} aria-label={id} title={id} className={collapsed ? "collapsed" : ""}
         aria-sort={primaryDirection === "asc" ? "ascending" : primaryDirection === "desc" ? "descending" : undefined}>
         <TableColumnControls label={id} columnId={id} sorts={sorts} collapsed={collapsed}
           onSort={() => sortColumn(id)} onToggleVisibility={() => toggleColumn(id)}><code>{id}</code></TableColumnControls>
-        {!collapsed && <select className="tb-pivot-role" aria-label={`Column role for ${id}`}
-          value={roleFor(id) ?? ""} onChange={event => assignRole(id, event.currentTarget.value as PivotRole | "")}>
-          <option value="">No role</option>
-          {pivotRoleNames.map(role => <option key={role} value={role}>{pivotRoles[role].label}</option>)}
-        </select>}
-        {!collapsed && <ResizeHandle label={id} width={width} onResize={next => resizeColumn(id, next)} />}
+        {!collapsed && <RolePicker id={id} role={roleFor(id)} choose={role => assignRole(id,role)} />}
       </th>;
     })}</tr></thead>
     <tbody>{rows.map(row => {
       const selected = row.key === anchor;
       return <tr key={row.key} aria-current={selected || undefined} className={selected ? "is-focus" : undefined}>
         {headings.map(({ id, collapsed }) => {
-          if (collapsed) return <td key={id} data-collapsed />;
+          if (collapsed) return <td key={id} className="collapsed" />;
           const cell = row.cells.get(id)!;
           const value = formatCell(cell);
-          const filterLabel = `Rows with value ${value} in field ${id}`;
-          return <td key={id} title={value}>
+          const long = value.length > previewLimit;
+          return <td key={id} title={long ? undefined : value}>
             <div className="tb-cell-content">
               {id === firstVisible && <button type="button" className="tb-row-link"
                 aria-label={`Select row ${row.key}`} title={row.key} aria-pressed={selected}
                 onClick={() => selectRow(row.key)}>↗</button>}
-              <button type="button" className={`tb-cell-value tb-filter-value${cell.cell_type === "null" ? " tb-sql-null" : ""}`}
-                aria-label={filterLabel} title={value} onClick={() => filterCell(exactCellFilter(cell))}>{value}</button>
+              {long ? <LongValue value={value}
+                filter={() => filterCell({field:id,sourceRow:row.key,value:"Same as row "+row.key})}/>
+                : <button type="button" className={`tb-cell-value tb-filter-value${cell.cell_type === "null" ? " tb-sql-null" : ""}`}
+                aria-label={`Rows with value ${value} in field ${id}`} title={value} onClick={() => filterCell(exactCellFilter(cell))}>{value}</button>}
             </div>
           </td>;
         })}
@@ -207,22 +199,20 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
   fields: string[]; rows: ReturnType<typeof buildWideTable>["rows"]; rowColumn: string; anchor?: string;
   moveField: (index: number, direction: -1 | 1) => void;
 }) {
-  return <div className="tb-grid-wrap"><table className="tb-grid" data-layout="wide"
-    style={{ width: (fields.length + 1) * 160 }} aria-label="Table rows">
-    <colgroup><col style={{ width: 160 }} />{fields.map(field => <col key={field} style={{ width: 160 }} />)}</colgroup>
+  return <div className="tb-grid-wrap"><table className="tb-grid tb-data" data-layout="wide" aria-label="Table rows">
     <thead><tr>
       <th scope="col" aria-label={rowColumn} title={rowColumn}><code className="tb-column-label">{rowColumn}</code></th>
       {fields.map((field, index) => {
-        const label = field || '""';
+        const label = field.length > previewLimit ? field.slice(0,200)+"…" : field || '""';
         const left = `Move column ${label} left`;
         const right = `Move column ${label} right`;
         return <th scope="col" key={field} aria-label={label} title={label}>
           <code className="tb-column-label">{label}</code>
           <div className="tb-wide-order">
             <button type="button" className="tb-control" aria-label={left} title={left}
-              disabled={index === 0} onClick={() => moveField(index, -1)}>←</button>
+              disabled={index === 0} onClick={() => index > 0 && moveField(index, -1)}>←</button>
             <button type="button" className="tb-control" aria-label={right} title={right}
-              disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>→</button>
+              disabled={index === fields.length - 1} onClick={() => index + 1 < fields.length && moveField(index, 1)}>→</button>
           </div>
         </th>;
       })}
@@ -230,10 +220,13 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
     <tbody>{rows.map(row => {
       const selected = row.key === anchor;
       return <tr key={row.key} aria-current={selected || undefined} className={selected ? "is-focus" : undefined}>
-        <th scope="row"><span className="tb-cell-value" title={formatCell(row.id)}>{formatCell(row.id)}</span></th>
+        <th scope="row">{formatCell(row.id).length > previewLimit
+          ? <LongValue value={formatCell(row.id)}/>
+          : <span className="tb-cell-value" title={formatCell(row.id)}>{formatCell(row.id)}</span>}</th>
         {fields.map(field => {
           const cell = row.cells.get(field);
           const value = cell ? formatCell(cell) : undefined;
+          if (value && value.length > previewLimit) return <td key={field}><LongValue value={value}/></td>;
           return <td key={field} title={value} className={cell?.cell_type === "null" ? "tb-sql-null" : undefined}>
             <span className="tb-cell-value">{value}</span>
           </td>;
@@ -270,12 +263,6 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
     [columns, search.pivotRow, search.pivotField, search.pivotVersion, search.pivotValue]);
   const layout = search.layout === "wide" && roles ? "wide" : "physical";
   const update = (set: Partial<TableBrowserSearch>) => dispatch({ type: "updateSearch", set, history: "push" });
-  const [widths, setWidths] = useState(new Map<string, ReadonlyMap<string, number>>());
-  function resizeColumn(column: string, width: number) {
-    const next = Math.max(minColumnWidth, Math.min(maxColumnWidth, Math.round(width)));
-    setWidths(current => new Map(current).set(tableName, new Map(current.get(tableName)).set(column, next)));
-  }
-
   const sorts = useMemo(() => readSorts(search), [search.browseOrder, search.browseSort, search.browseDirection]);
   const filters = useMemo(() => readFilters(search), [search.browseFilters, search.filterColumn, search.filterValue]);
   const pageSize = pageSizes.includes(search.pageSize ?? "") ? search.pageSize! : "25";
@@ -390,12 +377,12 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
           return <button key={table_name} className="tb-table-tab" type="button" aria-current={selected ? "page" : undefined}
             onClick={() => { if (!selected) dispatch(openBrowserTable(browseRoute, table_name, navigationResource)); }}>
             <span className="tb-nav-copy"><strong>{table_name}</strong></span>
-            <span data-object-type={relation_type}>{relation_type.toUpperCase()}</span>
+            <span className="tb-kind" data-object-type={relation_type}>{relation_type.toUpperCase()}</span>
           </button>;
         })}
       </nav>}
       <header className="tb-heading"><div className="tb-title-line"><h1>{tableName}</h1>
-        {object && <span data-object-type={object.relation_type}>{object.relation_type.toUpperCase()}</span>}
+        {object && <span className="tb-kind" data-object-type={object.relation_type}>{object.relation_type.toUpperCase()}</span>}
       </div></header>
       {errors.map(message => <p key={message} role="alert">{message}</p>)}
       {!catalog?.data && !catalog?.error && <p role="status">Loading catalog…</p>}
@@ -404,17 +391,17 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
       {object && columns && <section className="tb-browser-panel" aria-label="Table data">
         <div className="tb-toolbar">
           {roles && <div className="tb-layout-toggle" role="group" aria-label="Table layout">
-            <button type="button" className="tb-control" aria-pressed={layout === "physical"}
+            <button type="button" className={layout === "physical" ? "tb-control active" : "tb-control"}
               onClick={() => { if (layout !== "physical") update({ layout: "physical", browsePage: 0 }); }}>Physical</button>
-            <button type="button" className="tb-control" aria-pressed={layout === "wide"}
+            <button type="button" className={layout === "wide" ? "tb-control active" : "tb-control"}
               onClick={() => { if (layout !== "wide") update({ layout: "wide", browsePage: 0 }); }}>Wide</button>
           </div>}
-          <label className="tb-field">
+          <div className="tb-layout-toggle" role="group" aria-label="Rows per page">
             <span>Rows per page</span>
-            <select value={pageSize} onChange={event => update({ pageSize: event.currentTarget.value, browsePage: 0 })}>
-              {pageSizes.map(option => <option key={option} value={option}>{option}</option>)}
-            </select>
-          </label>
+            {pageSizes.map(option => <button key={option} type="button"
+              className={pageSize === option ? "tb-control active" : "tb-control"}
+              onClick={() => update({pageSize:option,browsePage:0})}>{option}</button>)}
+          </div>
           <TableFilters columns={columns.map(({ column_name }) => ({ field: column_name, label: column_name }))}
             filters={filters} onApply={applyFilters} />
           {recordFilter && <button className="tb-control" type="button" onClick={() => update({ filterRecord: "", browsePage: 0 })}>
@@ -426,18 +413,18 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
         {layout === "wide" && roles
           ? <WideGrid fields={wide?.fields ?? []} rows={wideRows ?? []} rowColumn={roles.row}
               anchor={wide?.rows[anchorIndex]?.key} moveField={moveField} />
-          : <BrowserGrid rows={rows ?? []} columns={columns} anchor={anchor} hidden={hidden} widths={widths.get(tableName)}
-              sorts={sorts} sortColumn={sortColumn} toggleColumn={toggleColumn} resizeColumn={resizeColumn}
+          : <BrowserGrid rows={rows ?? []} columns={columns} anchor={anchor} hidden={hidden}
+              sorts={sorts} sortColumn={sortColumn} toggleColumn={toggleColumn}
               roleFor={column => pivotRoleNames.find(role => search[pivotRoles[role].key] === column)} assignRole={assignRole}
               filterCell={filterCell} selectRow={key => update({ ...pageContext, rawRow: key, record: "", browsePage: page })} />}
         {Boolean(visibleCount) && <footer className="tb-pager-bar">
           <span>Rows {start + 1}–{start + visibleCount!}</span>
           <div className="tb-pager-controls" role="group" aria-label="Pagination">
             <button type="button" className="tb-control" aria-label="Previous page" disabled={page <= 1}
-              onClick={() => update({ ...pageContext, browsePage: page - 1 })}>‹</button>
+              onClick={() => page > 1 && update({ ...pageContext, browsePage: page - 1 })}>‹</button>
             <span>Page {page}</span>
             <button type="button" className="tb-control" aria-label="Next page" disabled={page >= lastPage}
-              onClick={() => update({ ...pageContext, browsePage: page + 1 })}>›</button>
+              onClick={() => page < lastPage && update({ ...pageContext, browsePage: page + 1 })}>›</button>
           </div>
         </footer>}
         {anchorKey && anchorIndex < 0 && (ordered || located?.data === null) && <div className="tb-hidden-focus">

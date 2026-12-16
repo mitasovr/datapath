@@ -1,6 +1,8 @@
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: { alias: [{ find: /^react$/, replacement: createRequire(new URL("./apps/web/package.json", import.meta.url)).resolve("react") }] },
   test: {
     include: ["packages/**/*.test.{ts,tsx}", "apps/**/*.test.{ts,tsx}"],
     coverage: {

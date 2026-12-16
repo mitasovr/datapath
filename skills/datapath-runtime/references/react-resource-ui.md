@@ -13,11 +13,11 @@ runtime before committing to a design.
 
 | Need | Supported approach | Isolation limit |
 | --- | --- | --- |
-| State and interaction | Hooks, buttons, delegated click, mouse and focus handlers | Experimental text input only. No live layout or direct host router access |
+| State and interaction | Hooks, buttons, delegated click, mouse and focus handlers | Experimental text input and scoped file selection. No live layout or direct host router access |
 | Lists and charts | Semantic HTML tables, lists and inline SVG shapes in JSX | No canvas, images, iframe, or custom elements |
 | Navigation | User-followed anchors to registered roots, including query and fragment | Programmatic URL changes stay within the current prefix |
 | Styling | CSS Modules and className, bundled stylesheet | Inline styles and style injection into the virtual head do not reach the page |
-| Data | Mediated JSON POST to /graphql and /api/forms | No arbitrary network, file picker, multipart or direct Worker messaging |
+| Data | Mediated JSON POST to /graphql and /api/forms | File uploads use the host helper. No arbitrary network or direct Worker messaging |
 
 Unsupported tags hide their entire subtree. Attributes such as id, disabled,
 and style are dropped. Guard actions in handlers. Evaluate third-party
@@ -32,6 +32,22 @@ work. For example, “The host removed the external article link’s href.
 Readers can still see the title. I can show the full address for manual
 copying. Opening it directly would require a change to the host link policy.”
 Never silently omit the control or weaken isolation.
+
+### Worker permissions
+
+The project owner may grant additional exact GraphQL query roots via
+`resources[].workerQueryFields` in `project.json`. Read the list from
+`window.workerQueryFields`. The host checks aliases and fragments against
+the original grants. A resource cannot grant itself access. Never add a
+cross-resource grant without authorization.
+
+Resources with exclusively owned form types can render `<input type="file">`.
+Read `event.currentTarget.files[0]` in React `onChange`. It contains only
+`name` and an opaque `key`. Call `await window.uploadFile(type, field, key)`
+and check the returned Response. The host submits one file to `/api/forms`
+as multipart with the explicit form type. Replacing the selection or removing
+the input invalidates its key. Keep the input mounted until submission finishes.
+Ordinary fetch remains JSON-only.
 
 ### Resource links
 
@@ -92,7 +108,7 @@ Read initial state from `window.location` at startup. Use `location` and
    without escaping the resource. Omit styles if no stylesheet is emitted.
 4. Use `fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)})`.
    For `/graphql`, send query and variables, check HTTP and GraphQL errors,
-   and use only queries rooted in the resource's own subgraph. For `/api/forms`,
+   and use only local or explicitly granted query roots. For `/api/forms`,
    send an entity or nonempty array. Each entity needs an explicit type declared
    exclusively by this resource. The host checks the entire batch and ignores
    custom headers. Keep bodies within 65,536 UTF-16 code units.

@@ -18,9 +18,9 @@ The table browser reconstructs SQLite rows and columns from the `browse_table` m
 
 ## Connect a new database
 
-Mount the database resource and publish its `browse_table` model through its Hasura subgraph. Open `/tables`. `TableBrowserQuery` discovers providers through introspection and checks their contract. Table URLs follow `/tables/sources/<resource-id>/<table-name>`. If a source is missing, verify that the role can see the `<subgraph>__<scope>__browse_table` root field, its arguments, and its result fields.
+Mount the database resource and publish its `browse_table` model through its Hasura subgraph. Grant its exact query root in the browser entry’s `workerQueryFields` in project.json. Open `/tables` and verify the corresponding branch. Table URLs follow `/tables/sources/<resource-id>/<table-name>`. If a source is missing, verify that the role can see the `<subgraph>__<scope>__browse_table` root field, its arguments, and its result fields.
 
-See the [table browser contract](../../../../../docs/131-table-browser.md) for an example of passing results into UI context.
+See the [table browser contract](../../../../../docs/131-table-browser.md) for the grant format and provider requirements.
 
 ## Wide layout
 

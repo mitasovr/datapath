@@ -1,15 +1,9 @@
 // @vitest-environment happy-dom
 import React from "react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { CompiledResource } from "@datapath/contracts";
-import { ResourceRenderer } from "./index.js";
-import { TableBrowserView } from "./table-browser.js";
-
-const directory = resolve(process.cwd(), "../../examples/ui-vega/.datapath/resources/table_browser");
-const read = (file: string) => readFileSync(resolve(directory, file), "utf8");
+import { useTableRoute } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/browser";
+import { TableBrowserView } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/table-browser.js";
 
 afterEach(() => {
   cleanup();
@@ -17,24 +11,14 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-function compiledResource(recordKeyColumns?: Record<string, string>) {
-  const interfaces = {
-    home: { root: "outlet", elements: { outlet: { type: "Outlet", props: {}, children: [] } } },
-    main: { root: "browser", elements: {
-      browser: { type: "TableBrowser", props: { queryPrefix: "fixture__", recordKeyColumns }, children: [] },
-    } },
-  };
-  const queries = {
-    fixture__physical: {
-      id: "fixture__physical",
-      document: "query FixtureProvider { records: fixture_provider__physical { kind } }",
-    },
-  };
-  const routes = JSON.parse(read("routes.json"));
-  routes.root.children = [{ id: "browse", path: ":table", interface: "main" }];
-  return {
-    id: "table_browser", interfaces, interface: interfaces.home, queries, routes,
-  } as CompiledResource;
+function FixtureView({recordKeyColumns}: {recordKeyColumns?: Record<string,string>}) {
+  const {search,table,dispatch} = useTableRoute();
+  const read = React.useCallback(async (variables: object) => {
+    const response = await fetch("/graphql", {method:"POST",body:JSON.stringify({query:"fixture_provider__physical", variables})});
+    return (await response.json()).data.records;
+  }, []);
+  return <TableBrowserView table={table!} search={search} dispatch={dispatch} read={read}
+    navigationResource="fixture" browseRoute="browse" recordKeyColumns={recordKeyColumns}/>;
 }
 
 const columns = ["key", "group", "amount", "payload", "code"];
@@ -77,8 +61,8 @@ function fixture(table: string, search = "", damaged = false, emptyColumns = col
     const records = source.slice(offset, offset + Math.min(7, variables.limit ?? 1000));
     return { ok: true, json: async () => ({ data: { records } }) };
   }));
-  window.history.replaceState(null, "", `/${table}${search}`);
-  render(<ResourceRenderer resource={compiledResource(recordKeyColumns)} />);
+  window.history.replaceState(null, "", `/tables/sources/fixture/${table}${search}`);
+  render(<FixtureView recordKeyColumns={recordKeyColumns} />);
   return requests;
 }
 
@@ -91,6 +75,7 @@ test("shows the physical columns of an empty view with wide mode unavailable unt
   await screen.findByText("No rows match the selected options.");
   expect(grid().getAllByRole("columnheader").map(header => header.getAttribute("aria-label"))).toEqual(columns);
   expect(screen.queryByRole("group", { name: "Table layout" })).toBeNull();
+  fireEvent.click(screen.getByText("Schema"));
   expect(screen.getByText("CREATE VIEW sample_empty AS SELECT ...")).toBeTruthy();
   expect(requests.every(({ query }) => query.includes("fixture_provider__physical"))).toBe(true);
 });
@@ -100,7 +85,8 @@ test("configures distinct wide roles in column headers and retains them across l
   await screen.findByText("alpha");
   expect(screen.queryByRole("button", { name: "Wide" })).toBeNull();
   for (const [column, role] of [["group", "row"], ["key", "field"], ["amount", "version"], ["payload", "value"]]) {
-    fireEvent.change(grid().getByRole("combobox", { name: `Column role for ${column}` }), { target: { value: role } });
+    fireEvent.click(grid().getByRole("button", { name: `Column role for ${column}` }));
+    fireEvent.click(grid().getByRole("button", {name: `Assign ${role}`}));
   }
   fireEvent.click(screen.getByRole("button", { name: "Wide" }));
   await screen.findByRole("columnheader", { name: "epsilon" });
@@ -111,7 +97,7 @@ test("configures distinct wide roles in column headers and retains them across l
   expect(search.get("pivotRow")).toBe("group");
   fireEvent.click(screen.getByRole("button", { name: "Physical" }));
   await screen.findByText("alpha");
-  expect((grid().getByRole("combobox", { name: "Column role for group" }) as HTMLSelectElement).value).toBe("row");
+  expect(grid().getByRole("button", { name: "Column role for group" }).textContent).toContain("Row identifier");
   fireEvent.click(screen.getByRole("button", { name: "sample_empty VIEW" }));
   await screen.findByText("No rows match the selected options.");
   for (const key of ["pivotRow", "pivotField", "pivotVersion", "pivotValue", "pivotOrder"]) {
@@ -195,15 +181,12 @@ test("reassembles response batches, then applies complete-row filtering and mult
   ]);
 });
 
-test("preserves exact value clicks, resize, hide, and key drilldown across URL state", async () => {
+test("preserves exact value clicks, hide, and key drilldown across URL state", async () => {
   const requests = fixture("sample", "?pageSize=2&rawRow=key-3");
   const delta = await screen.findByRole("button", { name: /Rows with value delta/ });
   expect(delta.closest("tr")?.getAttribute("aria-current")).toBe("true");
   expect(requests.some(({ variables }) => (variables.where as { row_key?: { _eq: string } })?.row_key?._eq === "key-3")).toBe(true);
   expect(screen.getByText("Page 2")).toBeTruthy();
-  const resize = grid().getByRole("separator", { name: "Column width for payload" });
-  fireEvent.keyDown(resize, { key: "ArrowRight" });
-  expect(resize.getAttribute("aria-valuenow")).toBe("176");
   fireEvent.click(grid().getByRole("button", { name: "Hide column payload" }));
   expect(new URLSearchParams(location.search).get("hiddenColumn")).toBe("payload");
   fireEvent.click(grid().getByRole("button", { name: "Show column payload" }));
@@ -293,4 +276,22 @@ test.each(["wide", "physical"] as const)("loads only matching row cells in %s", 
       .toEqual(["delta", "beta", "alpha"]);
   }
   expect(readRowCells).toHaveBeenCalledTimes(2);
+});
+
+test("pages through large cells and filters by their original value without putting the payload in the URL", async () => {
+  const saved = values[0]![3];
+  values[0]![3] = "private".repeat(20000);
+  try {
+    fixture("sample");
+    const more = await screen.findByRole("button",{name:"View full value"});
+    fireEvent.click(more);
+    const page = screen.getByRole("button",{name:"Next segment"});
+    fireEvent.click(page);
+    expect(screen.getByText(/Segment 2 of/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Filter by this value"}));
+    await vi.waitFor(() => expect(grid().getAllByRole("row")).toHaveLength(2));
+    expect(location.href).not.toContain("private");
+    expect(location.href.length).toBeLessThan(1024);
+    expect(grid().getByText("alpha")).toBeTruthy();
+  } finally { values[0]![3] = saved; }
 });

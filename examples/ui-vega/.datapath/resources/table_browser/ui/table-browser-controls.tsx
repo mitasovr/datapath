@@ -1,10 +1,8 @@
-import React, { useId, useState, type FormEvent, type ReactNode } from "react";
+import React, { useRef, useState, type ReactNode } from "react";
 
 export type TableSort = { field: string; direction: "asc" | "desc" };
-export type TableFilter = { field: string; value: string; exact?: true; storageType?: "null" | "integer" | "real" | "text" | "blob" };
+export type TableFilter = { field: string; value: string; sourceRow?: string; exact?: true; storageType?: "null" | "integer" | "real" | "text" | "blob" };
 type FilterColumn = { field: string; label: string };
-
-export const collapsedColumnWidth = 34;
 
 export function cycleTableSort(sorts: readonly TableSort[], field: string): TableSort[] {
   const current = sorts.find(sort => sort.field === field);
@@ -34,7 +32,7 @@ export function TableColumnControls({ label, columnId, sorts, onSort, collapsed,
       <span className="tb-column-label">{children}</span>
       <span className="tb-sort-indicator" aria-hidden="true">
         {direction === "asc" ? "↑" : direction === "desc" ? "↓" : "↕"}
-        {direction && <sup>{index + 1}</sup>}
+        {direction && <small>{index + 1}</small>}
       </span>
     </button> : <span className="tb-column-label">{children}</span>;
   return <div className="tb-header-controls">
@@ -52,7 +50,7 @@ export function TableFilters({ columns, filters, onApply }: {
   onApply: (filters: TableFilter[]) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const formId = useId();
+  const drafts = useRef(new Map<string, string>());
   const values = new Map(filters.map(filter => [filter.field, filter]));
   const labels = new Map(columns.map(column => [column.field, column.label]));
 
@@ -61,12 +59,10 @@ export function TableFilters({ columns, filters, onApply }: {
     setEditing(false);
   }
 
-  function submitFilters(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  function submitFilters() {
     const next = new Map(values);
     for (const { field } of columns) {
-      const value = String(data.get(`field-${field}`) ?? "");
+      const value = drafts.current.get(field) ?? values.get(field)?.value ?? "";
       if (!value) next.delete(field);
       else if (value !== next.get(field)?.value) next.set(field, { field, value });
     }
@@ -75,7 +71,7 @@ export function TableFilters({ columns, filters, onApply }: {
 
   return <>
     <button type="button" className="tb-control tb-filter-toggle" aria-expanded={editing}
-      aria-controls={editing ? formId : undefined} onClick={() => setEditing(open => !open)}>Filters</button>
+      onClick={() => { drafts.current.clear(); setEditing(open => !open); }}>Filters</button>
     {filters.length > 0 && <ul className="tb-applied-filters" aria-label="Applied filters">
       {filters.map(({ field, value }) => <li key={field}>
         <span>{labels.get(field) ?? field} = {value}</span>
@@ -84,15 +80,15 @@ export function TableFilters({ columns, filters, onApply }: {
       </li>)}
       <li><button type="button" className="tb-clear-filters" onClick={() => apply([])}>Clear filters</button></li>
     </ul>}
-    {editing && <form className="tb-filter-editor" id={formId} aria-label="Edit filters" onSubmit={submitFilters}>
+    {editing && <div role="form" className="tb-filter-editor" aria-label="Edit filters">
       <p>Exact JSON values such as 8, "EUR", or null.</p>
       <div className="tb-filter-fields">
-        {columns.map(({ field, label }) => <label key={field} className="tb-field">
+        {columns.map(({ field, label }) => <div key={field} className="tb-field">
           <span>{label}</span>
-          <input name={`field-${field}`} defaultValue={values.get(field)?.value ?? ""} />
-        </label>)}
+          <input aria-label={label} onInput={e => drafts.current.set(field, e.currentTarget.value)} defaultValue={values.get(field)?.value ?? ""} />
+        </div>)}
       </div>
-      <button type="submit" className="tb-control">Apply filters</button>
-    </form>}
+      <button type="button" onClick={submitFilters} className="tb-control">Apply filters</button>
+    </div>}
   </>;
 }

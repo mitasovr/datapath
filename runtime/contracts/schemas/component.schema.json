@@ -3,37 +3,6 @@
   "$id": "https://datapath.local/schemas/component.schema.json",
   "title": "Datapath built-in UI component",
   "$defs": {
-    "tableBrowserQueryName": {
-      "anyOf": [
-        {"type": "string", "minLength": 1},
-        {"type": "object", "minProperties": 1}
-      ]
-    },
-    "tableBrowserQueryProps": {
-      "oneOf": [
-        {
-          "type": "object",
-          "required": ["mode", "as"],
-          "additionalProperties": false,
-          "properties": {
-            "mode": {"const": "discover"},
-            "as": {"type": "string", "minLength": 1}
-          }
-        },
-        {
-          "type": "object",
-          "required": ["mode"],
-          "additionalProperties": false,
-          "properties": {
-            "mode": {"const": "query"},
-            "resource": {"$ref": "#/$defs/tableBrowserQueryName"},
-            "table": {"$ref": "#/$defs/tableBrowserQueryName"},
-            "variables": {"type": "object"},
-            "as": {"type": "string", "minLength": 1}
-          }
-        }
-      ]
-    },
     "columnSize": {
       "type": "string",
       "pattern": "^\\d+(?:\\.\\d+)?(?:px|%)$"
@@ -1349,9 +1318,6 @@
         "Main",
         "Card",
         "DataTable",
-        "TableBrowser",
-        "TableBrowserCatalog",
-        "TableBrowserQuery",
         "Query",
         "Text",
         "ForEach",
@@ -1566,76 +1532,6 @@
         "properties": {
           "props": {
             "$ref": "#/$defs/forEachProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "TableBrowserQuery"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "$ref": "#/$defs/tableBrowserQueryProps"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "TableBrowserCatalog"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "type": "object",
-            "additionalProperties": false
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "type": {
-            "const": "TableBrowser"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "props": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "tableAliases": {
-                "type": "object",
-                "propertyNames": {"minLength": 1},
-                "additionalProperties": {"type": "string", "minLength": 1}
-              },
-              "recordKeyColumns": {
-                "type": "object",
-                "propertyNames": {"minLength": 1},
-                "additionalProperties": {"type": "string", "minLength": 1}
-              },
-              "queryPrefix": {
-                "type": "string",
-                "minLength": 1
-              },
-              "browseRoute": {
-                "type": "string",
-                "minLength": 1
-              }
-            }
           }
         }
       }

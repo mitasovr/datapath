@@ -38,7 +38,12 @@
     },
     {
       "path": "resources/table_browser",
-      "prefix": "tables"
+      "prefix": "tables",
+      "workerQueryFields": [
+        "personal_budget__budget__browse_table",
+        "tasktracker__tasks__browse_table",
+        "uploader__files__browse_table"
+      ]
     },
     {
       "path": "resources/tic_tac_toe",

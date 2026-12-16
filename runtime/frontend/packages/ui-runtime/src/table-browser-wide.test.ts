@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import type { PhysicalCell, PhysicalRow } from "./table-browser-query.js";
-import { buildWideTable } from "./table-browser-wide.js";
+import type { PhysicalCell, PhysicalRow } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/table-browser-query.js";
+import { buildWideTable } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/table-browser-wide.js";
 
 const roles = { row: "item", field: "attribute", version: "revision", value: "payload" };
 type Value = [PhysicalCell["cell_type"], PhysicalCell["cell_value"]];

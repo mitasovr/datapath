@@ -1,3 +1,4 @@
+import { observeBody } from "./resource-dom-updates";
 import { installLocation, type Navigate } from "./resource-location";
 import { GlobalWindow } from "happy-dom-without-node";
 import type { RemoteMutationRecord } from "@remote-dom/core";
@@ -21,7 +22,7 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
     HTMLElement: window.HTMLElement,
     Element: window.Element,
   });
-  const { RemoteMutationObserver, remoteId } = await import("@remote-dom/core/elements");
+  const elements = await import("@remote-dom/core/elements");
 
   Object.assign(window, { fetch });
 
@@ -38,14 +39,11 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
   });
 
   const observe = (mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>) => {
-    const observer = new RemoteMutationObserver({
-      mutate(records) { void mutate(records); },
-      call() { throw new Error("Remote DOM methods are unsupported"); },
-    });
     const body = window.document.body;
-    observer.observe(body as unknown as Node);
+    observeBody(body as unknown as Node, window.MutationObserver as unknown as typeof MutationObserver,
+      elements, records => { void mutate(records); });
 
-    return ({ id, path, type, bubbles, cancelable, detail, value, revision }: ResourceEvent) => {
+    return ({ id, path, type, bubbles, cancelable, detail, value, revision, selection }: ResourceEvent) => {
       let target: Node = body as unknown as Node;
       for (const index of path) {
         const child = target.childNodes[index];
@@ -53,8 +51,14 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
         target = child;
       }
       // A render may have replaced the target while the event was in transit.
-      if (remoteId(target) !== id) return;
+      if (elements.remoteId(target) !== id) return;
       const options = { bubbles, detail, cancelable };
+      if (type === "change") {
+        if (target.nodeName !== "INPUT" || (target as HTMLInputElement).type !== "file") return;
+        Object.defineProperty(target,"files",{configurable:true,value:selection ? [selection] : []});
+        target.dispatchEvent(new window.Event(type, options) as unknown as Event);
+        return;
+      }
       if (type === "input") {
         if (target.nodeName !== "INPUT" || value === undefined || revision === undefined) return;
         revisions.set(target, revision);

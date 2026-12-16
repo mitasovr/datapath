@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import type { BrowserProvider } from "./browser-discovery.js";
+import type { Provider as BrowserProvider } from "./browser";
 import { useCatalogLevel, type ReadPhysicalRecords } from "./table-browser-query.js";
 
 export interface CatalogActions {
@@ -45,7 +45,7 @@ function CatalogLevel({ path, hierarchical, read, actions }: {
             aria-label={`${open ? "Collapse" : "Expand"} ${table_name}`} onClick={() => actions.toggle(childPath)}>
             <span aria-hidden="true">{open ? "▾" : "▸"}</span>
           </button>}
-          <button type="button" className="tb-catalog-link" aria-current={selected ? "page" : undefined}
+          <button type="button" className={selected ? "tb-catalog-link active" : "tb-catalog-link"} aria-current={selected ? "page" : undefined}
             onClick={() => { if (!selected) actions.openTable(resource, table_name); }}>{table_name}</button>
           <span className="tb-catalog-type">{relation_type}</span>
         </div>

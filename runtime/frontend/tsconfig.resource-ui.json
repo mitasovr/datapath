@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "react": [
+        "./apps/web/node_modules/@types/react"
+      ],
+      "react/*": [
+        "./apps/web/node_modules/@types/react/*"
+      ],
+      "react-dom/*": [
+        "./apps/web/node_modules/@types/react-dom/*"
+      ]
+    }
+  },
+  "include": [
+    "apps/web/node_modules/vite/client.d.ts",
+    "../../examples/ui-vega/.datapath/resources/*/ui/*.ts*"
+  ]
+}

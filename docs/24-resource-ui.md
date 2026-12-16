@@ -31,11 +31,11 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Local state and logic | Function components, props, hooks, reducers, effects, context, timers and bundled pure JS utilities | State resets on remount. Worker globals, IndexedDB and BroadcastChannel are unavailable. |
 | A dashboard or table | JSX lists, tables, conditional rendering, pagination and button-driven sorting | Unknown tags remove entire subtrees. Large mutation batches can terminate the Worker. |
 | Clicks and focus | Native buttons, React click delegation, supported mouse and focus events | No keyboard, pointer or wheel event forwarding. Coordinates and modifiers are unavailable. |
-| Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text inputs only. No selects, forms, file picker or multipart uploads. The Form API accepts data independently of which controls can render. |
+| Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text input and host-mediated file selection. No selects or DOM forms. The Form API accepts data independently of which controls can render. |
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
 | Navigation and sharing | Local React views and resource entry routes | Anchors may link to registered resource roots. Programmatic navigation stays within the current prefix. |
-| Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | No arbitrary network targets, cross-resource reads or shared form types. |
+| Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | Cross-resource reads require explicit project grants. No arbitrary targets or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
 ## Report a limitation
@@ -192,8 +192,8 @@ const { data, errors } = await response.json();
 The Worker sends the URL, method and body to the host via Threads. The host
 checks every operation in the document, even when an operation name is supplied.
 Only queries are allowed. Every root field must match the rendering resource’s
-compiled subgraph prefix, including fields reached through fragments or aliased
-in the response. A resource without a subgraph has no GraphQL access.
+compiled subgraph prefix or an exact project grant, including fields reached
+through fragments or aliased in the response.
 
 Hasura validates nested selections, filters, sorting and other arguments against
 the schema and role permissions. The compiler rejects relationships to models
@@ -205,6 +205,22 @@ policy violations 403, other methods 405, bodies over 65,536 UTF-16 code units
 413 and network failures 502. The parser accepts up to 4,096 tokens. Check both
 the HTTP status and GraphQL errors. The response carries status, content type
 and text body. Streaming and cancellation through a caller signal are unsupported.
+
+### Worker permissions
+
+The project owner may grant additional exact GraphQL query roots via
+`resources[].workerQueryFields` in `project.json`. Read the list from
+`window.workerQueryFields`. The host checks aliases and fragments against
+the original grants. A resource cannot grant itself access. Never add a
+cross-resource grant without authorization.
+
+Resources with exclusively owned form types can render `<input type="file">`.
+Read `event.currentTarget.files[0]` in React `onChange`. It contains only
+`name` and an opaque `key`. Call `await window.uploadFile(type, field, key)`
+and check the returned Response. The host submits one file to `/api/forms`
+as multipart with the explicit form type. Replacing the selection or removing
+the input invalidates its key. Keep the input mounted until submission finishes.
+Ordinary fetch remains JSON-only.
 
 ### Write to a resource journal
 
@@ -224,7 +240,7 @@ Every item needs an explicit string `type` (400 if missing). The host checks
 the entire batch before forwarding it. Only types declared exclusively by
 the rendering resource are allowed. Unknown, foreign and shared types return
 403 because the Form API can write one entity to multiple matching resources.
-The server validates the schema. Multipart uploads are unavailable in Workers.
+The server validates the schema. Use the host upload helper for a single file.
 
 The example saves period and seat count together. Each change appends one
 row to `selection_events`. The `current_selection` view reads the latest row
@@ -246,7 +262,7 @@ the Worker and resets component state. Unmounting terminates it.
 | Structure | `article`, `aside`, `div`, `footer`, `header`, `main`, `nav`, `section` |
 | Text | `b`, `blockquote`, `br`, `code`, `em`, `h1`–`h6`, `hr`, `i`, `p`, `pre`, `small`, `span`, `strong` |
 | Lists and tables | `ol`, `ul`, `li`, `table`, `thead`, `tbody`, `tr`, `th`, `td` |
-| Controls | experimental text-only `input`, `button` with host-enforced `type="button"`, `a` with scoped `href` |
+| Controls | experimental text input, scoped file input, `button` with host-enforced `type="button"`, `a` with scoped `href` |
 | Shared attributes | `class`, `title`, `lang`, `dir`, `role`, `aria-label`, `aria-hidden` |
 
 An unsupported element drops its **whole subtree**. A comment preserves its
