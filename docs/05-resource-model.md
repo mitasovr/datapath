@@ -117,7 +117,12 @@ Not every directory is required. A resource may contain only a GraphQL operation
 
 ## Strict declarative boundary
 
-Resource source directories contain declarations only. Supported native formats
+The default resource format is declarative. The web-only
+[ResourceWorker prototype](24-resource-ui.md) has two examples with resource-owned
+UI source and browser artifacts, `happy_dom_demo` and `react_demo`. Their build
+helpers and tests live outside the resource directories.
+
+For declarative resources, keep only declarations in the source directory. Supported native formats
 such as SQL, GraphQL, JSON Schema, Hasura OpenDD, and Vega/Vega-Lite remain
 declarative inputs even when the runtime executes the resulting plan. Do not put
 shell scripts, Python, JavaScript, TypeScript, test runners, build helpers, or
@@ -417,6 +422,9 @@ Conceptual secret reference:
 The runtime must validate that the variable exists without disclosing its value in diagnostics or generated files whenever possible.
 
 ## UI and visualization
+
+See [Build a web UI for a resource](24-resource-ui.md) for the interface entry
+point, the DOM and React examples, and the current web renderer limits.
 
 json-render describes interface structure but must not contain application-specific data-fetching logic. Each chart or task tracker is a UI component with its own data binding and specification.
 
