@@ -50,3 +50,6 @@
 .chart svg { display: block; width: 100%; height: auto; font-size: 13px; fill: var(--ink); }
 .chart g { cursor: pointer; }
 .chart g:hover rect { stroke: #08736b; stroke-width: 2; }
+.save { min-height: 18px; text-align: right; font-size: 13px; color: #536b65; }
+.save button { margin-left: 8px; color: #08736b; text-decoration: underline; }
+.save button:empty { display: none; }

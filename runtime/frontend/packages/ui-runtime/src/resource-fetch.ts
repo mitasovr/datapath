@@ -54,27 +54,48 @@ function error(status: number, message: string): Reply {
   return { status, body: JSON.stringify({ errors: [{ message }] }), contentType: "application/json" };
 }
 
-export function graphqlRequest(prefixes: readonly string[], signal: AbortSignal): ResourceRequest {
+function validateForm(payload: unknown, types: readonly string[]): Reply | undefined {
+  const records = Array.isArray(payload) ? payload : [payload];
+  if (!records.length) return error(400, "Empty batch");
+  for (const record of records) {
+    if (!record || Array.isArray(record) || typeof record.type !== "string" || !record.type) {
+      return error(400, "Explicit form type required");
+    }
+    if (!types.includes(record.type)) return error(403, "Form outside resource policy");
+  }
+}
+
+export function resourceRequest(
+  prefixes: readonly string[], signal: AbortSignal, formTypes: readonly string[] = [],
+): ResourceRequest {
   return async message => {
-    if (signal.aborted || message?.url !== "/graphql") return error(403, "Forbidden");
+    const url = message?.url;
+    if (signal.aborted || (url !== "/graphql" && url !== "/api/forms")) return error(403, "Forbidden");
     if (message.method !== "POST") return error(405, "POST required");
     if (typeof message.body !== "string") return error(400, "Expected JSON");
     if (message.body.length > 65536) return error(413, "Request too large");
     let body: string;
     try {
-      const { query, variables, operationName } = JSON.parse(message.body);
-      if (typeof query !== "string" ||
-          (variables != null && (typeof variables !== "object" || Array.isArray(variables))) ||
-          (operationName != null && typeof operationName !== "string")) {
-        return error(400, "Invalid GraphQL request");
+      const payload = JSON.parse(message.body);
+      if (url === "/api/forms") {
+        const failure = validateForm(payload, formTypes);
+        if (failure) return failure;
+        body = JSON.stringify(payload);
+      } else {
+        const { query, variables, operationName } = payload;
+        if (typeof query !== "string" ||
+            (variables != null && (typeof variables !== "object" || Array.isArray(variables))) ||
+            (operationName != null && typeof operationName !== "string")) {
+          return error(400, "Invalid GraphQL request");
+        }
+        if (!allowed(query, prefixes)) return error(403, "Query outside resource policy");
+        body = JSON.stringify({ query, variables, operationName });
       }
-      if (!allowed(query, prefixes)) return error(403, "Query outside resource policy");
-      body = JSON.stringify({ query, variables, operationName });
     } catch {
-      return error(400, "Invalid GraphQL request");
+      return error(400, "Invalid request");
     }
     try {
-      const response = await fetch("/graphql", {
+      const response = await fetch(url, {
         method: "POST", headers: { "Content-Type": "application/json" },
         credentials: "omit", redirect: "error", body, signal,
       });
@@ -83,7 +104,7 @@ export function graphqlRequest(prefixes: readonly string[], signal: AbortSignal)
         contentType: response.headers.get("content-type") ?? "application/json",
       };
     } catch {
-      return error(502, "GraphQL unavailable");
+      return error(502, "Service unavailable");
     }
   };
 }

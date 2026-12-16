@@ -662,7 +662,14 @@ def emit_compiled(
     (hasura_output / "subgraphs.json").write_text(
         json.dumps([subgraphs[name] for name in sorted(subgraphs)], indent=2) + "\n"
     )
+    # Form API fans out matching types. Only a unique owner may write from a Worker.
+    worker_types = {}
+    for name, declarations in data_types.items():
+        if len(declarations) == 1:
+            worker_types.setdefault(next(iter(declarations)), []).append(name)
     for resource in sorted_frontend:
+        if resource["id"] in worker_types:
+            resource = {**resource, "workerFormTypes": sorted(worker_types[resource["id"]])}
         (frontend_output / "resources" / f"{resource['id']}.json").write_text(
             json.dumps(resource, indent=2) + "\n"
         )

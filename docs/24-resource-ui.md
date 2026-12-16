@@ -8,7 +8,7 @@ For a custom, client-side interaction, the web runtime also has an experimental
 `ResourceWorker` component. It runs a script in a dedicated browser Worker and
 mirrors the supported part of its DOM into the page. The pricing example reads
 rates from SQLite through Hasura. The component accepts a script and optional CSS.
-It has no input for query results, form submission or shared application state.
+The script can query GraphQL and submit JSON to the Form API through the host.
 
 **Use trusted resources.** The Worker and Shadow DOM separate execution and
 presentation. They do not guarantee confidentiality for untrusted code.
@@ -38,6 +38,11 @@ this prototype.
      "id": "react_demo",
      "storage": { "driver": "sqlite", "path": "react_demo.sqlite" },
      "hasura": "hasura/subgraph.json",
+     "dataTypes": [{
+       "type": "react_demo_selection",
+       "schema": "schemas/selection.json",
+       "table": "selection_events"
+     }],
      "queries": [{ "id": "rates", "file": "graphql/rates.graphql" }],
      "entrypoint": { "interface": "demo" },
      "interfaces": [{ "id": "demo", "file": "ui/demo.json" }]
@@ -75,8 +80,6 @@ this prototype.
 
 For a single script, point `script.$file` directly at `counter.js`. Create
 elements using the supplied `document` and append them under `document.body`.
-The [counter example](../examples/ui-vega/.datapath/resources/happy_dom_demo/ui/counter.js)
-uses the same APIs as this minimal version.
 
 ```js
 let count = 0;
@@ -110,18 +113,44 @@ The Worker sends the URL, method and body to the host via Threads. The host
 checks every operation in the document, even when an operation name is supplied.
 Only queries are allowed. Every root field must match the rendering resource’s
 compiled subgraph prefix, including fields reached through fragments or aliased
-in the response. A resource without a subgraph has no access.
+in the response. A resource without a subgraph has no GraphQL access.
 
 Hasura validates nested selections, filters, sorting and other arguments against
 the schema and role permissions. The compiler rejects relationships to models
 or commands in another subgraph. Relationships within the same subgraph work.
 
-Only the literal path `/graphql` is supported. The host ignores custom headers,
+Only the literal paths `/graphql` and `/api/forms` are supported. The host ignores custom headers,
 omits credentials and refuses redirects. Invalid JSON or syntax returns 400,
 policy violations 403, other methods 405, bodies over 65,536 UTF-16 code units
 413 and network failures 502. The parser accepts up to 4,096 tokens. Check both
 the HTTP status and GraphQL errors. The response carries status, content type
 and text body. Streaming and cancellation through a caller signal are unsupported.
+
+### Write to a resource journal
+
+Register the JSON Schema and persistent table in `dataTypes` as shown above.
+Use the [Form API](16-form-api.md) with a JSON object or a nonempty array.
+
+```js
+const response = await fetch("/api/forms", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ type: "react_demo_selection", period: "yearly", seats: 5 }),
+});
+if (!response.ok) throw new Error(`Save failed (HTTP ${response.status})`);
+```
+
+Every item needs an explicit string `type` (400 if missing). The host checks
+the entire batch before forwarding it. Only types declared exclusively by
+the rendering resource are allowed. Unknown, foreign and shared types return
+403 because the Form API can write one entity to multiple matching resources.
+The server validates the schema. Multipart uploads are unavailable in Workers.
+
+The example saves period and seat count together. Each change appends one
+row to `selection_events`. The `current_selection` view reads the latest row
+by insertion order. Only that view and the rates are published to GraphQL.
+The demo shares one selection across clients. It starts with three monthly
+seats when the journal is empty. Wait for **Saved** before leaving the page.
 
 ### React and CSS Modules
 
@@ -252,9 +281,9 @@ rules above.
 2. Apply the compiled resource to your instance. For an existing healthy
    `local` bound to this example, check `datapath status --instance local --json`
    before running `datapath restart --instance local`. Use the reported endpoint.
-3. On `/happy-dom-demo`, click **Increment** twice and check for **Count: 2**.
-   On `/react-demo`, select the fifth bar. Check for five seats and **$60**
-   monthly, then **$600** yearly.
+3. On `/react-demo`, select five seats and check for **$60** monthly, then
+   **$600** yearly. Wait for **Saved**, reload and verify that the yearly
+   five-seat selection is restored.
 4. For missing content, inspect the host's shadow root and check the first
    missing ancestor against the tables above. For missing styles, verify
    the compiled CSS and the rendered class names.

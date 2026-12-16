@@ -118,9 +118,9 @@ Not every directory is required. A resource may contain only a GraphQL operation
 ## Strict declarative boundary
 
 The default resource format is declarative. The web-only
-[ResourceWorker prototype](24-resource-ui.md) has two examples with resource-owned
-UI source and browser artifacts, `happy_dom_demo` and `react_demo`. Their build
-helpers and tests live outside the resource directories.
+[ResourceWorker prototype](24-resource-ui.md) includes `react_demo` with resource-owned
+UI source and browser artifacts. Its build helper and tests live outside the
+resource directory.
 
 For declarative resources, keep only declarations in the source directory. Supported native formats
 such as SQL, GraphQL, JSON Schema, Hasura OpenDD, and Vega/Vega-Lite remain

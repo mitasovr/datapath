@@ -75,6 +75,23 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "current_selection": {
+                "fields": {
+                  "period": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "seats": {
+                    "type": {
+                      "type": "named",
+                      "name": "int"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -82,6 +99,12 @@
                 "name": "plan_rates",
                 "arguments": {},
                 "type": "plan_rates",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "current_selection",
+                "arguments": {},
+                "type": "current_selection",
                 "uniqueness_constraints": {}
               }
             ],
@@ -199,6 +222,96 @@
       "version": "v1",
       "definition": {
         "modelName": "plan_rates",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "current_selection",
+        "fields": [
+          {
+            "name": "period",
+            "type": "String!"
+          },
+          {
+            "name": "seats",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "CurrentSelection"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "react_demo_db",
+            "dataConnectorObjectType": "current_selection",
+            "fieldMapping": {
+              "period": {
+                "column": {
+                  "name": "period"
+                }
+              },
+              "seats": {
+                "column": {
+                  "name": "seats"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "current_selection",
+        "objectType": "current_selection",
+        "source": {
+          "dataConnectorName": "react_demo_db",
+          "collection": "current_selection"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "current_selection"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "current_selection",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "period",
+                "seats"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "current_selection",
         "permissions": [
           {
             "role": "reader",
