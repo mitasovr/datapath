@@ -1,5 +1,5 @@
 import { ThreadWebWorker } from "@quilted/threads";
-import type { run } from "./resource-worker-entry";
+import type { run, ResourceEvent } from "./resource-worker-entry";
 
 export function startResourceWorker(
   source: string,
@@ -25,7 +25,7 @@ export function startResourceWorker(
 
   worker.onerror = fail;
   worker.onmessageerror = fail;
-  void thread.imports.run(source, async (records) => {
+  const ready = thread.imports.run(source, async (records) => {
     if (closed) return;
     try {
       update(records);
@@ -33,5 +33,12 @@ export function startResourceWorker(
       fail();
     }
   }).catch(fail);
-  return { close };
+
+  function dispatch(event: ResourceEvent) {
+    void ready.then((send) => {
+      if (!closed && send) return send(event);
+    }).catch(fail);
+  }
+
+  return { close, dispatch };
 }

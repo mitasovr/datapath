@@ -1,6 +1,15 @@
 import { ThreadWebWorker } from "@quilted/threads";
 import type { RemoteMutationRecord } from "@remote-dom/core";
-import { GlobalWindow, PropertySymbol } from "happy-dom-without-node";
+import { GlobalWindow } from "happy-dom-without-node";
+
+export interface ResourceEvent {
+  id: string;
+  path: number[];
+  type: string;
+  bubbles: boolean;
+  cancelable: boolean;
+  detail: number;
+}
 
 export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>) {
   if (typeof source !== "string" || source.length > 800_000) throw new Error();
@@ -18,27 +27,7 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
     HTMLElement: window.HTMLElement,
     Element: window.Element,
   });
-  const { RemoteMutationObserver, updateRemoteElementEventListener } =
-    await import("@remote-dom/core/elements");
-
-  // One remote callback per event type. Happy DOM handles individual listeners and once.
-  const prototype = window.Element.prototype;
-  const { addEventListener, removeEventListener } = prototype;
-  prototype.addEventListener = function (type, listener, options) {
-    const first = !this[PropertySymbol.listeners][type]?.length;
-    addEventListener.call(this, type, listener, options);
-    if (first) {
-      updateRemoteElementEventListener(this as unknown as Element, type, (detail) => {
-        this.dispatchEvent(new window.CustomEvent(type, { detail, bubbles: true }));
-      });
-    }
-  };
-  prototype.removeEventListener = function (type, listener) {
-    removeEventListener.call(this, type, listener);
-    if (!this[PropertySymbol.listeners][type]?.length) {
-      updateRemoteElementEventListener(this as unknown as Element, type, undefined);
-    }
-  };
+  const { RemoteMutationObserver, remoteId } = await import("@remote-dom/core/elements");
 
   const execute = new Function("window", "document", `"use strict";\n${source}`);
   execute(window, window.document);
@@ -46,7 +35,24 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
     mutate(records) { void mutate(records); },
     call() { throw new Error("Remote DOM methods are unsupported"); },
   });
-  observer.observe(window.document.body as unknown as Node);
+  const body = window.document.body;
+  observer.observe(body as unknown as Node);
+
+  return ({ id, path, type, bubbles, cancelable, detail }: ResourceEvent) => {
+    let target: Node = body as unknown as Node;
+    for (const index of path) {
+      const child = target.childNodes[index];
+      if (!child) return;
+      target = child;
+    }
+    // A render may have replaced the target while the event was in transit.
+    if (remoteId(target) !== id) return;
+    const options = { bubbles, detail, cancelable };
+    const event = type.startsWith("focus") || type === "blur"
+      ? new window.FocusEvent(type, options)
+      : new window.MouseEvent(type, options);
+    target.dispatchEvent(event as unknown as Event);
+  };
 }
 
 ThreadWebWorker.self.export({ run });

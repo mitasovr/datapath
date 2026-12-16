@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+import styles from "./plan.module.css";
+
+const barCount = 6;
+
+function SeatChart({ seats, rate, annual, onSelect }) {
+  const max = Math.max(seats, barCount);
+  const title = annual ? "Annual cost by team size" : "Monthly cost by team size";
+  return (
+    <div className={styles.chart}>
+      <h2>{title}</h2>
+      <svg viewBox="0 0 360 148" role="img" aria-label={title}>
+        {Array.from({ length: barCount }, (_, i) => {
+          const count = max - barCount + i + 1;
+          const selected = count === seats;
+          const x = (i + 0.5) * 360 / barCount;
+          const height = 96 * count / max;
+          return (
+            <g key={i} onClick={() => onSelect(count)}>
+              <rect x={x - 20} y={120 - height} width={40} height={height}
+                fill={selected ? "#08736b" : "#c2e2da"} />
+              <text x={x} y={112 - height} textAnchor="middle">{`$${rate * count}`}</text>
+              <text x={x} y="140" textAnchor="middle" fill={selected ? "#08736b" : "#536b65"}>{count}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function Plan() {
+  const [annual, setAnnual] = useState(false);
+  const [seats, setSeats] = useState(3);
+  const rate = annual ? 120 : 12;
+  return (
+    <article className={styles.card}>
+      <header className={styles.header}>
+        <span className={styles.mark}>W</span>
+        <h1>Workspace Pro</h1>
+      </header>
+      <div className={styles.period}>
+        <button className={annual ? "" : styles.active}
+          onClick={() => setAnnual(false)}>Monthly</button>
+        <button className={annual ? styles.active : ""}
+          onClick={() => setAnnual(true)}>Yearly · Save 17%</button>
+      </div>
+      <div className={styles.row}>
+        <div>Team seats<p>{`$${rate} per seat / ${annual ? "year" : "month"}`}</p></div>
+        <div className={styles.stepper}>
+          <button aria-label="Remove seat"
+            onClick={() => setSeats(n => Math.max(1, n - 1))}>−</button>
+          <span>{seats}</span>
+          <button aria-label="Add seat"
+            onClick={() => setSeats(n => n + 1)}>+</button>
+        </div>
+      </div>
+      <SeatChart seats={seats} rate={rate} annual={annual} onSelect={setSeats} />
+      <div className={styles.total}>
+        <span>{annual ? "Annual total" : "Monthly total"}</span>
+        <strong>{`$${seats * rate}`}</strong>
+      </div>
+    </article>
+  );
+}
+
+const root = createRoot(document.body);
+root.render(<Plan />);

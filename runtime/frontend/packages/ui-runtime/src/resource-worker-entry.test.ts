@@ -8,32 +8,36 @@ vi.mock("@quilted/threads", () => ({
 
 test("forwards listeners added before and after mount, including removal", async () => {
   const root = document.createElement("section");
-  const { update, close } = connectResourceDOM(root);
+  const { update, close } = connectResourceDOM(root, (event) => dispatch(event));
+  let dispatch: Awaited<ReturnType<typeof import("./resource-worker-entry").run>>;
   for (const name of ["MutationObserver", "HTMLElement", "Element"] as const) {
     vi.stubGlobal(name, globalThis[name]);
   }
   try {
     const { run } = await import("./resource-worker-entry");
-    await run(`
+    dispatch = await run(`
       const button = document.createElement("button");
-      button.textContent = "0";
+      const nested = document.createElement("span");
+      nested.textContent = "0";
+      button.append(nested);
+      let count = 0;
       const second = (event) => {
         button.textContent += event.type;
         button.removeEventListener("dblclick", second);
       };
-      button.addEventListener("click", () => {
-        button.textContent = "1";
+      document.body.addEventListener("click", (event) => {
+        button.textContent = event.target.localName + (++count);
         button.addEventListener("dblclick", second);
       });
       document.body.append(button);
     `, async (records) => update(records));
     const button = root.querySelector("button")!;
-    button.click();
-    await vi.waitFor(() => expect(button.textContent).toBe("1"));
+    button.querySelector("span")!.click();
+    await vi.waitFor(() => expect(button.textContent).toBe("span1"));
     button.dispatchEvent(new Event("dblclick"));
-    await vi.waitFor(() => expect(button.textContent).toBe("1dblclick"));
+    await vi.waitFor(() => expect(button.textContent).toBe("span1dblclick"));
     button.dispatchEvent(new Event("dblclick"));
-    expect(button.textContent).toBe("1dblclick");
+    expect(button.textContent).toBe("span1dblclick");
   } finally {
     close();
     vi.unstubAllGlobals();
