@@ -15,10 +15,6 @@
       "prefix": "home"
     },
     {
-      "path": "resources/todos",
-      "prefix": "todos"
-    },
-    {
       "path": "resources/inventory",
       "prefix": "inventory"
     },
@@ -32,7 +28,17 @@
     },
     {
       "path": "../../../.datapath/resources/main",
-      "prefix": "main"
+      "prefix": "main",
+      "data": {
+        "path": "../../../.datapath-data/catalog"
+      }
+    },
+    {
+      "path": "../../../.datapath/resources/tasktracker",
+      "prefix": "tasktracker",
+      "data": {
+        "path": "../../../.datapath-data/main"
+      }
     },
     {
       "path": "../../../.datapath/resources/incoming_files",

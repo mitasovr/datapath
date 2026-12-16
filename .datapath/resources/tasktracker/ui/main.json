@@ -1,0 +1,13 @@
+{
+  "root": "app",
+  "elements": {
+    "app": {
+      "type": "ResourceWorker",
+      "props": {
+        "script": { "$file": "bundle.js" },
+        "styles": { "$file": "bundle.css" }
+      },
+      "children": []
+    }
+  }
+}

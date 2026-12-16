@@ -283,7 +283,7 @@ def compile_frontend_resource(resource_directory: Path, index):
                         raise ValueError(f"Resource worker {field} exceeds its size limit")
                     compiled_props[output] = content.decode("utf-8")
                 element["props"] = compiled_props
-            if element["type"] in {"Vega", "VegaLite", "TaskTracker"}:
+            if element["type"] in {"Vega", "VegaLite"}:
                 props = element["props"]
                 reference = props.get("spec", {}).get("$file")
                 if not isinstance(reference, str) or not reference or Path(reference).is_absolute():

@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-RESOURCE_ROOT = REPOSITORY_ROOT / ".datapath/resources/main"
+RESOURCE_ROOT = REPOSITORY_ROOT / ".datapath/resources/tasktracker"
 RESOURCE_INDEX_PATH = RESOURCE_ROOT / "index.json"
 QUERY_PATH = RESOURCE_ROOT / "graphql/task-timeline.graphql"
 SQL_PATH = RESOURCE_ROOT / "dbt/models/task_timeline.sql"
@@ -13,6 +13,17 @@ TRACKER_SKILL_PATH = REPOSITORY_ROOT / ".agents/skills/project-task-tracker/SKIL
 
 
 class TaskTrackerResourceTest(unittest.TestCase):
+    def test_catalog_and_tracker_are_separate(self):
+        for project in [REPOSITORY_ROOT / ".datapath", REPOSITORY_ROOT / "examples/ui-vega/.datapath"]:
+            manifest = json.loads((project / "project.json").read_text())
+            self.assertEqual(manifest["defaultResource"], "main")
+            resources = {r["prefix"]: (project / r["path"]).resolve() for r in manifest["resources"]}
+            self.assertNotIn("todos", resources)
+            self.assertEqual(resources["tasktracker"], RESOURCE_ROOT)
+            self.assertEqual(json.loads((resources["main"] / "index.json").read_text())["id"], "main")
+            catalog = json.loads((resources["main"] / "ui/main.json").read_text())
+            self.assertEqual(catalog["elements"][catalog["root"]]["type"], "ResourceWorker")
+
     def test_tracker_mounts_only_its_resource_worker(self) -> None:
         resource = json.loads(RESOURCE_INDEX_PATH.read_text(encoding="utf-8"))
         entrypoint = resource["entrypoint"]["interface"]
@@ -26,7 +37,7 @@ class TaskTrackerResourceTest(unittest.TestCase):
         for key in ("script", "styles"):
             asset = interface_path.parent / worker["props"][key]["$file"]
             self.assertTrue(0 < asset.stat().st_size <= 800000)
-        self.assertIn("main__tasks__task_timeline", asset.with_suffix(".js").read_text())
+        self.assertIn("tasktracker__tasks__task_timeline", asset.with_suffix(".js").read_text())
 
     def test_timeline_contract_exposes_the_ordered_event_stream(self) -> None:
         query = QUERY_PATH.read_text(encoding="utf-8")

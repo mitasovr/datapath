@@ -5,7 +5,6 @@ import type { ReadPhysicalRecords } from "./table-browser-query.js";
 export { GraphqlResourceIdsContext, ResourceScopeContext } from "./graphql-resource-ids.js";
 import { CatalogResource, type CatalogActions } from "./table-browser-catalog.js";
 import { openBrowserTable, TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
-import { sqliteLike } from "./like.js";
 import React, {
   Children,
   createContext,
@@ -36,13 +35,6 @@ import type {
   GraphqlDataSource,
   SearchParameterDeclarations,
 } from "@datapath/contracts";
-import {
-  TASK_STATUSES,
-  TaskTracker as TaskTrackerView,
-  type TaskStatus,
-  type TaskTimelineRecord,
-  type TaskTrackerInterval,
-} from "./task-tracker.js";
 import {
   ActionDispatcher,
   resolveValueExpression,
@@ -165,10 +157,6 @@ const tablePropsSchema = graphqlDataSourceSchema.and(z.object({
 
 type TableProps = z.infer<typeof tablePropsSchema>;
 
-const todoListPropsSchema = graphqlDataSourceSchema.and(z.object({
-  mutationEndpoint: z.string().min(1),
-}));
-
 const queryPropsSchema = z.object({
   queryId: z.string().min(1),
   endpoint: z.string().min(1),
@@ -275,12 +263,6 @@ const pageDateRangeFilterPropsSchema = z.object({
 
 type PageDateRangeFilterProps = z.infer<typeof pageDateRangeFilterPropsSchema>;
 
-interface TodoItem {
-  id: string;
-  title: string;
-  completed: boolean;
-}
-
 const columnSizeSchema = z.string().regex(/^\d+(?:\.\d+)?(?:px|%)$/);
 const twoColumnLayoutPropsSchema = z.object({
   sidebarWidth: z.number().int().min(160).max(480).optional(),
@@ -358,7 +340,6 @@ const catalog = defineCatalog(schema, {
       }).strict(),
       description: "An engineering workspace for published SQLite tables",
     },
-    TaskTracker: { props: chartPropsSchema, description: "A GraphQL-backed task tracker" },
     ResourceWorker: { props: resourceWorkerProps, description: "A resource script running in a dedicated worker" },
     Vega: { props: chartPropsSchema, description: "A native Vega chart" },
     VegaLite: { props: chartPropsSchema, description: "A Vega-Lite chart" },
@@ -385,10 +366,6 @@ const catalog = defineCatalog(schema, {
     },
     Toolbar: { props: z.object({ label: z.string().optional() }), description: "Responsive group of controls" },
     ActionGroup: { props: z.object({ label: z.string() }), description: "Labeled group of related action buttons" },
-    TodoList: {
-      props: todoListPropsSchema,
-      description: "A todo list populated by a declared GraphQL operation",
-    },
     Query: {
       props: queryPropsSchema,
       description: "A GraphQL value published to descendant component context",
@@ -435,7 +412,6 @@ const catalog = defineCatalog(schema, {
     },
     Details: { props: z.object({ label: z.string(), open: z.unknown().optional(), onToggle: declarativeActionSchema.optional() }), description: "Inline disclosure with declarative children" },
     SelectInput: { props: z.object({ name: z.string().min(1), label: z.string(), defaultValue: z.unknown().optional(), options: z.array(z.object({ value: z.string(), label: z.string() })).min(1).optional(), optionsFrom: z.unknown().optional() }).refine((props) => (props.options === undefined) !== (props.optionsFrom === undefined)), description: "Named select for declarative forms" },
-    MatchPreview: { props: z.object({ items: z.unknown(), field: z.string(), matchType: z.unknown(), pattern: z.unknown(), scope: z.record(z.string(), z.unknown()).optional(), label: z.string().optional() }), description: "SQLite LIKE or literal preview over supplied complete data" },
     FileInput: {
       props: z.object({
         name: z.string().min(1),
@@ -465,16 +441,6 @@ const catalog = defineCatalog(schema, {
         label: z.string(),
       }),
       description: "A form submit button",
-    },
-    TodoSummary: {
-      props: z.object({}),
-      description: "A completion summary for the nearest TodoList",
-    },
-    TodoItems: {
-      props: z.object({
-        emptyMessage: z.string(),
-      }),
-      description: "Todo rows for the nearest TodoList",
     },
     EmptyState: {
       props: z.object({message: z.string()}),
@@ -1619,77 +1585,6 @@ function TableBrowser({ props }: { props: {
   />;
 }
 
-function TaskTracker({ props }: { props: ChartProps }) {
-  const runtime = useContext(ActionRuntimeContext);
-  const { queries } = useContext(RuntimeContext);
-  const query = queries[props.data.queryId];
-  const { rows, error } = useGraphqlRows(props.data, query);
-  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.data.queryId}</div>;
-  if (error) return <div className="dp-error" role="alert">{error}</div>;
-  if (!rows) return <div className="dp-status">Loading task tracker…</div>;
-  if (rows.length === 0) return <EmptyState props={{ message: "No tasks to display." }} />;
-  const spec = props.spec as {
-    rowHeight?: number;
-    initialTaskWidth?: number;
-    timelineDayWidth?: number;
-  };
-  const search = runtime?.context.search as Record<string, unknown> | undefined;
-  const interval = ["all", "24h", "7d", "30d"].includes(String(search?.interval))
-    ? search?.interval as TaskTrackerInterval
-    : "all";
-  const taskRecords = rows as unknown as TaskTimelineRecord[];
-  const taskUuidByIdentifier = new Map<string, string>();
-  const taskIdByUuid = new Map<string, string>();
-  for (const record of taskRecords) {
-    taskUuidByIdentifier.set(record.uuid, record.uuid);
-    taskUuidByIdentifier.set(record.task_id, record.uuid);
-    taskIdByUuid.set(record.uuid, record.task_id);
-  }
-  const selectedTaskIdentifiers = Array.isArray(search?.task)
-    ? search.task.filter((value): value is string => typeof value === "string")
-    : [];
-  const selectedTaskUuids = selectedTaskIdentifiers.map((identifier) => (
-    taskUuidByIdentifier.get(identifier) ?? identifier
-  ));
-  const visibleStatuses = Array.isArray(search?.status)
-    ? search.status.filter((value): value is TaskStatus => TASK_STATUSES.includes(value as TaskStatus))
-    : [...TASK_STATUSES];
-  const detailTaskUuid = typeof search?.detail === "string"
-    ? taskUuidByIdentifier.get(search.detail) ?? search.detail
-    : null;
-
-  function updateTrackerSearch(set: Record<string, unknown>, remove: string[] = []) {
-    if (!runtime) return;
-    void runtime.dispatch({ type: "updateSearch", set, remove, history: "push" });
-  }
-
-  return (
-    <TaskTrackerView
-      records={taskRecords}
-      rowHeight={spec.rowHeight}
-      initialTaskWidth={spec.initialTaskWidth}
-      timelineDayWidth={spec.timelineDayWidth}
-      interval={interval}
-      selectedTaskUuids={selectedTaskUuids}
-      visibleStatuses={visibleStatuses}
-      detailTaskUuid={detailTaskUuid}
-      onIntervalChange={(value) => updateTrackerSearch({ interval: value })}
-      onSelectedTaskUuidsChange={(values) => updateTrackerSearch(
-        values.length > 0 ? { task: values.map((value) => taskIdByUuid.get(value) ?? value) } : {},
-        values.length > 0 ? [] : ["task"],
-      )}
-      onVisibleStatusesChange={(values) => updateTrackerSearch(
-        values.length > 0 ? { status: values } : {},
-        values.length > 0 ? [] : ["status"],
-      )}
-      onDetailTaskUuidChange={(value) => updateTrackerSearch(
-        value ? { detail: taskIdByUuid.get(value) ?? value } : {},
-        value ? [] : ["detail"],
-      )}
-    />
-  );
-}
-
 function formatCell(value: unknown, format: TableProps["columns"][number]["format"]) {
   if (value === null || value === undefined) return "—";
   if (format === "datetime") return new Date(String(value)).toLocaleString();
@@ -1952,27 +1847,10 @@ function DataTable({ props }: { props: TableProps }) {
   );
 }
 
-interface TodoContextValue {
-  items: TodoItem[];
-  submit: () => void;
-  toggle: (id: string) => Promise<void>;
-  rename: (id: string, title: string) => Promise<boolean>;
-  pending: Set<string>;
-}
-
-const TodoContext = createContext<TodoContextValue | undefined>(undefined);
-
-function useTodos() {
-  const context = useContext(TodoContext);
-  if (!context) throw new Error("Todo components must be children of TodoList");
-  return context;
-}
-
 function Form({
   props,
   children,
 }: PropsWithChildren<{ props: { ariaLabel: string; endpoint: string; onSuccess?: DeclarativeAction; initialValues?: Record<string, unknown> } }>) {
-  const todoContext = useContext(TodoContext);
   const actionRuntime = useContext(ActionRuntimeContext);
   const [error, setError] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
@@ -2040,7 +1918,6 @@ function Form({
         || (groups.length > 0 && !Array.isArray(responsePayload))) {
         throw new Error(groups.length > 0 ? "Grouped form response must be a JSON array" : "Form response must contain a saved entity or destination results");
       }
-      todoContext?.submit();
       if (props.onSuccess) {
         if (!actionRuntime) throw new Error("Action runtime is unavailable");
         await formRuntime!.dispatch(props.onSuccess, { response: responsePayload });
@@ -2105,19 +1982,6 @@ function SelectInput({ props }: { props: { name: string; label: string; defaultV
   );
 }
 
-function MatchPreview({ props }: { props: { items: unknown; field: string; matchType: unknown; pattern: unknown; label?: string; scope?: Record<string, unknown> } }) {
-  const runtime = useContext(ActionRuntimeContext);
-  const values = resolveValueExpression(props, runtime?.context ?? {}) as typeof props;
-  if (!Array.isArray(values.items)) return <span role="alert">Preview requires a complete array</span>;
-  const pattern = typeof values.pattern === "string" ? values.pattern : "";
-  const count = pattern ? values.items.filter((item: Record<string, unknown>) => {
-    const value = item[props.field];
-    return typeof value === "string" && Object.entries(values.scope ?? {}).every(([key, expected]) => expected === "" || expected == null || item[key] === expected)
-      && (values.matchType === "exact" ? value === pattern : values.matchType === "like" ? sqliteLike(value, pattern) : values.matchType === "prefix" && value.startsWith(pattern));
-  }).length : 0;
-  return <output aria-live="polite">{props.label ?? "Matched transactions"}: {count}</output>;
-}
-
 function FieldGroup({ children }: PropsWithChildren) {
   return <div className="dp-field-group" data-datapath-field-group>{children}</div>;
 }
@@ -2179,153 +2043,6 @@ function SubmitButton({ props }: { props: { label: string } }) {
   return <button className="dp-submit-button" type="submit">{props.label}</button>;
 }
 
-function TodoList({
-  props,
-  children,
-}: PropsWithChildren<{ props: z.infer<typeof todoListPropsSchema> }>) {
-  const { queries } = useContext(RuntimeContext);
-  const query = queries[props.queryId];
-  const { rows, error, reload } = useGraphqlRows(props, query);
-  const [mutationError, setMutationError] = useState<string>();
-  const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const items = (rows ?? []).flatMap<TodoItem>((row) => {
-    if (row.deleted === 1 || row.deleted === "1") return [];
-    const id = typeof row.uuid === "string" ? row.uuid : undefined;
-    const title = typeof row.title === "string" ? row.title.trim() : "";
-    if (!id || !title) return [];
-    return [{
-      id,
-      title,
-      completed: row.done === 1 || row.done === "1",
-    }];
-  });
-
-  function submit() {
-    reload();
-  }
-
-  async function writeAction(id: string, field: "done" | "title", value: string | null) {
-    if (pending.has(id)) return false;
-    setMutationError(undefined);
-    setPending((values) => new Set(values).add(id));
-    try {
-      const response = await fetch(props.mutationEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "todo_action",
-          task_uuid: id,
-          field,
-          value,
-        }),
-      });
-      const responsePayload: unknown = await response.json();
-      if (!response.ok) {
-        const message = typeof responsePayload === "object" && responsePayload !== null
-          && "error" in responsePayload ? String(responsePayload.error) : `Todo update failed with status ${response.status}`;
-        throw new Error(message);
-      }
-      reload();
-      return true;
-    } catch (reason) {
-      setMutationError(reason instanceof Error ? reason.message : String(reason));
-      return false;
-    } finally {
-      setPending((values) => {
-        const next = new Set(values);
-        next.delete(id);
-        return next;
-      });
-    }
-  }
-
-  async function toggleTodo(id: string) {
-    const current = items.find((item) => item.id === id);
-    if (current) await writeAction(id, "done", current.completed ? null : "1");
-  }
-
-  async function renameTodo(id: string, title: string) {
-    const normalized = title.trim();
-    if (!normalized) return false;
-    return writeAction(id, "title", normalized);
-  }
-
-  if (!query) return <div className="dp-error" role="alert">Unknown query: {props.queryId}</div>;
-  if (error) return <div className="dp-error" role="alert">{error}</div>;
-  if (!rows) return <div className="dp-status">Loading todos…</div>;
-
-  return (
-    <TodoContext.Provider value={{ items, submit, toggle: toggleTodo, rename: renameTodo, pending }}>
-      <div className="dp-todos">
-        {mutationError ? <div className="dp-error" role="alert">{mutationError}</div> : null}
-        {children}
-      </div>
-    </TodoContext.Provider>
-  );
-}
-
-function TodoSummary() {
-  const { items } = useTodos();
-  const completed = items.filter((item) => item.completed).length;
-  return <div className="dp-todo-summary" aria-live="polite">{completed} of {items.length} completed</div>;
-}
-
-function TodoItems({ props }: { props: { emptyMessage: string } }) {
-  const { items, toggle, rename, pending } = useTodos();
-  const [editingId, setEditingId] = useState<string>();
-  const [draft, setDraft] = useState("");
-
-  function startEditing(item: TodoItem) {
-    setEditingId(item.id);
-    setDraft(item.title);
-  }
-
-  async function saveRename(event: FormEvent<HTMLFormElement>, id: string) {
-    event.preventDefault();
-    if (await rename(id, draft)) setEditingId(undefined);
-  }
-
-  return (
-    <>
-      {items.length === 0 ? (
-        <EmptyState props={{ message: props.emptyMessage }} />
-      ) : (
-        <ul className="dp-todo-list">
-          {items.map((item) => (
-            <li key={item.id} className={item.completed ? "dp-todo-completed" : undefined}>
-              {editingId === item.id ? (
-                <form className="dp-todo-edit" onSubmit={(event) => void saveRename(event, item.id)}>
-                  <input
-                    aria-label={`Rename ${item.title}`}
-                    autoFocus
-                    value={draft}
-                    onChange={(event) => setDraft(event.target.value)}
-                  />
-                  <button type="submit" disabled={!draft.trim() || pending.has(item.id)}>Save</button>
-                  <button type="button" disabled={pending.has(item.id)} onClick={() => setEditingId(undefined)}>Cancel</button>
-                </form>
-              ) : (
-                <div className="dp-todo-row">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={item.completed}
-                      disabled={pending.has(item.id)}
-                      onChange={() => void toggle(item.id)}
-                    />
-                    <span>{item.title}</span>
-                  </label>
-                  <button type="button" disabled={pending.has(item.id)} onClick={() => startEditing(item)}>Edit</button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
 function Chart({ props, renderer }: { props: ChartProps; renderer: "vega" | "vega-lite" }) {
   const { queries } = useContext(RuntimeContext);
   const query = queries[props.data.queryId];
@@ -2350,7 +2067,7 @@ const { registry } = defineRegistry(catalog, {
     NavigationItem,
     Main,
     Card,
-    TaskTracker, TableBrowser, TableBrowserCatalog, TableBrowserQuery,
+    TableBrowser, TableBrowserCatalog, TableBrowserQuery,
     ResourceWorker: ({ props }) => {
       const { resourceId, workerFormTypes } = useContext(RuntimeContext);
       return <ResourceWorker props={props} resourceId={resourceId} formTypes={workerFormTypes} />;
@@ -2359,7 +2076,6 @@ const { registry } = defineRegistry(catalog, {
     VegaLite,
     DataTable,
     Table, TableHead, TableBody, TableRow, TableHeader, TableCell, ActionButton, Toolbar, ActionGroup,
-    TodoList,
     Query,
     Text,
     ForEach,
@@ -2369,13 +2085,11 @@ const { registry } = defineRegistry(catalog, {
     Form,
     FieldGroup,
     TextInput,
-    Details, SelectInput, MatchPreview,
+    Details, SelectInput,
     FileInput,
     HiddenInput,
     UUIDInput,
     SubmitButton,
-    TodoSummary,
-    TodoItems,
     EmptyState,
     Outlet,
   },

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "id": "tasktracker",
+  "entrypoint": {
+    "interface": "main"
+  },
+  "routing": {
+    "file": "routes.json"
+  },
+  "interfaces": [
+    {
+      "id": "main",
+      "file": "ui/main.json"
+    }
+  ],
+  "queries": [
+    {
+      "id": "task_timeline",
+      "file": "graphql/task-timeline.graphql",
+      "smokeVariables": {
+        "limit": 1
+      }
+    }
+  ],
+  "storage": {
+    "driver": "sqlite",
+    "path": "project-tasks.sqlite"
+  },
+  "dataTypes": [
+    {
+      "type": "project_task_event",
+      "schema": "schemas/task-event.schema.json",
+      "table": "task_events"
+    }
+  ],
+  "hasura": "hasura/subgraph.json"
+}

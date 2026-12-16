@@ -33,7 +33,7 @@ class DockerAcceptanceProjectTest(unittest.TestCase):
             document = json.loads(manifest.read_text())
             resources = [(manifest.parent / entry["path"]).resolve() for entry in document["resources"]]
             self.assertTrue(all(path.is_relative_to(project) for path in resources))
-            self.assertTrue({"main", "incoming_files"} <= {path.name for path in resources})
+            self.assertTrue({"main", "tasktracker", "incoming_files"} <= {path.name for path in resources})
             self.assertTrue((manifest.parent / document["data"]["path"]).resolve().is_relative_to(workspace))
             result = subprocess.run(
                 [sys.executable, str(acceptance.CLI), "validate", "--project", str(project)],

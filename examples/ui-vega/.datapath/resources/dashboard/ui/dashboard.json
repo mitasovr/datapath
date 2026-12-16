@@ -27,7 +27,7 @@
       "props": {
         "label": "Workspace"
       },
-      "children": ["overview-item", "activity-item", "todos-item", "todo-details-item"]
+      "children": ["overview-item", "activity-item"]
     },
     "overview-item": {
       "type": "NavigationItem",
@@ -42,20 +42,6 @@
       "props": {
         "label": "News by day",
         "active": true
-      },
-      "children": []
-    },
-    "todos-item": {
-      "type": "NavigationItem",
-      "props": {
-        "label": "Todo list"
-      },
-      "children": []
-    },
-    "todo-details-item": {
-      "type": "NavigationItem",
-      "props": {
-        "label": "Todo details example"
       },
       "children": []
     },

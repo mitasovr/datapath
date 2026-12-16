@@ -8,7 +8,17 @@
   "resources": [
     {
       "path": "resources/main",
-      "prefix": "main"
+      "prefix": "main",
+      "data": {
+        "path": "../.datapath-data/catalog"
+      }
+    },
+    {
+      "path": "resources/tasktracker",
+      "prefix": "tasktracker",
+      "data": {
+        "path": "../.datapath-data/main"
+      }
     },
     {
       "path": "resources/incoming_files",

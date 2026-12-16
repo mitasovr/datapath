@@ -11,7 +11,7 @@ for the relationship graph, allowed states, Form API payload, and write-path rul
 
 ## Select the task before work
 
-1. Query `main__tasks__task_timeline` through the local `/graphql` endpoint and
+1. Query `tasktracker__tasks__task_timeline` through the local `/graphql` endpoint and
    reduce the event history to the latest snapshot for each UUID.
 2. Select the most specific existing task whose scope clearly covers the user
    request. Prefer semantic scope over title similarity.

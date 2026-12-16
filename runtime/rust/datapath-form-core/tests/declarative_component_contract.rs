@@ -64,20 +64,8 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
             "SelectInput",
             json!({"name":"match_type", "label":"Match", "options":[{"value":"exact","label":"Exact"}]}),
         ),
-        (
-            "MatchPreview",
-            json!({"items":[],"field":"name","pattern":"A","matchType":"prefix"}),
-        ),
         ("Card", json!({"title": "Tasks"})),
         ("TableBrowser", json!({})),
-        (
-            "TaskTracker",
-            json!({
-                "spec": {"$file": "../visualizations/project-gantt.task-tracker.json"},
-                "data": {"source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
-                         "resultPath": ["data", "tasks"]},
-            }),
-        ),
         (
             "DataTable",
             json!({
@@ -86,16 +74,6 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
                 "endpoint": "/graphql",
                 "resultPath": ["data", "tasks"],
                 "columns": [{"field": "title", "label": "Title"}]
-            }),
-        ),
-        (
-            "TodoList",
-            json!({
-                "source": "graphql",
-                "queryId": "todos",
-                "endpoint": "/graphql",
-                "resultPath": ["data", "todos"],
-                "mutationEndpoint": "/api/forms"
             }),
         ),
         (
@@ -128,8 +106,6 @@ fn minimal_components() -> Vec<(&'static str, Value)> {
         ("HiddenInput", json!({"name": "type", "value": "task"})),
         ("UUIDInput", json!({"name": "task_uuid", "seed": "task"})),
         ("SubmitButton", json!({"label": "Create"})),
-        ("TodoSummary", json!({})),
-        ("TodoItems", json!({"emptyMessage": "No todos"})),
         ("EmptyState", json!({"message": "No data"})),
         ("Outlet", json!({})),
     ]

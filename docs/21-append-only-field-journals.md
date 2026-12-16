@@ -166,8 +166,7 @@ entities that satisfy the registered schema.
 
 Use the [SQLite dbt package reference](../runtime/data/dbt_packages/datapath_browse/README.md)
 for dependency configuration, signatures, SQLite and JSON value semantics, and
-a Form API request example. The [Todos resource](../examples/ui-vega/.datapath/resources/todos/index.json)
-shows the form schemas, write checks, history query and priority projection.
+a Form API request example.
 
 For a new resource, start from the shape of the input:
 
