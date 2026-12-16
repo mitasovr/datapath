@@ -553,8 +553,7 @@ selection.
 }
 ```
 
-Declare a chart with `Vega` or `VegaLite`. The project task tracker uses
-`TaskTracker`. These components declare their GraphQL query and reference a
+Declare a chart with `Vega` or `VegaLite`. The project task tracker uses its own React ResourceWorker. The declarative chart components declare their GraphQL query and reference a
 separate specification directly.
 
 ```json

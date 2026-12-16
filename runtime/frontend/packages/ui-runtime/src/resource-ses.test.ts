@@ -28,3 +28,41 @@ test("runs the bundled DOM and resource in a locked compartment", async () => {
   const output = execFileSync(process.execPath, ["-"], { input: script, encoding: "utf8" });
   expect(output).toContain("isolated");
 });
+
+test("hydrates location before user code and ignores queued snapshots older than startup", async () => {
+  const worker = await bundleWorker();
+  const source = `
+    if (location !== window.location || location.search !== "?initial") throw Error("missing initial location");
+    const result = document.createElement("p");
+    result.textContent = location.href;
+    document.body.append(result);
+    window.addEventListener("popstate", () => { result.textContent = location.href; });
+    location.search = "?changed";
+    location.replace("#test");
+    try { location.href = "/sibling"; } catch {}
+    if (location.href !== "https://example.test/main?changed#test") throw Error("scope mismatch");
+  `;
+  const script = `
+    globalThis.self = globalThis;
+    globalThis.postMessage = globalThis.addEventListener = () => {};
+    const entry = eval(${JSON.stringify(worker + "\nworkerEntry")});
+    const writes = [], mutations = [];
+    const bridge = {
+      prefix: "main",
+      async read() { return { href: "https://example.test/main?initial", version: 3 }; },
+      async write(...args) { writes.push(args); }
+    };
+    entry.run(${JSON.stringify(source)}, async records => mutations.push(records), async () => {}, bridge)
+      .then(send => {
+        send({href: "https://example.test/main?stale", version: 2});
+        send({href: "https://example.test/main?fresh", version: 4});
+        setTimeout(() => console.log(JSON.stringify({writes, mutations})), 50);
+      }).catch(e => { console.error(e); process.exitCode = 1; });
+  `;
+  const output = execFileSync(process.execPath, ["-"], { input: script, encoding: "utf8" });
+  expect(output).toContain("?fresh");
+  expect(output).not.toContain("?stale");
+  expect(output).toContain('"push",3');
+  expect(output).toContain('"replace",3');
+  expect(output).not.toContain("/sibling");
+});

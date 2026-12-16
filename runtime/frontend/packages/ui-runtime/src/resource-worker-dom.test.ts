@@ -79,3 +79,25 @@ test("renders inline SVG geometry and filters active content on insert and updat
   expect(rect.getAttribute("fill")).toBe("#abc");
   expect(root.querySelector("[href],[style]")).toBeNull();
 });
+
+test("only text inputs echo current edits and ignore stale worker replies", () => {
+  const root = document.createElement("section");
+  const send = vi.fn();
+  const { update, close } = connectResourceDOM(root, send);
+  update([[0, ROOT_ID, { id: "field", type: 1, element: "input",
+    attributes: { type: "file", name: "secret", form: "foreign", "data-text": '[0,"initial"]' }, children: [] }, 0]]);
+  const input = root.querySelector("input")!;
+  expect(input.type).toBe("text");
+  expect(input.hasAttribute("form")).toBe(false);
+  expect(input.value).toBe("initial");
+  for (const value of ["a","ab"]) {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  expect(send.mock.lastCall?.[0]).toMatchObject({ type: "input", value: "ab", revision: 2 });
+  update([[3, "field", "data-text", '[1,"A"]']]);
+  expect(input.value).toBe("ab");
+  update([[3, "field", "data-text", '[2,"AB"]']]);
+  expect(input.value).toBe("AB");
+  close();
+});

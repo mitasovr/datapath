@@ -2,7 +2,7 @@ import { ResourceWorker, resourceWorkerProps } from "./resource-worker-view";
 import { discoverBrowserProviders, selectBrowserProvider, type BrowserProvider } from "./browser-discovery.js";
 import { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
 import type { ReadPhysicalRecords } from "./table-browser-query.js";
-export { GraphqlResourceIdsContext } from "./graphql-resource-ids.js";
+export { GraphqlResourceIdsContext, ResourceScopeContext } from "./graphql-resource-ids.js";
 import { CatalogResource, type CatalogActions } from "./table-browser-catalog.js";
 import { openBrowserTable, TableBrowserView, type TableBrowserSearch } from "./table-browser.js";
 import { sqliteLike } from "./like.js";

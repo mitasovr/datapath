@@ -30,11 +30,11 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | --- | --- | --- |
 | Local state and logic | Function components, props, hooks, reducers, effects, context, timers and bundled pure JS utilities | State resets on remount. Worker globals, IndexedDB and BroadcastChannel are unavailable. |
 | A dashboard or table | JSX lists, tables, conditional rendering, pagination and button-driven sorting | Unknown tags remove entire subtrees. Large mutation batches can terminate the Worker. |
-| Clicks and focus | Native buttons, React click delegation, supported mouse and focus events | No keyboard, pointer, input or wheel event forwarding. Coordinates and modifiers are unavailable. |
-| Editing and saving | Discrete choices, steppers and buttons posting typed JSON | No text inputs, selects, forms, file picker or multipart uploads. The Form API accepts data independently of which controls can render. |
+| Clicks and focus | Native buttons, React click delegation, supported mouse and focus events | No keyboard, pointer or wheel event forwarding. Coordinates and modifiers are unavailable. |
+| Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text inputs only. No selects, forms, file picker or multipart uploads. The Form API accepts data independently of which controls can render. |
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
-| Navigation and sharing | Local React views and resource entry routes | No host URL or history bridge. Anchor destinations are filtered. A local view change cannot provide a shareable deep link. |
+| Navigation and sharing | Local React views and resource entry routes | Links and location changes must stay within the active resource prefix. |
 | Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | No arbitrary network targets, cross-resource reads or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
@@ -55,13 +55,15 @@ Use the author's language.
    Keep that change separate. Never relax SES, CSP or the host filters, inject
    code into the page or fall back to another renderer.
 
-Example message for an author requesting free-text filtering:
+### Experimental text input
 
-> The search box would be invisible. The host drops input elements and does
-> not forward typing events. I can still render the results and sort them.
-> Category buttons would support predefined filters only. Would that meet
-> your needs? Free-text search requires host support for editable controls
-> and value changes.
+Use React `value` and update state synchronously in `onChange`.
+The browser sends the current text and an edit counter on native `input`.
+The Worker mirrors assignments to the live value property. The host ignores
+outdated replies and skips equal values to preserve the caret. Asynchronous
+state updates can revert edits. Text transformations may move the caret.
+Selection, composition events, keyboard events and other input types are
+outside this experiment. Use ordinary test text only.
 
 ## Wire up a resource
 
@@ -244,7 +246,7 @@ the Worker and resets component state. Unmounting terminates it.
 | Structure | `article`, `aside`, `div`, `footer`, `header`, `main`, `nav`, `section` |
 | Text | `b`, `blockquote`, `br`, `code`, `em`, `h1`–`h6`, `hr`, `i`, `p`, `pre`, `small`, `span`, `strong` |
 | Lists and tables | `ol`, `ul`, `li`, `table`, `thead`, `tbody`, `tr`, `th`, `td` |
-| Controls | `button` with host-enforced `type="button"`, `a` with no navigation target |
+| Controls | experimental text-only `input`, `button` with host-enforced `type="button"`, `a` with scoped `href` |
 | Shared attributes | `class`, `title`, `lang`, `dir`, `role`, `aria-label`, `aria-hidden` |
 
 An unsupported element drops its **whole subtree**. A comment preserves its
@@ -256,6 +258,17 @@ Use classes for styling and listeners for events. Implement disabled behavior
 in your handler. Inputs, images, canvas, iframes and custom elements are
 outside the current set.
 
+### Resource location
+
+The host provides the current URL before the script runs. Use `window.location`,
+`location.assign`, `location.replace`, `history.pushState` and `history.replaceState`.
+Browser navigation updates the Worker via `popstate` and `hashchange`.
+The host validates URL writes and anchor destinations on insertion and update.
+Use query strings, hashes or full paths under the current prefix. External
+origins, sibling resources and the legacy `resource` parameter are rejected.
+Location writes are same-document navigation. Reload, programmatic history
+traversal and restoring history state objects are unsupported.
+
 ### Events
 
 The host captures `click`, `dblclick`, `mouseenter`, `mouseleave`, `mouseover`,
@@ -266,7 +279,7 @@ target. React handlers work through normal delegation, including a handler
 on an SVG group whose child was clicked. A stale event is dropped if the
 target has changed.
 
-Keyboard, input, pointer and wheel events, coordinates and modifier keys
+Keyboard, pointer and wheel events, coordinates and modifier keys
 are outside this protocol. Worker-side `preventDefault()` cannot cancel the
 original browser event. Layout measurements and focus in Happy DOM do not
 reflect the live page. Remote DOM method calls are unsupported.
