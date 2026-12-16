@@ -1,0 +1,27 @@
+main{font:14px/1.45 system-ui;color:#203247;background:#fff;padding:22px;max-width:1700px;margin:auto}
+header,nav,footer,.task,.cloud{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between}
+h1{font-size:23px;margin:0}h2{font-size:20px}
+button{border:1px solid #dfe6ee;border-radius:6px;color:inherit;background:white;cursor:pointer;font:inherit;padding:5px 9px}
+button:hover,.picked,.row:hover{background:#edf5ff}
+button:focus-visible{outline:2px solid #2563eb}
+.cloud{flex-wrap:wrap;justify-content:center;gap:4px;padding:14px;background:#f6f9fc;border-radius:12px;margin:16px 0}
+.cloud button,.task button{background:transparent;border:0;padding:3px}
+.cloud button{max-width:255px;font-size:12px}
+.cloud button:hover,.task button:hover{text-decoration:underline}
+.cloud .large{font-size:19px;font-weight:700}.cloud .medium{font-size:15px;font-weight:600}
+.age2{opacity:.68}.age4{opacity:.78}.age6{opacity:.88}
+.cloud button.active,button.active{background:#213957;color:white}
+nav,footer{flex-wrap:wrap;font-size:13px;margin:16px 0}
+.off{opacity:.5;text-decoration:line-through}
+.grid{overflow:auto;border:1px solid #dfe6ee;border-radius:9px}
+.row{display:grid;grid-template-columns:minmax(320px,36%) 98px 70px 1fr;min-width:940px;align-items:center;border-bottom:1px solid #edf1f5;padding:0 12px;font-size:13px;min-height:42px}
+.heading{background:#f6f9fc;font-size:12px;color:#51667c}
+.task{gap:2px;padding-right:10px;overflow:hidden}
+.name,.cloud button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.id{font:12px monospace;white-space:nowrap;color:#315b9d}
+svg{background:repeating-linear-gradient(90deg,#ebeff4 0 1px,transparent 1px 10%)}
+.verified{color:#087b63;fill:#18a786}.blocked{color:#a85900;fill:#df9137}.rejected{color:#b43e53;fill:#cf4f62}.in_progress{color:#245ab6;fill:#4281d6}.not_started{color:#64748b;fill:#a1aec2}.parent{fill:#344960}
+footer span{margin-right:auto}.overlay{position:fixed;inset:0;background:#12243e66;display:grid;place-items:center;z-index:10}
+article{width:min(640px,85vw);max-height:75vh;overflow:auto;background:white;border-radius:14px;padding:24px;overflow-wrap:anywhere}
+article p{white-space:pre-wrap}

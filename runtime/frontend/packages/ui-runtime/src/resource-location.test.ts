@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { ROOT_ID } from "@remote-dom/core";
+import { connectResourceDOM } from "./resource-worker-dom";
+import { resourceURL, installLocation } from "./resource-location";
+
+const base = "https://example.test/main?status=verified#one";
+const safe = (href: string) => resourceURL(href, base, "main");
+
+test("checks parsed origin, prefix boundaries, traversal and legacy resource overrides", () => {
+  expect(safe("?x=1")).toBe("https://example.test/main?x=1");
+  expect(safe("/main/child")).toBe("https://example.test/main/child");
+  for (const url of ["//evil.test/main", "javascript:alert(1)", "/main2", "/main/../x",
+    "/main/%2E%2e/x", "/main/%2f..%2fx", "?%72esource=other", "https://user@example.test/main",
+    "https://example.test:444/main", "data:text/html,test"]) expect(safe(url)).toBeUndefined();
+});
+
+test("sanitizes anchor insertion and later changes", () => {
+  const root = document.createElement("section");
+  const dom = connectResourceDOM(root, () => {}, safe);
+  dom.update([[0, ROOT_ID, { id: "a", type: 1, element: "a", attributes: { href: "/foreign" }, children: [] }, 0]]);
+  const link = root.querySelector("a")!;
+  expect(link.hasAttribute("href")).toBe(false);
+  dom.update([[3, "a", "href", "?task=id"]]);
+  expect(link.href).toBe(safe("?task=id"));
+  dom.update([[3, "a", "href", "/main2"]]);
+  expect(link.hasAttribute("href")).toBe(false);
+  dom.close();
+});
+
+test("location starts with the snapshot, applies writes synchronously and follows host navigation", () => {
+  const target = new EventTarget() as Window;
+  const calls: string[] = [];
+  const sync = installLocation(target, base, "main", (_from, href) => calls.push(href));
+  expect(target.location.search).toBe("?status=verified");
+  target.location.hash = "two";
+  target.history.replaceState(null, "", "?x=2");
+  expect(calls).toEqual([base.replace("#one", "#two"), safe("?x=2")]);
+  expect(() => target.location.assign("/outside")).toThrow();
+  let count = 0;
+  target.addEventListener("popstate", () => count++);
+  sync(base);
+  expect(target.location.href).toBe(base);
+  expect(count).toBe(1);
+  expect(calls).toHaveLength(2);
+});
+
+test("host rejects stale writes and never lets a worker leave its active prefix", async () => {
+  const { ThreadMessagePort } = await import("@quilted/threads");
+  const { startResourceWorker } = await import("./resource-worker");
+  const { vi } = await import("vitest");
+  const initial = window.location.href;
+  window.history.replaceState(null, "", "/main");
+  const { port1, port2 } = new MessageChannel();
+  const updates: unknown[] = [];
+  let bridge!: import("./resource-worker-entry").LocationBridge;
+  ThreadMessagePort.export(port2, {
+    async run(_source: string, _update: unknown, _request: unknown, api: typeof bridge) {
+      bridge = api;
+      return (message: unknown) => { updates.push(message); };
+    },
+  });
+  vi.stubGlobal("Worker", class {
+    constructor() { return Object.assign(port1, { terminate: () => port1.close() }); }
+  });
+  port1.start();
+  port2.start();
+  const worker = startResourceWorker("", () => {}, () => {}, [], [], "main");
+  try {
+    await vi.waitFor(() => expect(bridge).toBeDefined());
+    const snapshot = await bridge.read();
+    expect(snapshot.href).toBe(window.location.href);
+    await bridge.write(snapshot.href, "/main-other", "push", snapshot.version);
+    expect(window.location.href).toBe(snapshot.href);
+    await vi.waitFor(() => expect(updates.length).toBe(1));
+    const next = await bridge.read();
+    await bridge.write(next.href, "?x=1", "replace", next.version);
+    expect(window.location.search).toBe("?x=1");
+    window.history.replaceState(null, "", "/main?x=2");
+    window.dispatchEvent(new Event("popstate"));
+    await bridge.write(next.href, "?x=3", "push", next.version);
+    expect(window.location.search).toBe("?x=2");
+    window.history.replaceState(null, "", "/other");
+    await bridge.write(window.location.href, "/main", "replace", next.version);
+    expect(window.location.pathname).toBe("/other");
+  } finally {
+    worker.close();
+    port2.close();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "", initial);
+  }
+});

@@ -23,9 +23,19 @@ export interface ResourceEvent {
   bubbles: boolean;
   cancelable: boolean;
   detail: number;
+  value?: string;
+  revision?: number;
 }
 
-export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>, request: ResourceRequest) {
+export interface LocationBridge {
+  prefix: string;
+  read: () => Promise<{href: string; version: number}>;
+  write: (from: string, href: string, mode: "push" | "replace", version: number) => Promise<void>;
+}
+export type LocationUpdate = { href: string; version: number };
+
+export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>,
+  request: ResourceRequest, bridge?: LocationBridge) {
   if (typeof source !== "string" || source.length > 800_000) throw new Error();
   const compartment = new Compartment({
     Float32Array, Float64Array, TextEncoder, TextDecoder, URL, URLSearchParams,
@@ -38,10 +48,32 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
   });
   const setup: typeof createDOM = compartment.evaluate(RESOURCE_DOM_SOURCE);
   const fetch = workerFetch(request);
-  const { observe, window } = await setup(fetch);
+  const { observe, window, bind } = await setup(fetch);
+  let sync: ((href: string) => void) | undefined;
+  let version = -1;
+  if (bridge) {
+    // Read after DOM setup, immediately before evaluating any resource code.
+    const snapshot = await bridge.read();
+    version = snapshot.version;
+    sync = bind(snapshot.href, bridge.prefix, (from, href, mode) => {
+      void bridge.write(from, href, mode, version);
+    });
+    Object.defineProperties(compartment.globalThis, {
+      location: {get: () => window.location, set: (href: string) => window.location.assign(href)},
+      history: {value: window.history},
+    });
+  }
   Object.assign(compartment.globalThis, { window, document: window.document, fetch });
   compartment.evaluate(source);
-  return observe(mutate);
+  const dispatch = observe(mutate);
+  return (message: ResourceEvent | LocationUpdate) => {
+    if ("href" in message) {
+      if (message.version > version) {
+        version = message.version;
+        sync?.(message.href);
+      }
+    } else dispatch(message);
+  };
 }
 
 ThreadWebWorker.self.export({ run });

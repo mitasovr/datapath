@@ -16,12 +16,12 @@ import { z } from "zod";
 
 const tags = new Set([
   "a", "article", "aside", "b", "blockquote", "br", "button", "code", "div", "em",
-  "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "i", "li", "main",
+  "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "input", "hr", "i", "li", "main",
   "nav", "ol", "p", "pre", "section", "small", "span", "strong", "table", "tbody",
   "td", "th", "thead", "tr", "ul",
 ]);
 const attributes = ["title", "class", "lang", "dir", "aria-label", "aria-hidden", "role"];
-const events = ["click", "dblclick", "mouseenter", "mouseleave", "mouseover", "mouseout",
+const events = ["input", "click", "dblclick", "mouseenter", "mouseleave", "mouseover", "mouseout",
   "focus", "blur", "focusin", "focusout"];
 const svgTags = new Set([
   "svg", "g", "path", "circle", "ellipse", "rect", "line", "polygon", "polyline",
@@ -37,13 +37,14 @@ const svgAttributes = [
 ];
 const elements = Object.fromEntries([
   ...Array.from(tags, (tag) => [
-    tag, { attributes: tag === "button" ? [...attributes, "type"] : attributes, events: {} },
+    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text"] : tag === "a" ? [...attributes, "href"] : attributes, events: {} },
   ]),
   ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events: {} }]),
 ]);
 
 function allowedAttribute(tag: string, name: string, value: unknown) {
   if (value !== null && typeof value !== "string") return false;
+  if (tag === "input" && name === "data-text") return true;
   if (attributes.includes(name)) return true;
   if (!svgTags.has(tag) || !svgAttributes.includes(name)) return false;
   if (value === null) return true;
@@ -76,7 +77,7 @@ const nodeSchema = z.object({
   children: z.array(z.unknown()).optional(),
 });
 
-function filterNode(value: unknown, seen: Set<string>, inSVG: boolean): RemoteNodeSerialization | undefined {
+function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, resolve?: (href: string) => string | undefined): RemoteNodeSerialization | undefined {
   const parsed = nodeSchema.safeParse(value);
   if (!parsed.success || seen.has(parsed.data.id)) return;
   const node = parsed.data;
@@ -94,12 +95,16 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean): RemoteNo
   const allowed: Record<string, string> = {};
   for (const [name, value] of Object.entries(node.attributes ?? {})) {
     const key = svg && name === "viewbox" ? "viewBox" : name;
+    if (node.element === "a" && key === "href" && typeof value === "string") {
+      const href = resolve?.(value);
+      if (href) allowed.href = href;
+    }
     if (typeof value === "string" && allowedAttribute(node.element, key, value)) allowed[key] = value;
   }
   if (node.element === "button") allowed.type = "button";
   const children: RemoteNodeSerialization[] = [];
   for (const child of node.children ?? []) {
-    const filtered = filterNode(child, seen, svg);
+    const filtered = filterNode(child, seen, svg, resolve);
     if (!filtered) return;
     children.push(filtered);
   }
@@ -111,16 +116,38 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean): RemoteNo
 export function connectResourceDOM(
   root: HTMLElement,
   dispatch: (event: ResourceEvent) => void,
+  resolve?: (href: string) => string | undefined,
 ) {
   const receiver = new DOMRemoteReceiver({ root, elements });
   const attached = new Map<string, RemoteNodeSerialization>();
   const rootChildren: RemoteNodeSerialization[] = [];
 
-  function track(node: RemoteNodeSerialization, insert: boolean) {
+  const nodes = new Map<string, Node>([[ROOT_ID, root]]);
+  const fields = new Map<string, { input: HTMLInputElement; revision: number }>();
+
+  function applyText(id: string, value: unknown) {
+    const field = fields.get(id);
+    if (!field || typeof value !== "string") return;
+    let reply: unknown;
+    try { reply = JSON.parse(value); } catch { return; }
+    if (!Array.isArray(reply) || reply[0] !== field.revision || typeof reply[1] !== "string") return;
+    if (field.input.value !== reply[1]) field.input.value = reply[1];
+  }
+
+  function track(node: RemoteNodeSerialization, insert: boolean, native?: Node) {
+    if (insert && native) nodes.set(node.id, native);
+    else nodes.delete(node.id);
     if (insert) attached.set(node.id, node);
     else attached.delete(node.id);
     if (node.type === NODE_TYPE_ELEMENT) {
-      for (const child of node.children) track(child, insert);
+      if (node.element === "input") {
+        if (insert && native instanceof HTMLInputElement) {
+          native.autocomplete = "off";
+          fields.set(node.id, { input: native, revision: 0 });
+          applyText(node.id, node.attributes?.["data-text"]);
+        } else fields.delete(node.id);
+      }
+      node.children.forEach((child, i) => track(child, insert, native?.childNodes[i]));
     }
   }
 
@@ -132,11 +159,11 @@ export function connectResourceDOM(
       node?.type === NODE_TYPE_ELEMENT ? node.children as RemoteNodeSerialization[] : undefined;
     if (operation === MUTATION_TYPE_INSERT_CHILD && children && index.safeParse(value).success) {
       const seen = new Set<string>();
-      const child = filterNode(key, seen, node?.type === NODE_TYPE_ELEMENT && svgTags.has(node.element));
+      const child = filterNode(key, seen, node?.type === NODE_TYPE_ELEMENT && svgTags.has(node.element), resolve);
       if (!child || Array.from(seen).some((id) => attached.has(id))) return;
       receiver.connection.mutate([[operation, target, child, value]]);
       children.splice(value, 0, child);
-      track(child, true);
+      track(child, true, nodes.get(target)?.childNodes[value]);
     } else if (operation === MUTATION_TYPE_REMOVE_CHILD && children &&
         index.safeParse(key).success && children[key]) {
       receiver.connection.mutate([[operation, target, key]]);
@@ -149,6 +176,15 @@ export function connectResourceDOM(
         typeof key === "string") {
       if (kind === undefined || kind === UPDATE_PROPERTY_TYPE_ATTRIBUTE) {
         const name = key === "viewbox" ? "viewBox" : key;
+        if (node.element === "a" && name === "href") {
+          const href = typeof value === "string" ? resolve?.(value) : undefined;
+          receiver.connection.mutate([[operation, target, name, href ?? null, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
+          return;
+        }
+        if (node.element === "input" && name === "data-text") {
+          applyText(target, value);
+          return;
+        }
         if (allowedAttribute(node.element, name, value)) {
           receiver.connection.mutate([[operation, target, name, value, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
         }
@@ -181,7 +217,10 @@ export function connectResourceDOM(
       children = target.children;
     }
     if (!target) return;
+    const field = event.type === "input" ? fields.get(target.id) : undefined;
+    if (event.type === "input" && (!field || event.target !== field.input)) return;
     dispatch({
+      ...(field && { value: field.input.value, revision: ++field.revision }),
       id: target.id,
       path,
       type: event.type,
@@ -197,6 +236,8 @@ export function connectResourceDOM(
     receiver.disconnect();
     root.replaceChildren();
     attached.clear();
+    nodes.clear();
+    fields.clear();
     rootChildren.length = 0;
   }
 

@@ -150,8 +150,10 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(main_index["routing"], {"file": "routes.json"})
         routes = json.loads((main_resource / "routes.json").read_text())
         self.assertEqual(set(routes["root"]["search"]), {"interval", "status", "task", "detail"})
+        tracker = json.loads((main_resource / "ui/main.json").read_text())
+        self.assertEqual(tracker["elements"][tracker["root"]]["type"], "ResourceWorker")
+        self.assertEqual(len(tracker["elements"]), 1)
         declarations = [
-            project / "resources/main/ui/main.json",
             project / "resources/incoming_files/ui/incoming-files.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/dashboard/ui/dashboard.json",
             CLI.parents[1] / "examples/ui-vega/.datapath/resources/todos/ui/layout.json",

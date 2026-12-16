@@ -1,3 +1,4 @@
+import { installLocation, type Navigate } from "./resource-location";
 import { GlobalWindow } from "happy-dom-without-node";
 import type { RemoteMutationRecord } from "@remote-dom/core";
 import type { ResourceEvent } from "./resource-worker-entry";
@@ -24,6 +25,18 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
 
   Object.assign(window, { fetch });
 
+  // MutationObserver cannot see assignments to the live value property.
+  const prototype = window.HTMLInputElement.prototype;
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, "value")!;
+  const revisions = new WeakMap<object, number>();
+  Object.defineProperty(prototype, "value", {
+    ...descriptor,
+    set(this: HTMLInputElement, text: string) {
+      descriptor.set!.call(this, text);
+      this.setAttribute("data-text", JSON.stringify([revisions.get(this) ?? 0, this.value]));
+    },
+  });
+
   const observe = (mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>) => {
     const observer = new RemoteMutationObserver({
       mutate(records) { void mutate(records); },
@@ -32,7 +45,7 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
     const body = window.document.body;
     observer.observe(body as unknown as Node);
 
-    return ({ id, path, type, bubbles, cancelable, detail }: ResourceEvent) => {
+    return ({ id, path, type, bubbles, cancelable, detail, value, revision }: ResourceEvent) => {
       let target: Node = body as unknown as Node;
       for (const index of path) {
         const child = target.childNodes[index];
@@ -42,11 +55,22 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
       // A render may have replaced the target while the event was in transit.
       if (remoteId(target) !== id) return;
       const options = { bubbles, detail, cancelable };
+      if (type === "input") {
+        if (target.nodeName !== "INPUT" || value === undefined || revision === undefined) return;
+        revisions.set(target, revision);
+        // Bypass React's instance setter just as a native user edit does.
+        descriptor.set!.call(target, value);
+        target.dispatchEvent(new window.Event(type, options) as unknown as Event);
+        return;
+      }
       const event = type.startsWith("focus") || type === "blur"
         ? new window.FocusEvent(type, options)
         : new window.MouseEvent(type, options);
       target.dispatchEvent(event as unknown as Event);
     };
   };
-  return { observe, window };
+  function bind(href: string, prefix: string, send: Navigate) {
+    return installLocation(window as unknown as Window, href, prefix, send);
+  }
+  return { observe, window, bind };
 }

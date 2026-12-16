@@ -137,20 +137,12 @@ Shareable task-tracker state is owned by the active route search parameters:
   timeline, and task cloud;
 - `detail` identifies the open task by its short task ID.
 
-The tracker reads these values from the typed route context and changes them
-only through `updateSearch`. Direct links, reload, and browser history therefore
-use the same update path as UI interactions. Legacy UUID values remain readable,
-while every subsequent tracker action writes the canonical short task ID.
-Unknown task IDs are preserved in the URL but ignored by the current projection
-until matching data appears.
-Unknown query keys are preserved by every tracker action and by navigation to
-another resource.
-
-Collapse state, column width, scroll position, hover, tooltip placement, and
-measured cloud coordinates remain local because they are temporary presentation
-details rather than shareable page state. The task event model currently has no
-tag field, so arbitrary tag filtering requires a separate domain-model change;
-status filters are not presented as tags.
+The React interface in `.datapath/resources/main/ui` reads the Worker location,
+uses `history.pushState` for changes and restores filters on `popstate`. Unknown
+query keys and fragments survive edits. Both UUIDs and short IDs work for
+selection. The page number and collapsed branches are local. Pages contain
+12 tasks to limit the size of Remote DOM updates. Rebuild the tracker
+with `node examples/ui-vega/build-tracker.mjs`.
 
 ## Runtime limitation
 

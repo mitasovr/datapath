@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { GraphqlResourceIdsContext, ResourceRenderer } from "@datapath/ui-runtime";
+import { ResourceScopeContext, GraphqlResourceIdsContext, ResourceRenderer } from "@datapath/ui-runtime";
 import type { RouterAdapter } from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
@@ -69,6 +69,7 @@ function RuntimeApplication() {
     return <div className="dp-error" role="alert">Unknown runtime resource: {location.entry.id}</div>;
   }
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
+    <ResourceScopeContext.Provider value={location.entry}>
     <ResourceRenderer
       resource={resource}
       resources={resources}
@@ -86,6 +87,7 @@ function RuntimeApplication() {
       }}
       router={router}
     />
+    </ResourceScopeContext.Provider>
   </GraphqlResourceIdsContext.Provider>;
 }
 
