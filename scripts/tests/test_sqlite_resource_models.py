@@ -6,7 +6,6 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 RESOURCES = {
     "tasktracker": ROOT / ".datapath/resources/tasktracker",
-    "incoming_files": ROOT / ".datapath/resources/incoming_files",
     "uploader": ROOT / "examples/ui-vega/.datapath/resources/uploader",
 }
 

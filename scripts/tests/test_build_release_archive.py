@@ -44,7 +44,7 @@ class BuildReleaseArchiveTest(unittest.TestCase):
                 (project / manifest["data"]["path"]).resolve().is_relative_to(installation.resolve())
             )
             self.assertTrue((project / "resources/main/ui/bundle.js").is_file())
-            for name in ("tasktracker", "incoming_files"):
+            for name in ("tasktracker",):
                 resource = project / "resources" / name
                 self.assertTrue((resource / "index.json").is_file())
                 self.assertTrue((resource / "dbt/dbt_project.yml").is_file())
@@ -66,7 +66,7 @@ class BuildReleaseArchiveTest(unittest.TestCase):
         project = repository / "examples/ui-vega/.datapath"
         manifest = json.loads((project / "project.json").read_text())
         resources = {entry["prefix"]: Path(entry["path"]) for entry in manifest["resources"]}
-        for prefix, resource in (("main", "main"), ("tasktracker", "tasktracker"), ("incoming-files", "incoming_files")):
+        for prefix, resource in (("main", "main"), ("tasktracker", "tasktracker")):
             path = resources[prefix]
             self.assertFalse(path.is_absolute())
             self.assertEqual((project / path).resolve(), repository / ".datapath/resources" / resource)
