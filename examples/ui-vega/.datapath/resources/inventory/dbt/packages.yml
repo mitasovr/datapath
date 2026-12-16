@@ -1,2 +1,0 @@
-packages:
-  - local: "{{ env_var('DATAPATH_DBT_PACKAGES_ROOT') }}/datapath_browse"

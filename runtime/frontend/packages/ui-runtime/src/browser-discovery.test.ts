@@ -21,7 +21,7 @@ function root(name: string) {
   };
 }
 
-function schema(roots = [root("inventory__imports__east_zone__browse_table")]) {
+function schema(roots = [root("sample__imports__east_zone__browse_table")]) {
   const direction = { kind: "ENUM", name: "SortingDirection" };
   return {
     queryType: { fields: roots },
@@ -47,14 +47,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("discovers a mapped resource and uses actual argument types in its parameterized document", async () => {
   const fetch = mockSchema(schema());
-  const providers = await discoverBrowserProviders(signal, "/graphql", { inventory__imports__east_zone__: { id: "warehouse_files", scope: "east_zone" } });
+  const providers = await discoverBrowserProviders(signal, "/graphql", { sample__imports__east_zone__: { id: "warehouse_files", scope: "east_zone" } });
   expect(fetch).toHaveBeenCalledWith("/graphql", expect.objectContaining({ method: "POST", signal }));
   expect(providers).toEqual([expect.objectContaining({
-    id: "warehouse_files", scope: "east_zone", field: "inventory__imports__east_zone__browse_table",
+    id: "warehouse_files", scope: "east_zone", field: "sample__imports__east_zone__browse_table",
   })]);
   expect(providers[0].document).toContain("$where: PublishedFilter");
   expect(providers[0].document).toContain("$order_by: [PublishedSort!]");
-  expect(providers[0].document).toContain("records: inventory__imports__east_zone__browse_table(");
+  expect(providers[0].document).toContain("records: sample__imports__east_zone__browse_table(");
   expect(providers[0].document).toContain("order_by: $order_by");
   expect(providers[0].document).toContain("{column_ordinal: asc}");
   expect(selectBrowserProvider(providers, "east_zone")).toBe(providers[0]);

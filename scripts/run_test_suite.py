@@ -37,8 +37,8 @@ RELEASE = {
     "archive-e2e": [[PYTHON, "scripts/test_release_archive.py"]],
 }
 SCENARIOS = {
-    "docker-e2e": ("inventory", "ui-revision", "restart-persistence"),
-    "archive-e2e": ("archive-install", "inventory"),
+    "docker-e2e": ("upload", "ui-revision", "restart-persistence"),
+    "archive-e2e": ("archive-install", "upload"),
 }
 
 

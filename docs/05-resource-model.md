@@ -362,8 +362,8 @@ Form API passes uploaded spreadsheets and delimited files as ordered tables
 with column names and cell values. PDF uploads provide a document layout.
 The selected data type owns the payload schema and the SQLite destination.
 A resource can use dbt models to interpret the stored payload and expose
-queryable rows. The Inventory example projects CSV rows from its
-`inventory_imports` table into `inventory_items`.
+queryable rows. The Uploader resource exposes uploaded file metadata through
+its `ready_events` view.
 
 See [Form API](16-form-api.md) for request shapes and limits.
 

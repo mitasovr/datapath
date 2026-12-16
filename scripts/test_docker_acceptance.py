@@ -70,37 +70,30 @@ def graphql_smoke_test(port):
         raise RuntimeError(f"Unexpected GraphQL response: {payload}")
 
 
-def query_rows(port, field, columns, sort_key):
+def require_upload_count(port, expected):
+    query = """
+    query {
+      uploader__files__browse_table(
+        where: {kind: {_eq: "table"}, table_name: {_eq: "uploaded_files"}}
+      ) { row_count }
+    }
+    """
     request = Request(
         f"http://127.0.0.1:{port}/graphql",
-        data=json.dumps({"query": f"query {{ {field} {{ {columns} }} }}"}).encode(),
+        data=json.dumps({"query": query}).encode(),
         headers={"Content-Type": "application/json"},
     )
     with urlopen(request, timeout=15) as response:
         payload = json.load(response)
-    if payload.get("errors"):
-        raise RuntimeError(f"GraphQL query failed: {payload['errors']}")
-    return sorted(payload["data"][field], key=sort_key)
-
-
-INVENTORY_EXPECTED = [
-    {"sku": "DP-DEMO-A", "label": "Desk lamp", "quantity": 7},
-    {"sku": "DP-DEMO-B", "label": "Notebook", "quantity": 0},
-]
-
-
-def require_inventory(port, expected):
-    actual = query_rows(port, "inventory__stock__inventory_items", "sku label quantity",
-                        lambda row: row["sku"])
-    if actual != expected:
-        raise RuntimeError(f"Unexpected published inventory: {actual}; expected {expected}")
+    if payload != {"data": {"uploader__files__browse_table": [{"row_count": expected}]}}:
+        raise RuntimeError(f"Expected {expected} uploaded files, got {payload}")
 
 
 def upload_csv(port, csv, filename="fixture.csv"):
     boundary = "datapath-file-acceptance"
     header = (
-        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\ninventory_import\r\n'
-        f'--{boundary}\r\nContent-Disposition: form-data; name="items"; filename="{filename}"\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="type"\r\n\r\nuploader_file\r\n'
+        f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
         'Content-Type: text/csv\r\n\r\n'
     )
     request = Request(
@@ -112,20 +105,20 @@ def upload_csv(port, csv, filename="fixture.csv"):
         return json.load(response)
 
 
-def inventory_smoke_test(port, project):
-    require_inventory(port, [])
-    fixture = (project / "fixtures/inventory.csv").read_bytes()
-    for _ in range(2):
-        upload_csv(port, fixture)
-        require_inventory(port, INVENTORY_EXPECTED)
+def upload_smoke_test(port):
+    require_upload_count(port, 0)
+    fixture = b"Name,Value\nExample,42\n"
+    upload_csv(port, fixture)
+    require_upload_count(port, 1)
     try:
-        upload_csv(port, b"SKU,Item,On hand\nDP-REJECT,Invalid quantity,-1\nDP-PARTIAL,Valid sibling,4\n",
-                   filename="invalid-inventory.csv")
+        upload_csv(port, fixture)
     except HTTPError as error:
-        error.close()
+        with error:
+            if error.code != 422:
+                raise
     else:
-        raise RuntimeError("An invalid inventory batch was accepted")
-    require_inventory(port, INVENTORY_EXPECTED)
+        raise RuntimeError("A duplicate file was accepted")
+    require_upload_count(port, 1)
     try:
         upload_csv(port, b"x" * (20 * 1024 * 1024 + 1))
     except HTTPError as error:
@@ -134,7 +127,7 @@ def inventory_smoke_test(port, project):
                 raise RuntimeError(f"Unexpected upload rejection: HTTP {error.code}") from error
     else:
         raise RuntimeError("An oversized file was accepted")
-    require_inventory(port, INVENTORY_EXPECTED)
+    require_upload_count(port, 1)
 
 
 def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
@@ -189,8 +182,8 @@ def main():
         require_stopped(cli, instance, environment)
         run(cli + ["start", "--project", str(project), "--instance", instance, "--build-images"], environment=environment)
         graphql_smoke_test(port)
-        inventory_smoke_test(port, project)
-        print("PASS inventory")
+        upload_smoke_test(port)
+        print("PASS upload")
         run(cli + ["status", "--instance", instance], environment=environment)
         run(cli + ["logs", "gateway", "--tail", "20", "--instance", instance], environment=environment)
 
@@ -224,7 +217,7 @@ def main():
         print("PASS ui-revision")
         run(cli + ["restart", "--instance", instance], environment=environment)
         graphql_smoke_test(port)
-        require_inventory(port, INVENTORY_EXPECTED)
+        require_upload_count(port, 1)
         print("PASS restart-persistence")
         print(f"Acceptance test passed for instance {instance} on port {port}.")
         return 0

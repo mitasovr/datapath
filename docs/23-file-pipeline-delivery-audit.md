@@ -6,16 +6,14 @@ Scope: the staged, unstaged and untracked changes reviewed under DP-8EFEB.
 The main change is a reusable file ingestion workflow: detect and extract a
 document, match a declared format, bind it to a source, validate a stable
 contract, and publish a durable read model. The banking example consumes
-`transactions/v1`. The independent inventory example tests that the pipeline
-can publish a different contract without transaction-specific runtime logic.
+`transactions/v1`.
 
 | Change group | Observable acceptance criterion | Existing or added evidence |
 | --- | --- | --- |
 | Rust extraction and portable contracts | PDF and spreadsheet IR preserve typed values and locations; declared layouts produce exact rows; invalid versions, provenance and layouts fail deterministically | `datapath-extract/tests`, `datapath-data-contracts/tests` |
 | Durable processing and authoring APIs | Known input publishes; unknown or ambiguous input waits for action; a stale revision cannot resume; recovery and replay preserve job identity; discovery omits file contents | `datapath-processing-core/tests`, `datapath-form-api/tests/http_api.rs`; skills document the separate discovery and authoring steps |
-| Publication and reconciliation | Rejected import leaves the previous publication intact; duplicate content creates no extra rows; overlapping statements preserve real payment multiplicity; provider and subject are independent | Rust reconciliation/publication and HTTP/worker parity tests; deployed banking and inventory CSV checks |
+| Publication and reconciliation | Rejected import leaves the previous publication intact; duplicate content creates no extra rows; overlapping statements preserve real payment multiplicity; provider and subject are independent | Rust reconciliation/publication and HTTP/worker parity tests; deployed banking checks |
 | Banking resource | Source identity is explicit; times use the configured zone; invalid local times fail; merchant rules are applied on the read model; file history exposes safe labels | Python SQL tests against the actual resource declarations, Rust HTTP tests and exact GraphQL rows in Docker |
-| Inventory resource | A non-banking contract validates and publishes through the same runtime; an invalid row prevents its valid sibling from being published | Rust generic publication test and deployed inventory CSV check |
 | Declarative web UI and config | Forms submit expected fields; sort survives URL history; queue refresh recovers and late responses cannot replace selected details; the published UI revision points to a complete immutable snapshot | Frontend DOM tests, CLI declaration tests, source watcher tests and gateway snapshot acceptance |
 | Packaging and delivery | A clean release archive validates away from the checkout, four Compose images are accounted for, and CI gates image publication from the tagged commit | Workflow and archive regression tests, source Docker and installed archive acceptance |
 
