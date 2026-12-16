@@ -1,9 +1,11 @@
+import { mountResourceRoot } from "./resource-worker-styles";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { connectResourceDOM } from "./resource-worker-dom";
 import { startResourceWorker } from "./resource-worker";
 
 export const resourceWorkerProps = z.object({
+  styles: z.string().max(800_000).optional(),
   source: z.string().max(800_000),
 }).strict();
 
@@ -12,9 +14,10 @@ export function ResourceWorker({ props }: { props: z.infer<typeof resourceWorker
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const root = container.current!;
+    const host = container.current!;
     setError("");
     try {
+      const root = mountResourceRoot(host, props.styles);
       const dom = connectResourceDOM(root);
       const connection = startResourceWorker(props.source, dom.update, (message) => {
         dom.close();
@@ -28,7 +31,7 @@ export function ResourceWorker({ props }: { props: z.infer<typeof resourceWorker
       setError("Resource worker could not start");
       return undefined;
     }
-  }, [props.source]);
+  }, [props.source, props.styles]);
 
   return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }

@@ -608,14 +608,17 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP025", path, f"UI element {element_id!r} props must be an object.")
                 continue
             if component == "ResourceWorker":
-                reject_unknown(props, {"script"}, path, report, component)
-                script = props.get("script")
-                reference = script.get("$file") if isinstance(script, dict) else None
-                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                    report.error("DP003", path, "ResourceWorker requires a relative script.$file.")
-                else:
-                    relative = path.parent.relative_to(resource.resolve()) / reference
-                    resolve_inside(resource, str(relative), report, path)
+                reject_unknown(props, {"script", "styles"}, path, report, component)
+                for field in ("script", "styles"):
+                    if field == "styles" and field not in props:
+                        continue
+                    descriptor = props.get(field)
+                    reference = descriptor.get("$file") if isinstance(descriptor, dict) else None
+                    if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
+                        report.error("DP003", path, f"ResourceWorker requires a relative {field}.$file.")
+                    else:
+                        relative = path.parent.relative_to(resource.resolve()) / reference
+                        resolve_inside(resource, str(relative), report, path)
             if component in {"Vega", "VegaLite", "TaskTracker"}:
                 data = props.get("data")
                 if not isinstance(data, dict) or data.get("source") != "graphql":

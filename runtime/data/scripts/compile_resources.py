@@ -28,7 +28,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 15
+CACHE_VERSION = 16
 
 
 def read_json(path: Path):
@@ -268,16 +268,21 @@ def compile_frontend_resource(resource_directory: Path, index):
         for element in compiled_interface["elements"].values():
             if element["type"] == "ResourceWorker":
                 props = element.get("props", {})
-                script = props.get("script")
-                reference = script.get("$file") if isinstance(script, dict) else None
-                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                    raise ValueError("ResourceWorker requires a relative script.$file")
-                relative = interface_path.parent.relative_to(resource_directory) / reference
-                with resolve_inside(resource_directory, relative).open("rb") as file:
-                    source = file.read(800_001)
-                if len(source) > 800_000:
-                    raise ValueError("Resource worker script exceeds its size limit")
-                element["props"] = {"source": source.decode("utf-8")}
+                compiled_props = {}
+                for field, output in (("script", "source"), ("styles", "styles")):
+                    if field == "styles" and field not in props:
+                        continue
+                    descriptor = props.get(field)
+                    reference = descriptor.get("$file") if isinstance(descriptor, dict) else None
+                    if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
+                        raise ValueError(f"ResourceWorker requires a relative {field}.$file")
+                    relative = interface_path.parent.relative_to(resource_directory) / reference
+                    with resolve_inside(resource_directory, relative).open("rb") as file:
+                        content = file.read(800_001)
+                    if len(content) > 800_000:
+                        raise ValueError(f"Resource worker {field} exceeds its size limit")
+                    compiled_props[output] = content.decode("utf-8")
+                element["props"] = compiled_props
             if element["type"] in {"Vega", "VegaLite", "TaskTracker"}:
                 props = element["props"]
                 reference = props.get("spec", {}).get("$file")
