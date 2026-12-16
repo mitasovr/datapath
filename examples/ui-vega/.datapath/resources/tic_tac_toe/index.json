@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "id": "tic_tac_toe",
+  "storage": {
+    "driver": "sqlite",
+    "path": "tic_tac_toe.sqlite"
+  },
+  "dataTypes": [
+    {
+      "type": "tic_tac_toe_move",
+      "schema": "schemas/move.json",
+      "table": "moves",
+      "writeCheck": "violations"
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
+  "queries": [
+    {
+      "id": "board",
+      "file": "graphql/board.graphql"
+    }
+  ],
+  "entrypoint": {
+    "interface": "game"
+  },
+  "interfaces": [
+    {
+      "id": "game",
+      "file": "ui/game.json"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+query Board {
+  tic_tac_toe__game__board {
+    cell
+    version
+    status
+    available
+    symbol
+  }
+}
