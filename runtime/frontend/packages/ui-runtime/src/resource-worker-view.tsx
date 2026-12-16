@@ -18,7 +18,7 @@ export function ResourceWorker({ props }: { props: z.infer<typeof resourceWorker
     setError("");
     try {
       const root = mountResourceRoot(host, props.styles);
-      const dom = connectResourceDOM(root);
+      const dom = connectResourceDOM(root, (event) => connection.dispatch(event));
       const connection = startResourceWorker(props.source, dom.update, (message) => {
         dom.close();
         setError(message);

@@ -1,0 +1,13 @@
+{
+  "root": "plan",
+  "elements": {
+    "plan": {
+      "type": "ResourceWorker",
+      "props": {
+        "script": { "$file": "bundle.js" },
+        "styles": { "$file": "bundle.css" }
+      },
+      "children": []
+    }
+  }
+}

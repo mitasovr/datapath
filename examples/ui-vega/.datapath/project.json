@@ -7,6 +7,10 @@
   },
   "resources": [
     {
+      "path": "resources/react_demo",
+      "prefix": "react-demo"
+    },
+    {
       "path": "resources/happy_dom_demo",
       "prefix": "happy-dom-demo"
     },

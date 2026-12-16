@@ -4,14 +4,14 @@ import { DOMRemoteReceiver } from "@remote-dom/core/receivers";
 import { ROOT_ID } from "@remote-dom/core";
 import { connectResourceDOM } from "./resource-worker-dom";
 
-test("updates native nodes and routes clicks through remote listeners", () => {
+test("updates native nodes and routes clicks through root delegation", () => {
   const root = document.createElement("section");
   const click = vi.fn();
-  const { receiver, update, close } = connectResourceDOM(root);
+  const { receiver, update, close } = connectResourceDOM(root, click);
   expect(receiver).toBeInstanceOf(DOMRemoteReceiver);
   expect(receiver.root).toBe(root);
   update([[0, ROOT_ID, {
-    type: 1, id: "b", element: "button", eventListeners: { click }, children: [{ type: 3, id: "t", data: "0" }],
+    type: 1, id: "b", element: "button", children: [{ type: 3, id: "t", data: "0" }],
   }, 0]]);
   const button = root.querySelector("button")!;
   button.click();
@@ -27,15 +27,15 @@ test("updates native nodes and routes clicks through remote listeners", () => {
 
 test("filters forbidden subtrees and fields without shifting sibling indices", () => {
   const root = document.createElement("section");
-  const { update } = connectResourceDOM(root);
   const click = vi.fn();
+  const { update } = connectResourceDOM(root, click);
   const blocked = { type: 1, id: "s", element: "script", children: [{ type: 3, id: "x", data: "hidden" }] };
   update([[0, ROOT_ID, {
     type: 1, id: "parent", element: "div", children: [
       blocked,
       { type: 1, id: "a", element: "a", attributes: { href: "/private", title: "safe" }, children: [] },
       { type: 1, id: "b", element: "button", attributes: { onclick: "bad", type: "submit" },
-        eventListeners: { click, invalid: vi.fn() }, children: [{ type: 3, id: "t", data: "ok" }] },
+        children: [{ type: 3, id: "t", data: "ok" }] },
     ],
   }, 0]]);
   expect(root.querySelector("script, [href], [onclick]")).toBeNull();
@@ -54,7 +54,7 @@ test("filters forbidden subtrees and fields without shifting sibling indices", (
 
 test("renders inline SVG geometry and filters active content on insert and update", () => {
   const root = document.createElement("section");
-  const { update } = connectResourceDOM(root);
+  const { update } = connectResourceDOM(root, vi.fn());
   const shape = (element: string, attributes = {}) => ({
     type: 1, id: element, element, attributes, children: [],
   });

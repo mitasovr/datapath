@@ -1,10 +1,10 @@
+import type { ResourceEvent } from "./resource-worker-entry";
 import {
   MUTATION_TYPE_INSERT_CHILD,
   MUTATION_TYPE_REMOVE_CHILD,
   MUTATION_TYPE_UPDATE_TEXT,
   MUTATION_TYPE_UPDATE_PROPERTY,
   UPDATE_PROPERTY_TYPE_ATTRIBUTE,
-  UPDATE_PROPERTY_TYPE_EVENT_LISTENER,
   NODE_TYPE_COMMENT,
   NODE_TYPE_ELEMENT,
   NODE_TYPE_TEXT,
@@ -21,9 +21,8 @@ const tags = new Set([
   "td", "th", "thead", "tr", "ul",
 ]);
 const attributes = ["title", "class", "lang", "dir", "aria-label", "aria-hidden", "role"];
-const events = Object.fromEntries(
-  ["click", "dblclick", "mouseenter", "mouseleave", "focus", "blur"].map((name) => [name, {}]),
-);
+const events = ["click", "dblclick", "mouseenter", "mouseleave", "mouseover", "mouseout",
+  "focus", "blur", "focusin", "focusout"];
 const svgTags = new Set([
   "svg", "g", "path", "circle", "ellipse", "rect", "line", "polygon", "polyline",
   "text", "tspan", "title", "desc",
@@ -38,9 +37,9 @@ const svgAttributes = [
 ];
 const elements = Object.fromEntries([
   ...Array.from(tags, (tag) => [
-    tag, { attributes: tag === "button" ? [...attributes, "type"] : attributes, events },
+    tag, { attributes: tag === "button" ? [...attributes, "type"] : attributes, events: {} },
   ]),
-  ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events }]),
+  ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events: {} }]),
 ]);
 
 function allowedAttribute(tag: string, name: string, value: unknown) {
@@ -74,7 +73,6 @@ const nodeSchema = z.object({
   data: z.string().optional(),
   element: z.string().optional(),
   attributes: z.unknown().optional(),
-  eventListeners: z.unknown().optional(),
   children: z.array(z.unknown()).optional(),
 });
 
@@ -99,9 +97,6 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean): RemoteNo
     if (typeof value === "string" && allowedAttribute(node.element, key, value)) allowed[key] = value;
   }
   if (node.element === "button") allowed.type = "button";
-  const listeners = Object.fromEntries(Object.entries(node.eventListeners ?? {}).filter(
-    ([name, handler]) => Object.hasOwn(events, name) && typeof handler === "function",
-  ));
   const children: RemoteNodeSerialization[] = [];
   for (const child of node.children ?? []) {
     const filtered = filterNode(child, seen, svg);
@@ -110,10 +105,13 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean): RemoteNo
   }
   return { type: NODE_TYPE_ELEMENT, id: node.id, element: node.element,
     ...(svg && { namespaceURI: "http://www.w3.org/2000/svg" }),
-    attributes: allowed, eventListeners: listeners, children };
+    attributes: allowed, children };
 }
 
-export function connectResourceDOM(root: HTMLElement) {
+export function connectResourceDOM(
+  root: HTMLElement,
+  dispatch: (event: ResourceEvent) => void,
+) {
   const receiver = new DOMRemoteReceiver({ root, elements });
   const attached = new Map<string, RemoteNodeSerialization>();
   const rootChildren: RemoteNodeSerialization[] = [];
@@ -149,10 +147,7 @@ export function connectResourceDOM(root: HTMLElement) {
       receiver.connection.mutate([[operation, target, key]]);
     } else if (operation === MUTATION_TYPE_UPDATE_PROPERTY && node?.type === NODE_TYPE_ELEMENT &&
         typeof key === "string") {
-      if (kind === UPDATE_PROPERTY_TYPE_EVENT_LISTENER && Object.hasOwn(events, key) &&
-          (value == null || typeof value === "function")) {
-        receiver.connection.mutate([[operation, target, key, value, kind]]);
-      } else if (kind === undefined || kind === UPDATE_PROPERTY_TYPE_ATTRIBUTE) {
+      if (kind === undefined || kind === UPDATE_PROPERTY_TYPE_ATTRIBUTE) {
         const name = key === "viewbox" ? "viewBox" : key;
         if (allowedAttribute(node.element, name, value)) {
           receiver.connection.mutate([[operation, target, name, value, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
@@ -168,7 +163,37 @@ export function connectResourceDOM(root: HTMLElement) {
     for (const record of message) apply(record);
   }
 
+  // Resolve the target in the filtered tree before crossing the Worker boundary.
+  function forward(event: Event) {
+    let current = event.target as Node | null;
+    const path: number[] = [];
+    while (current && current !== root) {
+      const parent: ParentNode | null = current.parentNode;
+      if (!parent) return;
+      path.push(Array.prototype.indexOf.call(parent.childNodes, current));
+      current = parent;
+    }
+    let children: readonly RemoteNodeSerialization[] = rootChildren;
+    let target: RemoteNodeSerialization | undefined;
+    for (const index of path.reverse()) {
+      target = children[index];
+      if (target?.type !== NODE_TYPE_ELEMENT) return;
+      children = target.children;
+    }
+    if (!target) return;
+    dispatch({
+      id: target.id,
+      path,
+      type: event.type,
+      bubbles: event.bubbles,
+      cancelable: event.cancelable,
+      detail: event instanceof UIEvent ? event.detail : 0,
+    });
+  }
+  for (const type of events) root.addEventListener(type, forward, true);
+
   function close() {
+    for (const type of events) root.removeEventListener(type, forward, true);
     receiver.disconnect();
     root.replaceChildren();
     attached.clear();
