@@ -15,10 +15,13 @@ to make a resource work.
 
 For every resource interface request, including tables, charts, forms, games
 and dashboards, read [React resource UI](references/react-resource-ui.md).
-Build new screens and interactions only in React inside `ResourceWorker`.
-JSON only registers and mounts the worker. Existing declarative UI is for
-compatibility. Preserve it without extending it or using it as a fallback.
-Avoid unrelated migrations. If the project has `$create-react-resource-ui`,
+Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
+in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
+to the resource directory. All routes share this Worker. Component trees,
+`$file` wrappers and declarative UI actions are rejected. Keep layout, state,
+events and data access in the resource.
+
+If the project has `$create-react-resource-ui`,
 use it for repository-specific build and verification steps.
 
 Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix.

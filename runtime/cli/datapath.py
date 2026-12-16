@@ -278,15 +278,10 @@ def init_project(destination: Path):
     (resource / "index.json").write_text(json.dumps({
         "version": 1,
         "id": "main",
-        "entrypoint": {"interface": "main"},
-        "interfaces": [{"id": "main", "file": "ui/main.json"}],
+        "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
         "queries": [],
     }, indent=2) + "\n")
-    (resource / "ui").mkdir()
-    (resource / "ui/main.json").write_text(json.dumps({
-        "root": "main",
-        "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-    }, indent=2) + "\n")
+    shutil.copytree(Path(__file__).resolve().parent / "starter", resource / "ui")
     print(f"Initialized Datapath project at {project}")
 
 

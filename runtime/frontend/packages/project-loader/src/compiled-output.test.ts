@@ -27,15 +27,13 @@ test("loads the authoritative compiled frontend contract without source paths", 
   }));
   await writeFile(path.join(frontend, "resources/dashboard.json"), JSON.stringify({
     id: "dashboard",
-    interface: { root: "main", elements: {} },
-    interfaces: { main: { root: "main", elements: {} } },
+    ui: { source: "run()" },
     queries: {},
 
   }));
   await writeFile(path.join(frontend, "resources/todos.json"), JSON.stringify({
     id: "todos",
-    interface: { root: "main", elements: {} },
-    interfaces: { main: { root: "main", elements: {} } },
+    ui: { source: "run()" },
     queries: {},
 
   }));

@@ -1,18 +1,13 @@
 {
   "version": 1,
   "id": "tasktracker",
-  "entrypoint": {
-    "interface": "main"
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
   },
   "routing": {
     "file": "routes.json"
   },
-  "interfaces": [
-    {
-      "id": "main",
-      "file": "ui/main.json"
-    }
-  ],
   "queries": [
     {
       "id": "task_timeline",

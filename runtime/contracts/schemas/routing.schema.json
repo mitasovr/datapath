@@ -97,7 +97,6 @@
         "id": {"$ref": "#/$defs/identifier"},
         "path": {"$ref": "#/$defs/path"},
         "index": {"const": true},
-        "interface": {"$ref": "#/$defs/identifier"},
         "search": {
           "type": "object",
           "propertyNames": {"$ref": "#/$defs/identifier"},

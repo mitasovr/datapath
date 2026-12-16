@@ -79,14 +79,11 @@ class TableBrowserProviderTest(unittest.TestCase):
         self.assertEqual(browser, self.compile("warehouse", "orders"))
         self.assertEqual(browser["queries"], {})
 
-        catalog = browser["interface"]["elements"]
-        self.assertEqual(list(catalog), ["app"])
-        self.assertEqual(catalog["app"]["type"], "ResourceWorker")
-        self.assertTrue(catalog["app"]["props"]["source"])
-        self.assertTrue(catalog["app"]["props"]["styles"])
+        self.assertTrue(browser["ui"]["source"])
+        self.assertTrue(browser["ui"]["styles"])
         browse, = browser["routes"]["root"]["children"]
         self.assertEqual(browse["path"], "sources/:resource/:table")
-        self.assertEqual(browse["interface"], "home")
+        self.assertNotIn("interface", browse)
 
     def test_browse_routes_preserve_sort_filters_hidden_columns_and_wide_roles(self):
         search = self.compile()["routes"]["root"]["search"]

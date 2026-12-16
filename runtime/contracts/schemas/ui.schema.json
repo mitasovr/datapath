@@ -1,18 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://datapath.local/schemas/ui.schema.json",
-  "title": "Datapath json-render interface",
   "type": "object",
   "additionalProperties": false,
-  "required": ["root", "elements"],
+  "required": ["script"],
   "properties": {
-    "root": {"type": "string", "minLength": 1},
-    "elements": {
-      "type": "object",
-      "minProperties": 1,
-      "additionalProperties": {
-        "$ref": "https://datapath.local/schemas/component.schema.json"
-      }
-    }
+    "script": {"type": "string", "minLength": 1, "pattern": "^[^/]"},
+    "styles": {"type": "string", "minLength": 1, "pattern": "^[^/]"}
   }
 }

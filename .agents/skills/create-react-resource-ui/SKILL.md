@@ -5,12 +5,11 @@ description: Use for every Datapath resource UI request, even without React keyw
 
 # Build a React UI for a Datapath resource
 
-Use React in `ResourceWorker` for every new UI feature, including small static screens.
-Keep JSON limited to registration, routing and the worker mount. Never implement
-the feature with the legacy component catalog, plain scripts or host React.
-Preserve existing declarative screens unless migration is requested. For a change
-to one, isolate the requested surface and agree on any necessary migration if
-it affects existing behavior. Keep unrelated screens and data contracts intact.
+Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
+in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
+to the resource directory. All routes share this Worker. Component trees,
+`$file` wrappers and declarative UI actions are rejected. Keep layout, state,
+events and data access in the resource.
 
 ## Check feasibility and tell the author
 
@@ -37,26 +36,14 @@ Use [react_demo](../../../examples/ui-vega/.datapath/resources/react_demo/) as a
 ## Wire the interface
 
 - For a new resource, register its path and unique prefix in the project's `project.json`. Preserve the existing default. For an existing resource, preserve routes and unrelated declarations.
-- In `index.json`, register an interface such as `{"id":"demo","file":"ui/demo.json"}` in `interfaces`. Select it through the entrypoint or the requested route. See the [manifest](../../../examples/ui-vega/.datapath/resources/react_demo/index.json).
-- Use this mount for each React interface. Compose the entire screen in JSX.
+- Set `ui` directly in `index.json`. See the [manifest](../../../examples/ui-vega/.datapath/resources/react_demo/index.json).
+- Compose the entire screen in JSX. Use this index fragment.
 
 ```json
-{
-  "root": "app",
-  "elements": {
-    "app": {
-      "type": "ResourceWorker",
-      "props": {
-        "script": { "$file": "bundle.js" },
-        "styles": { "$file": "bundle.css" }
-      },
-      "children": []
-    }
-  }
-}
+{"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}
 ```
 
-Paths resolve relative to the interface JSON and must stay inside the resource. Omit `styles` if no CSS is emitted. The compiler supplies inline source, styles and access metadata. Keep JSX, CSS Modules, query documents and generated browser assets in the resource. Keep build helpers, tests and dependency installation outside it.
+Paths resolve relative to the resource directory and must stay inside the resource. Omit `styles` if no CSS is emitted. The compiler supplies inline source, styles and access metadata. Keep JSX, CSS Modules, query documents and generated browser assets in the resource. Keep build helpers, tests and dependency installation outside it.
 
 ## Write for the isolated DOM
 

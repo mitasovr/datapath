@@ -31,15 +31,12 @@ class DatapathCliTest(unittest.TestCase):
         self.write_json(project / "resources/main/index.json", {
             "version": 1,
             "id": "main",
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "ui": {"script": "ui/app.js"},
             "queries": [],
 
         })
-        self.write_json(project / "resources/main/ui/main.json", {
-            "root": "main",
-            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-        })
+        (project / 'resources/main/ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+        (project / 'resources/main/ui/app.js').write_text("run()")
         return project
 
     def invoke(self, *arguments, data_home: Path):
@@ -58,15 +55,12 @@ class DatapathCliTest(unittest.TestCase):
             self.write_json(external / "index.json", {
                 "version": 1,
                 "id": "external",
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
             })
-            self.write_json(external / "ui/main.json", {
-                "root": "main",
-                "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-            })
+            (external / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (external / 'ui/app.js').write_text("run()")
             output = self.invoke(
                 "resources", "add", str(external), "--prefix", "tools",
                 "--project", str(project), "--json", data_home=root / "unused-state"

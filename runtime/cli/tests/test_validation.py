@@ -29,17 +29,12 @@ class ValidationTest(unittest.TestCase):
         self.write_json(resource / "index.json", {
             "version": 1,
             "id": "main",
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui/main.json"}],
+            "ui": {"script": "ui/app.js"},
             "queries": [],
 
         })
-        self.write_json(resource / "ui/main.json", {
-            "root": "main",
-            "elements": {
-                "main": {"type": "Main", "props": {}, "children": []},
-            },
-        })
+        (resource / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+        (resource / 'ui/app.js').write_text("run()")
         return project
 
     def test_project_resources_can_link_to_another_directory(self):
@@ -60,11 +55,11 @@ class ValidationTest(unittest.TestCase):
 
             index_path = linked / "index.json"
             index = json.loads(index_path.read_text())
-            (linked / "ui/main.json").rename(linked.parent / "outside.json")
-            index["interfaces"][0]["file"] = "../outside.json"
+            (linked / "ui/app.js").rename(linked.parent / "outside.json")
+            index["ui"]["script"] = "../outside.json"
             self.write_json(index_path, index)
             report = validate_project(project)
-            self.assertIn("DP004", {item.code for item in report.diagnostics})
+            self.assertIn("DP020", {item.code for item in report.diagnostics})
 
     def test_accepts_minimal_project(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -150,9 +145,8 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(main_index["routing"], {"file": "routes.json"})
         routes = json.loads((main_resource / "routes.json").read_text())
         self.assertEqual(set(routes["root"]["search"]), {"interval", "status", "task", "detail"})
-        tracker = json.loads((main_resource / "ui/main.json").read_text())
-        self.assertEqual(tracker["elements"][tracker["root"]]["type"], "ResourceWorker")
-        self.assertEqual(len(tracker["elements"]), 1)
+        tracker = main_index["ui"]
+        self.assertEqual(set(tracker), {"script", "styles"})
         runtime_source = (
             CLI.parents[1] / "runtime/frontend/packages/ui-runtime/src/index.tsx"
         ).read_text()
@@ -165,11 +159,8 @@ class ValidationTest(unittest.TestCase):
         project = CLI.parents[1] / "examples/ui-vega/.datapath"
         entries = json.loads((project / "project.json").read_text())["resources"]
         home = project / next(entry["path"] for entry in entries if entry["prefix"] == "hacker-news")
-        interface = json.loads((home / "ui/dashboard.json").read_text())
-        self.assertEqual(list(interface["elements"]), [interface["root"]])
-        worker = interface["elements"][interface["root"]]
-        self.assertEqual(worker["type"], "ResourceWorker")
-        source = (home / "ui" / worker["props"]["script"]["$file"]).read_text()
+        interface = json.loads((home / "index.json").read_text())["ui"]
+        source = (home / interface["script"]).read_text()
         for value in ("Hacker News", "Latest stories", "NewsByDay", "RecentNews"):
             self.assertIn(value, source)
         self.assertNotIn("Available resources", source)
@@ -224,17 +215,12 @@ class ValidationTest(unittest.TestCase):
             self.write_json(other / "index.json", {
                 "version": 1,
                 "id": "other",
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
             })
-            self.write_json(other / "ui/main.json", {
-                "root": "main",
-                "elements": {
-                    "main": {"type": "Main", "props": {}, "children": []},
-                },
-            })
+            (other / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (other / 'ui/app.js').write_text("run()")
             self.write_json(project / "project.json", manifest)
 
             report = validate_project(project)
@@ -262,17 +248,12 @@ class ValidationTest(unittest.TestCase):
                 self.write_json(other / "index.json", {
                     "version": 1,
                     "id": "other",
-                    "entrypoint": {"interface": "main"},
-                    "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                    "ui": {"script": "ui/app.js"},
                     "queries": [],
 
                 })
-                self.write_json(other / "ui/main.json", {
-                    "root": "main",
-                    "elements": {
-                        "main": {"type": "Main", "props": {}, "children": []},
-                    },
-                })
+                (other / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+                (other / 'ui/app.js').write_text("run()")
                 self.write_json(project / "project.json", manifest)
 
                 report = validate_project(project)
@@ -290,17 +271,12 @@ class ValidationTest(unittest.TestCase):
             self.write_json(external / "index.json", {
                 "version": 1,
                 "id": "external",
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
             })
-            self.write_json(external / "ui/main.json", {
-                "root": "main",
-                "elements": {
-                    "main": {"type": "Main", "props": {}, "children": []},
-                },
-            })
+            (external / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (external / 'ui/app.js').write_text("run()")
             manifest = json.loads((project / "project.json").read_text())
             manifest["resources"].append({
                 "path": str(external),
@@ -341,261 +317,14 @@ class ValidationTest(unittest.TestCase):
     def test_reports_broken_ui_reference_with_stable_code(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
-            ui = project / "resources/main/ui/main.json"
+            ui = project / "resources/main/index.json"
             value = json.loads(ui.read_text())
-            value["elements"]["main"]["children"] = ["missing"]
+            value["ui"]["script"] = "missing.js"
             ui.write_text(json.dumps(value))
 
             report = validate_project(project)
 
-            self.assertIn("DP024", [item.code for item in report.diagnostics])
-
-    def test_rejects_action_reference_scope_not_declared_by_component_prop(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            ui = project / "resources/main/ui/main.json"
-            value = json.loads(ui.read_text())
-            value["elements"]["main"]["children"] = ["navigation"]
-            value["elements"]["navigation"] = {
-                "type": "NavigationItem",
-                "props": {
-                    "label": "Details",
-                    "action": {
-                        "type": "navigate",
-                        "to": {
-                            "route": "details",
-                            "params": {"todoId": {"$context": ["row", "uuid"]}},
-                        },
-                    },
-                },
-                "children": [],
-            }
-            ui.write_text(json.dumps(value))
-
-            report = validate_project(project)
-
-            errors = [item for item in report.diagnostics if item.code == "DP062"]
-            self.assertEqual(len(errors), 1, report.diagnostics)
-            self.assertIn("navigation", errors[0].message)
-            self.assertIn("props.action.to.params.todoId.$context", errors[0].message)
-            self.assertIn("row", errors[0].message)
-
-    def test_accepts_open_row_fields_in_data_table_row_action(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
-            self.write_json(resource / "index.json", index)
-            query = resource / "graphql/tasks.graphql"
-            query.parent.mkdir(parents=True, exist_ok=True)
-            query.write_text("query Tasks { tasks { uuid } }")
-            self.write_json(resource / "ui/main.json", {
-                "root": "table",
-                "elements": {
-                    "table": {
-                        "type": "DataTable",
-                        "props": {
-                            "source": "graphql",
-                            "queryId": "tasks",
-                            "endpoint": "/graphql",
-                            "resultPath": ["data", "tasks"],
-                            "columns": [{"field": "uuid", "label": "ID"}],
-                            "rowAction": {
-                                "type": "navigate",
-                                "to": {
-                                    "route": "details",
-                                    "params": {
-                                        "todoId": {"$context": ["row", "arbitrary_field"]},
-                                    },
-                                    "search": {
-                                        "position": {"$context": ["rowIndex"]},
-                                    },
-                                },
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-
-            report = validate_project(project)
-
-            self.assertEqual(report.errors, 0, report.diagnostics)
-
-    def test_rejects_graphql_variable_with_static_and_page_parameter_sources(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
-            self.write_json(resource / "index.json", index)
-            query = resource / "graphql/tasks.graphql"
-            query.parent.mkdir(parents=True, exist_ok=True)
-            query.write_text("query Tasks($interval: String) { tasks { uuid } }")
-            self.write_json(resource / "ui/main.json", {
-                "root": "table",
-                "elements": {
-                    "table": {
-                        "type": "DataTable",
-                        "props": {
-                            "source": "graphql",
-                            "queryId": "tasks",
-                            "endpoint": "/graphql",
-                            "variables": {"interval": "24h"},
-                            "parameterBindings": {"interval": "interval"},
-                            "resultPath": ["data", "tasks"],
-                            "columns": [{"field": "uuid", "label": "ID"}],
-                        },
-                        "children": [],
-                    },
-                },
-            })
-
-            report = validate_project(project)
-
-            self.assertTrue(
-                any("interval" in item.message and "parameterBindings" in item.message
-                    for item in report.diagnostics),
-                report.diagnostics,
-            )
-
-    def test_accepts_update_search_action_with_search_context(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            ui = project / "resources/main/ui/main.json"
-            value = json.loads(ui.read_text())
-            value["elements"]["main"]["children"] = ["interval"]
-            value["elements"]["interval"] = {
-                "type": "NavigationItem",
-                "props": {
-                    "label": "Keep interval",
-                    "action": {
-                        "type": "updateSearch",
-                        "set": {"interval": {"$context": ["search", "interval"]}},
-                        "remove": ["obsolete"],
-                        "history": "replace",
-                    },
-                },
-                "children": [],
-            }
-            self.write_json(ui, value)
-
-            report = validate_project(project)
-
-            self.assertEqual(report.errors, 0, report.diagnostics)
-
-    def test_accepts_query_alias_in_descendant_form_action(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["queries"] = [{"id": "todo", "file": "graphql/todo.graphql"}]
-            self.write_json(resource / "index.json", index)
-            query = resource / "graphql/todo.graphql"
-            query.parent.mkdir(parents=True, exist_ok=True)
-            query.write_text("query Todo { todo { uuid title } }")
-            self.write_json(resource / "ui/main.json", {
-                "root": "query",
-                "elements": {
-                    "query": {
-                        "type": "Query",
-                        "props": {
-                            "queryId": "todo",
-                            "endpoint": "/graphql",
-                            "resultSelector": ["data", "todo"],
-                            "as": "todo",
-                        },
-                        "children": ["form"],
-                    },
-                    "form": {
-                        "type": "Form",
-                        "props": {
-                            "ariaLabel": "Edit todo",
-                            "endpoint": "/api/forms",
-                            "onSuccess": {
-                                "type": "navigate",
-                                "to": {
-                                    "route": "details",
-                                    "params": {"todoId": {"$context": ["todo", "uuid"]}},
-                                },
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-
-            report = validate_project(project)
-
-            errors = [item for item in report.diagnostics if item.code == "DP062"]
-            self.assertEqual(errors, [], report.diagnostics)
-
-    def test_accepts_for_each_alias_in_descendant_action(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            self.write_json(resource / "ui/main.json", {
-                "root": "items",
-                "elements": {
-                    "items": {
-                        "type": "ForEach",
-                        "props": {"items": [{"uuid": "one"}], "as": "item"},
-                        "children": ["link"],
-                    },
-                    "link": {
-                        "type": "NavigationItem",
-                        "props": {
-                            "label": "Details",
-                            "action": {
-                                "type": "navigate",
-                                "to": {
-                                    "route": "details",
-                                    "params": {"itemId": {"$context": ["item", "uuid"]}},
-                                },
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-
-            report = validate_project(project)
-
-            errors = [item for item in report.diagnostics if item.code == "DP062"]
-            self.assertEqual(errors, [], report.diagnostics)
-
-    def test_reports_empty_and_unknown_action_reference_scopes(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            ui = project / "resources/main/ui/main.json"
-            value = json.loads(ui.read_text())
-            value["elements"]["main"]["children"] = ["navigation"]
-            value["elements"]["navigation"] = {
-                "type": "NavigationItem",
-                "props": {
-                    "label": "Details",
-                    "action": {
-                        "type": "navigate",
-                        "to": {
-                            "route": "details",
-                            "params": {"empty": {"$context": []}},
-                            "search": {"bad": {"$context": ["unknown", "value"]}},
-                        },
-                    },
-                },
-                "children": [],
-            }
-            ui.write_text(json.dumps(value))
-
-            report = validate_project(project)
-
-            errors = [item for item in report.diagnostics if item.code == "DP062"]
-            self.assertEqual(len(errors), 2, report.diagnostics)
-            messages = "\n".join(item.message for item in errors)
-            self.assertIn("props.action.to.params.empty.$context", messages)
-            self.assertIn("props.action.to.search.bad.$context", messages)
-            self.assertIn("unknown", messages)
+            self.assertIn("DP020", [item.code for item in report.diagnostics])
 
     def test_validates_cross_resource_dependencies_exports_and_mounts(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -616,7 +345,6 @@ class ValidationTest(unittest.TestCase):
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "main",
                     "children": [{
                         "id": "todosMount",
                         "path": "todos",
@@ -629,26 +357,21 @@ class ValidationTest(unittest.TestCase):
             self.write_json(todos / "index.json", {
                 "version": 1,
                 "id": "todos",
-                "entrypoint": {"interface": "main"},
-                "interfaces": [{"id": "main", "file": "ui/main.json"}],
+                "ui": {"script": "ui/app.js"},
                 "queries": [],
 
                 "routing": {"file": "routes.json"},
                 "routeExports": [{"id": "todoDetails", "route": "details"}],
             })
-            self.write_json(todos / "ui/main.json", {
-                "root": "main",
-                "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-            })
+            (todos / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
+            (todos / 'ui/app.js').write_text("run()")
             self.write_json(todos / "routes.json", {
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "main",
                     "children": [{
                         "id": "details",
                         "path": ":todoId",
-                        "interface": "main",
                     }],
                 },
             })
@@ -686,32 +409,6 @@ class ValidationTest(unittest.TestCase):
             self.assertIn("routeExports", messages)
             self.assertIn("mount", messages)
 
-    def test_rejects_legacy_dependency_navigation_action(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            ui = project / "resources/main/ui/main.json"
-            value = json.loads(ui.read_text())
-            value["elements"]["main"]["children"] = ["legacy"]
-            value["elements"]["legacy"] = {
-                "type": "NavigationItem",
-                "props": {
-                    "label": "Legacy",
-                    "action": {
-                        "type": "navigate",
-                        "to": {"dependency": "todos", "route": "home"},
-                    },
-                },
-                "children": [],
-            }
-            self.write_json(ui, value)
-
-            report = validate_project(project)
-
-            self.assertTrue(
-                any("dependency" in item.message for item in report.diagnostics),
-                report.diagnostics,
-            )
-
     def test_rejects_obsolete_visualization_registry(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
@@ -725,73 +422,20 @@ class ValidationTest(unittest.TestCase):
             self.assertTrue(any("field: visualizations" in d.message for d in report.diagnostics),
                             report.diagnostics)
 
-    def test_retired_widgets_are_rejected(self):
-        for kind in ("TaskTracker", "TodoList", "TodoSummary", "TodoItems", "MatchPreview"):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
-                project = self.create_project(Path(temporary))
-                self.write_json(project / "resources/main/ui/main.json", {
-                    "root": "widget", "elements": {"widget": {"type": kind, "props": {}, "children": []}}
-                })
-                self.assertGreater(validate_project(project).errors, 0)
-
-    def test_accepts_vega_with_a_graphql_source_dataset(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            index = json.loads((resource / "index.json").read_text())
-            index["queries"] = [{"id": "tasks", "file": "graphql/tasks.graphql"}]
-            self.write_json(resource / "index.json", index)
-            query = resource / "graphql/tasks.graphql"
-            query.parent.mkdir(parents=True, exist_ok=True)
-            query.write_text("query Tasks { tasks { uuid } }")
-            self.write_json(resource / "ui/main.json", {"root": "tracker", "elements": {
-                "tracker": {"type": "Vega", "props": {
-                    "data": {
-                        "source": "graphql", "queryId": "tasks", "endpoint": "/graphql",
-                        "resultPath": ["data", "tasks"],
-                    },
-                    "spec": {"$file": "../visualizations/tracker.vega.json"},
-                }, "children": []},
-            }})
-            self.write_json(resource / "visualizations/tracker.vega.json", {
-                "data": [{"name": "source"}, {"name": "derived", "source": "source"}],
-            })
-
-            report = validate_project(project)
-
-            self.assertEqual(report.errors, 0, report.diagnostics)
-
-            self.write_json(resource / "visualizations/tracker.vega.json", {
-                "data": [{"name": "source", "url": "unbound.json"}],
-            })
-            report = validate_project(project)
-            self.assertEqual(report.errors, 1, report.diagnostics)
-
     def test_accepts_a_nested_resource_route_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = self.create_project(Path(temporary))
             resource = project / "resources/main"
             index = json.loads((resource / "index.json").read_text())
-            index["interfaces"].extend([
-                {"id": "layout", "file": "ui/layout.json"},
-                {"id": "details", "file": "ui/details.json"},
-            ])
             index["routing"] = {"file": "routes.json"}
             self.write_json(resource / "index.json", index)
-            self.write_json(resource / "ui/layout.json", {"root": "layout", "elements": {
-                "layout": {"type": "Main", "props": {}, "children": []},
-            }})
-            self.write_json(resource / "ui/details.json", {"root": "details", "elements": {
-                "details": {"type": "Main", "props": {}, "children": []},
-            }})
             self.write_json(resource / "routes.json", {
                 "version": 1,
                 "root": {
                     "id": "root",
-                    "interface": "layout",
                     "children": [
-                        {"id": "index", "index": True, "interface": "main"},
-                        {"id": "details", "path": ":todoId", "interface": "details"},
+                        {"id": "index", "index": True},
+                        {"id": "details", "path": ":todoId"},
                     ],
                 },
             })
@@ -876,8 +520,8 @@ class ValidationTest(unittest.TestCase):
                     "id": "root",
                     "children": [
                         {"id": "page", "index": True, "interface": "missing"},
-                        {"id": "page", "index": True, "interface": "main"},
-                        {"id": "absolute", "path": "/absolute", "interface": "main"},
+                        {"id": "page", "index": True},
+                        {"id": "absolute", "path": "/absolute"},
                     ],
                 },
             })
@@ -887,46 +531,7 @@ class ValidationTest(unittest.TestCase):
             route_errors = [item for item in report.diagnostics if item.code == "DP061"]
             self.assertGreaterEqual(len(route_errors), 4, report.diagnostics)
             messages = "\n".join(item.message for item in route_errors)
-            self.assertIn("unknown interface", messages)
+            self.assertIn("interface", messages)
             self.assertIn("Duplicate route id", messages)
             self.assertIn("multiple index routes", messages)
             self.assertIn("relative path", messages)
-
-    def test_reports_unknown_page_filter_option_query(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            project = self.create_project(Path(temporary))
-            resource = project / "resources/main"
-            self.write_json(resource / "ui/main.json", {
-                "root": "filter",
-                "elements": {
-                    "filter": {
-                        "type": "PageFilter",
-                        "props": {
-                            "control": "select",
-                            "parameter": "tag",
-                            "label": "Tag",
-                            "optionSource": {
-                                "source": "graphql",
-                                "queryId": "missing",
-                                "endpoint": "/graphql",
-                                "parameterBindings": {"category": "category"},
-                                "resultPath": ["data", "tags"],
-                                "valueField": "id",
-                                "labelField": "name",
-                            },
-                        },
-                        "children": [],
-                    },
-                },
-            })
-
-            report = validate_project(project)
-
-            messages = "\n".join(
-                item.message for item in report.diagnostics if item.code == "DP064"
-            )
-            self.assertIn("Unknown PageFilter option query: 'missing'", messages)
-
-
-if __name__ == "__main__":
-    unittest.main()

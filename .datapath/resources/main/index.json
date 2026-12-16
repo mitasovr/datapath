@@ -1,14 +1,9 @@
 {
   "version": 1,
   "id": "main",
-  "entrypoint": {
-    "interface": "main"
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
   },
-  "interfaces": [
-    {
-      "id": "main",
-      "file": "ui/main.json"
-    }
-  ],
   "queries": []
 }

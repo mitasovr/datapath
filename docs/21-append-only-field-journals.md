@@ -60,28 +60,22 @@ For an extracted table, the table is the container and a row is the record.
 Every detected cell becomes one field event. Events for all cells can be sent
 as one atomic JSON array:
 
-```jsx
-<Form>
-  <HiddenInput name="type" value="cell_update" />
-  <UUIDInput name="container_uuid" seed="form" />
-
-  <FieldGroup>
-    <UUIDInput name="record_uuid" seed="row1" />
-    <HiddenInput name="field" value="product" />
-    <HiddenInput name="value" value="MVP1" />
-  </FieldGroup>
-
-  <FieldGroup>
-    <UUIDInput name="record_uuid" seed="row1" />
-    <HiddenInput name="field" value="price" />
-    <HiddenInput name="value" value="10.00" />
-  </FieldGroup>
-</Form>
+```js
+async function saveRow(container_uuid, record_uuid) {
+  const events = Object.entries({product: "MVP1", price: "10.00"}).map(
+    ([field, value]) => ({type: "cell_update", container_uuid, record_uuid, field, value})
+  );
+  const response = await fetch("/api/forms", {
+    method: "POST",
+    body: JSON.stringify(events)
+  });
+  if (!response.ok) throw new Error("Could not save row");
+  return response.json();
+}
 ```
 
-`UUIDInput` derives stable identifiers from the form namespace and its seed.
-`FieldGroup` only groups controls into complete entities. The components remain
-separate so a resource can choose its own identity and grouping rules.
+Use the same record identifier for all cells of one row. The resource
+owns the identity and grouping rules for its JSON array.
 
 ## Editing tables through the Form API
 

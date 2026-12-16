@@ -189,17 +189,14 @@ def main():
 
         resource_directory = project / ".datapath/resources/dashboard"
         resource_index = json.loads((resource_directory / "index.json").read_text())
-        watched_file = resource_directory / resource_index["interfaces"][0]["file"]
         previous_success = None
         status = state / "diagnostics/source-watcher.json"
         if status.exists():
             previous_success = json.loads(status.read_text()).get("lastSuccessAt")
             status.unlink()
         old_pointer = runtime_config(port, "revision.json")
-        interface = json.loads(watched_file.read_text())
         title = "Delivery acceptance dashboard"
-        props = interface["elements"][interface["root"]]["props"]
-        sheet = watched_file.parent / props["styles"]["$file"]
+        sheet = resource_directory / resource_index["ui"]["styles"]
         sheet.write_text(sheet.read_text() + f"\n/* {title} */\n")
         watcher = wait_for_watcher(state, previous_success)
         if watcher.get("mode") != "frontend-only":

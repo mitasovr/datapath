@@ -62,14 +62,10 @@ declarations never receive filesystem paths or prefixes through UI context.
 `/` is not part of any resource's route space. It redirects to the default
 resource prefix. Every resource, including the default, is mounted below its
 project prefix, so a resource's internal route cannot shadow another resource.
-Legacy `?resource=<id>` links are canonicalized to the corresponding prefixed
-URL.
-
-Every rendered resource receives a safe `resources` context with `id`, `label`,
-`isDefault`, and `isCurrent`. A `navigate` action may set `to.resource` to a
-resource ID and optionally set a route, params, search, or hash. The runtime
-resolves the project-owned prefix; declarations do not construct raw
-cross-resource URLs.
+The `resource` query parameter is reserved. The host chooses the resource
+by its registered prefix. A Worker can link to another registered root with
+a plain anchor. Programmatic URL changes stay within its own prefix.
+See [resource location](24-resource-ui.md#resource-location).
 
 ## Instance discovery and ports
 

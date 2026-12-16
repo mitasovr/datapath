@@ -29,19 +29,6 @@
       ]
     },
     {
-      "task_id": "DP-39F7C",
-      "title": "Add deterministic UUIDInput",
-      "behaviors": [
-        {
-          "id": "uuid-input-lifecycle",
-          "requirement": "UUID inputs are stable within a form attempt, rotate after success, and remain stable after failure.",
-          "evidence": [
-            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
-          ]
-        }
-      ]
-    },
-    {
       "task_id": "DP-4CA91",
       "title": "Define the cross-platform runtime boundary",
       "behaviors": [
@@ -78,19 +65,6 @@
           "evidence": [
             {"repository": "datapath-ios", "path": "scripts/tests/test_app_group_storage.py"},
             {"repository": "datapath-ios", "path": "Tests/ShareIngestionSmoke.swift"}
-          ]
-        }
-      ]
-    },
-    {
-      "task_id": "DP-8FCDA",
-      "title": "Add schema-agnostic FieldGroup",
-      "behaviors": [
-        {
-          "id": "field-group-entities",
-          "requirement": "FieldGroup submits complete schema-agnostic entities in declaration order and rejects common/grouped name collisions.",
-          "evidence": [
-            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
           ]
         }
       ]
@@ -153,10 +127,10 @@
       "behaviors": [
         {
           "id": "generic-form-contract",
-          "requirement": "The Form API accepts complete typed entities, multipart files, deterministic UUID inputs, and schema-agnostic groups without record-specific semantics.",
+          "requirement": "The Form API accepts complete typed entities, multipart files and transactional batches without record-specific semantics.",
           "evidence": [
             {"repository": "datapath", "path": "runtime/rust/datapath-form-api/tests/http_api.rs"},
-            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/form.test.tsx"}
+            {"repository": "datapath", "path": "runtime/frontend/packages/ui-runtime/src/resource-fetch.test.ts"}
           ]
         }
       ]

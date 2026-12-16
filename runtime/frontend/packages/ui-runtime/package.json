@@ -7,15 +7,11 @@
   "exports": "./src/index.tsx",
   "dependencies": {
     "@datapath/contracts": "workspace:*",
-    "@json-render/core": "latest",
-    "@json-render/react": "latest",
     "@quilted/threads": "4.1.0",
     "@remote-dom/core": "1.12.1",
     "graphql": "^16",
     "happy-dom-without-node": "^14.12.3",
     "ses": "^2.4.1",
-    "uuid": "13.0.0",
-    "vega-embed": "latest",
     "zod": "^4.0.0"
   },
   "peerDependencies": {

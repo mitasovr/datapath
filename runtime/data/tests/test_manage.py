@@ -192,10 +192,8 @@ class RuntimeConfigurationTest(unittest.TestCase):
             "queries": [],
 
         }))
-        (resource / "ui.json").write_text(json.dumps({
-            "root": "main",
-            "elements": {"main": {"type": "Main", "props": {}, "children": []}},
-        }))
+        (resource / "ui.json").write_text(json.dumps({"script":"app.js"}))
+        (resource / "app.js").write_text("run()")
 
     def test_resource_data_roots_follow_override_project_and_system_precedence(self):
         with tempfile.TemporaryDirectory() as temporary:

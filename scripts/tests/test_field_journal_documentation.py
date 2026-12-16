@@ -26,8 +26,8 @@ class FieldJournalDocumentationTest(unittest.TestCase):
             "current-state projection",
             "historical projection",
             "first-seen order",
-            "uuidinput",
-            "fieldgroup",
+            "json array",
+            "/api/forms",
             "alternative schemas",
         ):
             with self.subTest(required_text=required_text):

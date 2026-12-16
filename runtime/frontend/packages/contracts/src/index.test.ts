@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import {
-  graphqlDataSourceSchema,
   resourceManifestSchema,
   routeTreeSchema,
   validateRouteTree,
@@ -12,8 +11,7 @@ describe("declaration contracts", () => {
     const value = resourceManifestSchema.parse({
       version: 1,
       id: "dashboard",
-      entrypoint: { interface: "main" },
-      interfaces: [{ id: "main", file: "ui/main.json" }],
+      ui: { script: "ui/app.js" },
       queries: [{ id: "stories", file: "graphql/stories.graphql" }],
       routing: { file: "routes.json" },
     });
@@ -25,8 +23,7 @@ describe("declaration contracts", () => {
     const manifest = {
       version: 1,
       id: "events",
-      entrypoint: { interface: "main" },
-      interfaces: [{ id: "main", file: "ui/main.json" }],
+      ui: { script: "ui/app.js" },
       queries: [],
       storage: { driver: "sqlite", path: "events.sqlite" },
       dataTypes: [{
@@ -48,8 +45,7 @@ describe("declaration contracts", () => {
     expect(() => resourceManifestSchema.parse({
       version: 1,
       id: "dashboard",
-      entrypoint: { interface: "main" },
-      interfaces: [{ id: "main", file: "ui/main.json" }],
+      ui: { script: "ui/app.js" },
       queries: [],
       dependencies: [{ alias: "todos", resource: "todos" }],
       routeExports: [{ id: "home", route: "home" }],
@@ -71,15 +67,13 @@ describe("declaration contracts", () => {
       version: 1,
       root: {
         id: "root",
-        interface: "layout",
         children: [
-          { id: "list", index: true, interface: "list" },
+          { id: "list", index: true },
           {
             id: "details",
             path: ":todoId",
-            interface: "details",
             children: [
-              { id: "edit", path: "edit", interface: "edit" },
+              { id: "edit", path: "edit" },
             ],
           },
         ],
@@ -146,7 +140,7 @@ describe("declaration contracts", () => {
         }],
       },
     });
-    expect(validateRouteTree(tree, new Set())).toContain(
+    expect(validateRouteTree(tree)).toContain(
       'route "dashboard" redeclares search parameter "interval" from an ancestor',
     );
   });
@@ -157,47 +151,17 @@ describe("declaration contracts", () => {
       root: {
         id: "root",
         children: [
-          { id: "list", index: true, path: "list", interface: "list" },
+          { id: "list", index: true, path: "list" },
         ],
       },
     })).toThrow();
     expect(() => routeTreeSchema.parse({
       version: 1,
-      root: { id: "root", path: "/absolute", interface: "main" },
+      root: { id: "root", path: "/absolute" },
     })).toThrow();
     expect(() => routeTreeSchema.parse({
       version: 1,
-      root: { id: "root", path: "../admin", interface: "main" },
+      root: { id: "root", path: "../admin" },
     })).toThrow();
   });
-
-  test("rejects empty GraphQL query identifiers", () => {
-    expect(() => graphqlDataSourceSchema.parse({
-      source: "graphql",
-      queryId: "",
-      endpoint: "/graphql",
-      resultPath: ["data"],
-    })).toThrow();
-  });
-
-  test("accepts page-parameter bindings and rejects a variable with two sources", () => {
-    expect(graphqlDataSourceSchema.parse({
-      source: "graphql",
-      queryId: "stories",
-      endpoint: "/graphql",
-      parameterBindings: { interval: "interval", tags: "tags" },
-      resultPath: ["data", "stories"],
-    }).parameterBindings).toEqual({ interval: "interval", tags: "tags" });
-
-    expect(() => graphqlDataSourceSchema.parse({
-      source: "graphql",
-      queryId: "stories",
-      endpoint: "/graphql",
-      variables: { interval: "24h" },
-      parameterBindings: { interval: "interval" },
-      resultPath: ["data", "stories"],
-    })).toThrow(/interval.*variables.*parameterBindings/i);
-  });
-
-
 });

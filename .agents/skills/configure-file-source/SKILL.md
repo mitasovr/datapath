@@ -34,11 +34,10 @@ XLS and XLSX use the same table structure and may carry typed cells. TSV uses th
 
 ## Separate file ingestion from resource UI
 
-Multipart works at the service boundary. React in ResourceWorker has no file
-picker or multipart transport. If asked for upload UI, use
-[$create-react-resource-ui](../create-react-resource-ui/SKILL.md) and tell the
-author this limitation before proposing a separate ingestion workflow.
-Do not add a declarative file input as a fallback.
+Use [create-react-resource-ui](../create-react-resource-ui/SKILL.md).
+For a uniquely owned type, read the selection key from a React file input
+and call `window.uploadFile(type, field, key)`. The host sends multipart.
+Keep the input mounted until the request finishes. See the [Uploader example](../../../examples/ui-vega/.datapath/resources/uploader/ui/app.tsx).
 
 ## Verify through the normal entry point
 

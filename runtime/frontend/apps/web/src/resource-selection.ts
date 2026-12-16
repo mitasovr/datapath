@@ -31,19 +31,7 @@ function prefixedPath(prefix: string, internalPath = "/"): string {
 }
 
 export function resolveProjectLocation(url: URL, index: RuntimeIndex): ProjectLocation {
-  const legacyResource = url.searchParams.get("resource");
-  if (legacyResource !== null) {
-    const entry = index.resources.find((candidate) => candidate.id === legacyResource);
-    if (!entry) throw new Error(`Unknown runtime resource: ${legacyResource}`);
-    const search = new URLSearchParams(url.searchParams);
-    search.delete("resource");
-    const query = search.toString();
-    return {
-      entry,
-      internalPath: "/",
-      canonicalUrl: `${prefixedPath(entry.prefix)}${query ? `?${query}` : ""}${url.hash}`,
-    };
-  }
+  if (url.searchParams.has("resource")) throw new Error("Reserved query parameter: resource");
 
   if (url.pathname === "/") {
     const entry = index.resources.find((candidate) => candidate.id === index.defaultResource);

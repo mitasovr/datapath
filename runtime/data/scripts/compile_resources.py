@@ -15,7 +15,7 @@ RUNTIME = Path(__file__).resolve().parents[2]
 if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
-from contracts.action_context import validate_interface_action_context
+from contracts.worker_ui import load_ui
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -28,7 +28,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 16
+CACHE_VERSION = 18
 
 
 def read_json(path: Path):
@@ -57,14 +57,7 @@ def require_route_identifier(value: str, label: str):
         raise ValueError(f"{label} must match {ROUTE_IDENTIFIER.pattern}: {value!r}")
 
 
-def find_entry(entries, entry_id, kind, resource_id):
-    for entry in entries:
-        if entry.get("id") == entry_id and isinstance(entry.get("file"), str):
-            return entry
-    raise ValueError(f"Resource {resource_id} references unknown {kind}: {entry_id}")
-
-
-def validate_route_tree(routes, interface_ids, resource_id):
+def validate_route_tree(routes, resource_id):
     if not isinstance(routes, dict) or set(routes) != {"version", "root"}:
         raise ValueError(f"Resource {resource_id} routing must contain version and root")
     if routes.get("version") != 1 or not isinstance(routes.get("root"), dict):
@@ -190,7 +183,7 @@ def validate_route_tree(routes, interface_ids, resource_id):
         inherited_search = inherited_search or set()
         if not isinstance(node, dict):
             raise ValueError(f"Resource {resource_id} route node must be an object")
-        unknown = set(node) - {"id", "path", "index", "interface", "search", "children"}
+        unknown = set(node) - {"id", "path", "index", "search", "children"}
         if unknown:
             raise ValueError(
                 f"Resource {resource_id} route has unknown fields: {', '.join(sorted(unknown))}"
@@ -215,11 +208,6 @@ def validate_route_tree(routes, interface_ids, resource_id):
         if index and (path is not None or "children" in node):
             raise ValueError(f"Resource {resource_id} index route {route_id} cannot have path or children")
 
-        interface_id = node.get("interface")
-        if interface_id is not None and interface_id not in interface_ids:
-            raise ValueError(
-                f"Resource {resource_id} route {route_id} references unknown interface {interface_id}"
-            )
         dynamic_parameters = [
             segment for segment in (path or "").split("/") if segment.startswith(":")
         ]
@@ -251,50 +239,8 @@ def validate_route_tree(routes, interface_ids, resource_id):
 
 def compile_frontend_resource(resource_directory: Path, index):
     resource_id = index["id"]
-    interfaces = index.get("interfaces", [])
     queries = index.get("queries", [])
-    entrypoint = index.get("entrypoint", {})
-    interface_entry = find_entry(
-        interfaces, entrypoint.get("interface"), "interface", resource_id
-    )
-    compiled_interfaces = {}
-    for entry in interfaces:
-        interface_id = entry.get("id")
-        require_identifier(interface_id, "Interface id")
-        if interface_id in compiled_interfaces:
-            raise ValueError(f"Duplicate interface id in resource {resource_id}: {interface_id}")
-        interface_path = resolve_inside(resource_directory, entry["file"])
-        compiled_interface = read_json(interface_path)
-        for element in compiled_interface["elements"].values():
-            if element["type"] == "ResourceWorker":
-                props = element.get("props", {})
-                compiled_props = {}
-                for field, output in (("script", "source"), ("styles", "styles")):
-                    if field == "styles" and field not in props:
-                        continue
-                    descriptor = props.get(field)
-                    reference = descriptor.get("$file") if isinstance(descriptor, dict) else None
-                    if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                        raise ValueError(f"ResourceWorker requires a relative {field}.$file")
-                    relative = interface_path.parent.relative_to(resource_directory) / reference
-                    with resolve_inside(resource_directory, relative).open("rb") as file:
-                        content = file.read(800_001)
-                    if len(content) > 800_000:
-                        raise ValueError(f"Resource worker {field} exceeds its size limit")
-                    compiled_props[output] = content.decode("utf-8")
-                element["props"] = compiled_props
-            if element["type"] in {"Vega", "VegaLite"}:
-                props = element["props"]
-                reference = props.get("spec", {}).get("$file")
-                if not isinstance(reference, str) or not reference or Path(reference).is_absolute():
-                    raise ValueError(f"{element['type']} requires a relative spec.$file")
-                relative = interface_path.parent.relative_to(resource_directory) / reference
-                props["spec"] = read_json(resolve_inside(resource_directory, relative))
-        issues = validate_interface_action_context(compiled_interface)
-        if issues:
-            raise ValueError(issues[0].message)
-        compiled_interfaces[interface_id] = compiled_interface
-
+    ui = load_ui(resource_directory, index.get("ui"))
     compiled_routes = None
     routing = index.get("routing")
     if routing is not None:
@@ -305,7 +251,6 @@ def compile_frontend_resource(resource_directory: Path, index):
             raise ValueError(f"Resource {resource_id} routing.file must be a string")
         compiled_routes = validate_route_tree(
             read_json(resolve_inside(resource_directory, routing_file)),
-            set(compiled_interfaces),
             resource_id,
         )
     compiled_queries = {}
@@ -325,8 +270,7 @@ def compile_frontend_resource(resource_directory: Path, index):
 
     compiled = {
         "id": resource_id,
-        "interface": compiled_interfaces[interface_entry["id"]],
-        "interfaces": compiled_interfaces,
+        "ui": ui,
         "queries": compiled_queries,
     }
     if compiled_routes is not None:
@@ -337,7 +281,7 @@ def compile_frontend_resource(resource_directory: Path, index):
 def compile_resource(resource_directory: Path, resource_path: str, project_id: str):
     index = read_json(resource_directory / "index.json")
     allowed = {
-        "version", "id", "entrypoint", "interfaces", "queries", "routing",
+        "version", "id", "ui", "queries", "routing",
         "schemas", "storage", "dataTypes", "steampipe",
         "sql", "hasura", "eventSource", "triggers",
     }
@@ -358,7 +302,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         "sql": [],
         "subgraph": None,
     }
-    if index.get("interfaces"):
+    if "ui" in index:
         contribution["frontend"] = compile_frontend_resource(resource_directory, index)
 
     for entry in index.get("schemas", []):
@@ -630,8 +574,8 @@ def emit_compiled(
                 raise ValueError(f"Duplicate Hasura subgraph name: {name}")
             subgraphs[name] = subgraph
 
-    if not subgraphs:
-        raise ValueError("The project does not declare any Hasura subgraphs")
+    if not subgraphs and not frontend_resources:
+        raise ValueError("The project declares neither a UI nor a Hasura subgraph")
     validate_composition(subgraphs)
     sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
     if output_directory.exists():

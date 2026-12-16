@@ -37,11 +37,8 @@ The production frontend includes libraries under permissive licenses, including:
 
 | Component family | License |
 | --- | --- |
-| json-render | Apache-2.0 |
 | React and React DOM | MIT |
-| Vega, Vega-Lite, and Vega Embed | BSD-3-Clause |
 | Zod | MIT |
-| D3 modules | ISC or BSD-3-Clause, depending on the module |
 
 ## Runtime Node.js libraries
 

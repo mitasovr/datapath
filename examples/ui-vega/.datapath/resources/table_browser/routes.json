@@ -2,7 +2,6 @@
   "version": 1,
   "root": {
     "id": "home",
-    "interface": "home",
     "search": {
       "browseSort": {
         "type": "string",
@@ -148,8 +147,7 @@
     "children": [
       {
         "id": "browse",
-        "path": "sources/:resource/:table",
-        "interface": "home"
+        "path": "sources/:resource/:table"
       }
     ]
   }

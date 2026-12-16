@@ -71,7 +71,8 @@ The normal resource-local files are:
 ```text
 <resource>/
   index.json
-  ui/<interface>.json
+  ui/bundle.js
+  ui/bundle.css
   ui/app.jsx
   ui/app.module.css
   ui/bundle.js
@@ -86,7 +87,7 @@ The normal resource-local files are:
 
 Declare their relationships in `index.json`:
 
-- `entrypoint.interface` selects an id from `interfaces`.
+- In `index.json`, declare {"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}. Omit `styles` for an unstyled screen.
 - `queries` indexes each GraphQL document used by UI components.
 - `storage` declares `driver: "sqlite"`, a resource-relative database `path`. Keep the path portable; never write an absolute path.
 - `dataTypes` contains inline declarations with `type`, `schema`, `table` and optional `writeCheck`.

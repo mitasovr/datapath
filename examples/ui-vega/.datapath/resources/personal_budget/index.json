@@ -1,14 +1,22 @@
 {
   "version": 1,
   "id": "personal_budget",
-  "entrypoint": {"interface": "layout"},
-  "interfaces": [
-    {"id": "layout", "file": "ui/layout.json"}
-  ],
-  "routing": {"file": "routes.json"},
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  },
+  "routing": {
+    "file": "routes.json"
+  },
   "queries": [],
   "hasura": "hasura/subgraph.json",
-  "storage": {"driver": "sqlite", "path": "personal-budget.sqlite", "attachments": ["uploader"]},
+  "storage": {
+    "driver": "sqlite",
+    "path": "personal-budget.sqlite",
+    "attachments": [
+      "uploader"
+    ]
+  },
   "dataTypes": [
     {
       "type": "holder_edit",
@@ -30,5 +38,13 @@
     }
   ],
   "eventSource": "resource_events",
-  "triggers": [{"event": "file.ready", "action": "dbt", "attributes": {"select": "tag:upload+"}}]
+  "triggers": [
+    {
+      "event": "file.ready",
+      "action": "dbt",
+      "attributes": {
+        "select": "tag:upload+"
+      }
+    }
+  ]
 }

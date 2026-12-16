@@ -1,17 +1,12 @@
 {
   "version": 1,
   "id": "table_browser",
-  "entrypoint": {
-    "interface": "home"
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
   },
   "routing": {
     "file": "routes.json"
   },
-  "interfaces": [
-    {
-      "id": "home",
-      "file": "ui/home.json"
-    }
-  ],
   "queries": []
 }
