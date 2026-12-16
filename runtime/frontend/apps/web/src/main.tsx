@@ -59,6 +59,7 @@ function RuntimeApplication() {
     return createProjectRouterAdapter(window, index, location.entry);
   }, [index, location?.entry.id, locationVersion]);
 
+  const linkPrefixes = useMemo(() => index?.resources.map(entry => entry.prefix) ?? [], [index]);
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (locationError) return <div className="dp-error" role="alert">{locationError}</div>;
   if (!index || !resources || !location || !router) {
@@ -69,7 +70,7 @@ function RuntimeApplication() {
     return <div className="dp-error" role="alert">Unknown runtime resource: {location.entry.id}</div>;
   }
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
-    <ResourceScopeContext.Provider value={location.entry}>
+    <ResourceScopeContext.Provider value={{...location.entry, linkPrefixes}}>
     <ResourceRenderer
       resource={resource}
       resources={resources}

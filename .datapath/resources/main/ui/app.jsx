@@ -31,7 +31,6 @@ function Catalog() {
         </a>
       ))}
     </nav>
-    <p>Paths without an active link can be copied into the browser address bar.</p>
   </main>;
 }
 
