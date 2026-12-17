@@ -1,0 +1,11 @@
+query PlanRates {
+  selection: react_demo__pricing__current_selection {
+    period
+    seats
+  }
+  rates: react_demo__pricing__plan_rates {
+    period
+    label
+    price
+  }
+}
