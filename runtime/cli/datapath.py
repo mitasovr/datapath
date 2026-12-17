@@ -534,6 +534,8 @@ def main():
     parser = argparse.ArgumentParser(prog="datapath")
     parser.add_argument("--version", action="version", version=f"datapath {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
+    import management_client
+    management_client.register(commands)
     init_parser = commands.add_parser("init", help="Create a minimal .datapath project")
     init_parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd())
     validate_parser = commands.add_parser("validate", help="Validate an entire project")
@@ -618,6 +620,8 @@ def main():
     config_set.add_argument("--instance")
     args = parser.parse_args()
 
+    if args.command == "manage":
+        return management_client.run(args, instance_state, configured_port, stop_source_watcher, watcher_pid)
     if args.command == "init":
         init_project(args.directory)
         return

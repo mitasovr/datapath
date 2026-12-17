@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,21 @@ import tempfile
 
 from project_binding import resolve_project
 from validation import validate_project
+
+
+@contextmanager
+def project_lock(project):
+    import fcntl
+    # The directory inode survives atomic replacement of project.json.
+    fd = os.open(project, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Project already managed") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def resolve_resource(path: Path) -> Path:
@@ -83,6 +99,10 @@ class ProjectResources:
             raise RuntimeError(f"Project resource edit is invalid: {message}")
 
     def _write(self, manifest: dict) -> None:
+        with project_lock(self.project):
+            self._write_locked(manifest)
+
+    def _write_locked(self, manifest: dict) -> None:
         if not self.path.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH):
             raise RuntimeError(f"Project manifest is read-only: {self.path}")
         self._validate_candidate(manifest)

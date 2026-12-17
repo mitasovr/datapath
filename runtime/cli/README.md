@@ -123,3 +123,90 @@ database.
 ## Contracts
 
 Versioned JSON Schemas live in `runtime/contracts/schemas`. They cover Datapath-owned declarations. GraphQL, SQL, and the Hasura OpenDD objects inside the subgraph wrapper remain native specifications.
+
+## Local release API
+
+For a trusted local operator, `datapath manage` talks to a separate foreground
+listener on 127.0.0.1. Use a running, populated instance with automatic source
+watching disabled. To stop the watcher and persist that setting on an existing
+binding, add `--disable-watch` to `serve`. In one shell, generate a random secret and run the listener
+in the background so the client inherits the same environment.
+
+```sh
+export DATAPATH_MANAGEMENT_TOKEN="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+export DATAPATH_MANAGEMENT_PORT=3282
+datapath manage serve --instance local &
+manager_pid=$!
+# Wait for "Management listening" before calling the API.
+datapath manage list
+datapath manage info main
+datapath manage validate ./demo
+datapath manage deploy ./demo --create
+datapath manage info demo
+# Use the revision you started editing from.
+datapath manage deploy ./demo --if-match "$base_revision"
+# Deletion requires the latest reviewed revision too.
+datapath manage delete demo --if-match "$published_revision"
+kill -TERM "$manager_pid"
+```
+
+The example assumes ./demo/index.json declares id demo. Replace the two revision
+variables with values from info. A 412 means the active version changed. Review
+and reconcile changes before trying again. All client responses are JSON.
+Use `--no-wait` on deploy/delete and `datapath manage operation ID` to poll.
+Pass `--idempotency-key KEY` to replay the same request after a lost response.
+
+By default only a self-contained UI release with version 1, lowercase id, `queries: []`,
+`ui.script` under ui/ ending in .js, optional ui.styles ending in .css and
+optional routing.file pointing to routes.json is supported. CLI packages these
+files directly from the directory. Build the UI first. Source files and tests
+stay with the author. The ZIP root must contain index.json. Maximum 800,000
+bytes per file and 2,500,000 bytes for the ZIP and its expanded contents.
+Do not include directory entries, symlinks, extra files or build scripts.
+Existing bindings outside resources/{id}, backend declarations and the default
+resource on delete are protected. Keep edits in a separate author directory.
+
+HTTP clients use a Bearer token and application/zip for validation and deployment.
+See the [API plan](../../docs/25-resource-management-api.md) for routes and
+preconditions. Git/URL import and public hosting remain outside this local API. Stop the listener before
+offline project edits or instance lifecycle operations. In-process errors roll
+back file changes. After an abrupt process or disk failure verify the project
+and active revision before resuming.
+
+### Trusted SQLite resources
+
+Use the following mode only with packages reviewed by the local operator. It
+runs dbt on the host with operator privileges. The token grants deployment
+authority. Do not expose this listener or give it to untrusted authors.
+
+```sh
+# Use the token and port above, with the previous listener stopped.
+datapath manage serve --instance local --trusted-backend
+```
+
+From another shell with the same token, target an existing **populated** project
+that does not already have Task Tracker. The bundled example already links it,
+so the create precondition will correctly fail there.
+
+```sh
+datapath manage validate .datapath/resources/tasktracker
+datapath manage deploy .datapath/resources/tasktracker --create
+```
+
+The client includes the declared UI, routes, GraphQL documents, Hasura
+subgraph, data type schemas, dbt project and package manifests and SQL/YAML
+models. Keep build tools and UI sources in the author checkout. Existing project
+bindings and worker grants remain operator-owned. Resources linked outside the
+managed directory remain read-only. Adding Steampipe plugins through upload is
+unsupported.
+
+Validation compiles the proposed whole project without starting services.
+Deployment checks the active instance, stops it, snapshots SQLite databases,
+switches the compiled files and starts the same instance. This temporarily
+interrupts all applications. Startup runs dbt, prepares connectors and Hasura,
+registers forms, runs GraphQL smoke queries and resumes resource events.
+A failed activation restores the prior release and local database snapshots.
+A failed recovery leaves management-recovery in the instance state and blocks
+writes pending operator review. External effects and hard process crashes are
+outside this rollback guarantee. Deletion keeps the database. A new installation
+cannot silently attach retained data or migrate an existing database path.
