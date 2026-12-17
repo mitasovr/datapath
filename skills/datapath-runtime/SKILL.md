@@ -1,15 +1,30 @@
 ---
 name: datapath-runtime
-description: Create, validate, connect, run, and troubleshoot file-defined Datapath resources. Use when a user asks to set up Datapath or build and operate a Datapath data interface.
+description: Build, validate, publish, update and troubleshoot Datapath resources with the installed datapath CLI. Use for Datapath apps, ResourceWorker UIs, SQLite forms, GraphQL and local instance management, including work outside the Datapath repository.
 ---
 
 # Datapath runtime
 
-Use the installed `datapath` CLI as the authority for validation and runtime
-lifecycle. Keep edits scoped to the target resource and necessary project
-registration and UI build files. Never edit runtime code, shared schemas,
-compiler behavior, host widgets, instance state or generated server metadata
-to make a resource work.
+For a request to create or publish a resource, start with
+[Standalone CLI publishing](references/publishing.md). Work in the author's
+workspace. Everything needed for the resource format is in this skill. No
+Datapath checkout, runtime project access, Git remote or MCP server is required.
+Use the installed CLI. Keep tests, dependencies and build helpers outside the
+release directory. Never patch the host, generated metadata or instance state.
+
+- **New resource** — choose the UI starter or the included writable example.
+  Adapt it to the request. Build, test and validate. Publish only when the user
+  requested or authorized deployment. That authorization suffices for the
+  requested target and change.
+- **Update** — obtain the author's source and its base revision. The management
+  service exposes metadata and cannot reconstruct source files. Preserve local
+  work and stop on a conflicting revision.
+- **Data** — read [Resource authoring](references/resource-authoring.md)
+  for storage, GraphQL, forms and testing. The included
+  [pricing example](assets/pricing/index.json) contains the matching declarations
+  and React source. Copy it before editing.
+- **Troubleshooting** — use the publishing guide for management errors and
+  [Runtime diagnostics](references/diagnostics.md) for instance problems.
 
 ## Resource UI policy
 
@@ -32,67 +47,16 @@ supported alternatives, trade-offs and missing runtime capability. Obtain
 agreement before changing behavior. Continue unaffected work. Never weaken
 isolation or change runtime code as an implicit part of resource authoring.
 
-## Route the request
+## Operating an existing instance
 
-- For project or resource creation, read
-  [references/resource-authoring.md](references/resource-authoring.md).
-- For validation, startup, watcher, GraphQL, or container failures, read
-  [references/diagnostics.md](references/diagnostics.md).
-- For a simple lifecycle request, use the CLI directly without loading either
-  reference.
+For local operator work, identify the instance with
+`datapath instances list --json` and confirm its binding, health and application
+endpoint with `datapath status --instance NAME --json`. Honor the user's selection.
+If several targets fit, ask which to use. Treat sandbox errors and degraded
+status as inconclusive. Investigate before changing lifecycle state. Keep
+management credentials out of source, logs, chat and published files.
 
-## Shared workflow
-
-### Resolve the target instance and project
-
-For work against an existing runtime, the target project is the project bound
-to the selected running instance, not the working directory or Codex workspace.
-Use `datapath instances list --json` to discover instances and their `project`
-paths, then `datapath status --instance <name> --json` to verify the selected
-instance and obtain its endpoint. Keep the instance name, project path, and
-endpoint together throughout authoring, validation, API calls, and replay.
-
-- Honor an instance explicitly selected by the user or unambiguously bound to
-  the current upload context. Do not infer an instance from a filename
-  or an assumed default port. An established selection persists for that task.
-- With one running instance and no explicit selection, use its bound project
-  and tell the user which instance is targeted.
-- With multiple running instances and no established selection, ask which
-  instance to change before authoring declarations or submitting data. Show
-  instance names, project paths, and verified endpoints. Even instances bound
-  to the same project have distinct runtime/data contexts.
-- With no running instance, do not substitute a nearby project or start one
-  implicitly for source onboarding. Ask which project/instance to use. Explicit
-  project creation and offline declaration work may use the user-specified path.
-- Unknown/degraded status, unavailable Docker, or a sandbox connection failure
-  is inconclusive. Investigate through the CLI; do not silently switch targets
-  or start/stop/restart an instance to resolve selection.
-
-Use the bound project's resource data types and schemas for upload validation.
-Resource models project the stored form data for queries.
-
-1. When working in the Datapath repository itself, follow
-   `docs/15-project-task-tracker.md`: select or create the relevant task and
-   persist `in_progress` before implementation. A task is not complete until
-   its final state and verification source are persisted through the Form API.
-2. Resolve the target instance/project as above, then inspect that project's
-   manifest and source resources. Preserve conventions and unrelated changes.
-3. Check `datapath --version`. Check Docker only when the request requires a
-   running local instance.
-4. Make the smallest source change, including the React build when needed, that
-   satisfies the request. Project-manifest changes are allowed only when needed
-   to register a resource, assign its prefix, or select the default resource.
-5. Run `datapath validate --project <path> --json` and resolve every error.
-6. Apply changes to the selected instance through supported CLI/watcher paths.
-   Check status before any authorized lifecycle operation; a reachable endpoint
-   or unknown/degraded state requires investigation, not a blind restart.
-   One instance binds one project; use `datapath resources` to edit its resources.
-7. Verify `datapath status`, the reported endpoint, and the requested GraphQL or
-   UI behavior. Do not treat container startup alone as success.
-8. Report changed source files, validation results, instance name, endpoint, and
-   any remaining limitation.
-
-Ask before installing software, changing an unrelated agent configuration,
-publishing, deploying remotely, or replacing an existing unmanaged file.
-Never write secrets into committed resource declarations; use supported
-environment references or runtime configuration.
+Only for explicit project administration, use `datapath resources` to edit
+bindings and `datapath validate --project PATH --json` to check a whole project.
+Keep these offline operations separate from publication. Follow applicable
+workspace instructions when working in a checkout.

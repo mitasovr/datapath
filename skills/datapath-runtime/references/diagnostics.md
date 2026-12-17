@@ -2,7 +2,8 @@
 
 Read this reference when validation or a local runtime operation fails.
 
-Use this order so source errors are separated from runtime errors:
+For a standalone resource, follow [management diagnostics](publishing.md#errors).
+The commands below are for an operator with access to the project.
 
 ```sh
 datapath --version

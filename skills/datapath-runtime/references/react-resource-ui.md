@@ -99,7 +99,7 @@ Read initial state from `window.location` at startup. Use `location` and
    send an entity or nonempty array. Each entity needs an explicit type declared
    exclusively by this resource. The host checks the entire batch and ignores
    custom headers. Keep bodies within 65,536 UTF-16 code units.
-5. Validate the project, then verify the actual route inside Datapath. Inspect
+5. Run [CLI validation and deployment](publishing.md) for a standalone release, then verify the actual route inside Datapath. Inspect
    rendered nodes, styles and interactions after state changes. Verify loading,
    empty, error, save and reload behavior where applicable. Validation alone
    cannot reveal filtered elements or unsupported events. Report untested paths.

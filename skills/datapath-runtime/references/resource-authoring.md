@@ -2,7 +2,13 @@
 
 Read this reference when creating or changing a Datapath project or resource.
 
-## Source boundary
+## Standalone or project work
+
+For CLI publication, use the [standalone workflow](publishing.md) and skip the
+following project setup section. Use `datapath manage validate ./resource`
+after every coherent change.
+
+## Offline project setup
 
 A repository owns `.datapath/project.json` and one or more indexed resource
 directories. One runtime instance binds one project. That project may reference
@@ -34,15 +40,15 @@ before changing either project-level path.
 
 Keep local interactions in React state. For paginated tables, use allowlisted
 sort fields and directions, stable tie-breakers and GraphQL variables for
-server-side sorting. The worker has no host router bridge. Tell the author
-if deep links, Back/Forward or shared URL filters are required.
+server-side sorting. Use Worker location and history within the resource prefix for deep links,
+Back/Forward navigation and shared filters.
 
 The resource `index.json` is the inventory. Add a file to the index only when it
 exists and is part of the resource. Keep ids lowercase and stable. Resource,
-subgraph, connection, query, interface, and visualization identities must remain
+subgraph, connection and query identities must remain
 collision-safe inside the project.
 
-For Steampipe and Hasura:
+For offline project administration with Steampipe and Hasura:
 
 1. Pin the external plugin version.
 2. Keep credentials out of committed config.
@@ -51,7 +57,7 @@ For Steampipe and Hasura:
 5. Expect GraphQL entities to be composed under
    `resource__scope__entity` naming.
 
-Run JSON diagnostics after every coherent edit:
+For offline projects only, run JSON diagnostics after every coherent edit:
 
 ```sh
 datapath validate --project <repository>/.datapath --json
@@ -63,16 +69,14 @@ declaration is operational until the runtime health and requested query pass.
 ## Declare a writable form resource
 
 Declare the data contract in the resource. Build its UI with React in
-ResourceWorker. For an example see `examples/ui-vega/.datapath/resources/react_demo`
-when working in the Datapath repository.
+ResourceWorker. See the [included example](../assets/pricing/index.json) and its
+[Hasura subgraph](../assets/pricing/hasura/subgraph.json).
 
 The normal resource-local files are:
 
 ```text
 <resource>/
   index.json
-  ui/bundle.js
-  ui/bundle.css
   ui/app.jsx
   ui/app.module.css
   ui/bundle.js
@@ -228,8 +232,8 @@ writes, pin, newer ordinary writes, release, and history before publishing.
 
 ## Verify writable resources
 
-After validation, verify the complete declared path rather than only the form
-endpoint:
+Use a disposable test fixture for mutations and failure scenarios. Only write
+to live data with authorization. Verify the complete path:
 
 1. Exercise the React action that submits a valid JSON entity.
 2. Confirm `/api/forms` returns the transformed request payload and the stored
