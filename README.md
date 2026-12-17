@@ -32,6 +32,7 @@ python3 runtime/cli/datapath.py stop --instance local
 
 - [System overview](docs/01-system-overview.md)
 - [Resource model](docs/05-resource-model.md)
+- [Resource management API v1 plan](docs/25-resource-management-api.md)
 - [Build a web UI for a resource](docs/24-resource-ui.md)
 - [Testing](docs/10-testing.md)
 
