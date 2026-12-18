@@ -38,6 +38,10 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "id", "ui", "queries"],
+  "dependentRequired": {
+    "connections": ["connectors", "storage", "eventSource"],
+    "connectors": ["connections"]
+  },
   "properties": {
     "version": {"const": 1},
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
@@ -63,6 +67,25 @@
           "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$"
         },
         "attachments": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/storageIdentifier"}}
+      }
+    },
+    "connectors": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["file"],
+        "properties": {"file": {"type": "string", "pattern": "^connectors/[a-z][a-z0-9_]*[.]ya?ml$"}}
+      }
+    },
+    "connections": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["connector", "destination"],
+        "properties": {
+          "connector": {"$ref": "#/$defs/storageIdentifier"},
+          "destination": {"type":"string","pattern":"^(?!sqlite_)[a-z][a-z0-9_]*$"}
+        }
       }
     },
     "eventSource": {"$ref": "#/$defs/storageIdentifier"},

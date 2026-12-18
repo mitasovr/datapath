@@ -101,7 +101,7 @@ limit is 256 files and 2,500,000 bytes compressed and expanded.
 
 The CLI selects index.json, declared ui/*.js and ui/*.css, routes.json,
 graphql/*.graphql, schemas/*.json, hasura/subgraph.json, dbt/dbt_project.yml,
-optional dbt/packages.yml and SQL/YAML under dbt/models. It skips author JSX,
+declared connector YAML under connectors/, optional dbt/packages.yml and SQL/YAML under dbt/models. It skips author JSX,
 source CSS outside the declared bundle and tests. Do not send symlinks,
 arbitrary build scripts, or Git URLs.
 

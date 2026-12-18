@@ -8,7 +8,7 @@ data is readable, and keep it visible so that polling can discover it.
 The runtime records one event per source resource, event type, and unique key
 in the instance's `resource-events.sqlite`. It dispatches new events to the
 current subscribers and logs failures in `resource-events.log`. A failed dbt
-run does not prevent other subscribers from running. There is no automatic
+run does not prevent other subscribers from running. For file.ready there is no automatic
 retry or historical event dispatch to newly installed resources.
 
 A consumer declares its dependencies and selector in its own `index.json`:
@@ -104,27 +104,77 @@ trusted resource projects. The runner has host network access. Filtering
 custom components and passing a minimal environment do not sandbox a project.
 Keep credentials out of events, which the queue persists.
 
-1. The dashboard posts `{"type":"dashboard_refresh","feed":"front_page"}`
-   to the Form API. The server UUID identifies one manual request.
-2. The resource's persistent `resource_events` view emits `airbyte.sync`
-   with that key and `{"sync":"front_page"}`. Keep requests visible until
-   acknowledged. The optional `config` object supplies connector parameters.
-3. The host poller serializes Airbyte jobs in one background worker per
-   instance. It runs the compiled `dbt/airbyte/<sync>.yaml` with PyAirbyte
-   in a temporary directory, with a 180 second subprocess timeout.
-4. The resource provides the `airbyte_runs` table shown in
-   [the dashboard](../examples/ui-vega/.datapath/resources/dashboard/dbt/models/airbyte_runs.sql).
-   The worker commits the result, last protocol state and request key together.
-   A replay checks this key before making another request. A failed read
-   records a failed receipt. Another click creates a new request.
-5. The dbt view `front_page` projects the newest request status and latest
-   successful snapshot immediately. No dbt rebuild is needed per refresh.
-   All tabs share that status. The UI polls GraphQL while waiting.
+### Named connections
 
-This contract targets small single-stream snapshots. The example requests
-one page of up to 100 Algolia front_page hits, keyed by objectID. A read
-stores the declared fields as a JSON array in memory before commit. Empty,
-duplicate-key, invalid or failed reads keep the previous snapshot visible.
-The example uses full refresh and emits a no-cursor state. Incremental
-merging, multiple streams, arbitrary destination tables, scheduled runs
-and snapshot retention policies are outside this contract.
+Declare connectors and connections in the resource's `index.json`. This is
+the [Hacker News example](../examples/ui-vega/.datapath/resources/dashboard/index.json).
+
+```json
+{
+  "connectors": {
+    "hacker_news": {"file": "connectors/hacker_news.yaml"}
+  },
+  "connections": {
+    "front_page": {"connector": "hacker_news", "destination": "airbyte_runs"}
+  }
+}
+```
+
+A connector names a declarative Airbyte YAML file. Multiple connections
+can reference it. Each destination is a table in the publishing resource's
+own SQLite database. The compiler snapshots the declaration and its revision
+with the event registry. The trusted backend packager includes only declared
+connector files. No user parameters are supported yet. Do not put credentials
+in a manifest. This version supports PyAirbyte declarative sources only.
+
+The dashboard posts `{"type":"dashboard_refresh","feed":"front_page"}` to
+the Form API. The server UUID identifies a single request. The SQLite view
+publishes the following event, with payload encoded as JSON text.
+
+```json
+{
+  "event": "airbyte.sync",
+  "unique_key": "request-uuid",
+  "payload": {"connection": "front_page"}
+}
+```
+
+Only the connection name can appear in the payload. Unknown names, duplicate
+fields, extra parameters, inline manifests, destination overrides and caller
+state are rejected. A request never expands to other connections. Jobs for
+one connection run in queue order. Up to four connections can run concurrently.
+The runner uses a temporary directory, an empty configuration and a 180 second
+timeout. Freshly queued jobs use the pinned revision and load the most recent
+committed checkpoint at execution time.
+
+### Results and recovery
+
+Create the destination as a persistent dbt table with `request_id TEXT PRIMARY KEY`,
+`sync TEXT` (the connection name), `status TEXT`, `records TEXT` and `finished_at TEXT`.
+See [airbyte_runs](../examples/ui-vega/.datapath/resources/dashboard/dbt/models/airbyte_runs.sql).
+Its nullable legacy state column is retained for existing installations.
+The runtime neither reads it nor populates it. The first run after migration
+starts without a cursor and preserves older snapshots. A pending unversioned
+request must be resubmitted. Completed requests keep their original receipts.
+
+The instance's private `resource-events.sqlite` stores checkpoints by project,
+resource and connection. STREAM messages replace the entry for one namespace
+and stream. GLOBAL or LEGACY replaces the whole state. Payloads stay opaque.
+Changing the connector name, YAML contents, destination table or database path
+invalidates the previous checkpoint. A missing successful receipt also forces
+a fresh read. Reusing an old request key cannot refresh the data.
+
+The worker uses a single SQLite transaction across the resource
+database and the attached queue database. Both must use rollback journals (DELETE,
+PERSIST or TRUNCATE). A receipt makes replay safe after commit and before queue
+acknowledgement. Persistence failures are retried after a delay. A failed
+read produces a failed receipt and leaves the prior checkpoint unchanged.
+The dashboard shows the last successful result until another succeeds.
+
+The destination receives one JSON array per successful run. Single-stream
+records are flat for compatibility. Multi-stream records carry `namespace`,
+`stream` and `data`. Empty batches, duplicate primary keys within a stream
+and invalid records fail the read. This is intended for small in-memory
+batches. Incremental merging, scheduled runs and retention policies are
+outside this contract. The example uses full refresh and emits a no-cursor
+state. It reads one page of up to 100 Algolia front_page hits keyed by objectID.

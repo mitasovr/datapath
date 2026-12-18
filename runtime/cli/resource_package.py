@@ -22,7 +22,7 @@ class Problem(Exception):
 
 
 DBT_MODEL = re.compile(r"dbt/models/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.](?:sql|yml|yaml)")
-BACKEND_KEYS = {"hasura", "storage", "dataTypes", "eventSource", "triggers"}
+BACKEND_KEYS = {"hasura", "storage", "dataTypes", "eventSource", "triggers", "connectors", "connections"}
 
 
 def needs_backend(index):
@@ -67,6 +67,14 @@ def files_for(index, names=(), *, trusted=False):
             if not isinstance(name, str) or not re.fullmatch(pattern, name):
                 raise Problem(422, f"Invalid {field} path", "index.json")
             files.add(name)
+    connectors = index.get("connectors", {})
+    if not isinstance(connectors, dict):
+        raise Problem(422, "Invalid connectors")
+    for connector in connectors.values():
+        path = connector.get("file") if isinstance(connector, dict) else None
+        if not isinstance(path, str) or not re.fullmatch(r"connectors/[a-z][a-z0-9_]*[.]ya?ml", path):
+            raise Problem(422, "Invalid connector path")
+        files.add(path)
     if "hasura" in index:
         if index["hasura"] != "hasura/subgraph.json":
             raise Problem(422, "Expected hasura/subgraph.json")
