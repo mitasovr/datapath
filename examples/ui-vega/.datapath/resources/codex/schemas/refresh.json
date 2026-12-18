@@ -5,6 +5,6 @@
   "required": ["type", "feed"],
   "properties": {
     "type": {"type": "string", "const": "codex_refresh"},
-    "feed": {"type": "string", "enum": ["sessions"]}
+    "feed": {"type": "string", "enum": ["sessions", "limits", "all"]}
   }
 }

@@ -1,0 +1,40 @@
+{
+  "streams": [{
+    "stream": {
+      "name": "limits",
+      "supported_sync_modes": ["full_refresh"],
+      "json_schema": {
+        "type": "object",
+        "required": ["bucket", "window", "used_percent"],
+        "properties": {
+          "bucket": {"type": "string"},
+          "window": {"type": "string"},
+          "used_percent": {"type": "number", "minimum": 0, "maximum": 100},
+          "duration_minutes": {"type": "integer"},
+          "resets_at": {"type": "integer"}
+        }
+      }
+    },
+    "sync_mode": "full_refresh",
+    "destination_sync_mode": "append"
+  }, {
+    "stream": {
+      "name": "usage_history",
+      "supported_sync_modes": ["full_refresh"],
+      "json_schema": {
+        "type": "object",
+        "required": ["bucket", "window", "used_percent", "observed_at", "duration_minutes"],
+        "properties": {
+          "observed_at": {"type": "string"},
+          "bucket": {"type": "string"},
+          "window": {"type": "string"},
+          "used_percent": {"type": "number", "minimum": 0, "maximum": 100},
+          "duration_minutes": {"type": "integer"},
+          "resets_at": {"type": "integer"}
+        }
+      }
+    },
+    "sync_mode": "full_refresh",
+    "destination_sync_mode": "append"
+  }]
+}
