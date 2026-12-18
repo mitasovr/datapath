@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "todolist",
+  "storage": {
+    "driver": "sqlite",
+    "path": "todolist.sqlite"
+  },
+  "dataTypes": [
+    {
+      "type": "todolist_event",
+      "schema": "schemas/event.json",
+      "table": "task_events"
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
+  "queries": [
+    {
+      "id": "tasks",
+      "file": "graphql/tasks.graphql"
+    }
+  ],
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  }
+}
