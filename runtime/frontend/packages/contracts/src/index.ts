@@ -247,6 +247,14 @@ export const resourceManifestSchema = z.object({
     path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/),
   }).strict().optional(),
   dataTypes: z.array(dataTypeEntrySchema).optional(),
+  eventSource: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
+  connectors: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.object({
+    file: z.string().regex(/^connectors[/][a-z][a-z0-9_]*[.]ya?ml$/),
+  }).strict()).optional(),
+  connections: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.object({
+    connector: z.string().regex(/^[a-z][a-z0-9_]*$/),
+    destination: z.string().regex(/^(?!sqlite_)[a-z][a-z0-9_]*$/),
+  }).strict()).optional(),
   hasura: z.string().min(1).optional(),
 }).strict();
 

@@ -26,5 +26,16 @@
       "schema": "schemas/refresh.json",
       "table": "sync_requests"
     }
-  ]
+  ],
+  "connectors": {
+    "hacker_news": {
+      "file": "connectors/hacker_news.yaml"
+    }
+  },
+  "connections": {
+    "front_page": {
+      "connector": "hacker_news",
+      "destination": "airbyte_runs"
+    }
+  }
 }

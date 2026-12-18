@@ -16,6 +16,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.connections import bindings
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -28,7 +29,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 18
+CACHE_VERSION = 19
 
 
 def read_json(path: Path):
@@ -282,7 +283,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     index = read_json(resource_directory / "index.json")
     allowed = {
         "version", "id", "ui", "queries", "routing",
-        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers",
+        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections",
     }
     unsupported = sorted(set(index) - allowed)
     if unsupported:
@@ -355,6 +356,10 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             }
     elif "eventSource" in index or "triggers" in index:
         raise ValueError(f"Resource {resource_id} requires SQLite storage for events")
+
+    connections = bindings(resource_directory, index)
+    if connections:
+        contribution["dbtEvents"].update(projectId=project_id, connections=connections)
 
     declarations = index.get("dataTypes", [])
     if not isinstance(declarations, list):

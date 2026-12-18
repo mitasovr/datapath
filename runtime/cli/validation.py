@@ -12,6 +12,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.connections import bindings
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -340,7 +341,7 @@ def validate_resource(resource: Path, report: Report):
     reject_unknown(
         index,
         {"version", "id", "ui", "queries", "routing", "schemas",
-         "storage", "dataTypes", "hasura", "eventSource", "triggers"},
+         "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections"},
         index_file,
         report,
         "resource manifest",
@@ -378,6 +379,11 @@ def validate_resource(resource: Path, report: Report):
         value = read_json(path, report)
         if not isinstance(value, dict):
             report.error("DP060", path, f"JSON Schema {schema_id!r} must be an object.")
+
+    try:
+        bindings(resource, index, report.checked_files)
+    except (ValueError, OSError) as exc:
+        report.error("DP065", index_file, str(exc))
 
     storage = index.get("storage")
     data_types = index.get("dataTypes", [])

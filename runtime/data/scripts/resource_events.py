@@ -28,7 +28,7 @@ def read_events(database, view):
         return source.execute(f"SELECT event, unique_key, payload FROM {identifier}").fetchall()
 
 
-def read_airbyte(manifest, config, state):
+def read_airbyte(manifest, state):
     python = os.environ.get("DATAPATH_AIRBYTE_PYTHON") or (
         Path(__file__).resolve().parents[3] / ".datapath-data/airbyte-env/bin/python"
     )
@@ -36,66 +36,177 @@ def read_airbyte(manifest, config, state):
         subprocess.run(
             [python, "-I", Path(__file__).resolve().with_name("airbyte_read.py")],
             cwd=work, env={"HOME": work, "PATH": os.defpath, "DO_NOT_TRACK": "1"},
-            input=json.dumps({"manifest": manifest.read_text(), "config": config, "state": state}),
+            input=json.dumps({"manifest": manifest, "state": state}),
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=180, check=True,
         )
         return json.loads((Path(work) / "result.json").read_text())
 
 
-def handle_airbyte(project, database, key, payload):
-    sync = payload.get("sync")
-    if not isinstance(sync, str) or not re.fullmatch("[a-z][a-z0-9_]*", sync):
-        LOGGER.error("Invalid airbyte.sync identifier")
-        return
-    with closing(sqlite3.connect(database, timeout=20)) as db:
-        if db.execute("SELECT 1 FROM airbyte_runs WHERE request_id=?", (key,)).fetchone():
+def unique_fields(pairs):
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("Duplicate event field")
+    return values
+
+
+def resolve_connection(config, payload):
+    if not isinstance(payload, dict) or set(payload) != {"connection"} or not isinstance(payload["connection"], str):
+        raise ValueError("Expected only a connection name")
+    name = payload["connection"]
+    binding = config.get("connections", {}).get(name)
+    if not binding:
+        raise ValueError("Unknown connection")
+    return name, binding
+
+
+def binding_scope(config, binding):
+    return [config["projectId"], str(Path(config["database"]).resolve()), binding["destination"]]
+
+
+def handle_airbyte(queue, source, config, key, name, revision):
+    binding = config["connections"][name]
+    dest = binding["destination"]
+    if not re.fullmatch("[a-z][a-z0-9_]*", dest):
+        raise ValueError("Invalid destination")
+    table = f'main."{dest}"'
+    scope = (config["projectId"], source, name)
+    checkpoint_revision = json.dumps([binding_scope(config, binding), revision])
+    # Use one rollback-journal transaction across the private and resource files.
+    # No write lock is held during the network read.
+    with closing(sqlite3.connect(config["database"], timeout=20)) as db:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("ATTACH DATABASE ? AS private", (str(queue),))
+        for schema in ("main", "private"):
+            if db.execute(f"PRAGMA {schema}.journal_mode").fetchone()[0] not in ("delete", "truncate", "persist"):
+                raise ValueError("Airbyte requires rollback journals for atomic cross-file writes")
+        if db.execute(f"SELECT 1 FROM {table} WHERE request_id=?", (key,)).fetchone():
             return
-        previous = db.execute(
-            "SELECT state FROM airbyte_runs WHERE sync=? AND status='success' ORDER BY rowid DESC LIMIT 1",
-            (sync,),
-        ).fetchone()
+        checkpoint = db.execute("""
+            SELECT revision, request_id, state FROM private.airbyte_checkpoints
+            WHERE project=? AND resource=? AND connection=?
+        """, scope).fetchone()
+        state = []
+        if checkpoint and checkpoint[0] == checkpoint_revision and db.execute(
+            f"SELECT 1 FROM {table} WHERE request_id=? AND sync=? AND status='success'",
+            (checkpoint[1], name),
+        ).fetchone():
+            state = json.loads(checkpoint[2])
         try:
-            manifest = project / "dbt" / "airbyte" / (sync + ".yaml")
-            result = read_airbyte(manifest, payload.get("config", {}), json.loads(previous[0]) if previous else [])
-            records = json.dumps(result["records"])
-            state = json.dumps(result["state"])
+            if revision != binding["revision"]:
+                raise ValueError("Queued connection has changed")
+            result = read_airbyte(binding["manifest"], state)
+            records = json.dumps(result["records"], allow_nan=False)
+            next_state = json.dumps(result["state"], allow_nan=False)
             status = "success"
         except Exception:
-            LOGGER.exception("Airbyte read failed for %s/%s", sync, key)
-            status, records, state = "failed", None, None
-        # The durable receipt and snapshot are the same row. Replay after a
-        # crash before queue acknowledgement cannot overwrite a newer snapshot.
+            LOGGER.exception("Airbyte read failed for %s/%s", name, key)
+            status, records = "failed", None
         with db:
-            db.execute("""
-                INSERT INTO airbyte_runs(request_id,sync,status,records,state,finished_at)
-                VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                ON CONFLICT(request_id) DO NOTHING
-            """, (key, sync, status, records, state))
+            db.execute(f"""
+                INSERT INTO {table}(request_id,sync,status,records,finished_at)
+                VALUES (?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            """, (key, name, status, records))
+            if status == "success":
+                db.execute("""
+                    INSERT OR REPLACE INTO private.airbyte_checkpoints
+                    (project,resource,connection,revision,request_id,state) VALUES (?,?,?,?,?,?)
+                """, (*scope, checkpoint_revision, key, next_state))
 
 
 class SyncWorker:
-    """One outstanding read per instance, leaving the poller free for PDFs."""
-    def __init__(self, executor):
+    """Reserve one slot per resource connection, even across repeated polls."""
+    def __init__(self, executor, capacity=4):
         self.executor = executor
-        self.pending = None
+        self.capacity = capacity
+        self.pending = {}
+        self.retry_after = {}
 
-    def submit(self, identity, *args):
-        if self.pending is None:
-            self.pending = (identity, self.executor.submit(handle_airbyte, *args))
+    def submit(self, identity, queue, source, config, key, name, revision):
+        slot = (source, name)
+        if time.monotonic() < self.retry_after.get(slot, 0):
+            return
+        if slot not in self.pending and len(self.pending) < self.capacity:
+            future = self.executor.submit(handle_airbyte, queue, source, config, key, name, revision)
+            self.pending[slot] = (identity, future)
 
     def drain(self, db):
-        if self.pending is None or not self.pending[1].done():
-            return
-        identity, future = self.pending
-        self.pending = None
+        for slot, (identity, future) in list(self.pending.items()):
+            if not future.done():
+                continue
+            del self.pending[slot]
+            try:
+                future.result()
+            except Exception:
+                self.retry_after[slot] = time.monotonic() + 30
+                LOGGER.exception("Cannot persist Airbyte run %s", identity)
+                continue
+            self.retry_after.pop(slot, None)
+            complete(db, identity)
+
+
+def complete(db, identity):
+    with db:
+        db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?", identity)
+
+
+def enqueue_sync(db, identity, config, payload):
+    existing = db.execute("""
+        SELECT completed, revision FROM events WHERE source_resource=? AND event=? AND unique_key=?
+    """, identity).fetchone()
+    if existing and (existing[0] or existing[1] is not None):
+        return
+    try:
+        args = json.loads(payload, object_pairs_hook=unique_fields)
+        name, binding = resolve_connection(config, args)
+        payload = json.dumps({"connection": name})
+        # A legacy pending request has no pinned revision. Fail it without
+        # making a network request if the new view still publishes its key.
+        revision = json.dumps([binding_scope(config, binding), None if existing else binding["revision"]])
+    except (ValueError, TypeError):
+        # Reject untrusted payloads without persisting their contents.
+        LOGGER.exception("Rejected Airbyte job %s", identity)
+        payload, revision = "{}", None
+    with db:
+        db.execute("""
+            INSERT OR REPLACE INTO events(source_resource,event,unique_key,payload,completed,revision)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (*identity, payload, int(revision is None), revision))
+
+
+def dispatch_syncs(db, queue, resources, worker):
+    # Process durable jobs even when the publishing view no longer lists them.
+    jobs = db.execute("""
+        SELECT source_resource, event, unique_key, payload, revision FROM events
+        WHERE event='airbyte.sync' AND completed=0 ORDER BY rowid
+    """).fetchall()
+    blocked = set()
+    for source, event, key, payload, revision in jobs:
+        identity = (source, event, key)
+        config = resources.get(source)
+        if not config:
+            continue
         try:
-            future.result()
+            name, binding = resolve_connection(config, json.loads(payload))
+            scope, revision = json.loads(revision)
+            if scope != binding_scope(config, binding):
+                raise ValueError("Queued Airbyte destination has changed")
+        except (ValueError, TypeError):
+            LOGGER.exception("Rejected Airbyte job %s", identity)
+            complete(db, identity)
+            continue
+        if (source, name) in blocked:
+            continue
+        job = (queue, source, config, key, name, revision)
+        if worker is not None:
+            worker.submit(identity, *job)
+            continue
+        try:
+            handle_airbyte(*job)
         except Exception:
             LOGGER.exception("Cannot persist Airbyte run %s", identity)
-            return
-        with db:
-            db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?",
-                       identity)
+            blocked.add((source, name))
+            continue
+        complete(db, identity)
 
 
 def poll(projects, queue, resources, extractor=None, worker=None):
@@ -106,6 +217,13 @@ def poll(projects, queue, resources, extractor=None, worker=None):
         )""")
         if "completed" not in {row[1] for row in db.execute("PRAGMA table_info(events)")}:
             db.execute("ALTER TABLE events ADD COLUMN completed INTEGER NOT NULL DEFAULT 1")
+        if "revision" not in {row[1] for row in db.execute("PRAGMA table_info(events)")}:
+            db.execute("ALTER TABLE events ADD COLUMN revision TEXT")
+        db.execute("""CREATE TABLE IF NOT EXISTS airbyte_checkpoints (
+            project TEXT NOT NULL, resource TEXT NOT NULL, connection TEXT NOT NULL,
+            revision TEXT NOT NULL, request_id TEXT NOT NULL, state TEXT NOT NULL,
+            PRIMARY KEY(project, resource, connection)
+        )""")
         if worker is not None:
             worker.drain(db)
         for source, config in resources.items():
@@ -121,6 +239,10 @@ def poll(projects, queue, resources, extractor=None, worker=None):
                 if event not in ("file.ready", "pdf.extract", "airbyte.sync") or not isinstance(key, str) or not key:
                     LOGGER.error("Invalid event identity in %s", source)
                     continue
+                identity = (source, event, key)
+                if event == "airbyte.sync":
+                    enqueue_sync(db, identity, config, payload)
+                    continue
                 try:
                     args = json.loads(payload)
                     if not isinstance(args, dict):
@@ -128,10 +250,10 @@ def poll(projects, queue, resources, extractor=None, worker=None):
                 except (ValueError, TypeError):
                     LOGGER.exception("Invalid event payload for %s/%s", source, key)
                     continue
-                identity = (source, event, key)
                 with db:
                     inserted = db.execute(
-                        "INSERT OR IGNORE INTO events VALUES (?, ?, ?, ?, ?)",
+                        "INSERT OR IGNORE INTO events(source_resource,event,unique_key,payload,completed) "
+                        "VALUES (?, ?, ?, ?, ?)",
                         (*identity, payload, int(event == "file.ready")),
                     ).rowcount
                 if event == "file.ready":
@@ -145,21 +267,12 @@ def poll(projects, queue, resources, extractor=None, worker=None):
                 if completed:
                     continue
                 try:
-                    if event == "airbyte.sync":
-                        job = (projects / source, config["database"], key, json.loads(stored))
-                        if worker is None:
-                            handle_airbyte(*job)
-                        else:
-                            worker.submit(identity, *job)
-                            continue
-                    else:
-                        handle_pdf(projects, resources, source, key, json.loads(stored), extractor)
+                    handle_pdf(projects, resources, source, key, json.loads(stored), extractor)
                 except Exception:
                     LOGGER.exception("Resource %s failed handling %s (%s)", source, event, key)
                     continue
-                with db:
-                    db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?",
-                               identity)
+                complete(db, identity)
+        dispatch_syncs(db, queue, resources, worker)
 
 
 def extract_pdf_blocks(extractor, payload):
@@ -236,7 +349,7 @@ def dispatch(projects, resources, source, event, key, payload):
 
 def main(state, generation):
     configuration = state / "resource-events.json"
-    with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=1) as executor:
+    with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=4) as executor:
         worker = SyncWorker(executor)
         fcntl.flock(lock, fcntl.LOCK_EX)
         while True:
