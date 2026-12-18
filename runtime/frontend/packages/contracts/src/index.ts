@@ -248,10 +248,17 @@ export const resourceManifestSchema = z.object({
   }).strict().optional(),
   dataTypes: z.array(dataTypeEntrySchema).optional(),
   eventSource: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
-  connectors: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.object({
-    file: z.string().regex(/^connectors[/][a-z][a-z0-9_]*[.]ya?ml$/),
-  }).strict()).optional(),
+  connectors: z.record(storageIdentifierSchema, z.union([
+    z.object({
+      file: z.string().regex(/^connectors[/][a-z][a-z0-9_]*[.]ya?ml$/),
+    }).strict(),
+    z.object({
+      type: z.string().regex(/^source-[a-z][a-z0-9-]*$/),
+    }).strict(),
+  ])).optional(),
   connections: z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.object({
+    config: z.record(z.string(), z.unknown()).optional(),
+    configuredCatalog: z.string().regex(/^catalogs[/][a-z][a-z0-9_]*[.](json|ya?ml)$/),
     connector: z.string().regex(/^[a-z][a-z0-9_]*$/),
     destination: z.string().regex(/^(?!sqlite_)[a-z][a-z0-9_]*$/),
   }).strict()).optional(),

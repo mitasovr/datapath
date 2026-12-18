@@ -4,8 +4,14 @@ import json
 from pathlib import Path
 import re
 import stat
+import sys
 import zipfile
 import zlib
+
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from connectors import lookup
+
 
 MAX_UPLOAD = 2_500_000
 MAX_ASSET = 800_000
@@ -71,9 +77,28 @@ def files_for(index, names=(), *, trusted=False):
     if not isinstance(connectors, dict):
         raise Problem(422, "Invalid connectors")
     for connector in connectors.values():
+        if isinstance(connector, dict) and "type" in connector:
+            try:
+                lookup(connector)
+            except ValueError as exc:
+                raise Problem(422, "Invalid packaged source declaration") from exc
+            continue
         path = connector.get("file") if isinstance(connector, dict) else None
         if not isinstance(path, str) or not re.fullmatch(r"connectors/[a-z][a-z0-9_]*[.]ya?ml", path):
             raise Problem(422, "Invalid connector path")
+        files.add(path)
+    connections = index.get("connections", {})
+    if not isinstance(connections, dict):
+        raise Problem(422, "Invalid connections")
+    for connection in connections.values():
+        if not isinstance(connection, dict) or not isinstance(connection.get("connector"), str):
+            raise Problem(422, "Invalid connection")
+        path = connection.get("configuredCatalog")
+        if (set(connection) - {"config"} != {"connector", "destination", "configuredCatalog"}
+                or not isinstance(connection.get("config", {}), dict)
+                or connection["connector"] not in connectors or not isinstance(path, str)
+                or not re.fullmatch(r"catalogs/[a-z][a-z0-9_]*[.](json|ya?ml)", path)):
+            raise Problem(422, "Invalid configuredCatalog")
         files.add(path)
     if "hasura" in index:
         if index["hasura"] != "hasura/subgraph.json":
