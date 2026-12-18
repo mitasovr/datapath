@@ -1,0 +1,8 @@
+query CodexSessions {
+  codex__history__sessions {
+    request_id
+    status
+    refreshed_at
+    items
+  }
+}

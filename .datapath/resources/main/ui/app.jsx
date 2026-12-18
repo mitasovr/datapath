@@ -2,6 +2,7 @@ import {createRoot} from "react-dom/client";
 import "./catalog.css";
 
 const resources = [
+  { label: "Codex", prefix: "codex" },
   { label: "Hacker News", prefix: "hacker-news" },
   { label: "Main", prefix: "main" },
   { label: "Personal Budget", prefix: "personal-budget" },

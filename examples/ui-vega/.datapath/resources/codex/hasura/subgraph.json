@@ -1,0 +1,208 @@
+{
+  "name": "codex",
+  "graphql": {
+    "scope": "history"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "codex_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/codex"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "sessions": {
+                "fields": {
+                  "request_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "refreshed_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "items": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "sessions",
+                "arguments": {},
+                "type": "sessions",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "codex_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "sessions",
+        "fields": [
+          {
+            "name": "request_id",
+            "type": "String!"
+          },
+          {
+            "name": "status",
+            "type": "String!"
+          },
+          {
+            "name": "refreshed_at",
+            "type": "String!"
+          },
+          {
+            "name": "items",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "SessionCatalog"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "codex_db",
+            "dataConnectorObjectType": "sessions",
+            "fieldMapping": {
+              "request_id": {
+                "column": {
+                  "name": "request_id"
+                }
+              },
+              "status": {
+                "column": {
+                  "name": "status"
+                }
+              },
+              "refreshed_at": {
+                "column": {
+                  "name": "refreshed_at"
+                }
+              },
+              "items": {
+                "column": {
+                  "name": "items"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "sessions",
+        "objectType": "sessions",
+        "source": {
+          "dataConnectorName": "codex_db",
+          "collection": "sessions"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "sessions"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "sessions",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "request_id",
+                "status",
+                "refreshed_at",
+                "items"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "sessions",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

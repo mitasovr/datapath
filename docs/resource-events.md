@@ -344,3 +344,32 @@ and invalid records fail the read. This is intended for small in-memory
 batches. Incremental merging, scheduled runs and retention policies are
 outside this contract. The example uses full refresh and emits a no-cursor
 state. It reads one page of up to 100 Algolia front_page hits keyed by objectID.
+
+### Local Codex sessions
+
+The [Codex resource](../examples/ui-vega/.datapath/resources/codex/index.json) in
+`ui-vega-example` uses the `local_codex` connection. The resource includes
+the following default, so no instance settings are needed for this path.
+
+```json
+{
+  "connections": {
+    "local_codex": {
+      "connector": "sqlite",
+      "config": {"path": "~/.codex/state_5.sqlite"},
+      "configuredCatalog": "catalogs/sessions.json",
+      "destination": "session_snapshots"
+    }
+  }
+}
+```
+
+Open `/codex` and click **Обновить**. Opening the page only reads the last
+snapshot. Each successful manual refresh stores another copy of the
+[projected metadata](../examples/ui-vega/.datapath/resources/codex/catalogs/sessions.json) for all threads in the project's local SQLite storage, including
+working directories and subagent metadata. To disable future reads, override this connection with
+an empty config or remove the resource. Existing snapshots are retained. Use this resource only on a trusted instance.
+The GraphQL view excludes subagents and replaces working directories with
+their final path component. The UI groups projects with the same folder name.
+Unnamed threads display a short ID. Message bodies, titles and transcript paths
+are excluded from the connector projection.

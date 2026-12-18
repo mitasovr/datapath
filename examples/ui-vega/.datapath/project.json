@@ -7,6 +7,10 @@
   },
   "resources": [
     {
+      "path": "resources/codex",
+      "prefix": "codex"
+    },
+    {
       "path": "resources/react_demo",
       "prefix": "react-demo"
     },
