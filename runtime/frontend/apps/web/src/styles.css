@@ -20,3 +20,55 @@ body,
 
 .dp-error, .dp-status { padding: 1rem; }
 .dp-error { color: #962d24; }
+
+.dp-external {
+  width: min(28rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 1rem;
+  color: #182230;
+  background: white;
+  box-shadow: 0 20px 70px #10182838;
+}
+
+.dp-external::backdrop {
+  background: rgb(16 24 40 / 35%);
+  backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dp-external::backdrop { animation: dp-blur 200ms ease-out; }
+}
+
+@keyframes dp-blur {
+  from { background: transparent; backdrop-filter: blur(0); }
+}
+
+.dp-external h2 { margin: 0; font-size: 1.25rem; }
+.dp-external p { margin: .75rem 0; color: #475467; }
+.dp-external div {
+  padding: .8rem;
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: .5rem;
+  background: #f2f4f7;
+  font-size: .9rem;
+}
+
+.dp-external footer { display: flex; justify-content: flex-end; gap: .75rem; margin-top: 1.5rem; }
+.dp-external :is(button, a) {
+  padding: .65rem 1rem;
+  min-width: 5rem;
+  border: 1px solid #d0d5dd;
+  border-radius: .55rem;
+  background: white;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+}
+.dp-external a { color: white; background: #175cd3; border-color: #175cd3; }
+.dp-external :is(button, a):hover { filter: brightness(.94); }
