@@ -7,8 +7,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from connectors import lookup
 
-import airbyte
-from airbyte_protocol.models import ConfiguredAirbyteCatalog
+# Schema compilation only needs YAML and JSON Schema.
+if __name__ != "__main__":
+    import airbyte
+    from airbyte_protocol.models import ConfiguredAirbyteCatalog
 import jsonschema
 import yaml
 
@@ -159,5 +161,24 @@ if __name__ == "__main__":
     manifest = job["manifest"]
     if isinstance(manifest, str):
         manifest = load_manifest(manifest)
-    result = read(manifest, job["config"], job["state"], job["configuredCatalog"])
+    action = job.get("action", "read")
+    if action in ("read", "check") or manifest["type"] != "DeclarativeSource":
+        import airbyte
+        from airbyte_protocol.models import ConfiguredAirbyteCatalog
+    if action == "read":
+        result = read(manifest, job["config"], job["state"], job["configuredCatalog"])
+    else:
+        config = job["config"]
+        schema = (manifest["spec"]["connection_specification"] if manifest["type"] == "DeclarativeSource"
+                  else get_source(manifest, config).config_spec)
+        validator = jsonschema.Draft7Validator(schema)
+        if action == "describe":
+            result = {"connectionSchema": schema, "defaultValid": validator.is_valid(config),
+                      "emptyValid": validator.is_valid({})}
+        elif action == "check":
+            validator.validate(config)
+            get_source(manifest, config).check()
+            result = True
+        else:
+            result = {} if validator.is_valid(config) else schema
     Path("result.json").write_text(json.dumps(result, allow_nan=False))

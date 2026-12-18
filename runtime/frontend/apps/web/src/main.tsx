@@ -1,3 +1,4 @@
+import { ConnectionSetup } from "./connection-setup";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ResourceScopeContext, GraphqlResourceIdsContext, ResourceRenderer } from "@datapath/ui-runtime";
@@ -76,6 +77,6 @@ function RuntimeApplication() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <RuntimeApplication />
+    <RuntimeApplication /><ConnectionSetup />
   </StrictMode>,
 );

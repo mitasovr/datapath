@@ -45,3 +45,11 @@ def prepare_config(config):
     if not path.is_absolute():
         raise ValueError("Expected an absolute SQLite path")
     return {"path": str(path)}, [path]
+
+
+CONNECTION_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["path"],
+    "properties": {
+        "path": {"type": "string", "minLength": 1, "airbyte_secret": True},
+    },
+}
