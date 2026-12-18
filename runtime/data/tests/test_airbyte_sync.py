@@ -405,6 +405,10 @@ class DeclarationTest(unittest.TestCase):
                 compile_project(DASHBOARD.parents[1], output)
                 config = json.loads((output / "dbt/events.json").read_text())["dashboard"]
                 binding = config["connections"]["front_page"]
+                registry = json.loads((output / "dbt/events.json").read_text())
+                self.assertEqual(registry["codex"]["connections"]["local_codex"]["connectionSchema"]["required"],["path"])
+                if importlib.util.find_spec("airbyte"):
+                    self.assertEqual(binding["connectionSchema"]["properties"], {})
                 self.assertIn("DeclarativeSource", binding["manifest"])
                 self.assertEqual(binding["configuredCatalog"]["streams"][0]["stream"]["name"], "stories")
                 self.assertIn("catalogs/front_page.json", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())

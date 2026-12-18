@@ -16,9 +16,9 @@ from airbyte_cdk.models import (
 from airbyte_cdk.sources import Source
 
 if __package__:
-    from .contract import IDENTIFIER, validate_entry
+    from .contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry
 else:
-    from contract import IDENTIFIER, validate_entry
+    from contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry
 
 
 @contextmanager
@@ -96,12 +96,7 @@ def available(db):
 
 class SourceSQLite(Source):
     def spec(self, logger):
-        return ConnectorSpecification(connectionSpecification={
-            "type": "object", "additionalProperties": False, "required": ["path"],
-            "properties": {
-                "path": {"type": "string", "minLength": 1, "airbyte_secret": True},
-            },
-        }, supportsIncremental=False)
+        return ConnectorSpecification(connectionSpecification=CONNECTION_SCHEMA, supportsIncremental=False)
 
     def check(self, logger, config):
         try:

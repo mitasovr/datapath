@@ -64,17 +64,23 @@ def resolve_source(queue, scope, binding):
 
 
 def read_airbyte(manifest, catalog, config, state):
+    return connector_job(manifest, config, "read", configuredCatalog=catalog, state=state)
+
+
+def connector_job(manifest, config, action, **options):
     python = os.environ.get("DATAPATH_AIRBYTE_PYTHON") or (
         Path(__file__).resolve().parents[3] / ".datapath-data/airbyte-env/bin/python"
     )
     with tempfile.TemporaryDirectory(prefix="datapath-airbyte-") as work:
-        subprocess.run(
+        process = subprocess.run(
             [python, "-I", Path(__file__).resolve().with_name("airbyte_read.py")],
             cwd=work, env={"HOME": work, "TMPDIR": work, "PATH": os.defpath,
                            "DO_NOT_TRACK": "1", "AIRBYTE_OFFLINE_MODE": "1"},
-            input=json.dumps({"manifest": manifest, "configuredCatalog": catalog, "config": config, "state": state}),
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=180, check=True,
+            input=json.dumps({"manifest": manifest, "config": config, "action": action, **options}),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, timeout=180,
         )
+        if process.returncode:
+            raise ValueError("Airbyte operation failed")
         return json.loads((Path(work) / "result.json").read_text())
 
 
@@ -156,18 +162,31 @@ def handle_airbyte(queue, source, config, key, name, revision):
 
 class SyncWorker:
     """Reserve one slot per resource connection, even across repeated polls."""
-    def __init__(self, executor, capacity=4):
+    def __init__(self, executor, capacity=4, setup=None):
+        self.setup = setup
         self.executor = executor
         self.capacity = capacity
         self.pending = {}
         self.retry_after = {}
 
+    def run(self, *job):
+        if self.setup and job[-1] is not False:
+            try:
+                if self.setup.waiting(*job):
+                    return True
+            except Exception:
+                LOGGER.error("Cannot inspect connection configuration")
+                return handle_airbyte(*job[:-1], None)
+        return handle_airbyte(*job)
+
     def submit(self, identity, queue, source, config, key, name, revision):
         slot = (source, name)
+        if self.setup and self.setup.paused(source, key):
+            return
         if time.monotonic() < self.retry_after.get(slot, 0):
             return
         if slot not in self.pending and len(self.pending) < self.capacity:
-            future = self.executor.submit(handle_airbyte, queue, source, config, key, name, revision)
+            future = self.executor.submit(self.run, queue, source, config, key, name, revision)
             self.pending[slot] = (identity, future)
 
     def drain(self, db):
@@ -176,7 +195,8 @@ class SyncWorker:
                 continue
             del self.pending[slot]
             try:
-                future.result()
+                if future.result() is True:
+                    continue
             except Exception:
                 self.retry_after[slot] = time.monotonic() + 30
                 LOGGER.exception("Cannot persist Airbyte run %s", identity)
@@ -203,7 +223,7 @@ def enqueue_sync(db, queue, identity, config, payload):
         # A legacy pending request has no pinned revision. Fail it without
         # making a network request if the new view still publishes its key.
         pinned, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
-        revision = json.dumps([binding_scope(config, binding), None if existing else pinned])
+        revision = json.dumps([binding_scope(config, binding), False if existing else pinned])
     except (ValueError, TypeError):
         # Reject untrusted payloads without persisting their contents.
         LOGGER.exception("Rejected Airbyte job %s", identity)
@@ -240,6 +260,7 @@ def dispatch_syncs(db, queue, resources, worker):
             continue
         job = (queue, source, config, key, name, revision)
         if worker is not None:
+            blocked.add((source, name))
             worker.submit(identity, *job)
             continue
         try:
@@ -392,18 +413,27 @@ def dispatch(projects, resources, source, event, key, payload):
 def main(state, generation):
     configuration = state / "resource-events.json"
     with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=4) as executor:
-        worker = SyncWorker(executor)
+        from connection_setup import Setup, serve
+        setup = Setup(state, connector_job)
+        worker = SyncWorker(executor, setup=setup)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        while True:
-            try:
-                config = json.loads(configuration.read_text())
-            except FileNotFoundError:
-                return
-            if config["generation"] != generation:
-                return
-            poll(state / "compiled/dbt", state / "resource-events.sqlite",
-                 config["resources"], config.get("extractor"), worker)
-            time.sleep(2)
+        with serve(state, setup):
+            run_loop(state, generation, configuration, worker)
+
+
+def run_loop(state, generation, configuration, worker):
+    while True:
+        try:
+            config = json.loads(configuration.read_text())
+        except FileNotFoundError:
+            return
+        if config["generation"] != generation:
+            return
+        worker.setup.wake.clear()
+        worker.setup.expire(time.monotonic())
+        poll(state / "compiled/dbt", state / "resource-events.sqlite",
+             config["resources"], config.get("extractor"), worker)
+        worker.setup.wake.wait(timeout=2)
 
 
 if __name__ == "__main__":

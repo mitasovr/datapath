@@ -17,6 +17,8 @@ if str(RUNTIME) not in sys.path:
 
 from contracts.worker_ui import load_ui
 from contracts.connections import bindings
+from connectors.source_sqlite.contract import CONNECTION_SCHEMA
+from resource_events import connector_job
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -358,6 +360,16 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         raise ValueError(f"Resource {resource_id} requires SQLite storage for events")
 
     connections = bindings(resource_directory, index)
+    for binding in connections.values():
+        manifest = binding["manifest"]
+        if isinstance(manifest, dict) and manifest["type"] == "source-sqlite":
+            binding["connectionSchema"] = CONNECTION_SCHEMA
+        elif isinstance(manifest, str):
+            try:
+                binding.update(connector_job(manifest, binding.get("config", {}), "describe"))
+            except FileNotFoundError:
+                # Offline compilation without the optional connector environment.
+                pass
     if connections:
         contribution["dbtEvents"].update(projectId=project_id, connections=connections)
 

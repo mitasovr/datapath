@@ -46,7 +46,7 @@ body,
 
 .dp-external h2 { margin: 0; font-size: 1.25rem; }
 .dp-external p { margin: .75rem 0; color: #475467; }
-.dp-external div {
+.dp-external > div {
   padding: .8rem;
   max-height: 30vh;
   overflow: auto;
@@ -72,3 +72,19 @@ body,
 }
 .dp-external a { color: white; background: #175cd3; border-color: #175cd3; }
 .dp-external :is(button, a):hover { filter: brightness(.94); }
+
+.dp-connection { width: min(36rem, calc(100% - 2rem)); max-height: 85vh; overflow-wrap: anywhere; }
+.dp-connection fieldset { border: 0; min-width: 0; margin: 0; padding: 0; }
+.dp-connection label, .dp-connection legend { display: block; font-weight: 600; margin-top: 1rem; }
+.dp-connection :is(input:not([type=checkbox],[type=radio]), select, textarea) {
+  display: block; width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .65rem;
+  font: inherit; font-weight: 400; border-radius: .5rem; border: 1px solid #98a2b3;
+}
+.dp-connection :is([role=alert], .error-detail) { color: #b42318; }
+.dp-connection button[type=submit] { background: #175cd3; color: white; border-color: #175cd3; }
+.dp-connection button:disabled { opacity: .6; cursor: wait; }
+.dp-connection .glyphicon::after { content: attr(class); }
+.dp-connection .glyphicon-plus::after { content: "+"; }
+.dp-connection .glyphicon-remove::after { content: "×"; }
+.dp-connection .glyphicon-arrow-up::after { content: "↑"; }
+.dp-connection .glyphicon-arrow-down::after { content: "↓"; }
