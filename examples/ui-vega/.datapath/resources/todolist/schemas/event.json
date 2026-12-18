@@ -1,0 +1,15 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema",
+ "type":"object","additionalProperties":false,
+ "required":["type","field","value"],
+ "properties":{
+   "type":{"const":"todolist_event","type":"string"},
+   "entity_uuid":{"type":"string","format":"uuid"},
+   "field":{"type":"string","enum":["title","done"]},
+   "value":{"type":"string","minLength":1,"maxLength":240,"pattern":"\\S"}
+ },
+ "oneOf":[
+   {"properties":{"field":{"const":"title"}}},
+   {"required":["entity_uuid"],"properties":{"field":{"const":"done"},"value":{"enum":["1","0"]}}}
+ ]
+}

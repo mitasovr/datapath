@@ -1,0 +1,3 @@
+query TodolistTasks {
+  tasks: todolist__list__tasks { task_id title done }
+}

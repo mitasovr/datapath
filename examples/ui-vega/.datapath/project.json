@@ -48,6 +48,10 @@
     {
       "path": "resources/tic_tac_toe",
       "prefix": "tic-tac-toe"
+    },
+    {
+      "path": "resources/todolist",
+      "prefix": "todolist"
     }
   ]
 }
