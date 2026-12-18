@@ -3,6 +3,206 @@
   "graphql": {"scope": "hackernews"},
   "objects": [
     {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "dashboard_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://sqlite-connector:3000/ndc/dashboard"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "front_page": {
+                "fields": {
+                  "request_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "refreshed_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "stories": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "front_page",
+                "arguments": {},
+                "type": "front_page",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "dashboard_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "front_page",
+        "fields": [
+          {
+            "name": "request_id",
+            "type": "String!"
+          },
+          {
+            "name": "status",
+            "type": "String!"
+          },
+          {
+            "name": "refreshed_at",
+            "type": "String!"
+          },
+          {
+            "name": "stories",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "FrontPage"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "dashboard_db",
+            "dataConnectorObjectType": "front_page",
+            "fieldMapping": {
+              "request_id": {
+                "column": {
+                  "name": "request_id"
+                }
+              },
+              "status": {
+                "column": {
+                  "name": "status"
+                }
+              },
+              "refreshed_at": {
+                "column": {
+                  "name": "refreshed_at"
+                }
+              },
+              "stories": {
+                "column": {
+                  "name": "stories"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "front_page",
+        "objectType": "front_page",
+        "source": {
+          "dataConnectorName": "dashboard_db",
+          "collection": "front_page"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "front_page"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "front_page",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "request_id",
+                "status",
+                "refreshed_at",
+                "stories"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "front_page",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
       "definition": {

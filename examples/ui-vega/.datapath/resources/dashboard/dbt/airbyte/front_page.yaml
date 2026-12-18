@@ -1,0 +1,42 @@
+version: 7.52.0
+type: DeclarativeSource
+check:
+  type: CheckStream
+  stream_names: [stories]
+streams:
+  - type: DeclarativeStream
+    name: stories
+    primary_key: objectID
+    retriever:
+      type: SimpleRetriever
+      requester:
+        type: HttpRequester
+        url_base: https://hn.algolia.com/api/v1/
+        path: search
+        http_method: GET
+        request_parameters:
+          tags: front_page
+          hitsPerPage: "100"
+      record_selector:
+        type: RecordSelector
+        extractor:
+          type: DpathExtractor
+          field_path: [hits]
+    schema_loader:
+      type: InlineSchemaLoader
+      schema:
+        type: object
+        required: [objectID, title, created_at]
+        properties:
+          objectID: {type: string}
+          title: {type: string}
+          created_at: {type: string}
+          author: {type: [string, "null"]}
+          points: {type: [integer, "null"]}
+          url: {type: [string, "null"]}
+spec:
+  type: Spec
+  connection_specification:
+    type: object
+    additionalProperties: false
+    properties: {}
