@@ -3,14 +3,30 @@ import {createRoot} from "react-dom/client";
 import frontPageQuery from "../graphql/front-page.graphql";
 import "./news.css";
 
-function dateLabel(value, time = false) {
+const months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+const pad = n => String(n).padStart(2, "0");
+
+function dateLabel(value, dateOnly = false) {
   const date = new Date(value);
   if (!value || !Number.isFinite(date.getTime())) return "—";
-  const stamp = date.toUTCString();
-  return stamp.slice(5, 11) + (time ? " · " + stamp.slice(17, 22) : "");
+  const now = new Date();
+  const day = date.getDate() + " " + months[date.getMonth()];
+  const year = date.getFullYear() === now.getFullYear() ? "" : " " + date.getFullYear();
+  if (dateOnly) return day + year;
+  const time = pad(date.getHours()) + ":" + pad(date.getMinutes());
+  return date.toDateString() === now.toDateString() ? time : day + year + " · " + time;
 }
 
-function DailyChart({rows}) {
+function DailyChart({rows: stories}) {
+  const counts = new Map();
+  for (const {published_at} of stories) {
+    const date = new Date(published_at);
+    if (!published_at || !Number.isFinite(date.getTime())) continue;
+    const day = date.setHours(0, 0, 0, 0);
+    counts.set(day, (counts.get(day) || 0) + 1);
+  }
+  if (!counts.size) return null;
+  const rows = [...counts.keys()].sort((a, b) => a - b).map(day => ({day, news_count: counts.get(day)}));
   const width = Math.max(850, rows.length * 82);
   const step = (width - 54) / rows.length;
   const max = Math.max(1, ...rows.map(r => +r.news_count));
@@ -30,49 +46,43 @@ function DailyChart({rows}) {
         const height = 172 * news_count / (4 * tick);
         const bar = Math.min(68, step * 0.65);
         return <g key={day} className="day">
-          <title>{day} · {news_count} stories</title>
+          <title>{dateLabel(day, true)} · {news_count} stories</title>
           <rect x={x - bar/2} y={201-height} rx="4" width={bar} height={height}/>
           <text className="total" x={x} y={193-height} textAnchor="middle">{news_count}</text>
-          <text x={x} y="224" textAnchor="middle">{dateLabel(day)}</text>
+          <text x={x} y="224" textAnchor="middle">{dateLabel(day, true)}</text>
         </g>;
       })}
     </svg>
   </div>;
 }
 
-function StoryAddress({story}) {
-  const [open, setOpen] = useState(false);
-  let address = "https://news.ycombinator.com/item?id=" + story.id;
-  let domain = "news.ycombinator.com";
+function storyHref(story) {
   if (story.url) {
     try {
       const url = new URL(story.url);
-      if (url.protocol === "https:" || url.protocol === "http:") {
-        domain = url.hostname.replace(/^www[.]/, "");
-        address = story.url;
+      if (["https:", "http:"].includes(url.protocol) && !url.username && !url.password && url.href.length <= 16384) {
+        return url.href;
       }
     } catch {
       // A malformed source URL still has a discussion on Hacker News.
     }
   }
-  return <div>
-    <button className="domain" onClick={() => setOpen(value => !value)}
-      title={open ? "Hide URL" : "Show URL for copying"}>
-      {domain} {open ? "▴" : "▾"}
-    </button>
-    <div>{open && <code>{address}</code>}</div>
-  </div>;
+  return "https://news.ycombinator.com/item?id=" + encodeURIComponent(story.id);
 }
 
-function Stories({rows}) {
+function Stories({rows, frontPage = false}) {
   return <div className="scroll">
     <table>
-      <thead><tr><th>Title</th><th>Author</th><th>Score</th><th>Published · UTC</th></tr></thead>
+      <thead><tr><th>Title</th><th>Author</th><th>Score</th><th>Published</th>{frontPage && <th>Loaded ↓</th>}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.id} className={row.is_new ? "newStory" : undefined}>
-        <td>{!!row.is_new && <span className="newBadge">NEW</span>}<strong>{row.title}</strong><StoryAddress story={row}/></td>
+        <td>
+          {!!row.is_new && <span className="newBadge">NEW</span>}
+          <a className="storyTitle" href={storyHref(row)}>{row.title}</a>
+        </td>
         <td>{row.author || "—"}</td>
         <td className="score">{row.score ?? "—"}</td>
-        <td>{dateLabel(row.published_at, true)}</td>
+        <td>{dateLabel(row.published_at)}</td>
+        {frontPage && <td>{dateLabel(row.loaded_at)}</td>}
       </tr>)}</tbody>
     </table>
   </div>;
@@ -149,23 +159,17 @@ function FrontPage() {
 
   const stories = snapshot?.stories || [];
   const pages = Math.ceil(stories.length / 10);
-  const counts = new Map();
-  for (const story of stories) {
-    const day = story.published_at.slice(0, 10);
-    counts.set(day, (counts.get(day) || 0) + 1);
-  }
-  const daily = [...counts.keys()].sort().map(day => ({day, news_count: counts.get(day)}));
   return <>
     <section>
       <div className="feedHead">
         <div>
           <h2>Front page</h2>
-          <p>Airbyte · Algolia{snapshot?.refreshed_at && " · " + dateLabel(snapshot.refreshed_at, true) + " UTC"}</p>
+          <p>Airbyte · Algolia{snapshot?.refreshed_at && " · " + dateLabel(snapshot.refreshed_at)}</p>
         </div>
         <button className="sync" disabled={busy} onClick={refresh}>{busy ? "Обновление…" : "Обновить"}</button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {stories.length > 0 ? <Stories rows={stories.slice(page * 10, page * 10 + 10)}/> :
+      {stories.length > 0 ? <Stories frontPage rows={stories.slice(page * 10, page * 10 + 10)}/> :
         !busy && !error && <p>Click «Обновить» to load the Hacker News front page.</p>}
       {pages > 1 && <div className="pager">
         <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
@@ -173,9 +177,9 @@ function FrontPage() {
         <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button>
       </div>}
     </section>
-    {daily.length > 0 && <section>
+    {stories.length > 0 && <section>
       <h2>Stories by day</h2>
-      <DailyChart rows={daily}/>
+      <DailyChart rows={stories}/>
     </section>}
   </>;
 }

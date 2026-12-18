@@ -2,8 +2,16 @@
 
 Open `/hacker-news` and choose **Обновить** to load the Hacker News front page.
 [Set up PyAirbyte](../../docs/resource-events.md#manual-airbyte-snapshots) on the host first.
-The table and daily chart share the latest successful snapshot. Click a story domain
-to reveal its URL for copying. Run `node examples/ui-vega/build-hacker-news.mjs` from
+The table and daily chart share the latest successful snapshot. Select a title
+to open the article or its Hacker News discussion after confirmation.
+Loaded shows when the story first appeared in its current uninterrupted
+series of successful refreshes. The most recent arrivals appear first,
+with publication time breaking ties. Returning stories count as new.
+Failed refreshes preserve the order and NEW labels. The table, refresh
+time and chart use the browser’s local time zone. Today’s timestamps
+show only hours and minutes.
+
+Run `node examples/ui-vega/build-hacker-news.mjs` from
 the checkout root after editing the JSX, CSS or query documents.
 
 The default resource at `/main` uses a static list in

@@ -143,7 +143,7 @@ class ConnectorTest(unittest.TestCase):
 
 
 class FrontPageTest(unittest.TestCase):
-    def test_publication_order_and_new_ids_since_last_success(self):
+    def test_arrival_order_and_new_ids_since_last_success(self):
         sql = (DASHBOARD / "dbt/models/front_page.sql").read_text().split("\n", 1)[1]
         for name in ("sync_requests", "airbyte_runs"):
             sql = sql.replace("{{ ref('" + name + "') }}", name)
@@ -156,9 +156,12 @@ class FrontPageTest(unittest.TestCase):
 
             def sync(key, records):
                 db.execute("insert into sync_requests values (?)", (key,))
-                db.execute("insert into airbyte_runs values (?, 'front_page', ?, ?, '')",
-                           (key, "success" if records else "failed", json.dumps(records)))
+                db.execute("insert into airbyte_runs values (?, 'front_page', ?, ?, ?)",
+                           (key, "success" if records else "failed", json.dumps(records), f"2026-01-0{key}T12:00:00Z"))
                 rows = json.loads(db.execute("select stories from front_page").fetchone()[0])
+                for row in rows:
+                    arrival = {"a": 6 if int(key) >= 6 else 1, "b": 1, "c": 3, "d": 6}[row["objectID"]]
+                    self.assertEqual(row["loaded_at"], f"2026-01-0{arrival}T12:00:00Z")
                 return [(r["objectID"], r["is_new"]) for r in rows]
 
             a = {"objectID": "a", "created_at": "2026-01-02T11:00:00+02:00"}
@@ -167,6 +170,10 @@ class FrontPageTest(unittest.TestCase):
             sync("2", None)
             c = {"objectID": "c", "created_at": "2025-12-01T10:00:00Z"}
             current = [c, dict(b, points=15)]
-            self.assertEqual(sync("3", current), [("b", 0), ("c", 1)])
-            self.assertEqual(sync("4", None), [("b", 0), ("c", 1)])
-            self.assertEqual(sync("5", current), [("b", 0), ("c", 0)])
+            self.assertEqual(sync("3", current), [("c", 1), ("b", 0)])
+            self.assertEqual(sync("4", None), [("c", 1), ("b", 0)])
+            self.assertEqual(sync("5", current), [("c", 0), ("b", 0)])
+            # A returning story starts a new run, even if it was in the first load.
+            d = {"objectID": "d", "created_at": "2024-01-01T10:00:00Z"}
+            self.assertEqual(sync("6", [b, d, c, a]), [("a", 1), ("d", 1), ("c", 0), ("b", 0)])
+            self.assertEqual(sync("7", [a, b, c, d]), [("a", 0), ("d", 0), ("c", 0), ("b", 0)])
