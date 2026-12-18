@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
+import frontPageQuery from "../graphql/front-page.graphql";
 import dailyQuery from "../graphql/news-by-day.graphql";
 import recentQuery from "../graphql/recent-news.graphql";
 import "./news.css";
@@ -95,8 +96,8 @@ function Stories({rows}) {
   return <div className="scroll">
     <table>
       <thead><tr><th>Title</th><th>Author</th><th>Score</th><th>Published · UTC</th></tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>
-        <td><strong>{row.title}</strong><StoryAddress story={row}/></td>
+      <tbody>{rows.map(row => <tr key={row.id} className={row.is_new ? "newStory" : undefined}>
+        <td>{!!row.is_new && <span className="newBadge">NEW</span>}<strong>{row.title}</strong><StoryAddress story={row}/></td>
         <td>{row.author || "—"}</td>
         <td className="score">{row.score ?? "—"}</td>
         <td>{dateLabel(row.published_at, true)}</td>
@@ -116,6 +117,96 @@ function Panel({title, result, children: Body}) {
 
 const limit = {limit: 10};
 
+function FrontPage() {
+  const [snapshot, setSnapshot] = useState(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [page, setPage] = useState(0);
+  const [request, setRequest] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    let timer;
+    const deadline = Date.now() + 210000;
+    async function check() {
+      try {
+        const response = await fetch("/graphql", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({query: frontPageQuery}),
+        });
+        const {data, errors} = await response.json();
+        const rows = data?.dashboard__hackernews__front_page;
+        if (!response.ok || errors?.length || !Array.isArray(rows)) {
+          throw Error(errors?.[0]?.message || "Cannot read refresh status");
+        }
+        if (!active) return;
+        const row = rows[0];
+        if (row) {
+          const stories = JSON.parse(row.stories).map(story => ({
+            ...story, id: story.objectID, score: story.points, published_at: story.created_at,
+          }));
+          setSnapshot({...row, stories});
+        }
+        if (row?.status === "pending" || (request && !row)) {
+          if (Date.now() > deadline) throw Error("Refresh is taking longer than expected. Reload to check.");
+          timer = setTimeout(check, 2000);
+          return;
+        }
+        if (row?.status === "failed") setError("Airbyte refresh failed. Try again.");
+        setBusy(false);
+      } catch (e) {
+        if (active) {
+          setBusy(false);
+          setError(e.message);
+        }
+      }
+    }
+    check();
+    return () => {active = false; clearTimeout(timer);};
+  }, [request]);
+
+  async function refresh() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/forms", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({type: "dashboard_refresh", feed: "front_page"}),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.uuid) throw Error(result.message || "Refresh request failed");
+      setPage(0);
+      setRequest(result.uuid);
+    } catch (e) {
+      setBusy(false);
+      setError(e.message);
+    }
+  }
+
+  const stories = snapshot?.stories || [];
+  const pages = Math.ceil(stories.length / 10);
+  return <section>
+    <div className="feedHead">
+      <div>
+        <h2>Front page</h2>
+        <p>Airbyte · Algolia{snapshot?.refreshed_at && " · " + dateLabel(snapshot.refreshed_at, true) + " UTC"}</p>
+      </div>
+      <button className="sync" disabled={busy} onClick={refresh}>{busy ? "Обновление…" : "Обновить"}</button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {stories.length > 0 ? <Stories rows={stories.slice(page * 10, page * 10 + 10)}/> :
+      !busy && !error && <p>Click «Обновить» to load the Hacker News front page.</p>}
+    {pages > 1 && <div className="pager">
+      <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>{page + 1} / {pages}</span>
+      <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button>
+    </div>}
+  </section>;
+}
+
 function App() {
   const [revision, setRevision] = useState(0);
   const daily = useRows(dailyQuery, "dashboard__hackernews__hackernews_news_by_day", undefined, revision);
@@ -123,8 +214,9 @@ function App() {
   return <main>
     <header>
       <h1><span>Y</span> Hacker News</h1>
-      <button onClick={() => setRevision(n => n + 1)}>Refresh</button>
+      <button onClick={() => setRevision(n => n + 1)}>Refresh Steampipe</button>
     </header>
+    <FrontPage/>
     <Panel title="Stories by day" result={daily}>{DailyChart}</Panel>
     <Panel title="Latest stories" result={recent}>{Stories}</Panel>
   </main>;

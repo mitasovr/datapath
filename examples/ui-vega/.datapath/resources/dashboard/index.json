@@ -20,11 +20,27 @@
     {
       "id": "recent_news",
       "file": "graphql/recent-news.graphql"
+    },
+    {
+      "id": "front_page",
+      "file": "graphql/front-page.graphql"
     }
   ],
   "steampipe": "steampipe/plugin.json",
   "sql": [
     "sql/hackernews.sql"
   ],
-  "hasura": "hasura/subgraph.json"
+  "hasura": "hasura/subgraph.json",
+  "storage": {
+    "driver": "sqlite",
+    "path": "dashboard.sqlite"
+  },
+  "eventSource": "resource_events",
+  "dataTypes": [
+    {
+      "type": "dashboard_refresh",
+      "schema": "schemas/refresh.json",
+      "table": "sync_requests"
+    }
+  ]
 }

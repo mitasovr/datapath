@@ -1,0 +1,8 @@
+query FrontPage {
+  dashboard__hackernews__front_page {
+    request_id
+    status
+    refreshed_at
+    stories
+  }
+}
