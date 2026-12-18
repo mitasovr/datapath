@@ -17,6 +17,10 @@ class SQLiteSourceTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
+        self.executable = Path(__file__).resolve().parents[2] / "connectors/source_sqlite/source.py"
+        installed = patch.object(events, "installed", return_value=({"environment":"fixture"}, self.executable))
+        installed.start()
+        self.addCleanup(installed.stop)
         self.source = self.root / "source ?#.db"
         self.dest = self.root / "dest.db"
         self.queue = self.root / "queue"
@@ -75,7 +79,7 @@ class SQLiteSourceTest(unittest.TestCase):
         env = patch.dict(os.environ, {"PATH": str(Path(sys.executable).parent) + os.pathsep + os.defpath})
         env.start()
         self.addCleanup(env.stop)
-        source = get_source(self.connector, self.config())
+        source = get_source(self.connector, self.config(), self.executable)
         self.assertEqual(set(source.config_spec["required"]), {"path"})
         source.check()
         table, = source.discovered_catalog.streams

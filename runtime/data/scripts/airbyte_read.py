@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from connectors import lookup
+from connectors import BUNDLED, source_name
 
 import airbyte
 from airbyte_protocol.models import ConfiguredAirbyteCatalog
@@ -68,24 +68,26 @@ def merge_state(previous, message):
     return list(states.values())
 
 
-def get_source(manifest, config):
+def get_source(manifest, config, executable=None):
     if manifest.get("type") == "DeclarativeSource":
         validate_declaration(manifest)
         return airbyte.get_source("source-datapath", source_manifest=manifest, config=config)
-    connector = lookup(manifest)
+    source_name(manifest)
+    if not executable or not Path(executable).is_absolute():
+        raise ValueError("Missing installed connector")
+    os.environ["DATAPATH_SOURCE_EXECUTABLE"] = str(executable)
     return airbyte.get_source(manifest["type"], config=config, install_if_missing=False,
-                              local_executable=connector.executable)
+                              local_executable=Path(__file__).with_name("launch_source.py"))
 
 
-def read(manifest, config, state, configured):
-    source = get_source(manifest, config)
+def read(manifest, config, state, configured, executable=None):
+    source = get_source(manifest, config, executable)
     catalog = ConfiguredAirbyteCatalog.model_validate(configured)
     available = source.discovered_catalog.streams
     discovered = {(item.namespace, item.name): item for item in available}
     if len(discovered) != len(available):
         raise ValueError("Duplicate stream in discovered catalog")
-    default_namespace = (lookup(manifest).default_namespace
-                         if manifest.get("type") != "DeclarativeSource" else None)
+    default_namespace = BUNDLED.get(manifest["type"], {}).get("defaultNamespace")
     streams = {}
     for entry in catalog.streams:
         stream = entry.stream
@@ -112,7 +114,7 @@ def read(manifest, config, state, configured):
     keys = set()
     # Packaged snapshot sources finish each stream with a fresh checkpoint.
     # A terminated local executable may otherwise look like a clean EOF.
-    pending = set(streams) if manifest.get("type") != "DeclarativeSource" else set()
+    pending = set(streams) if BUNDLED.get(manifest["type"], {}).get("requireStreamState") else set()
     # PyAirbyte's convenience get_records drops protocol STATE messages.
     args = ["read", "--config", "config.json", "--catalog", "catalog.json", "--state", "state.json"]
     for message in messages(source.executor.execute(args)):
@@ -159,5 +161,5 @@ if __name__ == "__main__":
     manifest = job["manifest"]
     if isinstance(manifest, str):
         manifest = load_manifest(manifest)
-    result = read(manifest, job["config"], job["state"], job["configuredCatalog"])
+    result = read(manifest, job["config"], job["state"], job["configuredCatalog"], job.get("executable"))
     Path("result.json").write_text(json.dumps(result, allow_nan=False))
