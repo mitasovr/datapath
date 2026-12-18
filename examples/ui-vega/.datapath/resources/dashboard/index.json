@@ -35,6 +35,7 @@
   "connections": {
     "front_page": {
       "connector": "hacker_news",
+      "configuredCatalog": "catalogs/front_page.json",
       "destination": "airbyte_runs"
     }
   }

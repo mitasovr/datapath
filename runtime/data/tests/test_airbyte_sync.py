@@ -312,23 +312,44 @@ class ConnectorTest(unittest.TestCase):
                     source = airbyte_read.airbyte.get_source("source-datapath", source_manifest=manifest, config={})
                     source.check()
                     self.assertEqual(source.get_configured_catalog().streams[0].stream.name, "stories")
-                    snapshot = airbyte_read.read(manifest, {}, [])
+                    configured = json.loads((DASHBOARD / "catalogs/front_page.json").read_text())
+                    snapshot = airbyte_read.read(manifest, {}, [], configured)
                     self.assertEqual(snapshot["records"], [story])
                     self.assertTrue(snapshot["state"])
                     self.assertEqual(requests[-1].path, "/search")
                     self.assertEqual(parse_qs(requests[-1].query), {"tags": ["front_page"], "hitsPerPage": ["100"]})
                     import copy
+                    configured_http = copy.deepcopy(manifest)
+                    spec = configured_http["spec"]["connection_specification"]
+                    spec["properties"]["tag"] = {"type":"string"}
+                    requester = configured_http["streams"][0]["retriever"]["requester"]
+                    requester["request_parameters"]["tags"] = "{{ config['tag'] }}"
+                    airbyte_read.read(configured_http, {"tag":"from_settings"}, [], configured)
+                    self.assertEqual(parse_qs(requests[-1].query)["tags"], ["from_settings"])
                     multiple = copy.deepcopy(manifest)
                     other = copy.deepcopy(multiple["streams"][0])
                     other["name"] = "other"
                     multiple["streams"].append(other)
-                    both = airbyte_read.read(multiple, {}, [])
+                    narrow = copy.deepcopy(configured)
+                    narrow["streams"][0]["stream"]["json_schema"] = {
+                        "type":"object", "properties":{"title":{"type":"string"}}}
+                    start = len(requests)
+                    selected = airbyte_read.read(multiple, {}, [], narrow)
+                    self.assertEqual(len(requests) - start, 1)
+                    self.assertEqual(selected["records"], [{"title":"News"}])
+                    self.assertEqual(len(selected["state"]), 1)
+                    extra = copy.deepcopy(configured["streams"][0])
+                    extra["stream"]["name"] = "missing"
+                    with self.assertRaises(ValueError):
+                        airbyte_read.read(multiple, {}, [], {"streams":[extra]})
+                    extra["stream"]["name"] = "other"
+                    both = airbyte_read.read(multiple, {}, [], {"streams":[*configured["streams"],extra]})
                     self.assertEqual({r["stream"] for r in both["records"]}, {"stories", "other"})
                     self.assertEqual(len(both["state"]), 2)
                     for hits in ([], [story, story], [{"objectID": "2"}]):
                         response["hits"] = hits
                         with self.assertRaises((ValueError, airbyte_read.jsonschema.ValidationError)):
-                            airbyte_read.read(manifest, {}, snapshot["state"])
+                            airbyte_read.read(manifest, {}, snapshot["state"], configured)
             finally:
                 server.shutdown()
                 thread.join()
@@ -385,17 +406,24 @@ class DeclarationTest(unittest.TestCase):
                 config = json.loads((output / "dbt/events.json").read_text())["dashboard"]
                 binding = config["connections"]["front_page"]
                 self.assertIn("DeclarativeSource", binding["manifest"])
+                self.assertEqual(binding["configuredCatalog"]["streams"][0]["stream"]["name"], "stories")
+                self.assertIn("catalogs/front_page.json", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
                 self.assertEqual(binding["destination"], "airbyte_runs")
                 self.assertIn("connectors/hacker_news.yaml", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
 
     def test_validate_bindings(self):
         from runtime.contracts.connections import bindings
         manifest = json.loads((DASHBOARD / "index.json").read_text())
-        for field, value in [("connector","missing"), ("destination","../table"), ("config",{})]:
+        for field, value in [("connector","missing"), ("destination","../table"), ("config",[]), ("state",{})]:
             doc = json.loads(json.dumps(manifest))
             doc["connections"]["front_page"][field] = value
             with self.assertRaises(ValueError):
                 bindings(DASHBOARD, doc)
+        legacy = json.loads(json.dumps(manifest))
+        spec = legacy["connections"]["front_page"]
+        spec["catalog"] = spec.pop("configuredCatalog")
+        with self.assertRaises(ValueError):
+            bindings(DASHBOARD, legacy)
         manifest["connectors"]["hacker_news"]["file"] = "../secret.yaml"
         with self.assertRaises(ValueError):
             bindings(DASHBOARD, manifest)
