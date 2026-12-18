@@ -3,9 +3,28 @@ import hashlib
 import json
 import re
 
+from .configured_catalog import CATALOG, load_catalog, validate_http_entry
+
+if __package__ == "runtime.contracts":
+    from runtime.connectors import lookup
+else:
+    from connectors import lookup
+
 
 NAME = re.compile(r"[a-z][a-z0-9_]*")
 FILE = re.compile(r"connectors/[a-z][a-z0-9_]*[.]ya?ml")
+
+
+def declaration(root, path, checked):
+    file = root.resolve() / path
+    if file.resolve() != file or not file.is_file() or file.stat().st_size > 800_000:
+        raise ValueError(f"Expected regular declaration file within size limit: {path}")
+    text = file.read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError(f"Empty declaration: {path}")
+    if checked is not None:
+        checked.add(file)
+    return text
 
 
 def bindings(root, index, checked=None):
@@ -19,29 +38,33 @@ def bindings(root, index, checked=None):
             raise ValueError(f"{field} must be a non-empty map of lowercase identifiers")
     manifests = {}
     for name, spec in index["connectors"].items():
+        if isinstance(spec, dict) and "type" in spec:
+            lookup(spec)
+            manifests[name] = spec
+            continue
         if not isinstance(spec, dict) or set(spec) != {"file"}:
             raise ValueError(f"Connector {name} requires only file")
         path = spec["file"]
         if not isinstance(path, str) or not FILE.fullmatch(path):
             raise ValueError(f"Invalid connector file for {name}")
-        file = root.resolve() / path
-        if file.resolve() != file or not file.is_file() or file.stat().st_size > 800_000:
-            raise ValueError(f"Expected regular connector file within size limit: {path}")
-        manifests[name] = file.read_text(encoding="utf-8")
-        if not manifests[name].strip():
-            raise ValueError(f"Empty connector: {path}")
-        if checked is not None:
-            checked.add(file)
+        manifests[name] = declaration(root, path, checked)
     result = {}
     for name, spec in index["connections"].items():
-        if not isinstance(spec, dict) or set(spec) != {"connector", "destination"}:
-            raise ValueError(f"Connection {name} requires only connector and destination")
+        if (not isinstance(spec, dict) or set(spec) - {"config"} != {"connector", "destination", "configuredCatalog"}
+                or not isinstance(spec.get("config", {}), dict)):
+            raise ValueError(f"Connection {name} requires connector, configuredCatalog, destination and optional object config")
         connector, dest = spec["connector"], spec["destination"]
         if not isinstance(connector, str) or connector not in manifests:
             raise ValueError(f"Unknown connector for {name}")
         if not isinstance(dest, str) or not NAME.fullmatch(dest) or dest.startswith("sqlite_"):
             raise ValueError(f"Invalid destination for {name}")
         manifest = manifests[connector]
-        revision = hashlib.sha256(json.dumps([connector, manifest, dest, index["storage"]["path"]]).encode()).hexdigest()
-        result[name] = {**spec, "manifest": manifest, "revision": revision}
+        path = spec["configuredCatalog"]
+        if not isinstance(path, str) or not CATALOG.fullmatch(path):
+            raise ValueError(f"Expected catalogs/<name>.json or YAML for {name}")
+        validator = lookup(manifest).validate_entry if isinstance(manifest, dict) else validate_http_entry
+        catalog = load_catalog(path, declaration(root, path, checked), validate_entry=validator)
+        revision = hashlib.sha256(json.dumps(
+            [connector, manifest, catalog, dest, index["storage"]["path"]]).encode()).hexdigest()
+        result[name] = {**spec, "manifest": manifest, "configuredCatalog": catalog, "revision": revision}
     return result

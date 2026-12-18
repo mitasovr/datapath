@@ -21,7 +21,7 @@ class AirbyteSyncTest(unittest.TestCase):
         self.resources = {"dashboard": {
             "eventSource": "resource_events", "database": self.db, "projectId": "example",
             "connections": {
-                name: {"manifest": "type: DeclarativeSource", "destination": dest, "revision": "v1"}
+                name: {"manifest": "type: DeclarativeSource", "configuredCatalog": {"streams":[]}, "destination": dest, "revision": "v1"}
                 for name, dest in [("front_page", "airbyte_runs"), ("other", "other_runs")]
             }
         }}
@@ -43,6 +43,51 @@ class AirbyteSyncTest(unittest.TestCase):
     def enqueue(self, key, **payload):
         with closing(sqlite3.connect(self.db)) as db, db:
             db.execute("insert into resource_events values ('airbyte.sync',?,?)", (key, json.dumps(payload)))
+
+    def test_resource_defaults_and_owner_override(self):
+        default = {"region":"eu","nested":{"enabled":True}}
+        connection = self.resources["dashboard"]["connections"]["front_page"]
+        connection["config"] = default
+        self.enqueue("two", connection="other")
+        with patch.object(resource_events, "read_airbyte", return_value={
+                "records":[1],"state":[{"type":"LEGACY","data":{"cursor":1}}]}) as read:
+            self.poll()
+            self.assertEqual([c.args[-2] for c in read.call_args_list], [default, {}])
+            self.enqueue("three", connection="front_page")
+            connection["config"] = {"region":"changed"}
+            self.poll()
+            self.assertEqual(read.call_args.args[-2:], ({"region":"changed"}, []))
+            self.enqueue("four", connection="front_page")
+            (self.root / "connections.json").write_text(json.dumps({
+                "example":{"dashboard":{"front_page":{"config":{"key":"override"}}}}}))
+            self.poll()
+            self.assertEqual(read.call_args.args[-2:], ({"key":"override"}, []))
+
+    def test_shared_config_file(self):
+        config = {"region":"eu","auth":{"key":"private-token"}}
+        settings = self.root / "connections.json"
+        settings.write_text(json.dumps({"example":{"dashboard":{"front_page":{"config":config}}}}))
+        self.enqueue("two", connection="other")
+        with patch.object(resource_events, "read_airbyte", return_value={
+                "records":[1],"state":[{"type":"LEGACY","data":{"cursor":1}}]}) as read:
+            self.poll()
+            self.assertEqual([c.args[-2] for c in read.call_args_list], [config, {}])
+            self.assertNotIn(b"private-token", (self.root / "queue").read_bytes())
+            self.enqueue("next", connection="front_page")
+            settings.write_text(json.dumps({"example":{"dashboard":{"front_page":{"config":{"region":"us"}}}}}))
+            self.poll()
+            self.assertEqual(read.call_args.args[-2:], ({"region":"us"}, []))
+
+    def test_no_inline_destination_or_streams_in_settings(self):
+        path = self.root / "connections.json"
+        with patch.object(resource_events, "read_airbyte") as read:
+            for n, value in enumerate([{"config":{}, "destination":"x"}, {"config":{}, "streams":[]}, {"config":[]}]):
+                if n:
+                    self.enqueue(str(n), connection="front_page")
+                path.write_text(json.dumps({"example":{"dashboard":{"front_page":value}}}))
+                with self.assertLogs("datapath.resource_events", "ERROR"):
+                    self.poll()
+            read.assert_not_called()
 
     def test_isolated_state_and_destination(self):
         self.enqueue("two", connection="other")

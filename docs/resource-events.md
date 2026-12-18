@@ -91,7 +91,7 @@ journal. Use the same layout for other blocks as their journals are added or mov
 
 The Hacker News dashboard uses a shared
 front-page snapshot. Install the optional runtime dependency once on the host
-from the repository root before using this event type.
+from the repository root before using either YAML or packaged CDK sources.
 
 ```sh
 python3.12 -m venv .datapath-data/airbyte-env
@@ -115,17 +115,36 @@ the [Hacker News example](../examples/ui-vega/.datapath/resources/dashboard/inde
     "hacker_news": {"file": "connectors/hacker_news.yaml"}
   },
   "connections": {
-    "front_page": {"connector": "hacker_news", "destination": "airbyte_runs"}
+    "front_page": {
+      "connector": "hacker_news",
+      "configuredCatalog": "catalogs/front_page.json",
+      "destination": "airbyte_runs"
+    }
   }
 }
 ```
 
-A connector names a declarative Airbyte YAML file. Multiple connections
+Every connection requires a `configuredCatalog` file in the
+[ConfiguredAirbyteCatalog format](https://docs.airbyte.com/platform/understanding-airbyte/airbyte-protocol).
+Replace the old SQLite `catalog` field with `configuredCatalog`. YAML sources
+also require an explicit selection. Use JSON with the standalone CLI, or
+install PyYAML for both validation and compilation to use YAML catalogs.
+The compiler includes the catalog contents in the connection revision.
+
+For both source types, PyAirbyte discovers the available streams at execution time.
+The runner checks selected stream identities, sync modes and top-level fields
+against discovery. It passes the configured catalog to `read`, validates the
+source rows and primary keys, then validates and stores the projected fields.
+Use `append` for the snapshot destination. The
+[Hacker News catalog](../examples/ui-vega/.datapath/resources/dashboard/catalogs/front_page.json)
+selects `stories` with `full_refresh`. The YAML source defines the API
+request and the `objectID` primary key.
+
+The example names a declarative Airbyte YAML file. Multiple connections
 can reference it. Each destination is a table in the publishing resource's
 own SQLite database. The compiler snapshots the declaration and its revision
 with the event registry. The trusted backend packager includes only declared
-connector files. No user parameters are supported yet. Do not put credentials
-in a manifest. This version supports PyAirbyte declarative sources only.
+connector and catalog files. Keep credentials out of manifests.
 
 The dashboard posts `{"type":"dashboard_refresh","feed":"front_page"}` to
 the Form API. The server UUID identifies a single request. The SQLite view
@@ -143,9 +162,156 @@ Only the connection name can appear in the payload. Unknown names, duplicate
 fields, extra parameters, inline manifests, destination overrides and caller
 state are rejected. A request never expands to other connections. Jobs for
 one connection run in queue order. Up to four connections can run concurrently.
-The runner uses a temporary directory, an empty configuration and a 180 second
-timeout. Freshly queued jobs use the pinned revision and load the most recent
-committed checkpoint at execution time.
+The PyAirbyte runner uses a private temporary directory and a 180 second
+timeout. The connector registry is offline while YAML HTTP requests still use
+the network. Freshly queued jobs use the pinned revision and load the most
+recent committed checkpoint at execution time.
+
+### Connection parameters
+
+Set an optional JSON object under `connections.<name>.config` in the resource's
+`index.json`. Both YAML and packaged sources use this object by default.
+Defaults are distributed with the resource and included in compiled files.
+Never put passwords, tokens or other secrets in resource defaults. Installing
+a trusted backend resource can give it read access to any supported SQLite
+file accessible to the host account. Review paths and catalogs before use.
+
+### Private connection settings
+
+The instance owner can replace the entire default object for a connection in
+`connections.json` next to `resource-events.sqlite`. On macOS the default
+local path is `~/Library/Application Support/Datapath/instances/local/connections.json`.
+Keep it private (mode 0600) and outside the project. Keys are project ID,
+resource ID and connection name, respectively. Each leaf holds only `config`,
+a JSON object in the connector's own format.
+
+```json
+{
+  "project": {
+    "news": {
+      "feed": {"config": {"path": "/absolute/canonical/path/to/source.db"}}
+    }
+  }
+}
+```
+
+An explicit private entry wins, including an empty `config`. No keys are
+merged. Without an override the runner uses the resource default, then
+`{}` if omitted. Removing an override reactivates the default. The runtime
+checks input files for overlap with write targets and pins a digest of the
+effective parameters at enqueue time. Changes invalidate pending reads and
+prior checkpoints. Submit a new request after changes. Private overrides
+are reloaded for each request. Redeploy resource changes as usual.
+
+Only configure trusted resources. The resource controls the connector, the
+configured catalog and the destination. Review resource changes before running
+them because a replacement connector under the same name receives the same
+parameters. For SQLite, providing the path authorizes reads of every supported
+table and column. The resource can expand its selection without a settings edit.
+
+### Read-only SQLite source
+
+The bundled [source-sqlite](../runtime/connectors/source_sqlite/source.py)
+implements Airbyte Python CDK's `Source` interface. PyAirbyte launches its
+local executable from the [trusted registry](../runtime/connectors/__init__.py).
+The source ID is the only connector selection a resource can make. It cannot
+provide executable paths, package URLs, commands or installation arguments.
+
+- `spec` requires only the absolute database path.
+- `check` opens the source read-only and verifies that its schema can be read.
+- `discover` lists compatible ordinary tables and stored columns. Column types reflect
+  SQLite declarations. The configured catalog validates actual values.
+- `read` checks the requested projection in the read transaction, emits Airbyte records,
+  and finishes with a fresh STREAM state for each table. The runner rejects
+  a partial snapshot even when an old checkpoint exists.
+
+A resource declares the connector once and gives each
+connection a [ConfiguredAirbyteCatalog](https://docs.airbyte.com/platform/understanding-airbyte/airbyte-protocol)
+file. For example, include these fields in `index.json`:
+
+```json
+{
+  "connectors": {
+    "local_items": {"type": "source-sqlite"}
+  },
+  "connections": {
+    "feed": {
+      "connector": "local_items",
+      "configuredCatalog": "catalogs/feed.json",
+      "destination": "runs"
+    }
+  }
+}
+```
+
+Example contents of `catalogs/feed.json`:
+
+```json
+{
+  "streams": [
+    {
+      "stream": {
+        "name": "items",
+        "supported_sync_modes": ["full_refresh"],
+        "json_schema": {
+          "type": "object",
+          "properties": {
+            "id": {"type": "integer"},
+            "title": {"type": ["string", "null"]}
+          }
+        }
+      },
+      "sync_mode": "full_refresh",
+      "destination_sync_mode": "append"
+    },
+    {
+      "stream": {
+        "name": "tags",
+        "supported_sync_modes": ["full_refresh"],
+        "json_schema": {
+          "type": "object",
+          "properties": {
+            "item_id": {"type": "integer"},
+            "label": {"type": "string"}
+          }
+        }
+      },
+      "sync_mode": "full_refresh",
+      "destination_sync_mode": "append"
+    }
+  ]
+}
+```
+
+This subset supports full refresh with one appended snapshot per request.
+Each stream names a distinct ordinary table. Omit the namespace or use
+`main`. List the stored columns in `json_schema.properties`. Supported
+types are string, integer, number, boolean (SQLite 0 or 1), null and unions
+of those types. Unsupported options, duplicate stream names, views, virtual
+tables and generated columns are rejected. Table and column names start with
+a lowercase letter and contain lowercase letters, digits and underscores.
+
+Create the destination as described below. Publish an `airbyte.sync` event
+with payload `{"connection":"feed"}`. Events cannot supply paths or parameters.
+Set `config.path` to an absolute path or a path starting with `~/`, expanded
+against the host user's home before starting the isolated worker. Choose a
+separate file without symlinks. SQL and SQLite URI parameters are unsupported.
+For an older installation, move the path into the new connection's `config`
+object. Remove the old stream list and destination from the instance settings.
+The resource already declares both. The old SQLite-specific file is no longer read.
+
+The connector opens an existing database with `mode=ro`, `query_only=ON` and
+`trusted_schema=OFF` and reads a single transaction including committed WAL
+data. SQLite can create or update WAL coordination files (`-wal`, `-shm`) in a
+writable directory. For filesystem-level write isolation use a read-only
+mount with the required readable WAL sidecars already present.
+
+All streams share a read transaction. Each has a no-cursor STREAM checkpoint,
+including empty streams. A failure in any stream discards the entire run.
+The combined snapshot limit
+is 100,000 rows and 16,000,000 bytes of JSON, with SQLite's length limit set
+to 8,000,000 bytes. Oversize, entirely empty or non-JSON results (including BLOBs)
+fail the whole request and preserve the previous checkpoint.
 
 ### Results and recovery
 
@@ -160,7 +326,7 @@ request must be resubmitted. Completed requests keep their original receipts.
 The instance's private `resource-events.sqlite` stores checkpoints by project,
 resource and connection. STREAM messages replace the entry for one namespace
 and stream. GLOBAL or LEGACY replaces the whole state. Payloads stay opaque.
-Changing the connector name, YAML contents, destination table or database path
+Changing the connector name, manifest, catalog, destination table or database path
 invalidates the previous checkpoint. A missing successful receipt also forces
 a fresh read. Reusing an old request key cannot refresh the data.
 

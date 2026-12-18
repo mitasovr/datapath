@@ -1,9 +1,14 @@
 """One isolated PyAirbyte read. The caller owns persistence and timeouts."""
 import json
+import os
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from connectors import lookup
+
 import airbyte
+from airbyte_protocol.models import ConfiguredAirbyteCatalog
 import jsonschema
 import yaml
 
@@ -63,15 +68,41 @@ def merge_state(previous, message):
     return list(states.values())
 
 
-def read(manifest, config, state):
-    validate_declaration(config)
-    # Passing a mapping prevents automatic loading of adjacent components.py.
-    source = airbyte.get_source("source-datapath", source_manifest=manifest, config=config)
-    catalog = source.get_configured_catalog()
+def get_source(manifest, config):
+    if manifest.get("type") == "DeclarativeSource":
+        validate_declaration(manifest)
+        return airbyte.get_source("source-datapath", source_manifest=manifest, config=config)
+    connector = lookup(manifest)
+    return airbyte.get_source(manifest["type"], config=config, install_if_missing=False,
+                              local_executable=connector.executable)
+
+
+def read(manifest, config, state, configured):
+    source = get_source(manifest, config)
+    catalog = ConfiguredAirbyteCatalog.model_validate(configured)
+    available = source.discovered_catalog.streams
+    discovered = {(item.namespace, item.name): item for item in available}
+    if len(discovered) != len(available):
+        raise ValueError("Duplicate stream in discovered catalog")
+    default_namespace = (lookup(manifest).default_namespace
+                         if manifest.get("type") != "DeclarativeSource" else None)
     streams = {}
     for entry in catalog.streams:
         stream = entry.stream
-        streams[stream.namespace, stream.name] = (stream, jsonschema.Draft7Validator(stream.json_schema))
+        identity = (stream.namespace, stream.name)
+        original = discovered.get(identity)
+        if original is None and default_namespace and stream.namespace == default_namespace:
+            original = discovered.get((None, stream.name))
+        if original is None or entry.sync_mode not in original.supported_sync_modes:
+            raise ValueError(f"Unknown stream or unsupported mode: {identity}")
+        if not set(stream.json_schema["properties"]) <= original.json_schema["properties"].keys():
+            raise ValueError(f"Unknown configured fields: {identity}")
+        if (stream.source_defined_primary_key is not None
+                and stream.source_defined_primary_key != original.source_defined_primary_key):
+            raise ValueError("Configured primary key differs from the source")
+        jsonschema.Draft7Validator.check_schema(stream.json_schema)
+        streams[identity] = (original, jsonschema.Draft7Validator(original.json_schema),
+                             jsonschema.Draft7Validator(stream.json_schema))
     if not streams or len(streams) != len(catalog.streams):
         raise ValueError("Expected distinct streams")
     Path("config.json").write_text(json.dumps(config))
@@ -79,15 +110,25 @@ def read(manifest, config, state):
     Path("state.json").write_text(json.dumps(state))
     records = []
     keys = set()
+    # Packaged snapshot sources finish each stream with a fresh checkpoint.
+    # A terminated local executable may otherwise look like a clean EOF.
+    pending = set(streams) if manifest.get("type") != "DeclarativeSource" else set()
     # PyAirbyte's convenience get_records drops protocol STATE messages.
     args = ["read", "--config", "config.json", "--catalog", "catalog.json", "--state", "state.json"]
     for message in messages(source.executor.execute(args)):
         if message.get("state"):
-            state = merge_state(state, message["state"])
+            checkpoint = message["state"]
+            if checkpoint.get("type") == "STREAM":
+                descriptor = checkpoint["stream"]["stream_descriptor"]
+                key = (descriptor.get("namespace"), descriptor["name"])
+                if key not in streams:
+                    raise ValueError("Unexpected stream checkpoint")
+                pending.discard(key)
+            state = merge_state(state, checkpoint)
         if message.get("record"):
             record = message["record"]
             identity = (record.get("namespace"), record["stream"])
-            stream, validator = streams[identity]
+            stream, validator, projection = streams[identity]
             row = record["data"]
             validator.validate(row)
             if stream.source_defined_primary_key:
@@ -100,10 +141,13 @@ def read(manifest, config, state):
                 if tuple(key) in keys:
                     raise ValueError("Duplicate record")
                 keys.add(tuple(key))
-            data = {k: row[k] for k in stream.json_schema["properties"] if k in row}
+            data = {k: row[k] for k in projection.schema["properties"] if k in row}
+            projection.validate(data)
             if len(streams) > 1:
                 data = {"namespace": identity[0], "stream": identity[1], "data": data}
             records.append(data)
+    if pending:
+        raise ValueError("Incomplete Airbyte stream checkpoints")
     if not records:
         raise ValueError("Empty snapshot")
     return {"records": records, "state": state}
@@ -111,5 +155,9 @@ def read(manifest, config, state):
 
 if __name__ == "__main__":
     job = json.load(sys.stdin)
-    result = read(load_manifest(job["manifest"]), {}, job["state"])
+    os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.defpath
+    manifest = job["manifest"]
+    if isinstance(manifest, str):
+        manifest = load_manifest(manifest)
+    result = read(manifest, job["config"], job["state"], job["configuredCatalog"])
     Path("result.json").write_text(json.dumps(result, allow_nan=False))

@@ -73,16 +73,26 @@
       "type": "object", "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
       "additionalProperties": {
-        "type": "object", "additionalProperties": false, "required": ["file"],
-        "properties": {"file": {"type": "string", "pattern": "^connectors/[a-z][a-z0-9_]*[.]ya?ml$"}}
+        "oneOf": [
+          {
+            "type": "object", "additionalProperties": false, "required": ["file"],
+            "properties": {"file": {"type": "string", "pattern": "^connectors/[a-z][a-z0-9_]*[.]ya?ml$"}}
+          },
+          {
+            "type": "object", "additionalProperties": false, "required": ["type"],
+            "properties": {"type": {"type": "string", "pattern": "^source-[a-z][a-z0-9-]*$"}}
+          }
+        ]
       }
     },
     "connections": {
       "type": "object", "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
       "additionalProperties": {
-        "type": "object", "additionalProperties": false, "required": ["connector", "destination"],
+        "type": "object", "additionalProperties": false, "required": ["connector", "destination", "configuredCatalog"],
         "properties": {
+          "config": {"type": "object"},
+          "configuredCatalog": {"type":"string","pattern":"^catalogs/[a-z][a-z0-9_]*[.](json|ya?ml)$"},
           "connector": {"$ref": "#/$defs/storageIdentifier"},
           "destination": {"type":"string","pattern":"^(?!sqlite_)[a-z][a-z0-9_]*$"}
         }

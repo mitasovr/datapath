@@ -1,5 +1,6 @@
 """Poll resource event views and dispatch each new event once."""
 import fcntl
+import hashlib
 import json
 import logging
 import os
@@ -14,8 +15,11 @@ from contextlib import closing
 from pathlib import Path
 
 if __package__:
+    from runtime.connectors import lookup
     from .dbt_storage import deploy_resource
 else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from connectors import lookup
     from dbt_storage import deploy_resource
 
 
@@ -28,15 +32,47 @@ def read_events(database, view):
         return source.execute(f"SELECT event, unique_key, payload FROM {identifier}").fetchall()
 
 
-def read_airbyte(manifest, state):
+def resolve_source(queue, scope, binding):
+    """Pin effective settings. An instance entry replaces the entire resource default."""
+    manifest = binding["manifest"]
+    revision = binding["revision"]
+    try:
+        try:
+            text = Path(queue).with_name("connections.json").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            text = "{}"
+        node = json.loads(text, object_pairs_hook=unique_fields)
+        for key in scope:
+            if not isinstance(node, dict):
+                raise ValueError("Invalid connection settings")
+            if key not in node:
+                node = {"config": binding.get("config", {})}
+                break
+            node = node[key]
+        if not isinstance(node, dict) or set(node) != {"config"} or not isinstance(node["config"], dict):
+            raise ValueError("Expected one config object per connection")
+        config = node["config"]
+        files = []
+        if isinstance(manifest, dict):
+            config, files = lookup(manifest).prepare_config(config)
+        if config:
+            revision = hashlib.sha256(json.dumps(
+                [revision, config], sort_keys=True, allow_nan=False).encode()).hexdigest()
+        return revision, config, files
+    except (OSError, KeyError, TypeError, ValueError, RecursionError):
+        return None, {}, []
+
+
+def read_airbyte(manifest, catalog, config, state):
     python = os.environ.get("DATAPATH_AIRBYTE_PYTHON") or (
         Path(__file__).resolve().parents[3] / ".datapath-data/airbyte-env/bin/python"
     )
     with tempfile.TemporaryDirectory(prefix="datapath-airbyte-") as work:
         subprocess.run(
             [python, "-I", Path(__file__).resolve().with_name("airbyte_read.py")],
-            cwd=work, env={"HOME": work, "PATH": os.defpath, "DO_NOT_TRACK": "1"},
-            input=json.dumps({"manifest": manifest, "state": state}),
+            cwd=work, env={"HOME": work, "TMPDIR": work, "PATH": os.defpath,
+                           "DO_NOT_TRACK": "1", "AIRBYTE_OFFLINE_MODE": "1"},
+            input=json.dumps({"manifest": manifest, "configuredCatalog": catalog, "config": config, "state": state}),
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=180, check=True,
         )
         return json.loads((Path(work) / "result.json").read_text())
@@ -70,6 +106,11 @@ def handle_airbyte(queue, source, config, key, name, revision):
         raise ValueError("Invalid destination")
     table = f'main."{dest}"'
     scope = (config["projectId"], source, name)
+    current, params, files = resolve_source(queue, scope, binding)
+    if any(path.is_file() and (path.samefile(queue) or path.samefile(config["database"]))
+           for path in files):
+        LOGGER.error("Rejected source overlapping a runtime write target for %s", scope)
+        return
     checkpoint_revision = json.dumps([binding_scope(config, binding), revision])
     # Use one rollback-journal transaction across the private and resource files.
     # No write lock is held during the network read.
@@ -92,9 +133,9 @@ def handle_airbyte(queue, source, config, key, name, revision):
         ).fetchone():
             state = json.loads(checkpoint[2])
         try:
-            if revision != binding["revision"]:
+            if not revision or revision != current:
                 raise ValueError("Queued connection has changed")
-            result = read_airbyte(binding["manifest"], state)
+            result = read_airbyte(binding["manifest"], binding["configuredCatalog"], params, state)
             records = json.dumps(result["records"], allow_nan=False)
             next_state = json.dumps(result["state"], allow_nan=False)
             status = "success"
@@ -149,7 +190,7 @@ def complete(db, identity):
         db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?", identity)
 
 
-def enqueue_sync(db, identity, config, payload):
+def enqueue_sync(db, queue, identity, config, payload):
     existing = db.execute("""
         SELECT completed, revision FROM events WHERE source_resource=? AND event=? AND unique_key=?
     """, identity).fetchone()
@@ -161,7 +202,8 @@ def enqueue_sync(db, identity, config, payload):
         payload = json.dumps({"connection": name})
         # A legacy pending request has no pinned revision. Fail it without
         # making a network request if the new view still publishes its key.
-        revision = json.dumps([binding_scope(config, binding), None if existing else binding["revision"]])
+        pinned, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
+        revision = json.dumps([binding_scope(config, binding), None if existing else pinned])
     except (ValueError, TypeError):
         # Reject untrusted payloads without persisting their contents.
         LOGGER.exception("Rejected Airbyte job %s", identity)
@@ -241,7 +283,7 @@ def poll(projects, queue, resources, extractor=None, worker=None):
                     continue
                 identity = (source, event, key)
                 if event == "airbyte.sync":
-                    enqueue_sync(db, identity, config, payload)
+                    enqueue_sync(db, queue, identity, config, payload)
                     continue
                 try:
                     args = json.loads(payload)

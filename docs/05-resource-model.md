@@ -271,7 +271,7 @@ The system does not attempt to replace every external format with one language.
 
 ## External connectors
 
-A resource can publish an `airbyte.sync` event for one named connection to a YAML source. See [manual snapshots](resource-events.md#manual-airbyte-snapshots) for the execution and persistence contract.
+A resource can publish an `airbyte.sync` event for one named connection to a YAML source or a [read-only SQLite source](resource-events.md#read-only-sqlite-source). See [manual snapshots](resource-events.md#manual-airbyte-snapshots) for the execution and persistence contract.
 
 Conceptual secret reference:
 

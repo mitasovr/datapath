@@ -165,3 +165,17 @@ describe("declaration contracts", () => {
     })).toThrow();
   });
 });
+
+test("source-sqlite projects through a connection catalog", () => {
+  const accepts = (catalog: string, extra = {}) => resourceManifestSchema.safeParse({
+    version: 1, id: "news", queries: [], ui: { script: "ui/app.js" },
+    connectors: { local: { type: "source-sqlite", ...extra } },
+    connections: { feed: { connector: "local", destination: "runs", config: {path: "~/test.db"}, configuredCatalog: catalog } },
+  }).success;
+  expect(accepts("catalogs/items.json")).toBe(true);
+  // Only the host registry decides which well-formed source IDs are installed.
+  expect(accepts("catalogs/items.json", { type: "source-example" })).toBe(true);
+  expect(accepts("catalogs/items.json", { type: "source-../example" })).toBe(false);
+  expect(accepts("catalogs/../items.json")).toBe(false);
+  expect(accepts("catalogs/items.json", { path: "/tmp/x" })).toBe(false);
+});
