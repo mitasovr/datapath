@@ -34,7 +34,7 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text input and host-mediated file selection. No selects or DOM forms. The Form API accepts data independently of which controls can render. |
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
-| Navigation and sharing | Local React views and resource entry routes | Anchors may link to registered resource roots. Programmatic navigation stays within the current prefix. |
+| Navigation and sharing | Local React views and resource entry routes | Anchors may link to registered resource roots or open external HTTP(S) sites after confirmation. Programmatic navigation stays within the current prefix. |
 | Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | Cross-resource reads require explicit project grants. No arbitrary targets or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
@@ -285,11 +285,20 @@ at runtime. For example, from `/main` with `tasktracker` registered, render
 The user can follow this same-origin link with or without a trailing slash
 on the root. Query parameters and fragments are preserved. Keep secrets out
 of URLs. The host strips `href` but keeps the text for unknown roots, nested
-destinations such as `/tasktracker/details`, external origins and URLs with
+destinations such as `/tasktracker/details`, and same-origin URLs with
 the reserved `resource` query parameter. Paths below the current prefix are
 allowed. A link grants no additional data access.
 
-Verify the rendered `href` in the host Shadow DOM and follow the link.
+For external websites use an absolute URL such as `<a href="https://example.org/docs">Docs</a>`.
+The host replaces the external `href` with a focusable control. Clicking it
+or pressing Enter opens a host dialog showing the full destination. Cancel
+or Escape dismisses it. OK opens the displayed URL in a new tab using
+`target="_blank" rel="noopener noreferrer"` and closes the dialog.
+Only explicit HTTP and HTTPS URLs without credentials qualify. Protocol-relative
+external links and other schemes stay inactive. Worker location and history
+remain scoped to the current resource.
+
+For internal links, verify the rendered `href` in the host Shadow DOM and follow the link.
 Check the destination URL including query and fragment. A Worker DOM
 snapshot alone cannot confirm that the host accepted the link.
 

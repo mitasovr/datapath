@@ -1,3 +1,5 @@
+import { externalLinks } from "./external-links";
+import type { resourceLinkURL } from "./resource-location";
 import type { ResourceEvent } from "./resource-worker-entry";
 import {
   MUTATION_TYPE_INSERT_CHILD,
@@ -37,7 +39,7 @@ const svgAttributes = [
 ];
 const elements = Object.fromEntries([
   ...Array.from(tags, (tag) => [
-    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text", "type", "accept"] : tag === "a" ? [...attributes, "href"] : attributes, events: {} },
+    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text", "type", "accept"] : tag === "a" ? [...attributes, "href", "data-external", "tabindex"] : attributes, events: {} },
   ]),
   ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events: {} }]),
 ]);
@@ -77,7 +79,7 @@ const nodeSchema = z.object({
   children: z.array(z.unknown()).optional(),
 });
 
-function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFiles: boolean, resolve?: (href: string) => string | undefined): RemoteNodeSerialization | undefined {
+function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFiles: boolean, resolve?: (href: string) => ReturnType<typeof resourceLinkURL>): RemoteNodeSerialization | undefined {
   const parsed = nodeSchema.safeParse(value);
   if (!parsed.success || seen.has(parsed.data.id)) return;
   const node = parsed.data;
@@ -97,7 +99,11 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFile
     const key = svg && name === "viewbox" ? "viewBox" : name;
     if (node.element === "a" && key === "href" && typeof value === "string") {
       const href = resolve?.(value);
-      if (href) allowed.href = href;
+      if (typeof href === "string") allowed.href = href;
+      else if (href) {
+        allowed["data-external"] = href.external;
+        allowed.tabindex = "0";
+      }
     }
     if (typeof value === "string" && allowedAttribute(node.element, key, value)) allowed[key] = value;
   }
@@ -125,9 +131,10 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFile
 export function connectResourceDOM(
   root: HTMLElement,
   dispatch: (event: ResourceEvent) => void,
-  resolve?: (href: string) => string | undefined,
+  resolve?: (href: string) => ReturnType<typeof resourceLinkURL>,
   allowFiles = false,
 ) {
+  const disconnectLinks = externalLinks(root);
   const receiver = new DOMRemoteReceiver({ root, elements });
   const attached = new Map<string, RemoteNodeSerialization>();
   const rootChildren: RemoteNodeSerialization[] = [];
@@ -151,6 +158,9 @@ export function connectResourceDOM(
     if (insert) attached.set(node.id, node);
     else attached.delete(node.id);
     if (node.type === NODE_TYPE_ELEMENT) {
+      if (native instanceof HTMLAnchorElement && native.dataset.external && !native.hasAttribute("role")) {
+        native.setAttribute("role", "link");
+      }
       if (node.element === "input") {
         files.delete(node.id);
         if (insert && native instanceof HTMLInputElement && native.type !== "file") {
@@ -190,11 +200,24 @@ export function connectResourceDOM(
         const name = key === "viewbox" ? "viewBox" : key;
         if (node.element === "a" && name === "href") {
           const href = typeof value === "string" ? resolve?.(value) : undefined;
-          receiver.connection.mutate([[operation, target, name, href ?? null, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
+          const external = typeof href === "object" ? href.external : null;
+          const set = (key: string, value: string | null) =>
+            receiver.connection.mutate([[operation, target, key, value, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
+          set("href", typeof href === "string" ? href : null);
+          set("data-external", external);
+          set("tabindex", external ? "0" : null);
+          if (!node.attributes?.role) set("role", external ? "link" : null);
           return;
         }
         if (node.element === "input" && name === "data-text") {
           applyText(target, value);
+          return;
+        }
+        if (node.element === "a" && name === "role" && allowedAttribute(node.element, name, value)) {
+          attached.set(target, { ...node, attributes: { ...node.attributes, role: value } });
+          const anchor = nodes.get(target);
+          const role = value ?? (anchor instanceof HTMLAnchorElement && anchor.dataset.external ? "link" : null);
+          receiver.connection.mutate([[operation, target, name, role, UPDATE_PROPERTY_TYPE_ATTRIBUTE]]);
           return;
         }
         if (allowedAttribute(node.element, name, value)) {
@@ -257,6 +280,7 @@ export function connectResourceDOM(
 
   function close() {
     for (const type of events) root.removeEventListener(type, forward, true);
+    disconnectLinks();
     receiver.disconnect();
     root.replaceChildren();
     attached.clear();

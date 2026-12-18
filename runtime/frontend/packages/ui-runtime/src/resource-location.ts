@@ -19,7 +19,12 @@ export function resourceLinkURL(value: string, base: string, prefix: string, reg
   const local = resourceURL(value, base, prefix);
   if (local || !prefix || typeof value !== "string" || value.length > 16384) return local;
   try {
-    const path = new URL(value, base).pathname;
+    const url = new URL(value, base);
+    if (url.origin !== new URL(base).origin) {
+      if (/^https?:\/\//i.test(value) && !url.username && !url.password) return { external: url.href };
+      return;
+    }
+    const path = url.pathname;
     const match = registered.find(name => path === "/" + name || path === "/" + name + "/");
     return match ? resourceURL(value, base, match) : undefined;
   } catch { return; }

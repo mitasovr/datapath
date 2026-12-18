@@ -110,3 +110,53 @@ test("only anchors can cross to registered roots with query and fragment", () =>
   expect(root.querySelector("a")?.hash).toBe("#ok");
   dom.close();
 });
+
+test("external web links require a host dialog on insertion and updates", () => {
+  const links = (href: string) => resourceLinkURL(href, base, "main", ["main"]);
+  const root = document.createElement("section");
+  document.body.append(root);
+  const dom = connectResourceDOM(root, () => {}, links);
+  const href = "https://outside.test/path?q=1#notes";
+  dom.update([[0, ROOT_ID, { id: "a", type: 1, element: "a", attributes: {role: "button", href},
+    children: [{id:"child", type:1, element:"span", children:[]}] }, 0]]);
+  const link = root.querySelector("a")!;
+  const modal = () => document.querySelector("dialog[open]");
+  try {
+    expect(safe(href)).toBeUndefined();
+    expect(link.hasAttribute("href")).toBe(false);
+    expect(link.getAttribute("role")).toBe("button");
+    expect(link.tabIndex).toBe(0);
+    link.querySelector("span")!.click();
+    expect(modal()?.textContent).toContain(href);
+    dom.update([[3, "a", "href", "/main"]]);
+    expect(link.href).toBe(safe("/main"));
+    expect(link.getAttribute("role")).toBe("button");
+    expect(modal()?.querySelector("a")?.href).toBe(href);
+    modal()!.querySelector("button")!.click();
+    expect(modal()).toBeNull();
+    dom.update([[3, "a", "href", "http://other.test"]]);
+    expect(link.hasAttribute("href")).toBe(false);
+    dom.update([[3, "a", "role", null]]);
+    expect(link.getAttribute("role")).toBe("link");
+    link.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter", bubbles:true}));
+    const ok = modal()!.querySelector("a")!;
+    expect(ok.href).toBe("http://other.test/");
+    expect(ok.target).toBe("_blank");
+    expect(ok.rel).toBe("noopener noreferrer");
+    ok.addEventListener("click", event => event.preventDefault());
+    ok.click();
+    expect(modal()).toBeNull();
+    for (const bad of ["javascript:alert(1)", "data:text/html,test", "https://user@other.test", "/private", null]) {
+      dom.update([[3, "a", "href", href], [3, "a", "href", bad]]);
+      link.click();
+      expect(modal()).toBeNull();
+      expect(link.hasAttribute("href")).toBe(false);
+    }
+    dom.update([[3, "a", "href", href]]);
+    link.click();
+  } finally {
+    dom.close();
+    root.remove();
+  }
+  expect(modal()).toBeNull();
+});
