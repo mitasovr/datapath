@@ -15,11 +15,11 @@ from contextlib import closing
 from pathlib import Path
 
 if __package__:
-    from runtime.connectors import lookup
+    from runtime.connectors import contract, installed
     from .dbt_storage import deploy_resource
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from connectors import lookup
+    from connectors import contract, installed
     from dbt_storage import deploy_resource
 
 
@@ -53,17 +53,27 @@ def resolve_source(queue, scope, binding):
             raise ValueError("Expected one config object per connection")
         config = node["config"]
         files = []
+        executable = None
         if isinstance(manifest, dict):
-            config, files = lookup(manifest).prepare_config(config)
+            profile = contract(manifest)
+            if profile:
+                config, files = profile.prepare_config(config)
+            try:
+                item, executable = installed(Path(queue).parent, manifest)
+            except (OSError, ValueError):
+                LOGGER.error("Cannot resolve %s for %s. Check datapath connectors list and install the trusted package.",
+                             manifest.get("type"), scope)
+                return None, {}, files, None
+            revision = hashlib.sha256(json.dumps([revision, item], sort_keys=True).encode()).hexdigest()
         if config:
             revision = hashlib.sha256(json.dumps(
                 [revision, config], sort_keys=True, allow_nan=False).encode()).hexdigest()
-        return revision, config, files
+        return revision, config, files, executable
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
-        return None, {}, []
+        return None, {}, [], None
 
 
-def read_airbyte(manifest, catalog, config, state):
+def read_airbyte(manifest, catalog, config, state, *, executable=None):
     python = os.environ.get("DATAPATH_AIRBYTE_PYTHON") or (
         Path(__file__).resolve().parents[3] / ".datapath-data/airbyte-env/bin/python"
     )
@@ -72,7 +82,7 @@ def read_airbyte(manifest, catalog, config, state):
             [python, "-I", Path(__file__).resolve().with_name("airbyte_read.py")],
             cwd=work, env={"HOME": work, "TMPDIR": work, "PATH": os.defpath,
                            "DO_NOT_TRACK": "1", "AIRBYTE_OFFLINE_MODE": "1"},
-            input=json.dumps({"manifest": manifest, "configuredCatalog": catalog, "config": config, "state": state}),
+            input=json.dumps({"executable": str(executable) if executable else None, "manifest": manifest, "configuredCatalog": catalog, "config": config, "state": state}),
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=180, check=True,
         )
         return json.loads((Path(work) / "result.json").read_text())
@@ -106,7 +116,7 @@ def handle_airbyte(queue, source, config, key, name, revision):
         raise ValueError("Invalid destination")
     table = f'main."{dest}"'
     scope = (config["projectId"], source, name)
-    current, params, files = resolve_source(queue, scope, binding)
+    current, params, files, executable = resolve_source(queue, scope, binding)
     if any(path.is_file() and (path.samefile(queue) or path.samefile(config["database"]))
            for path in files):
         LOGGER.error("Rejected source overlapping a runtime write target for %s", scope)
@@ -135,7 +145,7 @@ def handle_airbyte(queue, source, config, key, name, revision):
         try:
             if not revision or revision != current:
                 raise ValueError("Queued connection has changed")
-            result = read_airbyte(binding["manifest"], binding["configuredCatalog"], params, state)
+            result = read_airbyte(binding["manifest"], binding["configuredCatalog"], params, state, executable=executable)
             records = json.dumps(result["records"], allow_nan=False)
             next_state = json.dumps(result["state"], allow_nan=False)
             status = "success"
@@ -202,7 +212,7 @@ def enqueue_sync(db, queue, identity, config, payload):
         payload = json.dumps({"connection": name})
         # A legacy pending request has no pinned revision. Fail it without
         # making a network request if the new view still publishes its key.
-        pinned, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
+        pinned, _, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
         revision = json.dumps([binding_scope(config, binding), None if existing else pinned])
     except (ValueError, TypeError):
         # Reject untrusted payloads without persisting their contents.
