@@ -1,0 +1,30 @@
+*{box-sizing:border-box}
+main{max-width:1120px;margin:auto;padding:32px 24px;color:#192820;font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
+header,.filters,footer,.info{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:22px;color:#56665d}
+small{font-size:11px;letter-spacing:1.6px;font-weight:650;color:#236e53}
+h1{font-size:32px;line-height:1.2;letter-spacing:-1px;margin:6px 0;color:#14251e}
+section{border:1px solid #dfe6e2;border-radius:16px;background:#fff;overflow:hidden}
+button{color:inherit;font:inherit;background:white;border:1px solid #dce5df;border-radius:9px;padding:7px 13px;cursor:pointer;overflow-wrap:anywhere;max-width:100%}
+button:hover{background:#edf6f1}
+button:disabled{opacity:.42;cursor:default}
+.filters,footer,p{padding:16px 20px}
+.selected,.selected:hover{background:#185d46;color:white;border-color:#185d46}
+b{margin-left:5px;font-weight:500;opacity:.85}
+.labels,.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,22%) 170px;align-items:center;gap:16px;padding:13px 20px}
+.labels{background:#f3f6f4;color:#53645b;font-size:12px;font-weight:600}
+article,footer{border-top:1px solid #ebefec}
+.name,.project{border:0;text-align:left;background:none}
+.name{font-weight:550;padding:4px 0}
+.name:hover{color:#146e53;text-decoration:underline;background:none}
+.project{background:#ecf5f0;color:#21674d;font-size:12px;padding:4px 9px}
+.date,.info,footer{color:#56665d;font-size:13px}
+.info{padding:0 20px 14px;gap:16px}
+code{user-select:text;overflow-wrap:anywhere}
+footer span{margin-right:auto}
+[role=alert]{color:#a12716}
+@media(max-width:680px){main{padding:16px 10px}.labels{display:none}.row{grid-template-columns:1fr auto;gap:6px;padding:12px}.name{grid-column:1/-1}.date{font-size:11px}.filters,footer{padding:12px}}
+.actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px}
+.refresh{background:#185d46;color:white;font-weight:600;border-color:#185d46}
+.refresh:hover{background:#124a38}
+.muted{opacity:.42;cursor:default}

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "codex",
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  },
+  "queries": [
+    {
+      "id": "sessions",
+      "file": "graphql/sessions.graphql"
+    }
+  ],
+  "storage": {
+    "driver": "sqlite",
+    "path": "sessions.sqlite"
+  },
+  "hasura": "hasura/subgraph.json",
+  "eventSource": "resource_events",
+  "dataTypes": [
+    {
+      "type": "codex_refresh",
+      "schema": "schemas/refresh.json",
+      "table": "sync_requests"
+    }
+  ],
+  "connectors": {
+    "sqlite": {
+      "type": "source-sqlite"
+    }
+  },
+  "connections": {
+    "local_codex": {
+      "connector": "sqlite",
+      "config": {
+        "path": "~/.codex/state_5.sqlite"
+      },
+      "configuredCatalog": "catalogs/sessions.json",
+      "destination": "session_snapshots"
+    }
+  }
+}
