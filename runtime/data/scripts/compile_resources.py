@@ -282,8 +282,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     index = read_json(resource_directory / "index.json")
     allowed = {
         "version", "id", "ui", "queries", "routing",
-        "schemas", "storage", "dataTypes", "steampipe",
-        "sql", "hasura", "eventSource", "triggers",
+        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers",
     }
     unsupported = sorted(set(index) - allowed)
     if unsupported:
@@ -295,11 +294,8 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     contribution = {
         "resource": {"id": resource_id, "path": resource_path, "projectId": project_id},
         "frontend": None,
-        "plugins": [],
-        "connections": [],
         "schemas": [],
         "dataTypes": [],
-        "sql": [],
         "subgraph": None,
     }
     if "ui" in index:
@@ -392,34 +388,6 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             require_identifier(check, f"Data type {data_type} writeCheck")
             compiled_data_type["writeCheck"] = check
         contribution["dataTypes"].append(compiled_data_type)
-
-    steampipe_path = index.get("steampipe")
-    if steampipe_path:
-        declaration = read_json(resolve_inside(resource_directory, steampipe_path))
-        if declaration.get("version") != 1 or not isinstance(declaration.get("plugins"), list):
-            raise ValueError(f"Invalid Steampipe declaration in resource {resource_id}")
-        for plugin in declaration["plugins"]:
-            plugin_id = plugin.get("id")
-            require_identifier(plugin_id, "Steampipe plugin id")
-            source = plugin.get("source")
-            version = plugin.get("version")
-            if not isinstance(source, str) or not isinstance(version, str):
-                raise ValueError(f"Plugin {plugin_id} requires source and version")
-            contribution["plugins"].append(
-                {"id": plugin_id, "source": source, "version": version}
-            )
-            for connection in plugin.get("connections", []):
-                name = connection.get("name")
-                require_identifier(name, "Steampipe connection name")
-                contribution["connections"].append({
-                    "name": name,
-                    "plugin": f"{plugin_id}@{version}",
-                    "config": connection.get("config", {}),
-                })
-
-    for relative_sql in index.get("sql", []):
-        sql_path = resolve_inside(resource_directory, relative_sql)
-        contribution["sql"].append({"source": sql_path.name, "content": sql_path.read_text()})
 
     hasura_path = index.get("hasura")
     if hasura_path:
@@ -524,12 +492,9 @@ def emit_compiled(
     cache_entries=None,
     frontend_project=None,
 ):
-    plugins = {}
-    connections = {}
     subgraphs = {}
     resource_index = []
     frontend_resources = []
-    sql_entries = []
     schemas = {}
     data_types = {}
     sqlite_registry = {}
@@ -556,17 +521,6 @@ def emit_compiled(
             declarations[resource_id] = data_type
         if "sqliteCollections" in contribution:
             sqlite_registry[resource_id] = contribution["sqliteCollections"]
-        for plugin in contribution["plugins"]:
-            plugin_id = plugin["id"]
-            if plugin_id in plugins and plugins[plugin_id] != plugin:
-                raise ValueError(f"Conflicting declarations for Steampipe plugin {plugin_id}")
-            plugins[plugin_id] = plugin
-        for connection in contribution["connections"]:
-            name = connection["name"]
-            if name in connections and connections[name] != connection:
-                raise ValueError(f"Conflicting Steampipe connection {name}")
-            connections[name] = connection
-        sql_entries.extend((resource_id, item) for item in contribution["sql"])
         subgraph = contribution["subgraph"]
         if subgraph:
             name = subgraph["name"]
@@ -580,29 +534,13 @@ def emit_compiled(
     sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
     if output_directory.exists():
         shutil.rmtree(output_directory)
-    steampipe_output = output_directory / "steampipe"
     hasura_output = output_directory / "hasura"
     frontend_output = output_directory / "frontend"
     form_api_output = output_directory / "form-api"
-    steampipe_output.mkdir(parents=True)
     hasura_output.mkdir(parents=True)
     (frontend_output / "resources").mkdir(parents=True)
     form_api_output.mkdir(parents=True)
 
-    install_specs = [
-        f"{plugin['source'].rsplit('/', 1)[-1]}@{plugin['version']}"
-        for plugin in sorted(plugins.values(), key=lambda item: item["id"])
-    ]
-    (steampipe_output / "plugins.txt").write_text("\n".join(install_specs) + "\n")
-    (steampipe_output / "connections.json").write_text(
-        json.dumps(sorted(connections.values(), key=lambda item: item["name"]), indent=2) + "\n"
-    )
-    (steampipe_output / "ready-schemas.txt").write_text("\n".join(sorted(connections)) + "\n")
-    with (steampipe_output / "bootstrap.sql").open("w") as target:
-        target.write("set client_min_messages = warning;\n")
-        for resource_id, sql in sql_entries:
-            target.write(f"\n-- Resource: {resource_id}; source: {sql['source']}\n")
-            target.write(sql["content"].rstrip() + "\n")
     (hasura_output / "subgraphs.json").write_text(
         json.dumps([subgraphs[name] for name in sorted(subgraphs)], indent=2) + "\n"
     )

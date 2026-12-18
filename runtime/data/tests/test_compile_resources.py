@@ -53,7 +53,7 @@ class CompileResourcesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "escapes resource directory"):
                 compile_props()
 
-    def create_resource(self, project: Path, resource_id: str, connection_name: str):
+    def create_resource(self, project: Path, resource_id: str):
         resource = project / "resources" / resource_id
         dbt_project = resource / "dbt/dbt_project.yml"
         dbt_project.parent.mkdir(parents=True)
@@ -72,8 +72,6 @@ class CompileResourcesTest(unittest.TestCase):
                     "schema": "schemas/event.json",
                     "table": f"{resource_id}_events",
                 }],
-                "steampipe": "steampipe/plugin.json",
-                "sql": ["sql/view.sql"],
                 "hasura": "hasura/subgraph.json",
             },
         )
@@ -81,25 +79,6 @@ class CompileResourcesTest(unittest.TestCase):
             resource / "schemas/event.json",
             {"type": "object", "properties": {"type": {"const": f"{resource_id}_event"}}},
         )
-        self.write_json(
-            resource / "steampipe/plugin.json",
-            {
-                "version": 1,
-                "plugins": [
-                    {
-                        "id": "hackernews",
-                        "source": "turbot/hackernews",
-                        "version": "1.2.0",
-                        "connections": [
-                            {"name": connection_name, "config": {}}
-                        ],
-                    }
-                ],
-            },
-        )
-        sql = resource / "sql/view.sql"
-        sql.parent.mkdir(parents=True, exist_ok=True)
-        sql.write_text(f"create or replace view public.{resource_id}_view as select 1 as id;\n")
         self.write_json(
             resource / "hasura/subgraph.json",
             {"name": resource_id, "graphql": {"scope": "test"}, "objects": []},
@@ -145,7 +124,7 @@ class CompileResourcesTest(unittest.TestCase):
                 "version": 1, "id": "test-project", "defaultResource": "todo",
                 "resources": [{"path": "resources/todo", "prefix": "todo"}],
             })
-            self.create_resource(project, "todo", "test_connection")
+            self.create_resource(project, "todo")
             manifest = project / "resources/todo/index.json"
             index = json.loads(manifest.read_text())
             event = index["dataTypes"][0]
@@ -423,8 +402,8 @@ class CompileResourcesTest(unittest.TestCase):
             root = Path(temporary)
             project = root / ".datapath"
             output = root / "compiled"
-            self.create_resource(project, "news", "hackernews")
-            self.create_resource(project, "trends", "hackernews_trends")
+            self.create_resource(project, "news")
+            self.create_resource(project, "trends")
             self.write_json(
                 project / "project.json",
                 {
@@ -444,18 +423,6 @@ class CompileResourcesTest(unittest.TestCase):
             })
             compile_project(project, output)
 
-            self.assertEqual(
-                (output / "steampipe/plugins.txt").read_text(),
-                "hackernews@1.2.0\n",
-            )
-            connections = json.loads((output / "steampipe/connections.json").read_text())
-            self.assertEqual(
-                [connection["name"] for connection in connections],
-                ["hackernews", "hackernews_trends"],
-            )
-            self.assertTrue(
-                all(connection["plugin"] == "hackernews@1.2.0" for connection in connections)
-            )
             subgraphs = json.loads((output / "hasura/subgraphs.json").read_text())
             self.assertEqual([subgraph["name"] for subgraph in subgraphs], ["metrics", "news"])
             frontend = json.loads((output / "frontend/index.json").read_text())
@@ -463,9 +430,6 @@ class CompileResourcesTest(unittest.TestCase):
                 "metrics__aggregates__": {"id": "trends", "scope": "aggregates"},
                 "news__test__": {"id": "news", "scope": "test"},
             })
-            sql = (output / "steampipe/bootstrap.sql").read_text()
-            self.assertIn("public.news_view", sql)
-            self.assertIn("public.trends_view", sql)
             schemas = json.loads((output / "form-api/schemas.json").read_text())
             self.assertEqual(sorted(schemas), ["news_event", "trends_event"])
             data_types = json.loads((output / "form-api/data-types.json").read_text())
@@ -484,7 +448,7 @@ class CompileResourcesTest(unittest.TestCase):
                 ],
             })
             for name in resources:
-                self.create_resource(project, name, name)
+                self.create_resource(project, name)
                 manifest = project / f"resources/{name}/index.json"
                 index = json.loads(manifest.read_text())
                 index["ui"] = {"script": "app.js"}
@@ -519,7 +483,7 @@ class CompileResourcesTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Duplicate data type: alpha:shared_event"):
                 compile_project(project, output)
 
-    def test_compiles_a_sqlite_only_project_without_steampipe_plugins(self):
+    def test_compiles_a_sqlite_only_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             project = root / ".datapath"
@@ -536,12 +500,8 @@ class CompileResourcesTest(unittest.TestCase):
             )
 
             compile_project(project, output)
+            self.assertEqual({p.name for p in output.iterdir()}, {"dbt", "frontend", "hasura", "form-api", "resources.json"})
 
-            self.assertEqual((output / "steampipe/plugins.txt").read_text(), "\n")
-            self.assertEqual(
-                json.loads((output / "steampipe/connections.json").read_text()),
-                [],
-            )
             self.assertEqual(
                 json.loads((output / "form-api/data-types.json").read_text())["tasks_event"]["storage"]["path"],
                 "tasks.sqlite",
@@ -734,7 +694,7 @@ class CompileResourcesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             project = root / "project"
-            self.create_resource(project, "news", "hackernews")
+            self.create_resource(project, "news")
             self.write_json(project / "project.json", {
                 "version": 1,
                 "id": "composition",

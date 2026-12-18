@@ -10,11 +10,9 @@ criteria pass; Kubernetes is adopted only from demonstrated need.
 
 ### Expected result
 
-After customer evidence requires live external sources, the platform produces
-immutable resource bundles, deploys them remotely, provisions tenant-scoped
-connections in a shared Steampipe pool, routes authorized queries, creates or
-registers capacity, drains unhealthy shards, and prevents placement beyond CPU,
-memory, connection, plugin, regional, and risk thresholds.
+The platform produces immutable resource bundles, deploys them remotely,
+and schedules connector jobs within tenant-specific limits on CPU, memory,
+concurrency, region and provider quotas.
 
 ### Test method
 
@@ -95,7 +93,7 @@ on-call ownership, status communication, security escalation, rollback, provider
 outage, data incident, billing dispute, and post-incident processes are documented.
 
 **Test method:** Conduct tabletop exercises for cross-tenant exposure, OpenAI
-outage, Steampipe saturation, database restore, incorrect quota charges, leaked
+outage, ingestion backlog, database restore, incorrect quota charges, leaked
 credential, and failed mobile release rollback.
 
 **Success:** Participants detect, classify, contain, communicate, recover, and

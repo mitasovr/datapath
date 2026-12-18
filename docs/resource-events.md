@@ -89,7 +89,7 @@ journal. Use the same layout for other blocks as their journals are added or mov
 
 ## Manual Airbyte snapshots
 
-The Hacker News dashboard keeps its live Steampipe queries and adds a shared
+The Hacker News dashboard uses a shared
 front-page snapshot. Install the optional runtime dependency once on the host
 from the repository root before using this event type.
 

@@ -1,9 +1,9 @@
 # Hacker News and React resources
 
-Open `/hacker-news` for the Hacker News daily chart and ten most recent stories.
-The `dashboard` resource keeps its original GraphQL namespace. The React
-interface imports the daily and recent queries from the resource and draws
-the chart with SVG. Click a story domain to reveal its URL for copying. Run `node examples/ui-vega/build-hacker-news.mjs` from
+Open `/hacker-news` and choose **Обновить** to load the Hacker News front page.
+[Set up PyAirbyte](../../docs/resource-events.md#manual-airbyte-snapshots) on the host first.
+The table and daily chart share the latest successful snapshot. Click a story domain
+to reveal its URL for copying. Run `node examples/ui-vega/build-hacker-news.mjs` from
 the checkout root after editing the JSX, CSS or query documents.
 
 The default resource at `/main` uses a static list in

@@ -235,13 +235,7 @@ def main():
                     environment=cleanup_environment,
                     check=False,
                 )
-            run(
-                ["docker", "volume", "rm", f"datapath-{instance}-candidate_steampipe_plugins"],
-                environment=environment,
-                check=False,
-                capture=True,
-            )
-            for image in ("steampipe", "frontend", "form-api", "sqlite-connector"):
+            for image in ("frontend", "form-api", "sqlite-connector"):
                 run(
                     ["docker", "image", "rm", f"{namespace}/datapath-{image}:dev"],
                     environment=environment,

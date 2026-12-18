@@ -17,14 +17,14 @@ import manage
 class PromoteRuntimeTest(unittest.TestCase):
     def create_active_state(self, root: Path) -> Path:
         state = root / "instance"
-        for name in ("compiled", "connector", "engine"):
+        for name in ("compiled", "engine"):
             directory = state / name
             directory.mkdir(parents=True)
             (directory / "value.txt").write_text("previous")
         return state
 
     def candidate_side_effect(self, state: Path):
-        for name in ("compiled", "connector", "engine"):
+        for name in ("compiled", "engine"):
             directory = state / name
             directory.mkdir(parents=True, exist_ok=True)
             (directory / "value.txt").write_text("candidate")
@@ -50,7 +50,7 @@ class PromoteRuntimeTest(unittest.TestCase):
                     patch.object(manage, "available_port", return_value=43281):
                 manage.promote_runtime(Path("project"), state, "test")
 
-            for name in ("compiled", "connector", "engine"):
+            for name in ("compiled", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "candidate")
             self.assertTrue(cache_was_seeded)
             self.assertFalse((state / ".promotion-backup").exists())
@@ -77,7 +77,7 @@ class PromoteRuntimeTest(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
                     manage.promote_runtime(Path("project"), state, "test")
 
-            for name in ("compiled", "connector", "engine"):
+            for name in ("compiled", "engine"):
                 self.assertEqual((state / name / "value.txt").read_text(), "previous")
             self.assertEqual(active_starts, 2)
 
@@ -286,21 +286,19 @@ class RuntimeConfigurationTest(unittest.TestCase):
                 "43282",
             )
 
-    def test_configure_port_preserves_secrets(self):
+    def test_configure_port_changes_only_port(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(
             manage, "available_port", return_value=43280
         ), patch.object(manage, "port_available", return_value=True):
             state = Path(temporary) / "state"
             env_file = state / "runtime.env"
             manage.ensure_environment(state, env_file)
-            before = manage.environment_values(env_file)
+            self.assertEqual(set(manage.environment_values(env_file)), {"DATAPATH_GRAPHQL_PORT"})
 
             manage.configure_port(state, 43281)
             after = manage.environment_values(env_file)
 
             self.assertEqual(after["DATAPATH_GRAPHQL_PORT"], "43281")
-            self.assertEqual(after["STEAMPIPE_DATABASE_PASSWORD"], before["STEAMPIPE_DATABASE_PASSWORD"])
-            self.assertEqual(after["NDC_DATABASE_PASSWORD"], before["NDC_DATABASE_PASSWORD"])
 
     def test_configure_port_rejects_a_published_port_conflict(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -348,7 +346,8 @@ class RuntimeImageTest(unittest.TestCase):
         self.assertFalse(any("pull" in call for call in calls), calls)
 
     def test_local_services_include_sqlite_connector_for_build_and_pull(self):
-        self.assertIn("sqlite-connector", manage.LOCAL_IMAGE_SERVICES)
+        self.assertCountEqual(manage.LOCAL_IMAGE_SERVICES, ["form-api", "sqlite-connector", "gateway"])
+        self.assertCountEqual(manage.EXPECTED_RUNTIME_SERVICES, [*manage.LOCAL_IMAGE_SERVICES, "engine"])
 
         for action in ("build", "pull"):
             with self.subTest(action=action):

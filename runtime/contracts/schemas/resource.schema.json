@@ -86,8 +86,6 @@
       }
     },
     "dataTypes": {"type": "array", "items": {"$ref": "#/$defs/dataTypeEntry"}},
-    "steampipe": {"type": "string", "minLength": 1},
-    "sql": {"type": "array", "items": {"type": "string", "minLength": 1}},
     "hasura": {"type": "string", "minLength": 1}
   }
 }

@@ -76,7 +76,7 @@ available events.
 
 **Expected result:** A threat model and machine-testable authorization decision
 table cover identities, organizations, resources, queries, MCP tools, agents,
-Steampipe, secrets, logs, backups, administrators, and vendors.
+secrets, logs, backups, administrators, and vendors.
 
 **Test method:** Review cross-tenant access, credential theft, prompt injection,
 excessive agency, revoked users, data retention, and insider access. Convert each
@@ -112,7 +112,7 @@ technical behavior.
 
 **Expected result:** Diagrams, service contracts, and architecture decision
 records cover the mobile client, API, identity, agent gateway, MCP server, quota
-gateway, query router, Hasura, Form API, PostgreSQL, Steampipe pool, queue,
+gateway, query router, Hasura, Form API, PostgreSQL, queue,
 secrets, object storage, deployment platform, and initial non-use of Kubernetes.
 
 **Test method:** Walk create-run, resume-run, query, subscription-change,

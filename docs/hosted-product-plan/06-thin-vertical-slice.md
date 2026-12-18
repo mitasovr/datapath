@@ -408,7 +408,7 @@ iOS
       → bounded insight agent
 ```
 
-Steampipe, a Steampipe shard registry, a query router for external live APIs,
+A query router for external live APIs,
 ClickHouse, and Kubernetes are not required for this first slice. They remain in
 the broader plan for later connected-source workflows.
 
@@ -421,7 +421,7 @@ the broader plan for later connected-source workflows.
 - More than one included AI insight run.
 - Production-scale recurring transaction classification.
 - RevenueCat during the earliest internal prototype.
-- Multiple Steampipe shards, ClickHouse, and Kubernetes.
+- ClickHouse and Kubernetes.
 
 ## Slice completion gate
 

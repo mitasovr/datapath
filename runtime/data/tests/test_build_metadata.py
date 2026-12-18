@@ -70,7 +70,7 @@ class BuildMetadataTest(unittest.TestCase):
                     "definition": {
                         "name": "stories",
                         "graphql": {
-                            "selectMany": {"queryRootField": "hackernews_top"},
+                            "selectMany": {"queryRootField": "front_page"},
                             "orderByExpressionType": "StoryOrderBy",
                         },
                     },
@@ -78,10 +78,11 @@ class BuildMetadataTest(unittest.TestCase):
             ],
         }
 
-        compiled = compile_subgraph(subgraph, {"kind": "DataConnectorLink"})
+        compiled = compile_subgraph(subgraph)
+        self.assertEqual(len(compiled["objects"]), 2)
 
-        object_definition = compiled["objects"][1]["definition"]
-        model_graphql = compiled["objects"][2]["definition"]["graphql"]
+        object_definition = compiled["objects"][0]["definition"]
+        model_graphql = compiled["objects"][1]["definition"]["graphql"]
         self.assertEqual(
             object_definition["graphql"]["typeName"],
             "NewsFeed__Hackernews__Story",
@@ -89,7 +90,7 @@ class BuildMetadataTest(unittest.TestCase):
         self.assertEqual(object_definition["fields"][0]["name"], "title")
         self.assertEqual(
             model_graphql["selectMany"]["queryRootField"],
-            "news_feed__hackernews__hackernews_top",
+            "news_feed__hackernews__front_page",
         )
         self.assertEqual(
             model_graphql["orderByExpressionType"],

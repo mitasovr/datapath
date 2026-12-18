@@ -16,17 +16,13 @@ remain future work.
 
 Add multiple Hasura v3 sources, relationships, file-based permissions, and diagnostics for schemas and cross-source query boundaries. **Outcome:** a dashboard combines authorized data from two databases while configuration remains file-based.
 
-## M4 — Production-ready live APIs through Steampipe
-
-Extend the initial Steampipe runtime adapter and DSL to support authenticated external and local plugins, robust secret references, trust policy, rate limits, latency, pagination, and caching. **Outcome:** a user connects a chosen production API without an application-specific backend and without bundling the plugin with the runtime.
-
 ## M5 — Declarative ingestion through Airbyte/PyAirbyte
 
 Add a resource DSL for choosing an external or local Airbyte connector, supplying parameters including environment references, configuring a destination, selecting a synchronization mode, and setting a schedule. Execute through Airbyte/PyAirbyte. A custom user connector remains in the project in native Airbyte format. Explicitly address destination configuration, incremental state, retries, schema drift, and observability. **Outcome:** external API data is materialized in PostgreSQL and exposed through Hasura.
 
 ## M6 — Sources without APIs
 
-Add source-specific proxies or extractors for news sites and other web sources. Define a normalized record contract and adapters into Airbyte or Steampipe, including extraction rules, deduplication, refresh behavior, and access restrictions. **Outcome:** one site without an official API is connected declaratively through reproducible extraction.
+Add source-specific proxies or extractors for news sites and other web sources. Define a normalized record contract and adapters into Airbyte, including extraction rules, deduplication, refresh behavior, and access restrictions. **Outcome:** one site without an official API is connected declaratively through reproducible extraction.
 
 ## M7 — Rich interactions and applications
 

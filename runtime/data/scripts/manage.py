@@ -22,10 +22,8 @@ from dbt_storage import deploy_resource
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parents[1]
-LOCAL_IMAGE_SERVICES = ["steampipe", "form-api", "sqlite-connector", "gateway"]
+LOCAL_IMAGE_SERVICES = ["form-api", "sqlite-connector", "gateway"]
 EXPECTED_RUNTIME_SERVICES = [
-    "steampipe",
-    "connector",
     "engine",
     "form-api",
     "sqlite-connector",
@@ -79,11 +77,7 @@ def ensure_environment(state, env_file):
         if port in assigned_ports or not port_available(port):
             raise ValueError(f"Port {port} is already in use")
     env_file.write_text(
-        "STEAMPIPE_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
-        "NDC_DATABASE_PASSWORD=" + secrets.token_hex(24) + "\n"
         "DATAPATH_GRAPHQL_PORT=" + str(port) + "\n"
-        "STEAMPIPE_LOG_LEVEL=error\n"
-        "STEAMPIPE_CACHE_MAX_TTL=300\n"
     )
     env_file.chmod(0o600)
 
@@ -451,38 +445,13 @@ def start_resource_events(state, resources, compose, environment):
         )
 
 
-def build_metadata(compose, state, environment):
-    connector_directory = state / "connector"
-    connector_directory.mkdir(parents=True, exist_ok=True)
-    if not (connector_directory / "configuration.json").exists():
-        run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "initialize"], environment=environment)
-    run(compose + ["run", "--rm", "configure", "--context", "/etc/connector", "update"], environment=environment)
-    snapshot = run(
-        compose
-        + [
-            "run",
-            "--rm",
-            "--no-deps",
-            "--entrypoint",
-            "ndc-postgres",
-            "configure",
-            "print-schema-and-capabilities",
-            "--configuration",
-            "/etc/connector",
-        ],
-        capture=True, environment=environment,
-    )
-    json.loads(snapshot)
-    ndc_schema = connector_directory / "ndc-schema.json"
-    ndc_schema.write_text(snapshot)
+def build_metadata(state):
     run(
         [
             sys.executable,
             str(RUNTIME / "scripts/build_metadata.py"),
             "--subgraphs",
             str(state / "compiled/hasura/subgraphs.json"),
-            "--ndc-schema",
-            str(ndc_schema),
             "--output",
             str(state / "engine/open_dd.json"),
         ]
@@ -562,25 +531,16 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
     resources = deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
-    print("Building and starting the shared Steampipe service...")
     if prepare_images == "build":
         run(compose + ["build", *LOCAL_IMAGE_SERVICES], environment=environment)
     elif prepare_images == "pull":
         run(compose + ["pull", *LOCAL_IMAGE_SERVICES], environment=environment)
-    run(
-        compose + [
-            "up", "-d", "--force-recreate", "--remove-orphans", "--wait",
-            "--wait-timeout", "180", "steampipe",
-        ],
-        environment=environment,
-    )
-    print("Introspecting the compiled SQL surface through the Hasura PostgreSQL connector...")
-    build_metadata(compose, state, environment)
+    build_metadata(state)
     print("Starting Hasura GraphQL Engine and gateway...")
     run(
         compose + [
-            "up", "-d", "--force-recreate", "--wait", "--wait-timeout", "90",
-            "connector", "engine", "form-api", "sqlite-connector", "gateway",
+            "up", "-d", "--force-recreate", "--remove-orphans", "--wait", "--wait-timeout", "90",
+            *EXPECTED_RUNTIME_SERVICES,
         ],
         environment=environment,
     )
@@ -688,7 +648,7 @@ def promote_runtime(project, state, instance):
     backup = state / ".promotion-backup"
     remove_tree(backup)
     backup.mkdir(parents=True)
-    promoted_names = ("compiled", "connector", "engine")
+    promoted_names = ("compiled", "engine")
     print("Candidate passed health checks; promoting it to the active runtime...")
     stop_runtime(state, instance)
     swapped = []
@@ -744,7 +704,7 @@ def main():
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
-    parser.add_argument("--service", choices=["steampipe", "connector", "engine", "form-api", "sqlite-connector", "gateway"])
+    parser.add_argument("--service", choices=EXPECTED_RUNTIME_SERVICES)
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)

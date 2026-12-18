@@ -14,7 +14,7 @@ datapath status --instance <name>
 datapath logs --instance <name> --tail 200
 ```
 
-Narrow logs to `steampipe`, `connector`, `engine`, or `gateway` when the failing
+Narrow logs to `form-api`, `sqlite-connector`, `engine`, or `gateway` when the failing
 boundary is known. Preserve the last-known-good runtime while investigating a
 failed watcher candidate. Do not delete compiled state, volumes, or instance
 directories as a first response.
@@ -22,8 +22,7 @@ directories as a first response.
 Interpret boundaries as follows:
 
 - validation diagnostics: fix source declarations;
-- Steampipe failure: check plugin version, connection config, source API, and SQL;
-- connector failure: check SQL surface and connector introspection;
+- SQLite connector failure: check the resource database, dbt views and declared collections;
 - engine failure: check composed Hasura metadata and GraphQL name conflicts;
 - gateway failure: check compiled frontend resource loading and routing;
 - watcher failure: inspect the durable watcher diagnostic and retain the active

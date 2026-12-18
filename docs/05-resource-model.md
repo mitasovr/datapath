@@ -14,7 +14,7 @@ For the shared Rust crates and platform adapter contract, see
 
 ## Purpose
 
-The runtime is a universal compiler and executor for file-based declarations. It does not distribute specific user databases, Steampipe plugins, Airbyte connectors, GraphQL operations, or dashboards. These entities are described in the user's project and grouped into resources.
+The runtime is a universal compiler and executor for file-based declarations. It does not distribute specific user databases, Airbyte connectors, GraphQL operations, or dashboards. These entities are described in the user's project and grouped into resources.
 
 A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. There is no administrative UI or control panel.
 
@@ -72,16 +72,14 @@ instances remain a debugging facility.
 
 A resource is a portable package describing a coherent set of related data-application details. Its entry point is an index file. A resource may contain:
 
-- databases and sources, using PostgreSQL in the MVP and later other sources supported by Hasura and the runtime;
+- databases and sources, including SQLite databases with resource-owned dbt models;
 - Hasura subgraphs, metadata, and permissions;
 - GraphQL operations;
 - SQL operations and views for data preparation;
 - versioned `contractMappings` that bind a recognized source format to a stable
   contract and a resource-owned staging view;
 - React UI source, styles and built ResourceWorker assets;
-- references to Steampipe plugins;
 - Airbyte connector and synchronization declarations;
-- custom plugins and connectors;
 - source-specific proxy and transformation configuration.
 
 Example structure:
@@ -98,8 +96,11 @@ Example structure:
       hasura/
         subgraph.hml
         metadata/
-      sql/
-        daily-article-count.sql
+      dbt/
+        models/
+          daily_article_count.sql
+        airbyte/
+          feed.yaml
       ui/
         dashboard.json
         app.jsx
@@ -107,11 +108,6 @@ Example structure:
         bundle.js
         bundle.css
       routes.json
-      steampipe/
-        plugins.json
-      airbyte/
-        sync.json
-        connectors/
       proxy/
         source.json
 ```
@@ -153,8 +149,8 @@ Version 1 example:
   "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
   "routing": {"file": "routes.json"},
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
-  "steampipe": "steampipe/plugins.json",
-  "sql": ["sql/daily-article-count.sql"],
+  "storage": {"driver": "sqlite", "path": "news.sqlite"},
+  "eventSource": "resource_events",
   "hasura": "hasura/subgraph.json"
 }
 ```
@@ -250,7 +246,7 @@ native service configuration
 running services and data application
 ```
 
-The runtime may transform user declarations into any suitable internal representation, including Hasura metadata, Steampipe configuration, Airbyte job definitions, an optimized UI specification, or one execution plan.
+The runtime may transform user declarations into any suitable internal representation, including Hasura metadata, Airbyte job definitions, an optimized UI specification, or one execution plan.
 
 Derived files are reproducible from resources, are not edited by users or agents, are not a second source of truth, may live in a cache directory or Docker volume, and may be deleted and rebuilt.
 
@@ -271,12 +267,11 @@ The system does not attempt to replace every external format with one language.
 | React in ResourceWorker | JSX, CSS and built browser assets with a JSON mount |
 | Resource UI | React bundle and optional stylesheet |
 | Airbyte | Orchestration DSL; custom connectors remain in native Airbyte format |
-| Steampipe | DSL for plugin selection, versions, connections, and composition |
 | Proxy | Platform DSL when no suitable external contract exists |
 
-## External plugins and connectors
+## External connectors
 
-The runtime contains Steampipe and Airbyte adapters, but not a catalog of user integrations. A resource may reference a registry integration, pin its version, specify runtime parameters, read secret values from the environment, or reference a local user implementation.
+A resource can publish an `airbyte.sync` event for a single-stream YAML manifest. See [manual snapshots](resource-events.md#manual-airbyte-snapshots) for the execution and persistence contract.
 
 Conceptual secret reference:
 
@@ -377,7 +372,7 @@ supergraph composition before activating the common GraphQL endpoint.
 - collision-safe resource identities inside a project;
 - compilation order and service lifecycle;
 - environment-reference and secret schema;
-- version pinning, acquisition, and trust for external plugins and connectors;
+- version pinning, acquisition, and trust for external connectors;
 - representation of Airbyte and other stateful connector operational state;
 - static GraphQL result typing beyond explicit `resultPath` mappings;
 - expansion of visualization adapters;

@@ -10,25 +10,9 @@
   },
   "queries": [
     {
-      "id": "top_stories",
-      "file": "graphql/top-stories.graphql"
-    },
-    {
-      "id": "news_by_day",
-      "file": "graphql/news-by-day.graphql"
-    },
-    {
-      "id": "recent_news",
-      "file": "graphql/recent-news.graphql"
-    },
-    {
       "id": "front_page",
       "file": "graphql/front-page.graphql"
     }
-  ],
-  "steampipe": "steampipe/plugin.json",
-  "sql": [
-    "sql/hackernews.sql"
   ],
   "hasura": "hasura/subgraph.json",
   "storage": {

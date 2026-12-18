@@ -605,7 +605,7 @@ def main():
         if command == "status":
             runtime_parser.add_argument("--json", action="store_true", dest="json_output")
     logs_parser = commands.add_parser("logs", help="Show runtime service logs")
-    logs_parser.add_argument("service", nargs="?", choices=["steampipe", "connector", "engine", "gateway"])
+    logs_parser.add_argument("service", nargs="?", choices=["form-api", "sqlite-connector", "engine", "gateway"])
     logs_parser.add_argument("--follow", action="store_true")
     logs_parser.add_argument("--tail", type=int, default=200)
     logs_parser.add_argument("--instance")

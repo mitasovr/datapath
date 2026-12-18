@@ -48,9 +48,9 @@ exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection and query identities must remain
 collision-safe inside the project.
 
-For offline project administration with Steampipe and Hasura:
+For offline project administration with SQLite and Hasura:
 
-1. Pin the external plugin version.
+1. Declare the SQLite database and dbt models.
 2. Keep credentials out of committed config.
 3. Put repeatable relational preparation in SQL views.
 4. Give the Hasura subgraph a valid `graphql.scope`.

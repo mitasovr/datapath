@@ -1,43 +1,6 @@
 name: datapath
 
 services:
-  steampipe:
-    image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-steampipe:${DATAPATH_VERSION:-dev}
-    build:
-      context: ../..
-      dockerfile: runtime/data/steampipe/Dockerfile
-    environment:
-      NDC_DATABASE_PASSWORD: ${NDC_DATABASE_PASSWORD:?Missing NDC_DATABASE_PASSWORD}
-      STEAMPIPE_DATABASE_PASSWORD: ${STEAMPIPE_DATABASE_PASSWORD:?Missing STEAMPIPE_DATABASE_PASSWORD}
-      STEAMPIPE_LOG_LEVEL: ${STEAMPIPE_LOG_LEVEL:-error}
-      STEAMPIPE_CACHE_MAX_TTL: ${STEAMPIPE_CACHE_MAX_TTL:-300}
-    volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/steampipe:/runtime:ro
-      - steampipe_plugins:/home/steampipe/.steampipe/plugins
-    networks: [isolated, source]
-    healthcheck:
-      test: [CMD-SHELL, "test -f /tmp/datapath-ready && pg_isready -h 127.0.0.1 -p 9193 -U steampipe -d steampipe"]
-      interval: 2s
-      timeout: 2s
-      retries: 90
-
-  connector:
-    image: ghcr.io/hasura/ndc-postgres:v3.1.0@sha256:f91910ef5107aa80d31d82639e149b7f41f4a5bb3af9a369397d7d5965d79a57
-    command: [serve, --configuration, /etc/connector]
-    environment:
-      CONNECTION_URI: postgresql://api_reader:${NDC_DATABASE_PASSWORD:?Missing NDC_DATABASE_PASSWORD}@steampipe:9193/steampipe
-    volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/connector:/etc/connector:ro
-    networks: [isolated]
-    depends_on:
-      steampipe:
-        condition: service_healthy
-    healthcheck:
-      test: [CMD, ndc-postgres, check-health, --host, "127.0.0.1", --port, "8080"]
-      interval: 2s
-      timeout: 2s
-      retries: 30
-
   engine:
     image: ghcr.io/hasura/v3-engine@sha256:17ddce6b669cad105e02d6864ac327fca8efff3febbddf6476d38e2a4ce78238
     environment:
@@ -48,8 +11,6 @@ services:
       - ./engine/auth_config.json:/config/auth_config.json:ro
     networks: [isolated]
     depends_on:
-      connector:
-        condition: service_healthy
       sqlite-connector:
         condition: service_healthy
 
@@ -115,24 +76,8 @@ services:
       timeout: 2s
       retries: 30
 
-  configure:
-    image: ghcr.io/hasura/ndc-postgres:v3.1.0@sha256:f91910ef5107aa80d31d82639e149b7f41f4a5bb3af9a369397d7d5965d79a57
-    entrypoint: [ndc-postgres-cli]
-    profiles: [tools]
-    environment:
-      CONNECTION_URI: postgresql://api_reader:${NDC_DATABASE_PASSWORD:?Missing NDC_DATABASE_PASSWORD}@steampipe:9193/steampipe
-    volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/connector:/etc/connector
-    networks: [isolated]
-    depends_on:
-      steampipe:
-        condition: service_healthy
 
 networks:
   isolated:
     internal: true
   ingress:
-  source:
-
-volumes:
-  steampipe_plugins:

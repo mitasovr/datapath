@@ -103,7 +103,7 @@ The CLI selects index.json, declared ui/*.js and ui/*.css, routes.json,
 graphql/*.graphql, schemas/*.json, hasura/subgraph.json, dbt/dbt_project.yml,
 optional dbt/packages.yml and SQL/YAML under dbt/models. It skips author JSX,
 source CSS outside the declared bundle and tests. Do not send symlinks,
-arbitrary build scripts, Steampipe plugin declarations or Git URLs.
+arbitrary build scripts, or Git URLs.
 
 ## Validate and publish
 

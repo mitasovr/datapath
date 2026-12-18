@@ -17,8 +17,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - image: datapath-steampipe
-            dockerfile: runtime/data/steampipe/Dockerfile
           - image: datapath-frontend
             dockerfile: runtime/frontend/Dockerfile
           - image: datapath-form-api
