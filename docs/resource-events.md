@@ -104,6 +104,61 @@ trusted resource projects. The runner has host network access. Filtering
 custom components and passing a minimal environment do not sandbox a project.
 Keep credentials out of events, which the queue persists.
 
+### Python source registry
+
+The instance owner installs trusted Python Airbyte console scripts. Install
+the [bundled](../runtime/connectors/bundled.json) SQLite source once per
+instance, including when upgrading an existing Codex resource deployment.
+
+```sh
+datapath connectors install source-sqlite --instance local
+datapath connectors list --instance local --json
+```
+
+For multiple sources, keep a trusted JSON file outside the resource project.
+Replace the illustrative package, version and script with a reviewed distribution.
+
+```json
+{
+  "source-sqlite": {"provider": "bundled"},
+  "source-example": {
+    "provider": "pypi",
+    "package": "example-airbyte-source",
+    "version": "1.2.3",
+    "entrypoint": "source-example"
+  }
+}
+```
+
+```sh
+datapath connectors apply sources.json --instance local
+# Equivalent single-package install or a local wheel
+datapath connectors install source-example --package example-airbyte-source --version 1.2.3 --instance local
+datapath connectors install source-example --wheel ./example_airbyte_source-1.2.3-py3-none-any.whl --instance local
+```
+
+The package and console script default to the source ID. Use a lowercase
+`source-...` ID and script. The installer uses Python 3.12 when available
+or the CLI interpreter, with an optional `--python` override. It creates a
+separate venv for each installation, runs pip check, checks the distribution
+version and script metadata, then runs Airbyte `spec`. Only a successful batch
+replaces the generated instance `connectors.json`. Apply keeps unlisted
+sources and reuses matching installs. Wheel installs always create a fresh
+environment. Previous environments remain on disk for running jobs.
+
+A resource selects an installed ID with `{"type":"source-example"}` in
+its connectors map and supplies config and configuredCatalog as usual.
+Offline validation checks declaration structure. Missing installs fail at
+sync time. Jobs never install packages. Changing the active environment
+invalidates queued revisions and starts new syncs without the old checkpoint.
+YAML sources continue to use the shared PyAirbyte environment.
+
+Install only trusted packages and dependencies. A venv separates Python
+dependencies. Installation and execution run with host user privileges.
+Any trusted resource in the instance can use an installed source and supply
+its configuration. Review the source's file, command and network capabilities
+before enabling it. The version pin covers the direct distribution only.
+
 ### Named connections
 
 Declare connectors and connections in the resource's `index.json`. This is

@@ -6,9 +6,9 @@ import re
 from .configured_catalog import CATALOG, load_catalog, validate_http_entry
 
 if __package__ == "runtime.contracts":
-    from runtime.connectors import lookup
+    from runtime.connectors import source_name, contract
 else:
-    from connectors import lookup
+    from connectors import source_name, contract
 
 
 NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -39,7 +39,7 @@ def bindings(root, index, checked=None):
     manifests = {}
     for name, spec in index["connectors"].items():
         if isinstance(spec, dict) and "type" in spec:
-            lookup(spec)
+            source_name(spec)
             manifests[name] = spec
             continue
         if not isinstance(spec, dict) or set(spec) != {"file"}:
@@ -62,7 +62,8 @@ def bindings(root, index, checked=None):
         path = spec["configuredCatalog"]
         if not isinstance(path, str) or not CATALOG.fullmatch(path):
             raise ValueError(f"Expected catalogs/<name>.json or YAML for {name}")
-        validator = lookup(manifest).validate_entry if isinstance(manifest, dict) else validate_http_entry
+        profile = contract(manifest) if isinstance(manifest, dict) else None
+        validator = profile.validate_entry if profile else validate_http_entry
         catalog = load_catalog(path, declaration(root, path, checked), validate_entry=validator)
         revision = hashlib.sha256(json.dumps(
             [connector, manifest, catalog, dest, index["storage"]["path"]]).encode()).hexdigest()

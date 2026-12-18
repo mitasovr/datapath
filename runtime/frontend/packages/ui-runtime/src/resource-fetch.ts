@@ -110,7 +110,7 @@ export function resourceRequest(
     try {
       const response = await fetch(url, {
         method: "POST", ...(typeof body === "string" && {headers: { "Content-Type": "application/json" }}),
-        credentials: "omit", redirect: "error", body, signal,
+        mode: "same-origin", credentials: "same-origin", redirect: "error", body, signal,
       });
       if (url === "/api/forms" && response.ok && typeof window !== "undefined") {
         window.dispatchEvent(new Event("datapath:form-accepted"));

@@ -191,7 +191,7 @@ the schema and role permissions. The compiler rejects relationships to models
 or commands in another subgraph. Relationships within the same subgraph work.
 
 Only the literal paths `/graphql` and `/api/forms` are supported. The host ignores custom headers,
-omits credentials and refuses redirects. Invalid JSON or syntax returns 400,
+uses browser-managed credentials only for same-origin requests after policy checks, and refuses redirects. Invalid JSON or syntax returns 400,
 policy violations 403, other methods 405, bodies over 65,536 UTF-16 code units
 413 and network failures 502. The parser accepts up to 4,096 tokens. Check both
 the HTTP status and GraphQL errors. The response carries status, content type
