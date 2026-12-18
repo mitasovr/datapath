@@ -10,7 +10,7 @@ import zlib
 
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from connectors import lookup
+from connectors import source_name
 
 
 MAX_UPLOAD = 2_500_000
@@ -79,7 +79,7 @@ def files_for(index, names=(), *, trusted=False):
     for connector in connectors.values():
         if isinstance(connector, dict) and "type" in connector:
             try:
-                lookup(connector)
+                source_name(connector)
             except ValueError as exc:
                 raise Problem(422, "Invalid packaged source declaration") from exc
             continue

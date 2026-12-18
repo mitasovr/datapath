@@ -1,7 +1,7 @@
 {{ config(materialized='view') }}
 
 with recursive latest as (
-    select uuid from {{ ref('sync_requests') }} where feed = 'sessions' order by rowid desc limit 1
+    select uuid from {{ ref('sync_requests') }} where feed in ('sessions','all') order by rowid desc limit 1
 ), successful as (
     select records, finished_at from {{ ref('session_snapshots') }}
     where sync = 'local_codex' and status = 'success' order by rowid desc limit 1

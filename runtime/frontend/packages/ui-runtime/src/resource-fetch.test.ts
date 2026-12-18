@@ -30,13 +30,13 @@ it("transports variables and HTTP responses but ignores untrusted headers", asyn
   try {
     const fetch = workerFetch(resourceRequest(["demo__pricing__"], new AbortController().signal));
     const body = JSON.stringify({ query: `query Rates($n:Int!){ ...F } fragment F on Query { rates:${own}(limit:$n, where:{price:{_gt:0}}, order_by:[{price:asc}]){price plan { label }} }`, variables:{n:2} });
-    const result = await fetch("/graphql", {method:"POST", headers:{"x-hasura-role":"admin"}, body});
+    const result = await fetch("/graphql", {method:"POST", credentials:"include", headers:{"x-hasura-role":"admin", Authorization:"Bearer untrusted"}, body});
     expect(result.status).toBe(429);
     const multi = `query A { ${own} { price } } query B { ${own} { label } }`;
     expect((await fetch("/graphql", {method:"POST",
       body: JSON.stringify({query:multi, operationName:"B"})})).status).toBe(429);
     expect(await result.json()).toEqual({errors:[]});
-    expect(network).toHaveBeenCalledWith("/graphql", expect.objectContaining({body, redirect:"error", headers:{"Content-Type":"application/json"}}));
+    expect(network).toHaveBeenCalledWith("/graphql", expect.objectContaining({body, credentials:"same-origin", mode:"same-origin", redirect:"error", headers:{"Content-Type":"application/json"}}));
   } finally { network.mockRestore(); }
 });
 
@@ -55,7 +55,7 @@ it("allows only explicitly owned Form API entities, including every batch item",
     expect(network).not.toHaveBeenCalled();
     expect((await post(own)).status).toBe(201);
     expect(network).toHaveBeenCalledWith("/api/forms", expect.objectContaining({
-      body:JSON.stringify(own), method:"POST", redirect:"error", credentials:"omit",
+      body:JSON.stringify(own), method:"POST", redirect:"error", credentials:"same-origin", mode:"same-origin",
     }));
     network.mockResolvedValueOnce(Response.json([], {status:201}));
     expect((await post([own, own])).status).toBe(201);
@@ -87,6 +87,7 @@ it("resolves selected files on host only for local types and the forms endpoint"
     }
     expect(network).not.toHaveBeenCalled();
     expect((await send(msg)).status).toBe(200);
+    expect(network.mock.calls[0]![1]).toMatchObject({credentials:"same-origin", mode:"same-origin", redirect:"error"});
     const body = network.mock.calls[0]![1]!.body as FormData;
     expect(body.get("type")).toBe("local");
     expect((body.get("file") as File).name).toBe("a.csv");

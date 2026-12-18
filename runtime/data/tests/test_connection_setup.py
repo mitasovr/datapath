@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from runtime.data.scripts import resource_events as events
 from runtime.data.scripts.connection_setup import Setup
@@ -16,6 +16,10 @@ class SetupTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
+        self.executable = Path(__file__).resolve().parents[2] / "connectors/source_sqlite/source.py"
+        installed = patch.object(events, "installed", return_value=({"environment":"fixture"}, self.executable))
+        installed.start()
+        self.addCleanup(installed.stop)
         self.queue = self.root / "resource-events.sqlite"
         self.path = self.root / "connections.json"
         self.binding = dict(manifest={"type":"source-sqlite"}, revision="v1", configuredCatalog={}, destination="runs")
@@ -65,6 +69,7 @@ class SetupTest(unittest.TestCase):
         self.assertFalse(self.path.exists())
         self.run.side_effect = None
         self.setup.answer(prompt["id"], params)
+        self.assertEqual(self.run.call_args.kwargs["executable"], self.executable)
         self.assertEqual(json.loads(self.path.read_text())["p"]["news"]["feed"]["config"], params)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertIsNone(self.setup.current())
@@ -225,8 +230,8 @@ class SetupTest(unittest.TestCase):
         with closing(sqlite3.connect(source)) as db:
             db.execute("create table items(id integer)")
         manifest = self.binding["manifest"]
-        self.assertEqual(events.connector_job(manifest, {}, "schema")["required"], ["path"])
-        events.connector_job(manifest, {"path":str(source)}, "check")
+        self.assertEqual(events.connector_job(manifest, {}, "schema", executable=self.executable)["required"], ["path"])
+        events.connector_job(manifest, {"path":str(source)}, "check", executable=self.executable)
         source.write_bytes(b"invalid sqlite")
         with self.assertRaises(ValueError):
-            events.connector_job(manifest, {"path":str(source)}, "check")
+            events.connector_job(manifest, {"path":str(source)}, "check", executable=self.executable)

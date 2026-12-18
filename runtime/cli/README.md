@@ -1,5 +1,7 @@
 # Datapath CLI
 
+See [Python source registry](../../docs/resource-events.md#python-source-registry) for `datapath connectors install`, `apply` and `list`.
+
 The CLI validates resource projects, manages named local runtime instances, and
 installs the bundled `datapath-runtime` Agent Skill for supported assistants.
 

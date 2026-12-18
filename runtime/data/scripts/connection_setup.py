@@ -82,7 +82,7 @@ class Setup:
                 return True
             if (scope, revision) in self.valid:
                 return False
-        current, params, _ = events.resolve_source(queue, scope, binding)
+        current, params, _, executable = events.resolve_source(queue, scope, binding)
         if current != revision:
             return False
         path = self.state / "connections.json"
@@ -99,7 +99,7 @@ class Setup:
             if binding["defaultValid"]:
                 return False
         else:
-            schema = self.run(binding["manifest"], params, "schema")
+            schema = self.run(binding["manifest"], params, "schema", executable=executable)
         if not schema:
             with self.lock:
                 self.valid.add((scope, revision))
@@ -132,11 +132,14 @@ class Setup:
                     raise ValueError
                 manifest = binding["manifest"]
                 prepared = params
+                executable = None
                 if isinstance(manifest, dict):
-                    prepared, files = events.lookup(manifest).prepare_config(params)
+                    _, executable = events.installed(self.state, manifest)
+                    profile = events.contract(manifest)
+                    prepared, files = profile.prepare_config(params) if profile else (params, [])
                     if any(f.samefile(queue) or f.samefile(config["database"]) for f in files):
                         raise ValueError
-                self.run(manifest, prepared, "check")
+                self.run(manifest, prepared, "check", executable=executable)
                 path = self.state / "connections.json"
                 if path.is_symlink() or settings_leaf(path, scope) != previous:
                     raise ValueError("Settings changed")
@@ -152,7 +155,7 @@ class Setup:
                     if not row or json.loads(row[0]) != [events.binding_scope(config, binding), revision]:
                         raise ValueError("Expired request")
                     write_private(path, json.dumps(settings, allow_nan=False))
-                    pinned, _, _ = events.resolve_source(queue, scope, binding)
+                    pinned, _, _, _ = events.resolve_source(queue, scope, binding)
                     db.execute("UPDATE events SET revision=? WHERE " + identity_sql,
                                (json.dumps([events.binding_scope(config, binding), pinned]), *identity))
                 with self.lock:
