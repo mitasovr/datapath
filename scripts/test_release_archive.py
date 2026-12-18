@@ -75,7 +75,6 @@ def main():
     namespace = "datapath-" + instance
     port = free_port()
     dockerfiles = {
-        "datapath-steampipe": "runtime/data/steampipe/Dockerfile",
         "datapath-frontend": "runtime/frontend/Dockerfile",
         "datapath-form-api": "runtime/rust/form-api.Dockerfile",
         "datapath-sqlite-connector": "runtime/frontend/apps/sqlite-connector/Dockerfile",

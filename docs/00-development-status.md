@@ -14,16 +14,16 @@ The Hacker News resource follows this data path.
 
 ```text
 Hacker News API
-  → Steampipe plugin
-  → SQL views
-  → Hasura PostgreSQL NDC
+  → PyAirbyte YAML connector
+  → SQLite snapshot and dbt view
+  → SQLite NDC
   → Hasura v3 GraphQL Engine
   → GraphQL operations
   → React in ResourceWorker
 ```
 
-The example has a two-column interface, a navigation tree, a chart of stories by
-day, and a table of recent stories. Loading, error, and empty states are handled.
+The dashboard charts stories by day and lists the latest snapshot by publication date.
+It highlights stories added since the previous successful refresh. Loading, error, and empty states are handled.
 GraphQL root fields use the `resource__scope__table` namespace.
 
 ## Implemented
@@ -31,10 +31,10 @@ GraphQL root fields use the `resource__scope__table` namespace.
 ### Resource contracts and compilation
 
 - `.datapath/project.json` and indexed resource directories;
-- version 1 JSON Schemas for project, resource, UI, visualization, Steampipe,
+- version 1 JSON Schemas for project, resource, UI, visualization,
   and Hasura wrapper declarations;
 - semantic validation across files with stable `DP` diagnostic codes;
-- compilation of multiple resources into shared Steampipe and Hasura inputs;
+- compilation of multiple resources into shared Hasura inputs;
 - one project per runtime instance, with project-owned resource prefixes and a
   required default resource;
 - a compiled safe resource catalog, root redirect, prefixed routing, and
@@ -46,9 +46,8 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ### Runtime
 
-- Steampipe with resource-declared pinned plugins and connections;
-- SQL bootstrap and view creation;
-- Hasura PostgreSQL NDC introspection;
+- manual Airbyte refresh through resource events and SQLite snapshots;
+- resource-owned dbt models and SQLite connector schemas;
 - Hasura v3 metadata generation and a shared GraphQL endpoint;
 - React ResourceWorker interfaces with scoped GraphQL access;
 - production frontend and GraphQL gateway in one nginx-based image;
@@ -111,8 +110,7 @@ files directly into container volumes.
 - interactive filters and reactive GraphQL variables;
 - multiple pages and resource links;
 - multiple databases and cross-source relationships;
-- Airbyte declarations and execution;
-- authenticated and custom Steampipe plugins;
+- multi-stream ingestion and incremental merge policies;
 - proxy or extraction adapters;
 - permissions and production authentication;
 - stronger native GraphQL, SQL, and OpenDD validation;
@@ -129,10 +127,10 @@ files directly into container volumes.
 ## Work required before the first public release
 
 1. Complete legal review of the adopted ELv2 model, third-party notices,
-   Steampipe aggregation, and the user-project clarification.
+   and the user-project clarification.
 2. Designate the legal copyright holder and commercial licensing contact.
 3. Create the public GitHub repository and configure its Git remote.
-4. Create the two Docker Hub repositories.
+4. Create the three Docker Hub repositories.
 5. Create the `homebrew-tap` repository.
 6. Configure the GitHub Actions variables and secrets documented in
    [06-distribution.md](./06-distribution.md).
@@ -151,4 +149,3 @@ Testing commands, coverage scopes, thresholds, and report formats are documented
 in [10-testing.md](./10-testing.md).
 Agent skill packaging and installation are documented in
 [11-agent-skill.md](./11-agent-skill.md).
-

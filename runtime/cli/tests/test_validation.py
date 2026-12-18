@@ -161,7 +161,9 @@ class ValidationTest(unittest.TestCase):
         home = project / next(entry["path"] for entry in entries if entry["prefix"] == "hacker-news")
         interface = json.loads((home / "index.json").read_text())["ui"]
         source = (home / interface["script"]).read_text()
-        for value in ("Hacker News", "Latest stories", "NewsByDay", "RecentNews"):
+        declaration = json.loads((home / "index.json").read_text())
+        self.assertEqual([q["id"] for q in declaration["queries"]], ["front_page"])
+        for value in ("Hacker News", "Stories by day", "FrontPage", "dashboard_refresh"):
             self.assertIn(value, source)
         self.assertNotIn("Available resources", source)
         self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / ".datapath/resources/main/ui/app.jsx").read_text())

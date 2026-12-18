@@ -31,8 +31,7 @@ FAST = {
 }
 RELEASE = {
     **FAST,
-    "compose-config": [["env", "STEAMPIPE_DATABASE_PASSWORD=test", "NDC_DATABASE_PASSWORD=test",
-                        "docker", "compose", "-f", "runtime/data/compose.yaml", "config", "--quiet"]],
+    "compose-config": [["docker", "compose", "-f", "runtime/data/compose.yaml", "config", "--quiet"]],
     "docker-e2e": [[PYTHON, "scripts/test_docker_acceptance.py"]],
     "archive-e2e": [[PYTHON, "scripts/test_release_archive.py"]],
 }

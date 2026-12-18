@@ -147,9 +147,3 @@ query keys and fragments survive edits. Both UUIDs and short IDs work for
 selection. The page number and collapsed branches are local. Pages contain
 12 tasks to limit the size of Remote DOM updates. Rebuild the tracker
 with `node examples/ui-vega/build-tracker.mjs`.
-
-## Runtime limitation
-
-The current compiler incorrectly requires at least one Steampipe plugin across
-an instance, even for SQLite-only projects. This is a runtime defect, not a
-resource requirement. Do not add a fake Steampipe dependency to this resource.

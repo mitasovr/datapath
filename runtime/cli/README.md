@@ -33,7 +33,7 @@ datapath validate --project /path/to/project/.datapath
 datapath validate --project /path/to/project/.datapath --json
 ```
 
-Validation covers JSON syntax, manifest structure, safe relative paths, file existence, identifier uniqueness, resource-relative ui.script and ui.styles paths, UTF-8 asset sizes, query references, environment references, and the custom Steampipe and Hasura wrappers. Native tools still validate GraphQL execution, Hasura OpenDD semantics, and SQL execution during build or startup.
+Validation covers JSON syntax, manifest structure, safe relative paths, file existence, identifier uniqueness, resource-relative ui.script and ui.styles paths, UTF-8 asset sizes, query references and Hasura subgraphs. Native tools still validate GraphQL execution, Hasura OpenDD semantics, and SQL execution during build or startup.
 
 Diagnostics contain a severity, stable `DP` code, file, message, and optional remediation hint. The command exits with status 1 when errors exist.
 
@@ -75,7 +75,7 @@ frontend.
 datapath restart
 datapath logs --instance local
 datapath logs gateway --tail 100 --instance local
-datapath logs steampipe --follow --instance local
+datapath logs sqlite-connector --follow --instance local
 datapath config get port --instance local
 datapath config set port 4280 --instance local
 ```
@@ -197,8 +197,7 @@ The client includes the declared UI, routes, GraphQL documents, Hasura
 subgraph, data type schemas, dbt project and package manifests and SQL/YAML
 models. Keep build tools and UI sources in the author checkout. Existing project
 bindings and worker grants remain operator-owned. Resources linked outside the
-managed directory remain read-only. Adding Steampipe plugins through upload is
-unsupported.
+managed directory remain read-only.
 
 Validation compiles the proposed whole project without starting services.
 Deployment checks the active instance, stops it, snapshots SQLite databases,

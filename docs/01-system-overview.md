@@ -16,8 +16,8 @@ Users operate the system through a coding agent and project files. There is no s
 ## Principles
 
 1. **File-first:** all settings, permissions, relationships, UI, resources, and visualizations are described by files. JSON is preferred; native formats such as `.graphql` are allowed when they improve compatibility. Git is the source of truth.
-2. **Databases store data, not configuration:** PostgreSQL is the primary source in the MVP; other sources supported by Hasura may be added later. Platform configuration does not belong in a database. Reproducible build artifacts, caches, and operational state are allowed, but they must not become a second configuration source of truth.
-3. **Reuse, not rewrite:** use Hasura v3 for local GraphQL, relationships, and permissions; React in [ResourceWorker](24-resource-ui.md) for UI and inline SVG for charts; Steampipe for live external APIs; and later Airbyte/PyAirbyte for materialization.
+2. **Databases store data, not configuration:** SQLite is the default local store; other sources supported by Hasura may be added later. Platform configuration does not belong in a database. Reproducible build artifacts, caches, and operational state are allowed, but they must not become a second configuration source of truth.
+3. **Reuse, not rewrite:** use Hasura v3 for local GraphQL, relationships, and permissions; React in [ResourceWorker](24-resource-ui.md) for UI and inline SVG for charts; PyAirbyte for materialization.
 4. **Thin integration layer:** preserve native specifications when they are sufficient, and introduce a custom DSL only for composition and orchestration that an external system cannot express.
 5. **Agent-first:** skills teach the agent to use the CLI, schemas, and validators. Resource UI scripts run only inside SES in a dedicated Worker.
 6. **Local-first:** use Docker Compose and support local development without a required cloud service. The author's working self-hosted Hasura v3 example is the basis for the integration.
@@ -30,15 +30,15 @@ Users operate the system through a coding agent and project files. There is no s
 - CLI, schemas, validators, compiler, and diagnostics;
 - a planned explicit dependency graph for incremental rebuilds;
 - React in ResourceWorker with resource-owned JS and CSS;
-- implemented mechanisms for configuring and running Hasura and Steampipe;
-- planned adapters for Airbyte and proxy services;
+- resource-defined Hasura subgraphs and SQLite collections;
+- manual PyAirbyte snapshots through the event queue;
 - environment-variable resolution without writing secrets into committed configuration;
 - generation of reproducible derived configuration;
 - Docker images, Compose, and lifecycle commands for compile, start, stop, and status;
 - a single-project instance binding, live-reload supervisor, and planned remote
   deployment path.
 
-The runtime knows how to install and run a declared plugin or connector, but it does not have to distribute a catalog of user-specific Steampipe plugins or Airbyte connectors.
+The runtime executes resource-owned YAML manifests through PyAirbyte.
 
 ### What belongs to the user's project
 
@@ -46,8 +46,8 @@ The runtime knows how to install and run a declared plugin or connector, but it 
 - the list of databases and sources;
 - Hasura subgraphs and metadata;
 - GraphQL and SQL operations;
-- references to existing Steampipe plugins and Airbyte connectors;
-- custom plugins, connectors, and proxy configuration;
+- Airbyte source manifests;
+- proxy configuration;
 - UI, visualizations, mappings, and bindings;
 - references to secrets through environment variables.
 
@@ -67,10 +67,10 @@ The primary unit in a user project is a resource. A resource consists of an inde
       index.json
       graphql/
       hasura/
-      sql/
+      dbt/
+        airbyte/
+        models/
       ui/
-      steampipe/
-      airbyte/
       proxy/
 ```
 
@@ -85,7 +85,7 @@ Not every directory is required. The set of supported entities will grow. See [0
 - `ResourceWorker`: executes the resource's React script in isolation.
 - Interface files declare the script and optional stylesheet. React owns
   rendering, filtering, event handlers and local state.
-- `SourceAdapter` later: normalization of a source without an API into records for Airbyte or Steampipe.
+- `SourceAdapter` later: normalization of a source without an API into records for Airbyte.
 
 Resource UI flows from React in a Worker through Happy DOM and filtered
 Remote DOM updates into the host shadow root. The host mediates GraphQL
@@ -156,9 +156,8 @@ Open questions include slug scope, default-value ownership, conflicting types an
 
 ## External sources: future architecture
 
-- API without copying: a user-declared Steampipe plugin or FDW when applicable. The runtime installs and configures it from the resource declaration.
-- API with materialization: Airbyte/PyAirbyte into PostgreSQL.
-- Website without an API, such as a news site: source-specific proxy or extractor into normalized records, followed by an Airbyte connector or Steampipe plugin. Rate limits, robots policies, terms of service, permissions, and deduplication must be considered.
+- API snapshots: [manual PyAirbyte sync](resource-events.md#manual-airbyte-snapshots) into SQLite.
+- Website without an API, such as a news site: source-specific proxy or extractor into normalized records, followed by an Airbyte connector. Rate limits, robots policies, terms of service, permissions, and deduplication must be considered.
 
 A user can reference an existing external integration or keep a custom implementation next to the resource in the native format of the relevant system. The runtime contains execution adapters, not the user integrations themselves.
 
@@ -166,8 +165,8 @@ A user can reference an existing external integration or keep a custom implement
 
 Migration between contract versions; cross-repository identities; GraphQL result
 typing beyond explicit paths; pagination; authentication propagation; reactive
-state; caching policy; trust rules for external plugins and connectors; and
+state; caching policy; trust rules for external connectors; and
 operational state requirements for connectors. Version 1 project, resource,
-UI, Steampipe, and Hasura-wrapper contracts have JSON Schemas and
+UI, and Hasura-wrapper contracts have JSON Schemas and
 semantic CLI validation. See [00-development-status.md](./00-development-status.md)
 for the implementation checklist.

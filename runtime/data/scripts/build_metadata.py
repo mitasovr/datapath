@@ -42,7 +42,7 @@ def prefix_graphql_entities(value, root_prefix, type_prefix, in_graphql=False):
     return result
 
 
-def compile_subgraph(subgraph, connector):
+def compile_subgraph(subgraph):
     graphql = subgraph.get("graphql", {})
     scope = graphql.get("scope")
     if not isinstance(scope, str) or not re.fullmatch(r"[A-Za-z][_0-9A-Za-z]*", scope):
@@ -55,7 +55,7 @@ def compile_subgraph(subgraph, connector):
     objects = prefix_graphql_entities(
         copy.deepcopy(subgraph["objects"]), root_prefix, type_prefix
     )
-    return {"name": subgraph["name"], "objects": [connector, *objects]}
+    return {"name": subgraph["name"], "objects": objects}
 
 
 def graphql_config():
@@ -93,26 +93,13 @@ def graphql_config():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--subgraphs", required=True, type=Path)
-    parser.add_argument("--ndc-schema", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
 
     subgraphs = json.loads(args.subgraphs.read_text())
-    ndc_schema = json.loads(args.ndc_schema.read_text())
-    connector = {
-        "kind": "DataConnectorLink",
-        "version": "v1",
-        "definition": {
-            "name": "db",
-            "url": {"singleUrl": {"value": "http://connector:8080"}},
-            "headers": {},
-            "schema": {"version": "v0.2", **ndc_schema},
-        },
-    }
-
     compiled_subgraphs = [{"name": "globals", "objects": [graphql_config()]}]
     for subgraph in subgraphs:
-        compiled_subgraphs.append(compile_subgraph(subgraph, connector))
+        compiled_subgraphs.append(compile_subgraph(subgraph))
 
     metadata = {
         "version": "v2",

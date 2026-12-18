@@ -31,10 +31,7 @@ success criteria.
 
 - Use RevenueCat for App Store subscription lifecycle management.
 - Keep an authoritative Datapath quota ledger; RevenueCat is not the usage meter.
-- Keep the application PostgreSQL separate from Steampipe query engines.
 - Share Hasura and Form API across tenants.
-- Use a tenant-aware pool of Steampipe shards rather than one runtime per user.
-- Put a query router and authorization boundary in front of Steampipe.
 - Start with PostgreSQL as the system of record; evaluate ClickHouse only for
   demonstrated analytical volume.
 - Do not adopt Kubernetes until measured worker-pool operations justify it.
@@ -44,8 +41,6 @@ success criteria.
   bounded AI insight run in the free first-value experience.
 - Present both a hosted subscription and self-hosted runtime with MCP as honest
   continuation paths.
-- Do not require Steampipe for the first file-import slice; retain it for later
-  live external-source workflows.
 
 ## Open decisions
 
@@ -57,13 +52,11 @@ success criteria.
 - Cloud provider and deployment region for the first hosted environment.
 - Identity provider and organization membership model.
 - Initial model routing policy and monetary allowance per subscription tier.
-- Initial Steampipe shard capacity and tenant placement thresholds.
 - Data retention periods and supported privacy modes.
 
 ## Known risks
 
 - A broad product scope may delay proof of willingness to pay.
-- Steampipe connection isolation may be insufficient without strict query routing.
 - Agent token and tool costs may exceed subscription revenue without hard ceilings.
 - A free trial may attract abuse or fail to reach a meaningful result.
 - Agents API data handling may not satisfy every customer's privacy requirements.
@@ -111,7 +104,6 @@ Append entries; do not rewrite earlier entries except to correct factual errors.
   deterministic workflow clarification below.
 - Added one included insight run followed by relevant next actions, hosted
   subscription, or a transparent self-hosted runtime and MCP option.
-- Removed Steampipe from the minimum slice while retaining it in the broader plan.
 
 ### 2026-10-27 — Deterministic extraction workflow clarified
 

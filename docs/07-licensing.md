@@ -52,17 +52,10 @@ services from presenting themselves as official Datapath offerings.
 
 Third-party components keep their original licenses. The current inventory and
 distribution notes are in [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
-The most important constraint is Steampipe, which is AGPL-3.0-only and is
-redistributed as an unmodified executable inside the Datapath Steampipe image.
-
-The image must include the complete AGPL license, the exact upstream source
-location, and all required notices. The remaining Datapath files in the image are
-separately licensed under ELv2. This aggregation and the planned commercial
-distribution should receive legal review before release.
 
 ## PyAirbyte and Datapath Cloud
 
-The planned PyAirbyte adapter is an internal ingestion implementation. Datapath
+The PyAirbyte adapter is an internal ingestion implementation. Datapath
 will not expose Airbyte's UI or API directly. Airbyte's published FAQ explicitly
 allows applications such as analytics platforms to use Airbyte internally to
 move customer data, while prohibiting resale of Airbyte itself as managed ELT.
@@ -79,9 +72,6 @@ Every public release must:
 1. include `LICENSE` and `THIRD_PARTY_NOTICES.md` in source and binary artifacts;
 2. generate and retain an SBOM for every Docker image;
 3. preserve dependency license and copyright notices;
-4. include Steampipe's complete AGPL license and exact corresponding-source
-   notice in the Steampipe image;
-5. review all runtime plugins and connectors because their licenses may differ;
-6. avoid copying third-party documentation whose license does not allow it;
-7. run an automated license-policy check once that check is implemented.
-
+4. review all runtime connectors because their licenses may differ;
+5. avoid copying third-party documentation whose license does not allow it;
+6. run an automated license-policy check once that check is implemented.

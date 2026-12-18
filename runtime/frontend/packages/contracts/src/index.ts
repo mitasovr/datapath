@@ -247,8 +247,6 @@ export const resourceManifestSchema = z.object({
     path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/),
   }).strict().optional(),
   dataTypes: z.array(dataTypeEntrySchema).optional(),
-  steampipe: z.string().min(1).optional(),
-  sql: z.array(z.string().min(1)).optional(),
   hasura: z.string().min(1).optional(),
 }).strict();
 

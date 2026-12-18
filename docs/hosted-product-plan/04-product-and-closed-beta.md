@@ -113,7 +113,7 @@ policy, deletion misses a store, or backup restoration revives deleted data.
 ### Expected result
 
 Metrics, structured logs, and traces expose service health, tenant-safe request
-correlation, agent and MCP latency, Steampipe saturation, provider errors, quota
+correlation, agent and MCP latency, ingestion backlog, provider errors, quota
 decisions, and cost attribution without recording prohibited content. SLOs and
 actionable alerts have owners and runbooks.
 
@@ -137,14 +137,13 @@ totals reconcile within the accepted variance.
 Operators need customer content to diagnose routine failures, alerts are noisy or
 silent under injected faults, or costs cannot be assigned to a task and tenant.
 
-## 22. Deploy the shared control plane and initial Steampipe worker pool
+## 22. Deploy the shared control plane
 
 ### Expected result
 
 A reproducible production-like environment deploys the shared API, file and task
 services, extraction workers, agent and quota services, MCP, Hasura, Form API,
 PostgreSQL, queue, object and secret storage with backups and network policy.
-Steampipe is deployed only when a validated live-source workflow requires it.
 
 ### Test method
 

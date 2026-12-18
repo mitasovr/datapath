@@ -2,7 +2,6 @@
 
 from dataclasses import asdict, dataclass
 import json
-import os
 from pathlib import Path
 import re
 import sys
@@ -136,25 +135,6 @@ def validate_file_entries(value, label, resource, index_file, report):
                 report.checked_files.add(path)
             entries[item_id] = path
     return entries
-
-
-def validate_env_references(value, path, report):
-    if isinstance(value, list):
-        for item in value:
-            validate_env_references(item, path, report)
-    elif isinstance(value, dict):
-        if set(value) == {"$env"}:
-            name = value["$env"]
-            if not isinstance(name, str) or not name:
-                report.error("DP030", path, "$env must name a non-empty environment variable.")
-            elif not os.environ.get(name):
-                report.error(
-                    "DP031", path, f"Required environment variable is not set: {name}",
-                    "Set the variable outside committed JSON before starting the runtime.",
-                )
-        else:
-            for item in value.values():
-                validate_env_references(item, path, report)
 
 
 def validate_route_tree(value, path, report):
@@ -360,7 +340,7 @@ def validate_resource(resource: Path, report: Report):
     reject_unknown(
         index,
         {"version", "id", "ui", "queries", "routing", "schemas",
-         "storage", "dataTypes", "steampipe", "sql", "hasura", "eventSource", "triggers"},
+         "storage", "dataTypes", "hasura", "eventSource", "triggers"},
         index_file,
         report,
         "resource manifest",
@@ -494,32 +474,12 @@ def validate_resource(resource: Path, report: Report):
         if not re.search(r"\b(query|mutation|subscription)\b", text):
             report.error("DP040", path, f"GraphQL operation {query_id!r} has no operation definition.")
 
-    for relative in index.get("sql", []):
-        path = resolve_inside(resource, relative, report, index_file)
-        if path:
-            if not path.is_file():
-                report.error("DP001", path, "Referenced SQL file does not exist.")
-            else:
-                report.checked_files.add(path)
-
-    for key in ("steampipe", "hasura"):
-        if key not in index:
-            continue
-        path = resolve_inside(resource, index[key], report, index_file)
-        if not path:
-            continue
-        value = read_json(path, report)
-        if not isinstance(value, dict):
-            continue
-        if key == "steampipe":
-            reject_unknown(value, {"version", "plugins"}, path, report, "Steampipe declaration")
-            if value.get("version") != 1 or not isinstance(value.get("plugins"), list):
-                report.error("DP050", path, "Invalid Steampipe declaration.")
-            validate_env_references(value, path, report)
-        else:
+    if "hasura" in index:
+        path = resolve_inside(resource, index["hasura"], report, index_file)
+        value = read_json(path, report) if path else None
+        if isinstance(value, dict):
             reject_unknown(value, {"name", "graphql", "objects"}, path, report, "Hasura subgraph wrapper")
-            if not require_identifier(value.get("name"), "Hasura subgraph name", path, report):
-                continue
+            require_identifier(value.get("name"), "Hasura subgraph name", path, report)
             graphql = value.get("graphql")
             if not isinstance(graphql, dict) or not require_identifier(graphql.get("scope"), "GraphQL scope", path, report):
                 report.error("DP051", path, "Hasura subgraph must declare graphql.scope.")

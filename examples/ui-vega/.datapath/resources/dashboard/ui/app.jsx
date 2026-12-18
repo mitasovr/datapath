@@ -1,35 +1,7 @@
 import {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import frontPageQuery from "../graphql/front-page.graphql";
-import dailyQuery from "../graphql/news-by-day.graphql";
-import recentQuery from "../graphql/recent-news.graphql";
 import "./news.css";
-
-function useRows(query, field, variables, revision) {
-  const [result, setResult] = useState({loading: true});
-  useEffect(() => {
-    let active = true;
-    setResult({loading: true});
-    async function load() {
-      const response = await fetch("/graphql", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({query, variables}),
-      });
-      if (!response.ok) throw Error("HTTP " + response.status);
-      const {data, errors} = await response.json();
-      if (errors?.length || !Array.isArray(data?.[field])) {
-        throw Error(errors?.[0]?.message || "Unexpected response");
-      }
-      if (active) setResult({rows: data[field]});
-    }
-    load().catch(error => {
-      if (active) setResult({error: error.message});
-    });
-    return () => {active = false};
-  }, [query, field, revision, variables]);
-  return result;
-}
 
 function dateLabel(value, time = false) {
   const date = new Date(value);
@@ -106,17 +78,6 @@ function Stories({rows}) {
   </div>;
 }
 
-function Panel({title, result, children: Body}) {
-  return <section>
-    <h2>{title}</h2>
-    <div>{result.loading ? <p>Loading…</p> :
-      result.error ? <p role="alert">Could not load data. {result.error}</p> :
-      !result.rows.length ? <p>No stories available.</p> : <Body rows={result.rows}/>}</div>
-  </section>;
-}
-
-const limit = {limit: 10};
-
 function FrontPage() {
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState(true);
@@ -188,37 +149,43 @@ function FrontPage() {
 
   const stories = snapshot?.stories || [];
   const pages = Math.ceil(stories.length / 10);
-  return <section>
-    <div className="feedHead">
-      <div>
-        <h2>Front page</h2>
-        <p>Airbyte · Algolia{snapshot?.refreshed_at && " · " + dateLabel(snapshot.refreshed_at, true) + " UTC"}</p>
+  const counts = new Map();
+  for (const story of stories) {
+    const day = story.published_at.slice(0, 10);
+    counts.set(day, (counts.get(day) || 0) + 1);
+  }
+  const daily = [...counts.keys()].sort().map(day => ({day, news_count: counts.get(day)}));
+  return <>
+    <section>
+      <div className="feedHead">
+        <div>
+          <h2>Front page</h2>
+          <p>Airbyte · Algolia{snapshot?.refreshed_at && " · " + dateLabel(snapshot.refreshed_at, true) + " UTC"}</p>
+        </div>
+        <button className="sync" disabled={busy} onClick={refresh}>{busy ? "Обновление…" : "Обновить"}</button>
       </div>
-      <button className="sync" disabled={busy} onClick={refresh}>{busy ? "Обновление…" : "Обновить"}</button>
-    </div>
-    {error && <p role="alert">{error}</p>}
-    {stories.length > 0 ? <Stories rows={stories.slice(page * 10, page * 10 + 10)}/> :
-      !busy && !error && <p>Click «Обновить» to load the Hacker News front page.</p>}
-    {pages > 1 && <div className="pager">
-      <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
-      <span>{page + 1} / {pages}</span>
-      <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button>
-    </div>}
-  </section>;
+      {error && <p role="alert">{error}</p>}
+      {stories.length > 0 ? <Stories rows={stories.slice(page * 10, page * 10 + 10)}/> :
+        !busy && !error && <p>Click «Обновить» to load the Hacker News front page.</p>}
+      {pages > 1 && <div className="pager">
+        <button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button>
+        <span>{page + 1} / {pages}</span>
+        <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next</button>
+      </div>}
+    </section>
+    {daily.length > 0 && <section>
+      <h2>Stories by day</h2>
+      <DailyChart rows={daily}/>
+    </section>}
+  </>;
 }
 
 function App() {
-  const [revision, setRevision] = useState(0);
-  const daily = useRows(dailyQuery, "dashboard__hackernews__hackernews_news_by_day", undefined, revision);
-  const recent = useRows(recentQuery, "dashboard__hackernews__hackernews_top", limit, revision);
   return <main>
     <header>
       <h1><span>Y</span> Hacker News</h1>
-      <button onClick={() => setRevision(n => n + 1)}>Refresh Steampipe</button>
     </header>
     <FrontPage/>
-    <Panel title="Stories by day" result={daily}>{DailyChart}</Panel>
-    <Panel title="Latest stories" result={recent}>{Stories}</Panel>
   </main>;
 }
 createRoot(document.body).render(<App/>);
