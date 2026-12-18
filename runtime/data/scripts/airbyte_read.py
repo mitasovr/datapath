@@ -1,0 +1,90 @@
+"""One isolated PyAirbyte read. The caller owns persistence and timeouts."""
+import json
+import sys
+from pathlib import Path
+
+import airbyte
+import jsonschema
+import yaml
+
+
+class ManifestLoader(yaml.SafeLoader):
+    def construct_mapping(self, node, deep=False):
+        mapping = super().construct_mapping(node, deep)
+        if len(mapping) != len(node.value):
+            raise ValueError("Duplicate YAML key")
+        return mapping
+
+
+def validate_declaration(value):
+    if isinstance(value, dict):
+        if str(value.get("type", "")).startswith("Custom") or "class_name" in value:
+            raise ValueError("Custom components are disabled")
+        for key, child in value.items():
+            if not isinstance(key, str) or key.startswith("__"):
+                raise ValueError("Reserved configuration key")
+            validate_declaration(child)
+    elif isinstance(value, list):
+        for item in value:
+            validate_declaration(item)
+
+
+def load_manifest(text):
+    manifest = yaml.load(text, Loader=ManifestLoader)
+    if not isinstance(manifest, dict) or manifest.get("type") != "DeclarativeSource":
+        raise ValueError("Expected a declarative source")
+    validate_declaration(manifest)
+    return manifest
+
+
+def messages(lines):
+    for line in lines:
+        message = json.loads(line)
+        trace = message.get("trace") or {}
+        if trace.get("type") == "ERROR" or (trace.get("stream_status") or {}).get("status") == "INCOMPLETE":
+            raise ValueError("Incomplete Airbyte read")
+        yield message
+
+
+def read(manifest, config, state):
+    validate_declaration(config)
+    # Passing a mapping prevents automatic loading of adjacent components.py.
+    source = airbyte.get_source("source-datapath", source_manifest=manifest, config=config)
+    catalog = source.get_configured_catalog()
+    if len(catalog.streams) != 1:
+        raise ValueError("Expected one stream")
+    stream = catalog.streams[0].stream
+    validator = jsonschema.Draft7Validator(stream.json_schema)
+    Path("config.json").write_text(json.dumps(config))
+    Path("catalog.json").write_text(catalog.model_dump_json(exclude_none=True))
+    Path("state.json").write_text(json.dumps(state))
+    records = []
+    keys = set()
+    # PyAirbyte's convenience get_records drops protocol STATE messages.
+    args = ["read", "--config", "config.json", "--catalog", "catalog.json", "--state", "state.json"]
+    for message in messages(source.executor.execute(args)):
+        if message.get("state"):
+            state = [message["state"]]
+        if message.get("record"):
+            row = message["record"]["data"]
+            validator.validate(row)
+            if stream.source_defined_primary_key:
+                key = []
+                for path in stream.source_defined_primary_key:
+                    value = row
+                    for part in path:
+                        value = value[part]
+                    key.append(value)
+                if tuple(key) in keys:
+                    raise ValueError("Duplicate record")
+                keys.add(tuple(key))
+            records.append({k: row[k] for k in stream.json_schema["properties"] if k in row})
+    if not records:
+        raise ValueError("Empty snapshot")
+    return {"records": records, "state": state}
+
+
+if __name__ == "__main__":
+    job = json.load(sys.stdin)
+    result = read(load_manifest(job["manifest"]), job["config"], job["state"])
+    Path("result.json").write_text(json.dumps(result, allow_nan=False))
