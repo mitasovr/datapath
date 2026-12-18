@@ -1,0 +1,8 @@
+query CodexLimits {
+  codex__history__limits {
+    request_id
+    status
+    refreshed_at
+    items
+  }
+}

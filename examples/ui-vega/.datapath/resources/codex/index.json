@@ -9,6 +9,10 @@
     {
       "id": "sessions",
       "file": "graphql/sessions.graphql"
+    },
+    {
+      "id": "limits",
+      "file": "graphql/limits.graphql"
     }
   ],
   "storage": {
@@ -27,6 +31,9 @@
   "connectors": {
     "sqlite": {
       "type": "source-sqlite"
+    },
+    "codex": {
+      "type": "source-codex"
     }
   },
   "connections": {
@@ -37,6 +44,11 @@
       },
       "configuredCatalog": "catalogs/sessions.json",
       "destination": "session_snapshots"
+    },
+    "codex_limits": {
+      "connector": "codex",
+      "configuredCatalog": "catalogs/limits.json",
+      "destination": "limit_snapshots"
     }
   }
 }

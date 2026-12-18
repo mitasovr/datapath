@@ -69,6 +69,35 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "limits": {
+                "fields": {
+                  "request_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "refreshed_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "items": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -76,6 +105,12 @@
                 "name": "sessions",
                 "arguments": {},
                 "type": "sessions",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "limits",
+                "arguments": {},
+                "type": "limits",
                 "uniqueness_constraints": {}
               }
             ],
@@ -194,6 +229,116 @@
       "version": "v1",
       "definition": {
         "modelName": "sessions",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "limits",
+        "fields": [
+          {
+            "name": "request_id",
+            "type": "String!"
+          },
+          {
+            "name": "status",
+            "type": "String!"
+          },
+          {
+            "name": "refreshed_at",
+            "type": "String!"
+          },
+          {
+            "name": "items",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "LimitCatalog"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "codex_db",
+            "dataConnectorObjectType": "limits",
+            "fieldMapping": {
+              "request_id": {
+                "column": {
+                  "name": "request_id"
+                }
+              },
+              "status": {
+                "column": {
+                  "name": "status"
+                }
+              },
+              "refreshed_at": {
+                "column": {
+                  "name": "refreshed_at"
+                }
+              },
+              "items": {
+                "column": {
+                  "name": "items"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "limits",
+        "objectType": "limits",
+        "source": {
+          "dataConnectorName": "codex_db",
+          "collection": "limits"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "limits"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "limits",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "request_id",
+                "status",
+                "refreshed_at",
+                "items"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "limits",
         "permissions": [
           {
             "role": "reader",
