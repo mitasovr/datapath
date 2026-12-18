@@ -86,3 +86,45 @@ banking/
 Dependencies flow from unpacked blocks through statement-level journals to
 bank-level unions. A model under `blocks/` does not reference its statement-level
 journal. Use the same layout for other blocks as their journals are added or moved.
+
+## Manual Airbyte snapshots
+
+The Hacker News dashboard keeps its live Steampipe queries and adds a shared
+front-page snapshot. Install the optional runtime dependency once on the host
+from the repository root before using this event type.
+
+```sh
+python3.12 -m venv .datapath-data/airbyte-env
+.datapath-data/airbyte-env/bin/python -m pip install -r runtime/data/requirements-airbyte.txt
+```
+
+For another installation path set `DATAPATH_AIRBYTE_PYTHON` to the absolute
+path of the environment's Python before starting Datapath. Install only
+trusted resource projects. The runner has host network access. Filtering
+custom components and passing a minimal environment do not sandbox a project.
+Keep credentials out of events, which the queue persists.
+
+1. The dashboard posts `{"type":"dashboard_refresh","feed":"front_page"}`
+   to the Form API. The server UUID identifies one manual request.
+2. The resource's persistent `resource_events` view emits `airbyte.sync`
+   with that key and `{"sync":"front_page"}`. Keep requests visible until
+   acknowledged. The optional `config` object supplies connector parameters.
+3. The host poller serializes Airbyte jobs in one background worker per
+   instance. It runs the compiled `dbt/airbyte/<sync>.yaml` with PyAirbyte
+   in a temporary directory, with a 180 second subprocess timeout.
+4. The resource provides the `airbyte_runs` table shown in
+   [the dashboard](../examples/ui-vega/.datapath/resources/dashboard/dbt/models/airbyte_runs.sql).
+   The worker commits the result, last protocol state and request key together.
+   A replay checks this key before making another request. A failed read
+   records a failed receipt. Another click creates a new request.
+5. The dbt view `front_page` projects the newest request status and latest
+   successful snapshot immediately. No dbt rebuild is needed per refresh.
+   All tabs share that status. The UI polls GraphQL while waiting.
+
+This contract targets small single-stream snapshots. The example requests
+one page of up to 100 Algolia front_page hits, keyed by objectID. A read
+stores the declared fields as a JSON array in memory before commit. Empty,
+duplicate-key, invalid or failed reads keep the previous snapshot visible.
+The example uses full refresh and emits a no-cursor state. Incremental
+merging, multiple streams, arbitrary destination tables, scheduled runs
+and snapshot retention policies are outside this contract.

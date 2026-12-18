@@ -1,0 +1,2 @@
+airbyte==0.71.3
+airbyte-cdk==7.52.0

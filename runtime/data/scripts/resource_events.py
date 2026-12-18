@@ -2,6 +2,10 @@
 import fcntl
 import json
 import logging
+import os
+import re
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sqlite3
 import sys
@@ -24,7 +28,77 @@ def read_events(database, view):
         return source.execute(f"SELECT event, unique_key, payload FROM {identifier}").fetchall()
 
 
-def poll(projects, queue, resources, extractor=None):
+def read_airbyte(manifest, config, state):
+    python = os.environ.get("DATAPATH_AIRBYTE_PYTHON") or (
+        Path(__file__).resolve().parents[3] / ".datapath-data/airbyte-env/bin/python"
+    )
+    with tempfile.TemporaryDirectory(prefix="datapath-airbyte-") as work:
+        subprocess.run(
+            [python, "-I", Path(__file__).resolve().with_name("airbyte_read.py")],
+            cwd=work, env={"HOME": work, "PATH": os.defpath, "DO_NOT_TRACK": "1"},
+            input=json.dumps({"manifest": manifest.read_text(), "config": config, "state": state}),
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=180, check=True,
+        )
+        return json.loads((Path(work) / "result.json").read_text())
+
+
+def handle_airbyte(project, database, key, payload):
+    sync = payload.get("sync")
+    if not isinstance(sync, str) or not re.fullmatch("[a-z][a-z0-9_]*", sync):
+        LOGGER.error("Invalid airbyte.sync identifier")
+        return
+    with closing(sqlite3.connect(database, timeout=20)) as db:
+        if db.execute("SELECT 1 FROM airbyte_runs WHERE request_id=?", (key,)).fetchone():
+            return
+        previous = db.execute(
+            "SELECT state FROM airbyte_runs WHERE sync=? AND status='success' ORDER BY rowid DESC LIMIT 1",
+            (sync,),
+        ).fetchone()
+        try:
+            manifest = project / "dbt" / "airbyte" / (sync + ".yaml")
+            result = read_airbyte(manifest, payload.get("config", {}), json.loads(previous[0]) if previous else [])
+            records = json.dumps(result["records"])
+            state = json.dumps(result["state"])
+            status = "success"
+        except Exception:
+            LOGGER.exception("Airbyte read failed for %s/%s", sync, key)
+            status, records, state = "failed", None, None
+        # The durable receipt and snapshot are the same row. Replay after a
+        # crash before queue acknowledgement cannot overwrite a newer snapshot.
+        with db:
+            db.execute("""
+                INSERT INTO airbyte_runs(request_id,sync,status,records,state,finished_at)
+                VALUES (?,?,?,?,?,strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                ON CONFLICT(request_id) DO NOTHING
+            """, (key, sync, status, records, state))
+
+
+class SyncWorker:
+    """One outstanding read per instance, leaving the poller free for PDFs."""
+    def __init__(self, executor):
+        self.executor = executor
+        self.pending = None
+
+    def submit(self, identity, *args):
+        if self.pending is None:
+            self.pending = (identity, self.executor.submit(handle_airbyte, *args))
+
+    def drain(self, db):
+        if self.pending is None or not self.pending[1].done():
+            return
+        identity, future = self.pending
+        self.pending = None
+        try:
+            future.result()
+        except Exception:
+            LOGGER.exception("Cannot persist Airbyte run %s", identity)
+            return
+        with db:
+            db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?",
+                       identity)
+
+
+def poll(projects, queue, resources, extractor=None, worker=None):
     with closing(sqlite3.connect(queue)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS events (
             source_resource TEXT NOT NULL, event TEXT NOT NULL, unique_key TEXT NOT NULL,
@@ -32,6 +106,8 @@ def poll(projects, queue, resources, extractor=None):
         )""")
         if "completed" not in {row[1] for row in db.execute("PRAGMA table_info(events)")}:
             db.execute("ALTER TABLE events ADD COLUMN completed INTEGER NOT NULL DEFAULT 1")
+        if worker is not None:
+            worker.drain(db)
         for source, config in resources.items():
             view = config.get("eventSource")
             if not view:
@@ -42,7 +118,7 @@ def poll(projects, queue, resources, extractor=None):
                 LOGGER.exception("Cannot read event view for %s", source)
                 continue
             for event, key, payload in events:
-                if event not in ("file.ready", "pdf.extract") or not isinstance(key, str) or not key:
+                if event not in ("file.ready", "pdf.extract", "airbyte.sync") or not isinstance(key, str) or not key:
                     LOGGER.error("Invalid event identity in %s", source)
                     continue
                 try:
@@ -69,9 +145,17 @@ def poll(projects, queue, resources, extractor=None):
                 if completed:
                     continue
                 try:
-                    handle_pdf(projects, resources, source, key, json.loads(stored), extractor)
+                    if event == "airbyte.sync":
+                        job = (projects / source, config["database"], key, json.loads(stored))
+                        if worker is None:
+                            handle_airbyte(*job)
+                        else:
+                            worker.submit(identity, *job)
+                            continue
+                    else:
+                        handle_pdf(projects, resources, source, key, json.loads(stored), extractor)
                 except Exception:
-                    LOGGER.exception("Resource %s failed handling pdf.extract (%s)", source, key)
+                    LOGGER.exception("Resource %s failed handling %s (%s)", source, event, key)
                     continue
                 with db:
                     db.execute("UPDATE events SET completed=1 WHERE source_resource=? AND event=? AND unique_key=?",
@@ -152,7 +236,8 @@ def dispatch(projects, resources, source, event, key, payload):
 
 def main(state, generation):
     configuration = state / "resource-events.json"
-    with (state / "resource-events.lock").open("a") as lock:
+    with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=1) as executor:
+        worker = SyncWorker(executor)
         fcntl.flock(lock, fcntl.LOCK_EX)
         while True:
             try:
@@ -162,7 +247,7 @@ def main(state, generation):
             if config["generation"] != generation:
                 return
             poll(state / "compiled/dbt", state / "resource-events.sqlite",
-                 config["resources"], config.get("extractor"))
+                 config["resources"], config.get("extractor"), worker)
             time.sleep(2)
 
 
