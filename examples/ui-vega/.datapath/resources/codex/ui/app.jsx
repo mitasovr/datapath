@@ -1,3 +1,5 @@
+import {TreeCell} from "./Worktrees";
+import {Detail} from "./detail";
 import {chartPoints, day, week} from "./week";
 import {useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
@@ -15,18 +17,16 @@ function formatDate(value) {
     " · " + pad(d.getHours()) + ":" + pad(d.getMinutes());
 }
 
-function Catalog({items}) {
+function Catalog({items, open}) {
   const [archived, setArchived] = useState(false);
   const [project, setProject] = useState(null);
   const [page, setPage] = useState(0);
-  const [expanded, setExpanded] = useState(null);
   const archivedCount = items.filter(s => s.archived).length;
   const rows = items.filter(s => !!s.archived === archived && (!project || s.project === project))
     .sort((a, b) => b.updated_at - a.updated_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const pages = Math.ceil(rows.length / size);
   const index = Math.max(0, Math.min(page, pages - 1));
   function reset() {
-    setExpanded(null);
     setPage(0);
   }
   return <section>
@@ -38,21 +38,20 @@ function Catalog({items}) {
       </button>)}
       {project && <button onClick={() => {setProject(null); reset();}}>{project} ×</button>}
     </div>
+
     {!rows.length ? <p>No sessions in this group.</p> : <>
-      <div className={styles.labels}><span>Session</span><span>Project</span><span>Updated ↓</span></div>
+      <div className={styles.labels}><span>Session</span><span>Project</span><span>Worktree</span><span>Updated ↓</span></div>
       {rows.slice(index * size, (index + 1) * size).map(s =>
         <article key={s.id}>
           <div className={styles.row}>
-            <button className={styles.name} onClick={() => setExpanded(expanded === s.id ? null : s.id)}>
+            <button className={styles.name} onClick={() => open(s.id)}>
               {s.name || "Session " + s.id.slice(-8)}
             </button>
             <div>{s.project ? <button className={styles.project} title="Show sessions for this project"
               onClick={() => {setProject(s.project); reset();}}>{s.project}</button> : "—"}</div>
+            <TreeCell trees={s.worktrees} open={()=>open(s.id)}/>
             <span className={styles.date}>{s.updated_at ? formatDate(s.updated_at) : "—"}</span>
           </div>
-          {expanded === s.id && <div className={styles.info}>
-            <code>{s.id}</code>{s.created_at && <span>Created {formatDate(s.created_at)}</span>}
-          </div>}
         </article>)}
       <footer>
         <span>{index * size + 1}–{Math.min(rows.length, (index + 1) * size)} of {rows.length}</span>
@@ -86,7 +85,7 @@ function useSnapshot(request, query, field, failure) {
         if (errors?.length || !Array.isArray(rows)) throw Error("Could not load data.");
         if (!active) return;
         const row = rows[0];
-        if (row?.status === "pending" || (request && !row)) {
+        if (row?.status === "pending" || (request && row?.request_id !== request)) {
           if (Date.now() > deadline) throw Error("Refresh is taking longer than expected. Reload the page to check progress.");
           if (row) setSnapshot(old => old || {items: JSON.parse(row.items), stamp: row.refreshed_at});
           timer = setTimeout(load, 1500);
@@ -197,7 +196,23 @@ function Limits({snapshot, error, busy}) {
   </section>;
 }
 
+function readRoute() {
+  const match = /[?&]session=([a-f0-9-]{36})(?:&|$)/.exec(window.location.search);
+  return {id:match?.[1]};
+}
+
 function App() {
+  const [route, setRoute] = useState(readRoute);
+  useEffect(() => {
+    const pop = () => setRoute(readRoute());
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
+  function navigate(id) {
+    window.history.pushState(null, "", window.location.pathname + (id ? "?session=" + encodeURIComponent(id) : ""));
+    setRoute({id});
+  }
+
   const [request, setRequest] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -215,7 +230,7 @@ function App() {
     try {
       const response = await fetch("/api/forms", {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({type: "codex_refresh", feed: "all"}),
+        body: JSON.stringify({type: "codex_refresh", feed: "sync"}),
       });
       if (!response.ok) throw Error();
       const {uuid} = await response.json();
@@ -226,7 +241,11 @@ function App() {
     } finally {setSubmitting(false);}
   }
 
+  const selected = snapshot?.items.find(s => s.id === route.id);
   return <main>
+    {route.id && <Detail key={route.id} session={selected} loading={sessions.busy}
+      back={() => navigate(null)} date={formatDate}/>}
+    <div className={route.id ? styles.hidden : ""}>
     <header>
       <div><small>CODEX / LOCAL HISTORY</small><h1>Sessions</h1></div>
       <div className={styles.actions}>
@@ -234,11 +253,13 @@ function App() {
         <button className={styles.refresh} onClick={refresh}>{busy ? "Refreshing…" : "Refresh"}</button>
       </div>
     </header>
+    <div className={styles.help}>Refresh saves conversations and activity locally for readers of this resource.</div>
     {submitError && <p role="alert">{submitError}</p>}
     <Limits {...limits}/>
     {error && <p role="alert">{error}</p>}
-    {snapshot?.items.length ? <Catalog items={snapshot.items}/> :
+    {snapshot?.items.length ? <Catalog items={snapshot.items} open={navigate}/> :
       !error && <p>{busy ? "Loading…" : "Click Refresh to load local Codex sessions."}</p>}
+    </div>
   </main>;
 }
 

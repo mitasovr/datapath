@@ -98,6 +98,41 @@
                   }
                 },
                 "foreign_keys": {}
+              },
+              "detail": {
+                "fields": {
+                  "request_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "status": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "refreshed_at": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "items": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "thread_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  }
+                },
+                "foreign_keys": {}
               }
             },
             "collections": [
@@ -111,6 +146,12 @@
                 "name": "limits",
                 "arguments": {},
                 "type": "limits",
+                "uniqueness_constraints": {}
+              },
+              {
+                "name": "detail",
+                "arguments": {},
+                "type": "detail",
                 "uniqueness_constraints": {}
               }
             ],
@@ -339,6 +380,191 @@
       "version": "v1",
       "definition": {
         "modelName": "limits",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "detail_text_comparison",
+        "operand": {
+          "scalar": {
+            "type": "String",
+            "comparisonOperators": [
+              {
+                "name": "_eq",
+                "argumentType": "String!"
+              }
+            ],
+            "dataConnectorOperatorMapping": [
+              {
+                "dataConnectorName": "codex_db",
+                "dataConnectorScalarType": "text",
+                "operatorMapping": {
+                  "_eq": "_eq"
+                }
+              }
+            ]
+          }
+        },
+        "isNull": {
+          "enable": true
+        },
+        "logicalOperators": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "ThreadTextComparison"
+        }
+      }
+    },
+    {
+      "kind": "BooleanExpressionType",
+      "version": "v1",
+      "definition": {
+        "name": "ThreadDetailFilter",
+        "operand": {
+          "object": {
+            "type": "detail",
+            "comparableFields": [
+              {
+                "fieldName": "thread_id",
+                "booleanExpressionType": "detail_text_comparison"
+              }
+            ],
+            "comparableRelationships": []
+          }
+        },
+        "logicalOperators": {
+          "enable": true
+        },
+        "isNull": {
+          "enable": false
+        },
+        "graphql": {
+          "typeName": "ThreadDetailFilter"
+        }
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "detail",
+        "fields": [
+          {
+            "name": "request_id",
+            "type": "String!"
+          },
+          {
+            "name": "status",
+            "type": "String!"
+          },
+          {
+            "name": "refreshed_at",
+            "type": "String!"
+          },
+          {
+            "name": "items",
+            "type": "String!"
+          },
+          {
+            "name": "thread_id",
+            "type": "String!"
+          }
+        ],
+        "graphql": {
+          "typeName": "ThreadDetail"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "codex_db",
+            "dataConnectorObjectType": "detail",
+            "fieldMapping": {
+              "request_id": {
+                "column": {
+                  "name": "request_id"
+                }
+              },
+              "status": {
+                "column": {
+                  "name": "status"
+                }
+              },
+              "refreshed_at": {
+                "column": {
+                  "name": "refreshed_at"
+                }
+              },
+              "items": {
+                "column": {
+                  "name": "items"
+                }
+              },
+              "thread_id": {
+                "column": {
+                  "name": "thread_id"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "detail",
+        "objectType": "detail",
+        "source": {
+          "dataConnectorName": "codex_db",
+          "collection": "detail"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "detail"
+          },
+          "selectUniques": []
+        },
+        "filterExpressionType": "ThreadDetailFilter"
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "detail",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "request_id",
+                "status",
+                "refreshed_at",
+                "items",
+                "thread_id"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "detail",
         "permissions": [
           {
             "role": "reader",

@@ -1,0 +1,190 @@
+{
+  "streams": [
+    {
+      "stream": {
+        "name": "limits",
+        "supported_sync_modes": [
+          "full_refresh"
+        ],
+        "json_schema": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "window",
+            "used_percent"
+          ],
+          "properties": {
+            "bucket": {
+              "type": "string"
+            },
+            "window": {
+              "type": "string"
+            },
+            "used_percent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "duration_minutes": {
+              "type": "integer"
+            },
+            "resets_at": {
+              "type": "integer"
+            },
+            "start_date": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "sync_mode": "full_refresh",
+      "destination_sync_mode": "append"
+    },
+    {
+      "stream": {
+        "name": "usage_history",
+        "supported_sync_modes": [
+          "full_refresh"
+        ],
+        "json_schema": {
+          "type": "object",
+          "required": [
+            "bucket",
+            "window",
+            "used_percent",
+            "observed_at",
+            "duration_minutes"
+          ],
+          "properties": {
+            "observed_at": {
+              "type": "string"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "window": {
+              "type": "string"
+            },
+            "used_percent": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "duration_minutes": {
+              "type": "integer"
+            },
+            "resets_at": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "sync_mode": "full_refresh",
+      "destination_sync_mode": "append"
+    },
+    {
+      "stream": {
+        "name": "sessions",
+        "json_schema": {
+          "type": "object",
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "archived": {
+              "type": "integer"
+            },
+            "created_at": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "updated_at": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "worktrees": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "repo": {
+                    "type": "string"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "commands": {
+                    "type": "integer"
+                  },
+                  "first": {
+                    "type": "integer"
+                  },
+                  "last": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "supported_sync_modes": [
+          "full_refresh"
+        ]
+      },
+      "sync_mode": "full_refresh",
+      "destination_sync_mode": "append"
+    },
+    {
+      "stream": {
+        "name": "session_history",
+        "json_schema": {
+          "type": "object",
+          "required": [
+            "id",
+            "version",
+            "items"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "supported_sync_modes": [
+          "incremental"
+        ],
+        "source_defined_cursor": true
+      },
+      "sync_mode": "incremental",
+      "destination_sync_mode": "append"
+    }
+  ]
+}

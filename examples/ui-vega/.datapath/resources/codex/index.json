@@ -13,6 +13,13 @@
     {
       "id": "limits",
       "file": "graphql/limits.graphql"
+    },
+    {
+      "id": "detail",
+      "file": "graphql/detail.graphql",
+      "smokeVariables": {
+        "id": "00000000-0000-0000-0000-000000000000"
+      }
     }
   ],
   "storage": {
@@ -29,26 +36,18 @@
     }
   ],
   "connectors": {
-    "sqlite": {
-      "type": "source-sqlite"
-    },
     "codex": {
       "type": "source-codex"
     }
   },
   "connections": {
-    "local_codex": {
-      "connector": "sqlite",
-      "config": {
-        "path": "~/.codex/state_5.sqlite"
-      },
-      "configuredCatalog": "catalogs/sessions.json",
-      "destination": "session_snapshots"
-    },
-    "codex_limits": {
+    "codex": {
       "connector": "codex",
-      "configuredCatalog": "catalogs/limits.json",
-      "destination": "limit_snapshots"
+      "configuredCatalog": "catalogs/codex.json",
+      "destination": "session_snapshots",
+      "config": {
+        "start_date": "2026-12-01"
+      }
     }
   }
 }

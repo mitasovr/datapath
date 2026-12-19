@@ -2,9 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["type", "feed"],
+  "required": [
+    "type",
+    "feed"
+  ],
   "properties": {
-    "type": {"type": "string", "const": "codex_refresh"},
-    "feed": {"type": "string", "enum": ["sessions", "limits", "all"]}
+    "type": {
+      "type": "string",
+      "const": "codex_refresh"
+    },
+    "feed": {
+      "type": "string",
+      "const": "sync"
+    }
   }
 }
