@@ -1,0 +1,9 @@
+query CodexDetail($id: String!) {
+  codex__history__detail(where: {thread_id: {_eq: $id}}, limit: 1) {
+    thread_id
+    request_id
+    status
+    refreshed_at
+    items
+  }
+}

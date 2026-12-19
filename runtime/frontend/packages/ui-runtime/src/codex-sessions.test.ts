@@ -8,7 +8,7 @@ test("Codex keeps the latest sessions after a failed manual sync and retries", a
   let requests = 0;
   page.fetch = vi.fn(async (url, init) => {
     if (url === "/api/forms") {
-      expect(JSON.parse(String(init?.body))).toEqual({ type: "codex_refresh", feed: "all" });
+      expect(JSON.parse(String(init?.body))).toEqual({ type: "codex_refresh", feed: "sync" });
       return page.Response.json({uuid:String(++requests)});
     }
     const items = [1,2].map(n => ({name:"Thread "+n,id:String(n),updated_at:n,created_at:1}));
@@ -71,4 +71,128 @@ test("one percent jitter with the same reset stays in the week", async () => {
   const samples = [1,2,1,2].map((used,t)=>({used,t,reset:123456+t}));
   expect(week(samples).start).toBe(0);
   expect(week([...samples,{used:1,t:4,reset:555555}]).start).toBe(4);
+});
+
+test("session route loads a single detail, switches tabs and returns to list", async () => {
+  const page = new Window({url:"https://local.test/codex"});
+  const id = "01234567-abcd-1234-5678-000000000001";
+  let posts = 0;
+  page.fetch = vi.fn(async (url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (url === "/api/forms") {
+      posts++;
+      return page.Response.json({uuid:"req"});
+    }
+    const data = [
+      {stream:"threads",data:{thread_id:id,model:"Example"}},
+      {stream:"turns",data:{thread_id:id,turn_id:"a",status:"completed"}},
+      {stream:"items",data:{thread_id:id,turn_id:"a",kind:"user",text:"A question"}},
+      {stream:"items",data:{thread_id:id,turn_id:"a",kind:"file",text:"demo.py",action:"update"}},
+    ];
+    return page.Response.json({data:{
+      codex__history__sessions:[{status:"success",items:JSON.stringify([{id,name:"Example session",archived:0,worktrees:[
+        {path:"/tmp/Example #1",name:"Main",branch:"feature/demo",commands:3,repo:"Example"},
+        {path:"/tmp/worktrees/abcd/demo",name:"abcd",commands:0,repo:"demo"},
+      ]}])}],
+      codex__history__limits:[],
+      codex__history__detail:[{thread_id:id,request_id:"req",status:"success",items:JSON.stringify(data)}],
+    }});
+  });
+  const body = page.document.body;
+  const button = (label:string) => Array.from(body.querySelectorAll("button")).find(b=>b.textContent?.startsWith(label))!;
+  try {
+    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    await vi.waitFor(()=>expect(button("Example session")).toBeTruthy());
+    expect(body.querySelector("article a")?.getAttribute("href")).toBe("vscode://file/tmp/Example%20%231/");
+    expect(body.textContent).toContain("+1");
+    button("Example session").click();
+    await vi.waitFor(()=>expect(body.textContent).toContain("A question"));
+    expect(page.location.search).toContain(id);
+    expect(body.textContent).toContain("feature/demo");
+    expect(body.textContent).toContain("3 commands");
+    expect(body.textContent).toContain("/tmp/worktrees/abcd/demo");
+    button("Files").click();
+    await vi.waitFor(()=>expect(body.textContent).toContain("demo.py"));
+    button("← Sessions").click();
+    await vi.waitFor(()=>expect(page.location.search).toBe(""));
+    expect(posts).toBe(0);
+  } finally {await page.happyDOM.close();}
+});
+
+test("missing local history never submits a job", async () => {
+  const page = new Window({url:"https://local.test/codex"});
+  const id = "01234567-abcd-1234-5678-000000000001";
+  let posts = 0, checks = 0;
+  page.fetch = vi.fn(async (url, init) => {
+    if (url === "/api/forms") {
+      posts++;
+      return page.Response.json({uuid:"req"});
+    }
+    const body = JSON.parse(String(init?.body));
+    if (body.variables?.id === id) checks++;
+    return page.Response.json({data:{
+      codex__history__sessions:[{status:"success",items:JSON.stringify([{id,name:"Session A"}])}],
+      codex__history__limits:[],
+      codex__history__detail:[],
+    }});
+  });
+  const body = page.document.body;
+  try {
+    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    await vi.waitFor(()=>expect(body.querySelector("article button")).toBeTruthy());
+    body.querySelector("article button")!.click();
+    await vi.waitFor(()=>expect(body.textContent).toContain("No local history"));
+    expect(checks).toBe(1);
+    expect(posts).toBe(0);
+  } finally {await page.happyDOM.close();}
+});
+
+test("token timeline sorts usage, groups close events and preserves exact totals", async () => {
+  const {tokenSeries} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/tokenSeries");
+  const at = (i:number) => new Date(i*1000).toISOString();
+  const events = [100,0,1,1].map((i,n)=>({at:at(i),kind:"file",text:String(n)}));
+  const result = tokenSeries([{at:at(60),total_tokens:12},{at:at(1),total_tokens:3}],events);
+  expect(result.total).toBe(15);
+  expect(result.groups.map(g=>g.rows.length)).toEqual([3,1]);
+  expect(result.groups[0].rows.map(e=>e.text)).toEqual(["1","2","3"]);
+  expect(result.groups[1].total).toBe(15);
+  const sparse = tokenSeries([],events);
+  expect(sparse.hasUsage).toBe(false);
+  expect(sparse.groups).toHaveLength(2);
+  const dense = tokenSeries(Array.from({length:5000},(_,i)=>({at:at(i),total_tokens:1})),
+    Array.from({length:5000},(_,i)=>({at:at(i),kind:"command",text:"cat"})));
+  expect(dense.total).toBe(5000);
+  expect(dense.path.length).toBeLessThan(16000);
+  expect(dense.groups.length).toBeLessThanOrEqual(10);
+  expect(dense.groups.flatMap(g=>g.rows)).toHaveLength(5000);
+});
+
+test("session chart opens and dismisses a marker and steps through simultaneous events", async () => {
+  const id = "01234567-abcd-1234-5678-000000000001";
+  const page = new Window({url:"https://local.test/codex?session="+id});
+  const at = "2026-01-01T10:12:34Z";
+  const items = [
+    {stream:"turns",data:{thread_id:id,turn_id:"one",at}},
+    {stream:"token_usage",data:{thread_id:id,turn_id:"one",at,total_tokens:1234}},
+    ...["file","skill"].map(kind=>({stream:"items",data:{thread_id:id,turn_id:"one",kind,at,text:kind+" detail"}})),
+  ];
+  page.fetch = vi.fn(async () => page.Response.json({data:{
+    codex__history__sessions:[{status:"success",items:JSON.stringify([{id,name:"Example"}])}],
+    codex__history__limits:[],
+    codex__history__detail:[{thread_id:id,status:"success",items:JSON.stringify(items)}],
+  }}));
+  const body=page.document.body;
+  const dialog=()=>body.querySelector('[role="dialog"]');
+  try {
+    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    const marker=()=>body.querySelector('g[aria-label="Open 2 events"]');
+    await vi.waitFor(()=>expect(marker()).toBeTruthy());
+    marker()!.querySelector("circle")!.dispatchEvent(new page.MouseEvent("click",{bubbles:true}));
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("file detail"));
+    expect(dialog()?.textContent).toContain("1,234");
+    dialog()!.querySelector('button[aria-label="Next event"]')!.click();
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("skill detail"));
+    dialog()!.querySelector('button[aria-label="Close event details"]')!.click();
+    await vi.waitFor(()=>expect(dialog()).toBeNull());
+  } finally {await page.happyDOM.close();}
 });

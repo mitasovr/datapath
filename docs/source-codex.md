@@ -1,6 +1,6 @@
-# Codex rate limits
+# Codex sessions and rate limits
 
-[Source package](../examples/source-codex/) is an independent Airbyte Python CDK
+[Source package](../connectors/source-codex/) is an independent Airbyte Python CDK
 distribution. It is installed through the [instance registry](resource-events.md#python-source-registry).
 The resource only references its ID. No PyPI publication is needed.
 
@@ -10,35 +10,96 @@ Codex CLI bundled with ChatGPT at
 and the OS user's default `~/.codex` profile. A custom CODEX_HOME is unsupported.
 The CLI may contact the account service and maintain its own local state.
 
-From the repository root with the shared PyAirbyte environment installed, run
+Install the `source-codex` wheel following the [registry instructions](resource-events.md#python-source-registry).
+The resource uses one connection and one queue job per manual **Refresh**.
 
-```sh
-work=$(mktemp -d)
-cp examples/source-codex/pyproject.toml examples/source-codex/source_codex.py "$work/"
-.datapath-data/airbyte-env/bin/python -m pip wheel --no-deps "$work" -w "$work"
-datapath connectors install source-codex --wheel "$work/source_codex-0.2.0-py3-none-any.whl" --instance local
-datapath connectors list --instance local
-```
+## Session details
 
-Open `/codex` and click **Refresh**. One `codex_refresh` request with feed
-`all` produces two independent queue jobs. The session job uses the original
-request UUID and the limits job appends `:limits`. Existing single-feed
-requests keep their original keys. Each sync stores a full snapshot.
-A failed request keeps the last successful snapshot and its timestamp visible.
-The remaining percentage is 100 minus the reported used percentage. Reset
-times are displayed in browser local time. No additional quota is inferred
-for absent windows. Session history uses an independent SQLite connection.
+The [resource](../examples/ui-vega/.datapath/resources/codex/index.json) sets
+`connections.codex.config.start_date` to `2026-12-01`. This optional date is
+inclusive from midnight UTC. The connector queries the local user's
+`~/.codex/state_5.sqlite` in read-only mode. It includes non-subagent sessions
+updated since the boundary and filters their timestamped events by the same
+boundary. Earlier creation dates, thread metadata and child relationships
+may still be visible. Without a date all available sessions are included.
 
-The configured catalog selects two full-refresh streams. `limits` supplies
-current values. `usage_history` reads weekly Codex observations over the
-last 15 days from local sessions and archived sessions. It ignores symlinks,
+The `sessions` stream supplies the current list on every refresh. The incremental
+`session_history` stream stores a version per session in Airbyte state, based on
+file identity, size, modification time, metadata, agent links and date. The source
+reads a complete replacement for each new or changed session from its local
+JSONL file under `sessions` or `archived_sessions`. Sessions with missing or
+unsafe files remain visible with metadata only. Deleting a session removes
+it from the next successful list. Changing the connection configuration or
+reinstalling its wheel resets the checkpoint.
+
+Opening `/codex?session=<uuid>` reads the matching saved version through
+GraphQL. Each replacement contains four groups of records.
+
+| Group | Data |
+| --- | --- |
+| `threads` | Model, project, branch, revision, client, timestamps and available account-independent metadata |
+| `turns` | Turn ID, time, status, duration, model and effort when present |
+| `items` | User and assistant messages, safe command labels, file actions, skill references, tools and agent events |
+| `token_usage` | Token counts per response, grouped by turn for display |
+
+The session chart sums timestamped response totals in chronological order.
+It uses elapsed time along the horizontal axis. A marker sits at the first event
+in a cluster, at the cumulative total recorded by that time. A numbered marker
+opens all nearby events. Filter by event type to narrow the selection.
+The event card shows the token count of the whole turn when available.
+Individual tool costs cannot be derived from these samples. Events without a
+timestamp remain available in the Timeline tab. If no token samples have a
+timestamp, the chart shows the events alone.
+
+Structured completion events take precedence over replay messages.
+Fallback records may be incomplete on older clients and forked or compacted
+threads. Inferred skill paths and patch references are hints. Failed reads,
+mentions and skill requests do not prove execution. Token usage prefers
+explicit usage records over token-count events to avoid counting both sources.
+Events over 8 MiB, partial lines and malformed JSON are skipped.
+
+**Privacy.** Refreshing the list persists message text and activity for all selected sessions in the
+resource database. Older snapshots remain on disk. Readers can query imported
+sessions, including through GraphQL. A thread filter is not authorization.
+Only install on a trusted instance and use trusted resource projects.
+The connector excludes raw tool output, patch contents, private reasoning
+and system/developer roles. Redaction of common credentials is best effort.
+A message may still contain sensitive information.
+
+## Git worktrees
+
+The Worktree column links to a verified Git working directory. The session
+directory comes first when it belongs to a repository. Click the extra count
+to see all detected directories, their paths, the branch at the last sync and
+observed activity. Datapath asks for confirmation before handing a folder
+URI to VS Code on the browser machine. The path must exist there too.
+
+The connector reads Git metadata without running Git or shell commands.
+It groups nested directories by working tree root. Command counts use
+recorded execution directories. A shell command can change directory after
+launch. Turn context also contributes to the activity window. Where the
+rollout is unavailable the connector uses command metadata from the optional
+read-only `thread_history_1.sqlite` projection, which can be incomplete.
+A dash indicates no verified local Git root. The resource stores absolute
+worktree paths and current branch names, visible to its readers.
+
+## Limits
+
+A refresh posts `codex_refresh` with feed `sync`. The list, history changes and
+limits are saved together. A failed request keeps the last successful snapshot
+and its timestamp visible. The remaining percentage is 100 minus the reported
+used percentage. Reset times are displayed in browser local time.
+
+The two quota streams use full refresh. `limits` supplies current values.
+`usage_history` scans local and archived sessions for weekly observations
+from the configured start date, defaulting to the last 15 days. It ignores symlinks,
 incomplete or oversized lines and unrelated events. Only timestamp and weekly
 quota fields from event_msg/token_count are emitted. The connector keeps both
 ends of constant usage intervals. Logs can have gaps and may span accounts
 when the user changes login. No account identifiers are collected.
 
 The resource combines the latest successful historical stream with all saved
-manual observations, including legacy snapshots. It uses observation time
+manual observations from the unified connection within the configured period. It uses observation time
 for the chart and computes the trend before reducing dense series for SVG.
 A decrease signals a reset, except for a one-point correction above zero
 when the reported reset time differs by no more than a minute. The first nonzero sample after that drop
@@ -49,9 +110,9 @@ The forecast extrapolates the mean change between the first and latest
 measurements in the interval, stopping at 100 percent or the end of the week.
 The server-reported reset is displayed independently of this estimate.
 
-The source accepts no configuration. Discovery is static. Check and reads selecting `limits`
+Discovery is static. Check and reads selecting `limits`
 start a short-lived [Codex app server](https://developers.openai.com/codex/app-server/)
-over stdio and request `account/rateLimits/read`. The output is limited to
+over stdio and request `account/rateLimits/read`. Limit stream output is limited to
 bucket ID, window, used percentage, duration, reset time and observation time. Account IDs,
 credentials and balances are excluded. Any trusted resource on the instance
 can request this account's limits. The resource snapshot is shared with its readers.

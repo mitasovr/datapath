@@ -11,7 +11,7 @@ button:disabled{opacity:.42;cursor:default}
 .filters,footer,p{padding:16px 20px}
 .selected,.selected:hover{background:#185d46;color:white;border-color:#185d46}
 b{margin-left:5px;font-weight:500;opacity:.85}
-.labels,.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,22%) 170px;align-items:center;gap:16px;padding:13px 20px}
+.labels,.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,17%) minmax(0,20%) 150px;align-items:center;gap:16px;padding:13px 20px}
 .labels{background:#f3f6f4;color:#53645b;font-size:12px;font-weight:600}
 article,footer{border-top:1px solid #ebefec}
 .name,.project{border:0;text-align:left;background:none}
@@ -23,7 +23,7 @@ article,footer{border-top:1px solid #ebefec}
 code{user-select:text;overflow-wrap:anywhere}
 footer span{margin-right:auto}
 [role=alert]{color:#a12716}
-@media(max-width:680px){main{padding:16px 10px}.labels{display:none}.row{grid-template-columns:1fr auto;gap:6px;padding:12px}.name{grid-column:1/-1}.date{font-size:11px}.filters,footer{padding:12px}}
+@media(max-width:680px){main{padding:16px 10px}.labels{display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:12px}.row .date{grid-column:1/-1}.name{grid-column:1/-1}.date{font-size:11px}.filters,footer{padding:12px}}
 .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px}
 .refresh{background:#185d46;color:white;font-weight:600;border-color:#185d46}
 .refresh:hover{background:#124a38}
@@ -49,3 +49,78 @@ footer span{margin-right:auto}
 .note span:last-child{color:#995019;font-weight:600}
 @media(max-width:540px){.limits{padding:12px}.plot{font-size:10px;margin-left:33px}.days span:nth-child(odd):not(:last-child),.days span:nth-last-child(2){visibility:hidden}.window span{width:100%}}
 .resetKey:before{content:"";height:12px;border-left:2px solid #9d578c}
+.hidden{display:none}
+.detail{overflow-wrap:anywhere}
+.detail h1{font-size:clamp(22px,3vw,32px);max-width:950px}
+.facts,.byline,.parts,.turns,.tabs{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.facts,.byline,.turns,.parts,.help{font-size:12px;color:#586b61}
+.facts{margin:12px 0 20px}
+.facts strong,.byline strong{color:#185d46;font-weight:650}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.metrics div{display:grid;gap:4px;padding:14px 18px;border-radius:12px;background:#edf5f1;color:#456456;font-size:13px}
+.metrics strong{font-size:24px;color:#174c3b;letter-spacing:-.7px}
+.tabs{gap:6px;padding:12px}
+.tabs button{padding:7px 10px;border-color:transparent;font-size:13px}
+.turns,.help{padding:10px 20px;background:#f3f6f4}
+.turns button,.parts button{padding:4px 9px}
+.entry{padding:16px 20px}
+.question{background:#f5faf7}
+.byline{margin-bottom:7px}
+.hint{color:#92520d}
+.failed{color:#a12716}
+.transcript{white-space:pre-wrap;line-height:1.6;overflow-wrap:anywhere}
+.parts{margin-top:10px}
+@media(max-width:680px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics strong{font-size:20px}.entry,.turns{padding:12px}.tabs{gap:2px;padding:8px}.tabs button{padding:6px}.detail header{margin-bottom:12px}}
+.tokenChart{padding:18px 20px;margin:0 0 18px}
+.chartHeader,.cardHead,.cardStats,.timeAxis{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chartHeader strong{font-size:17px}
+.chartHeader span,.cardStats strong{color:#17674c;font-weight:600}
+.kinds,.choices{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+.kinds button,.choices button{font-size:12px;padding:5px 9px;border-radius:20px}
+.tokenPlot{position:relative;margin:24px 16px 10px 56px}
+.tokenCanvas{position:relative;aspect-ratio:5;background:linear-gradient(to bottom,#dce8e2 1px,transparent 1px) 0 0/100% 25%;box-shadow:0 1px #dce8e2}
+.desktopLine,.eventLayer,.mobileLine{position:absolute;inset:0;display:block;overflow:visible}
+.mobileLine{display:none}
+.eventLayer{z-index:1}
+.marker{cursor:pointer}
+.marker text{dominant-baseline:central;font-weight:650;font-size:10px}
+.marker:hover circle:nth-of-type(2){stroke:#ebb472;stroke-width:3}
+.tokenAxis,.timeAxis,.chartHint,.cardStats{font-size:12px;color:#596e62}
+.tokenAxis{position:absolute;right:calc(100% + 17px);top:-9px;bottom:-9px;white-space:nowrap;width:max-content;display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.timeAxis{padding-top:20px;font-size:11px;line-height:16px}
+.timeAxis span:last-child{text-align:right}
+.chartHint{line-height:1.55}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;z-index:30;padding:14px}
+.scrim{position:absolute;inset:0;background:#112c24a3}
+.eventCard{position:relative;width:min(560px,100%);max-height:85vh;overflow:auto;box-shadow:0 16px 68px #061b1840}
+.cardHead{padding:18px 20px 10px}
+.cardHead h2{margin:2px 0 0;font-size:21px}
+.cardStats{padding:0 20px 14px}
+.choices{margin:12px 18px}
+@media(max-width:680px){
+  .tokenChart{padding:14px 12px}
+  .tokenCanvas{aspect-ratio:2}
+  .desktopLine{display:none}
+  .mobileLine{display:block}
+  .tokenPlot{margin-left:48px}
+  .tokenAxis,.timeAxis{font-size:10px}
+  .tokenAxis{top:-7px;bottom:-7px}
+  .timeAxis{flex-wrap:nowrap}
+  .timeAxis span{max-width:90px}
+  .eventCard footer{padding:12px;gap:5px}
+  .eventCard footer button{padding:6px 10px}
+}
+.treeCell{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;min-width:0}
+.treeLink{display:inline-flex;align-items:baseline;gap:4px;max-width:100%;color:#166849;font-size:13px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.treeLink:hover,.treeLink:focus-visible{text-decoration:underline}
+.treeLink span{font-size:11px}
+.moreTrees{font-size:11px;padding:1px 5px;color:#236e53}
+.branch{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:11px/1.5 ui-monospace,monospace;color:#61756a}
+.trees{margin:0 0 18px;font-size:12px;overflow-wrap:anywhere}
+.treeHeader,.treeRow{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;padding:12px 18px}
+.treeHeader{color:#586b61;background:#f3f6f4}
+.treeRow>div{min-width:0}
+.treeRow .treeLink{margin-top:5px;font-size:12px;font-weight:400}
+.treeActivity{display:grid;gap:4px;text-align:right;color:#586b61}
+.eventTree{max-width:100%;color:#236e53}
+@media(max-width:680px){.treeRow{align-items:flex-start;flex-direction:column}.treeActivity{text-align:left}.treeHeader,.treeRow{padding:10px 12px}}
