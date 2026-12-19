@@ -81,6 +81,7 @@ class HistoryTest(unittest.TestCase):
             (root / "outside.jsonl").write_text(event("2026-12-16T00:00:00Z", 45))
             (sessions / "link.jsonl").symlink_to(root / "outside.jsonl")
             rows = list(history(root, now))
+            self.assertEqual(list(history(root, now, datetime.fromisoformat("2026-12-15T04:02:00Z"))), rows[1:])
             self.assertEqual([r["used_percent"] for r in rows], [50,0])
             self.assertEqual(rows[0], dict(observed_at="2026-12-15T00:00:00.000Z",
                 bucket="codex", window="primary", used_percent=50, resets_at=123, duration_minutes=10080))
@@ -90,8 +91,16 @@ class HistoryTest(unittest.TestCase):
         from airbyte_cdk.models import SyncMode
         source = SourceCodex()
         streams = source.discover(None, {}).streams
-        self.assertEqual([s.name for s in streams], ["limits","usage_history"])
+        self.assertEqual([s.name for s in streams], ["limits","usage_history","sessions","session_history"])
         catalog = SimpleNamespace(streams=[SimpleNamespace(stream=streams[1], sync_mode=SyncMode.full_refresh)])
         with patch("source_codex.fetch_limits") as fetch, patch("source_codex.history",return_value=[]):
-            self.assertEqual(list(source.read(None,{},catalog)), [])
+            self.assertEqual([m.state.stream.stream_descriptor.name for m in source.read(None,{},catalog)], ["usage_history"])
             fetch.assert_not_called()
+
+    def test_start_date(self):
+        source = SourceCodex()
+        self.assertIn("start_date", source.spec(None).connectionSpecification["properties"])
+        source.discover(None, {"start_date":"2024-02-29"})
+        for value in ["2025-02-29","20241201","2024-1-2","",None,123]:
+            with self.assertRaises(ValueError):
+                source.discover(None, {"start_date":value})

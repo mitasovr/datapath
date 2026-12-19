@@ -1,0 +1,94 @@
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from codex_detail import extract, open_rollout
+
+ID = "01020304-1234-5678-abcd-000000000001"
+
+
+def event(kind, **fields):
+    return {"type":"event_msg","timestamp":"2026-12-18T12:00:00Z","payload":{"type":kind, **fields}}
+
+
+def item(item_type, **fields):
+    return event("item_completed", turn_id="a", item={"type":item_type, **fields})
+
+
+class DetailTest(unittest.TestCase):
+    def test_activity(self):
+        logs = [
+            event("task_started",turn_id="a"),
+            {"type":"response_item","payload":{"type":"message","role":"user","content":[{"text":"duplicate"}]}},
+            item("UserMessage",content=[{"type":"text","text":"Hello"},{"type":"skill","name":"docs"}]),
+            item("Reasoning",raw_content="private"),
+            item("CommandExecution", command=["cat","docs/SKILL.md"],parsed_cmd=[dict(type="read",path="docs/SKILL.md")],
+                 exit_code=0,status="completed",aggregated_output="private"),
+            item("FileChange",changes={"demo.py":{"type":"update","unified_diff":"private"}},status="completed"),
+            item("McpToolCall",server="demo",tool="find",arguments={"secret":"private"}),
+            item("SubAgentActivity",agent_thread_id=ID,kind="started"),
+            item("AgentMessage",content=[{"type":"Text","text":"Result api_key=private"}]),
+            {"type":"token_usage_record","payload":{"turn_id":"a","response_id":"x","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}},
+            event("token_count",info={"last_token_usage":{"total_tokens":15}}),
+            event("task_complete",turn_id="a",duration_ms=234),
+        ]
+        data = extract(logs,ID)
+        self.assertNotIn("private",json.dumps(data))
+        self.assertNotIn("duplicate",json.dumps(data))
+        self.assertEqual(len(data["turns"]),1)
+        self.assertEqual(data["turns"][0]["duration_ms"],234)
+        self.assertEqual(sum(r["total_tokens"] for r in data["token_usage"]),15)
+        self.assertTrue({"user","assistant","command","file","skill","tool","agent"} <= {r["kind"] for r in data["items"]})
+        self.assertIn("demo.py",json.dumps(data))
+        self.assertIn("docs/SKILL.md",json.dumps(data))
+
+    def test_fallback_and_boundaries(self):
+        data = extract([{"type":"response_item","payload":{"type":"message","role":role,
+            "content":[{"type":"input_text","text":text}]}} for role,text in [
+            ("developer","private"),("user","Hi"),("assistant","Hello")]], ID)
+        self.assertEqual([x["text"] for x in data["items"]],["Hi","Hello"])
+        with self.assertRaises(ValueError):
+            with open_rollout(Path("/root"),Path("/outside"),ID): pass
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/"sessions").mkdir()
+            file = root/"outside.jsonl"
+            file.write_text("private")
+            link = root/"sessions"/(ID+".jsonl")
+            link.symlink_to(file)
+            with self.assertRaises((ValueError,OSError)):
+                with open_rollout(root,link,ID): pass
+
+    def test_partitioned_file_and_injected_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root/"sessions").mkdir()
+            path = root/"sessions"/("rollout-"+ID+"_"+("a"*36)+".jsonl")
+            path.touch()
+            with open_rollout(root,path,ID) as stream:
+                self.assertEqual(stream.read(),b"")
+        data = extract([item("UserMessage",content=[dict(type="text",text="<environment_context>private"),dict(type="text",text="Hi")]),
+                        item("CommandExecution", command=["cat","docs/SKILL.md"],parsed_cmd=[dict(type="read",path="docs/SKILL.md")],
+                             status="failed",exit_code=1)],ID)
+        self.assertNotIn("private",json.dumps(data))
+        self.assertNotIn("SKILL.md read",json.dumps(data))
+
+    def test_scrub_sensitive_values_and_patch_bodies(self):
+        data = extract([
+            item("UserMessage",content=[dict(type="text",text='Authorization: Bearer private\npassword="two private"')]),
+            {"type":"response_item","payload":{"type":"custom_tool_call","name":"exec",
+                "input":r"*** Update File: demo.py\n@@\n+private\n*** End Patch"}}],ID)
+        self.assertNotIn("private",json.dumps(data))
+        self.assertIn("demo.py",json.dumps(data))
+
+    def test_start_date_keeps_turn_identity(self):
+        from datetime import datetime, timezone
+        start = datetime(2026, 12, 18, tzinfo=timezone.utc)
+        before = dict(event("task_started", turn_id="first"), timestamp="2026-12-18T00:59:59+01:00")
+        after = dict(event("task_complete"), timestamp="2026-12-18T00:00:00Z")
+        tool = event("item_completed", turn_id="first", started_at_ms=1, item={"type":"UserMessage","content":[]})
+        data = extract([before, after, tool, after], ID, start)
+        self.assertEqual([(t["turn_id"],t["at"]) for t in data["turns"]], [("first",after["timestamp"])])

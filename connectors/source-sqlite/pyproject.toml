@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "datapath-source-sqlite"
-version = "1.0.0"
+version = "1.1.0"
 description = "Read-only SQLite source for Airbyte"
 requires-python = ">=3.11"
 dependencies = ["airbyte-cdk==7.52.0"]
@@ -14,4 +14,3 @@ source-sqlite = "source_sqlite.source:main"
 
 [tool.setuptools]
 packages = ["source_sqlite"]
-package-dir = {source_sqlite = "."}
