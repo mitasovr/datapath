@@ -106,21 +106,34 @@ Keep credentials out of events, which the queue persists.
 
 ### Python source registry
 
-The instance owner installs trusted Python Airbyte console scripts. Install
-the [bundled](../runtime/connectors/bundled.json) SQLite source once per
-instance, including when upgrading an existing Codex resource deployment.
+The instance owner installs trusted Python Airbyte console scripts. The
+[Python sources](../connectors/) are independent packages. Build both wheels
+from the repository root with the shared PyAirbyte environment installed.
+When upgrading an instance with a legacy SQLite entry, install its replacement
+first. This also restores access to the registry for other commands.
 
 ```sh
-datapath connectors install source-sqlite --instance local
+work=$(mktemp -d)
+cp -R connectors/source-sqlite connectors/source-codex "$work/"
+.datapath-data/airbyte-env/bin/python -m pip wheel --no-deps "$work/source-sqlite" "$work/source-codex" -w "$work"
+datapath connectors install source-sqlite --instance local --wheel "$work/datapath_source_sqlite-1.1.0-py3-none-any.whl"
+datapath connectors install source-codex --instance local --wheel "$work/source_codex-0.5.0-py3-none-any.whl"
 datapath connectors list --instance local --json
 ```
 
-For multiple sources, keep a trusted JSON file outside the resource project.
+Run the connector tests from the repository root. The SQLite integration tests
+also exercise the Datapath registry, queue and PyAirbyte runner.
+
+```sh
+PYTHONPATH=connectors/source-sqlite .datapath-data/airbyte-env/bin/python -m unittest discover -s connectors/source-sqlite/tests
+PYTHONPATH=connectors/source-codex .datapath-data/airbyte-env/bin/python -m unittest discover -s connectors/source-codex/tests
+```
+
+For multiple PyPI sources, keep a trusted JSON file outside the resource project.
 Replace the illustrative package, version and script with a reviewed distribution.
 
 ```json
 {
-  "source-sqlite": {"provider": "bundled"},
   "source-example": {
     "provider": "pypi",
     "package": "example-airbyte-source",
@@ -146,9 +159,18 @@ replaces the generated instance `connectors.json`. Apply keeps unlisted
 sources and reuses matching installs. Wheel installs always create a fresh
 environment. Previous environments remain on disk for running jobs.
 
+During installation Datapath reads an optional `x-datapath` object from
+`spec.connectionSpecification` and stores it in the instance registry.
+Only the installed package supplies these settings.
+
+- `fileInputs` lists top-level file parameters. The worker expands `~/` before
+  switching to a temporary home and rejects paths overlapping its write targets.
+- `defaultNamespace` allows a configured namespace for unqualified discovered streams.
+- `requireStreamState` requires a fresh STREAM checkpoint per configured stream.
+
 A resource selects an installed ID with `{"type":"source-example"}` in
 its connectors map and supplies config and configuredCatalog as usual.
-Offline validation checks declaration structure. Missing installs fail at
+Offline validation checks declaration structure. The package checks source-specific rules during sync. Missing installs fail at
 sync time. Jobs never install packages. Changing the active environment
 invalidates queued revisions and starts new syncs without the old checkpoint.
 YAML sources continue to use the shared PyAirbyte environment.
@@ -255,8 +277,8 @@ Use the connector's `check` to exercise credentials against a representative
 stream. A passing check cannot guarantee every selected stream will read.
 See [Airbyte's specification reference](https://docs.airbyte.com/platform/connector-development/connector-specification-reference).
 
-The compiler stores the SQLite configuration schema in the event registry.
-With the Airbyte environment installed it also extracts YAML schemas and
+The worker reads packaged connector schemas from the installed executable.
+With the Airbyte environment installed the compiler extracts YAML schemas and
 validates empty and declared configurations. Offline projects compiled
 without that environment fall back to runtime inspection for YAML.
 The running event worker inspects effective configuration before a read.
@@ -320,7 +342,7 @@ table and column. The resource can expand its selection without a settings edit.
 
 ### Read-only SQLite source
 
-The bundled [source-sqlite](../runtime/connectors/source_sqlite/source.py)
+The [source-sqlite package](../connectors/source-sqlite/source_sqlite/source.py)
 implements Airbyte Python CDK's `Source` interface. PyAirbyte launches its
 local executable from the [trusted registry](../runtime/connectors/__init__.py).
 The source ID is the only connector selection a resource can make. It cannot
@@ -456,29 +478,9 @@ state. It reads one page of up to 100 Algolia front_page hits keyed by objectID.
 
 ### Local Codex sessions
 
-The [Codex resource](../examples/ui-vega/.datapath/resources/codex/index.json) in
-`ui-vega-example` uses the `local_codex` connection. The resource includes
-the following default, so no instance settings are needed for this path.
-
-```json
-{
-  "connections": {
-    "local_codex": {
-      "connector": "sqlite",
-      "config": {"path": "~/.codex/state_5.sqlite"},
-      "configuredCatalog": "catalogs/sessions.json",
-      "destination": "session_snapshots"
-    }
-  }
-}
-```
-
-Open `/codex` and click **Обновить**. Opening the page only reads the last
-snapshot. Each successful manual refresh stores another copy of the
-[projected metadata](../examples/ui-vega/.datapath/resources/codex/catalogs/sessions.json) for all threads in the project's local SQLite storage, including
-working directories and subagent metadata. To disable future reads, override this connection with
-an empty config or remove the resource. Existing snapshots are retained. Use this resource only on a trusted instance.
-The GraphQL view excludes subagents and replaces working directories with
-their final path component. The UI groups projects with the same folder name.
-Unnamed threads display a short ID. Message bodies, titles and transcript paths
-are excluded from the connector projection.
+The [Codex resource](../examples/ui-vega/.datapath/resources/codex/index.json) uses one
+`codex` connection to `source-codex`. Its [configured catalog](../examples/ui-vega/.datapath/resources/codex/catalogs/codex.json)
+combines full snapshots with incremental session history. **Refresh** saves
+conversations and activity in the local database. Opening a session reads
+the saved data through GraphQL. Review [configuration and privacy](source-codex.md)
+before enabling the resource.

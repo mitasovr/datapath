@@ -406,7 +406,11 @@ class DeclarationTest(unittest.TestCase):
                 config = json.loads((output / "dbt/events.json").read_text())["dashboard"]
                 binding = config["connections"]["front_page"]
                 registry = json.loads((output / "dbt/events.json").read_text())
-                self.assertEqual(registry["codex"]["connections"]["local_codex"]["connectionSchema"]["required"],["path"])
+                packaged = registry["codex"]["connections"]
+                self.assertTrue(packaged)
+                for connection in packaged.values():
+                    self.assertIsInstance(connection["manifest"], dict)
+                    self.assertNotIn("connectionSchema", connection)
                 if importlib.util.find_spec("airbyte"):
                     self.assertEqual(binding["connectionSchema"]["properties"], {})
                 self.assertIn("DeclarativeSource", binding["manifest"])

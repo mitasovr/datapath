@@ -34,7 +34,7 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Editing and saving | Discrete choices, steppers and buttons posting typed JSON | Experimental text input and host-mediated file selection. No selects or DOM forms. The Form API accepts data independently of which controls can render. |
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
-| Navigation and sharing | Local React views and resource entry routes | Anchors may link to registered resource roots or open external HTTP(S) sites after confirmation. Programmatic navigation stays within the current prefix. |
+| Navigation and sharing | Local React views and resource entry routes | Relative resource links stay local. Absolute URLs and application links require confirmation. Programmatic navigation stays within the current prefix. |
 | Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | Cross-resource reads require explicit project grants. No arbitrary targets or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
@@ -289,14 +289,30 @@ destinations such as `/tasktracker/details`, and same-origin URLs with
 the reserved `resource` query parameter. Paths below the current prefix are
 allowed. A link grants no additional data access.
 
-For external websites use an absolute URL such as `<a href="https://example.org/docs">Docs</a>`.
-The host replaces the external `href` with a focusable control. Clicking it
-or pressing Enter opens a host dialog showing the full destination. Cancel
-or Escape dismisses it. OK opens the displayed URL in a new tab using
-`target="_blank" rel="noopener noreferrer"` and closes the dialog.
-Only explicit HTTP and HTTPS URLs without credentials qualify. Protocol-relative
-external links and other schemes stay inactive. Worker location and history
-remain scoped to the current resource.
+Use an explicit scheme to open a website or an application through the host dialog.
+
+```jsx
+<a href="https://example.org/docs">Docs</a>
+<a href="vscode://file/Users/example/project/">Open in VS Code</a>
+<a href="mailto:example@example.org">Email</a>
+```
+
+Absolute URLs, including same-origin addresses, and network paths such as
+`//example.org/path` require confirmation. Same-origin destinations still
+follow the resource scope checks above. Relative paths, query strings and
+fragments use scoped navigation directly. Worker location and history remain
+scoped to the current resource.
+
+For links requiring confirmation, the host renders a focusable control without an active `href`.
+Click or press Enter to inspect the full normalized URL. Cancel or Escape
+dismisses the dialog. OK hands the displayed URL to the browser using
+`target="_blank" rel="noopener noreferrer"`. An application link depends on
+the local protocol handler and browser policy. The browser may prompt again
+or decline to open it. A local path refers to the browser user's machine.
+
+The host rejects credentials, control characters, executable and embedded
+document schemes such as `javascript:`, `data:` and `blob:`, and common
+browser-internal schemes. Keep private data out of links to other applications.
 
 For internal links, verify the rendered `href` in the host Shadow DOM and follow the link.
 Check the destination URL including query and fragment. A Worker DOM

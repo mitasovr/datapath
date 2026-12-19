@@ -101,7 +101,7 @@ test("only anchors can cross to registered roots with query and fragment", () =>
   expect(root.querySelector("a")?.href).toBe("https://example.test" + href);
   expect(safe(href)).toBeUndefined();
   expect(links("/main/child")).toBe(safe("/main/child"));
-  for (const bad of ["/tables2", "/unknown", "/tables/child", "/graphql", "/tables?resource=other", "//evil.test/tables"]) {
+  for (const bad of ["/tables2", "/unknown", "/tables/child", "/graphql", "/tables?resource=other"]) {
     expect(links(bad)).toBeUndefined();
   }
   dom.update([[3, "a", "href", "/other"]]);
@@ -159,4 +159,44 @@ test("external web links require a host dialog on insertion and updates", () => 
     root.remove();
   }
   expect(modal()).toBeNull();
+});
+
+test("relative routes stay scoped while explicit destinations require confirmation", () => {
+  const links = (href: string) => resourceLinkURL(href, base, "main", ["main", "tables"]);
+  for (const href of ["#two", "?query=1", "/main/child", "./main"]) expect(links(href)).toBe(safe(href));
+  for (const href of ["https://example.test/main", "https://example.test/tables", "//example.test/main",
+    "//outside.test/path", "mailto:a@example.test", "tel:+123", "sample+app:open?x=1", "file:///tmp/project/",
+    "vscode://file/Users/roman/My Project/", "  VSCode://file/tmp/x  "]) {
+    expect(links(href), href).toEqual({external: new URL(href, base).href});
+  }
+  for (const href of ["JaVaScRiPt:alert(1)", "java\nscript:alert(1)", "data:text/html,test",
+    "vbscript:example", "blob:https://example.test/id", "about:blank", "filesystem:https://example.test/x",
+    "app://user:pass@host/path", "//user@outside.test", "/unknown", "https://example.test/main?resource=x"]) {
+    expect(links(href), href).toBeUndefined();
+  }
+  expect(safe("vscode://file/tmp/x")).toBeUndefined();
+});
+
+test("app link dialog shows the exact URI and keeps it pinned until dismissed", () => {
+  const root = document.createElement("section");
+  document.body.append(root);
+  const dom = connectResourceDOM(root, () => {}, href => resourceLinkURL(href, base, "main", ["main"]));
+  const href = "vscode://file/Users/roman/My%20Project/";
+  try {
+    dom.update([[0, ROOT_ID, { id: "app", type: 1, element: "a", attributes: {href}, children: [] }, 0]]);
+    const link = root.querySelector("a")!;
+    expect(link.hasAttribute("href")).toBe(false);
+    link.click();
+    const modal = document.querySelector("dialog[open]")!;
+    expect(modal?.querySelector("div")?.textContent).toBe(href);
+    expect(modal.querySelector("strong")?.textContent).toContain("vscode:");
+    dom.update([[3, "app", "href", "mailto:a@example.test"]]);
+    expect(modal.querySelector("a")?.getAttribute("href")).toBe(href);
+    modal.querySelector("button")!.click();
+    link.click();
+    expect(document.querySelector("dialog[open] div")?.textContent).toBe("mailto:a@example.test");
+  } finally {
+    dom.close();
+    root.remove();
+  }
 });

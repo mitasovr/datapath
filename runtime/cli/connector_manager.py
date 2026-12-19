@@ -9,7 +9,7 @@ import sys
 import tempfile
 import uuid
 
-from connectors import BUNDLED, NAME, PACKAGE, ROOT, VERSION, registry, source_name, unique
+from connectors import capabilities, NAME, PACKAGE, VERSION, registry, source_name, unique
 
 
 def register(commands):
@@ -37,13 +37,8 @@ def declaration(name, spec):
     if not isinstance(spec, dict) or set(spec) - {"provider","package","version","entrypoint"}:
         raise ValueError(f"Invalid connector declaration: {name}")
     provider = spec.get("provider")
-    if name in BUNDLED:
-        if spec != {"provider":"bundled"}:
-            raise ValueError(f"{name} is reserved for its bundled package")
-        package = BUNDLED[name]
-        return dict(provider=provider, package=package["package"], version=package["version"], entrypoint=name)
     if provider != "pypi":
-        raise ValueError("Expected a PyPI package or a known bundled connector")
+        raise ValueError("Expected a PyPI package")
     result = dict(provider=provider, package=spec.get("package",name),
                   version=spec.get("version"), entrypoint=spec.get("entrypoint",name))
     for key, pattern in (("package",PACKAGE), ("version",VERSION), ("entrypoint",NAME)):
@@ -63,11 +58,7 @@ def build(env, spec, python, wheel=None):
     run_command([python, "-I", "-m", "venv", str(env)], stdout=sys.stderr)
     interpreter = env / "bin/python"
     with tempfile.TemporaryDirectory(prefix="datapath-install-") as tmp:
-        if spec["provider"] == "bundled":
-            folder = ROOT / BUNDLED[spec["entrypoint"]]["directory"]
-            target = shutil.copytree(folder, Path(tmp)/"source", ignore=shutil.ignore_patterns(
-                "__pycache__", "build", "*.egg-info"))
-        elif wheel:
+        if wheel:
             target = wheel.resolve(strict=True)
         else:
             target = spec["package"] + "==" + spec["version"]
@@ -96,6 +87,7 @@ if dist.version != sys.argv[2] or not any(e.group=='console_scripts' and e.name=
                 specs.append(msg.get("spec"))
         if len(specs) != 1 or not isinstance(specs[0], dict) or not isinstance(specs[0].get("connectionSpecification"), dict):
             raise ValueError("Connector did not return an Airbyte SPEC")
+        return capabilities(specs[0]["connectionSpecification"].get("x-datapath", {}))
 
 
 def activate(state, declarations, python, wheel=None):
@@ -106,7 +98,7 @@ def activate(state, declarations, python, wheel=None):
         raise ValueError("Expected a local connector directory")
     with (state / "connectors.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        entries = registry(state)
+        entries = registry(state, replacing=declarations)
         created = []
         temp = state / ("." + uuid.uuid4().hex)
         try:
@@ -118,8 +110,10 @@ def activate(state, declarations, python, wheel=None):
                 env = base / uuid.uuid4().hex
                 env.mkdir(mode=0o700)
                 created.append(env)
-                build(env, spec, python, wheel)
+                options = build(env, spec, python, wheel)
                 entries[name] = {**spec, "environment":env.name}
+                if options:
+                    entries[name]["capabilities"] = options
             with temp.open("x") as out:
                 json.dump(entries, out, indent=2, sort_keys=True)
                 out.write("\n")
@@ -147,13 +141,12 @@ def run(args, state):
             specs = {name:declaration(name, spec) for name,spec in requested.items()}
         else:
             name = args.name
-            raw = {"provider":"bundled"}
             if wheel:
                 parts = wheel.name.split("-")
                 if len(parts) < 5 or wheel.suffix != ".whl" or args.version:
                     raise ValueError("Expected a versioned Python wheel")
                 raw = {"provider":"pypi","package":parts[0],"version":parts[1]}
-            elif args.package or args.version:
+            else:
                 raw = {"provider":"pypi","package":args.package or name,"version":args.version}
             if args.entrypoint:
                 raw["entrypoint"] = args.entrypoint

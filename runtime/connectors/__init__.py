@@ -1,12 +1,8 @@
-"""Static resource contracts and the instance-owned Python source registry."""
-import importlib
+"""Instance-owned Python source registry."""
 import json
 import os
 import re
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-BUNDLED = json.loads((ROOT / "bundled.json").read_text())
 NAME = re.compile(r"source-[a-z][a-z0-9-]*")
 PACKAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]*")
@@ -19,10 +15,18 @@ def source_name(spec):
     return spec["type"]
 
 
-def contract(spec):
-    # Only the shipped catalog may select a dependency-free validation module.
-    entry = BUNDLED.get(source_name(spec))
-    return importlib.import_module("." + entry["directory"] + ".contract", __name__) if entry else None
+def capabilities(options):
+    """Validate optional host requirements advertised by an installed source."""
+    if not isinstance(options, dict) or set(options) - {"fileInputs", "defaultNamespace", "requireStreamState"}:
+        raise ValueError("Invalid x-datapath connector options")
+    fields = options.get("fileInputs", [])
+    if not isinstance(fields, list) or not all(isinstance(k, str) and k for k in fields):
+        raise ValueError("Expected file input names")
+    if "defaultNamespace" in options and not (isinstance(options["defaultNamespace"], str) and options["defaultNamespace"]):
+        raise ValueError("Expected a default namespace")
+    if not isinstance(options.get("requireStreamState", False), bool):
+        raise ValueError("Expected a boolean requireStreamState")
+    return options
 
 
 def unique(pairs):
@@ -32,19 +36,24 @@ def unique(pairs):
     return result
 
 
-def registry(state):
+def registry(state, replacing=()):
     try:
         data = json.loads((state / "connectors.json").read_text(encoding="utf-8"), object_pairs_hook=unique)
     except FileNotFoundError:
         return {}
     if not isinstance(data, dict):
         raise ValueError("Expected a connector registry object")
-    for name, item in data.items():
+    for name, item in list(data.items()):
         source_name({"type":name})
-        if (not isinstance(item, dict) or set(item) != {"provider","package","version","environment","entrypoint"}
-                or not all(isinstance(v, str) for v in item.values())
-                or item["provider"] not in ("bundled", "pypi", "wheel")
-                or (item["provider"] == "bundled") != (name in BUNDLED)
+        # Permit an explicit install to replace an obsolete provider atomically.
+        if isinstance(item, dict) and name in replacing and item.get("provider") not in ("pypi", "wheel"):
+            del data[name]
+            continue
+        if isinstance(item, dict):
+            capabilities(item.get("capabilities", {}))
+        if (not isinstance(item, dict) or set(item) - {"capabilities"} != {"provider","package","version","environment","entrypoint"}
+                or not all(isinstance(v, str) for k, v in item.items() if k != "capabilities")
+                or item["provider"] not in ("pypi", "wheel")
                 or not PACKAGE.fullmatch(item["package"]) or not VERSION.fullmatch(item["version"])
                 or not NAME.fullmatch(item["entrypoint"])
                 or not re.fullmatch(r"[a-f0-9]{32}", item["environment"])):

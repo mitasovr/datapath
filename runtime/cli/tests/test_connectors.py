@@ -69,9 +69,24 @@ class ConnectorRegistryTest(unittest.TestCase):
         self.cli("install","source-one","--wheel",self.wheel("source-one","2.0","def main(): print('{}')"),ok=False)
         self.assertEqual(json.loads(self.registry.read_text()),data)
 
+    def test_package_capabilities(self):
+        caps = {"fileInputs":["filename"], "defaultNamespace":"demo", "requireStreamState":True}
+        def package(options):
+            code = SOURCE.replace('"connectionSpecification":{', '"connectionSpecification":{"x-datapath":' + repr(options) + ',')
+            return self.wheel("source-demo", code=code)
+        # A retired provider is replaceable without loading its implementation.
+        self.state.mkdir(parents=True)
+        self.registry.write_text(json.dumps({"source-demo":{"provider":"retired"}}))
+        self.cli("list", ok=False)
+        self.cli("install", "source-demo", "--wheel", package(caps))
+        data = json.loads(self.registry.read_text())
+        self.assertEqual(data["source-demo"]["capabilities"], caps)
+        self.cli("install", "source-demo", "--wheel", package({"fileInputs":"filename"}), ok=False)
+        self.assertEqual(json.loads(self.registry.read_text()), data)
+
     def test_bad_inputs(self):
         for args in [("../src",), ("source-demo","--package","-rfile"),
-                     ("source-sqlite","--package","another"), ("source-test","--package","https://example.com")]:
+                     ("source-example",), ("source-test","--package","https://example.com")]:
             self.cli("install", *args, ok=False)
         self.assertFalse(self.registry.exists())
 

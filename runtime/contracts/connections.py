@@ -3,12 +3,12 @@ import hashlib
 import json
 import re
 
-from .configured_catalog import CATALOG, load_catalog, validate_http_entry
+from .configured_catalog import CATALOG, load_catalog
 
 if __package__ == "runtime.contracts":
-    from runtime.connectors import source_name, contract
+    from runtime.connectors import source_name
 else:
-    from connectors import source_name, contract
+    from connectors import source_name
 
 
 NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -62,9 +62,7 @@ def bindings(root, index, checked=None):
         path = spec["configuredCatalog"]
         if not isinstance(path, str) or not CATALOG.fullmatch(path):
             raise ValueError(f"Expected catalogs/<name>.json or YAML for {name}")
-        profile = contract(manifest) if isinstance(manifest, dict) else None
-        validator = profile.validate_entry if profile else validate_http_entry
-        catalog = load_catalog(path, declaration(root, path, checked), validate_entry=validator)
+        catalog = load_catalog(path, declaration(root, path, checked))
         revision = hashlib.sha256(json.dumps(
             [connector, manifest, catalog, dest, index["storage"]["path"]]).encode()).hexdigest()
         result[name] = {**spec, "manifest": manifest, "configuredCatalog": catalog, "revision": revision}

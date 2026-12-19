@@ -34,7 +34,7 @@ def load_yaml(text):
         raise ValueError("Malformed configured YAML catalog") from exc
 
 
-def validate_http_entry(entry):
+def validate_entry(entry):
     if (not isinstance(entry, dict) or set(entry) - {"stream", "sync_mode", "destination_sync_mode", "cursor_field"}
             or entry.get("destination_sync_mode") != "append"
             or entry.get("sync_mode") not in ("full_refresh", "incremental")):
@@ -52,7 +52,7 @@ def validate_http_entry(entry):
     return namespace, name
 
 
-def load_catalog(path, text, *, validate_entry=validate_http_entry):
+def load_catalog(path, text):
     try:
         catalog = json.loads(text, object_pairs_hook=unique) if path.endswith(".json") else load_yaml(text)
     except (TypeError, RecursionError) as exc:
