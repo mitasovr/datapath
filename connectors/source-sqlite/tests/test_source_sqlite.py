@@ -17,8 +17,11 @@ class SQLiteSourceTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.executable = Path(__file__).resolve().parents[2] / "connectors/source_sqlite/source.py"
-        installed = patch.object(events, "installed", return_value=({"environment":"fixture"}, self.executable))
+        self.executable = Path(__file__).resolve().parents[1] / "source_sqlite/source.py"
+        from source_sqlite.source import SourceSQLite
+        self.options = SourceSQLite().spec(None).connectionSpecification["x-datapath"]
+        item = {"environment":"fixture", "capabilities":self.options}
+        installed = patch.object(events, "installed", return_value=(item, self.executable))
         installed.start()
         self.addCleanup(installed.stop)
         self.source = self.root / "source ?#.db"
@@ -73,7 +76,7 @@ class SQLiteSourceTest(unittest.TestCase):
     def test_lifecycle(self):
         from runtime.data.scripts.airbyte_read import get_source
         from airbyte_cdk.sources import Source
-        from runtime.connectors.source_sqlite.source import SourceSQLite
+        from source_sqlite.source import SourceSQLite
         self.assertIsInstance(SourceSQLite(), Source)
         import os, sys
         env = patch.dict(os.environ, {"PATH": str(Path(sys.executable).parent) + os.pathsep + os.defpath})
@@ -151,7 +154,7 @@ class SQLiteSourceTest(unittest.TestCase):
                 bindings(self.root, self.index)
 
     def test_read_only_handle(self):
-        from runtime.connectors.source_sqlite.source import open_source
+        from source_sqlite.source import open_source
         with open_source(self.source) as db:
             self.assertEqual(db.execute("pragma query_only").fetchone()[0], 1)
             db.execute("pragma query_only=off")
@@ -162,7 +165,7 @@ class SQLiteSourceTest(unittest.TestCase):
     def test_schema(self):
         import jsonschema
 
-        schema = json.loads((Path(__file__).parents[2] / "contracts/schemas/resource.schema.json").read_text())
+        schema = json.loads((Path(__file__).parents[3] / "runtime/contracts/schemas/resource.schema.json").read_text())
         obj = {"$defs":schema["$defs"], **schema["properties"]["connectors"]}
         jsonschema.validate(self.index["connectors"], obj)
 
@@ -249,7 +252,7 @@ class SQLiteSourceTest(unittest.TestCase):
             self.assertEqual(db.execute("select request_id from airbyte_checkpoints").fetchone(), ("a",))
 
     def test_consistent_snapshot(self):
-        from runtime.connectors.source_sqlite import source as source_sqlite
+        from source_sqlite import source as source_sqlite
         from contextlib import contextmanager
         self.multi()
         original = source_sqlite.open_source
@@ -274,9 +277,7 @@ class SQLiteSourceTest(unittest.TestCase):
     def test_catalog_guards(self):
         entry = self.entry("items")
         for entries in [[], [entry,entry], [dict(entry,sync_mode="incremental")],
-                        [dict(entry,destination_sync_mode="overwrite")],
-                        [dict(entry,stream=dict(entry["stream"],name="../table"))],
-                        [dict(entry,stream=dict(entry["stream"],namespace="other"))]]:
+                        [dict(entry,destination_sync_mode="overwrite")]]:
             self.entries = entries
             self.save_catalog()
             with self.assertRaises(ValueError):
@@ -284,6 +285,13 @@ class SQLiteSourceTest(unittest.TestCase):
         self.catalog.write_text('{"streams":[],"streams":[]}')
         with self.assertRaises(ValueError):
             bindings(self.root,self.index)
+
+    def test_package_catalog_guards(self):
+        from source_sqlite.contract import validate_entry
+        entry = self.entry("items")
+        for override in [{"name":"../table"}, {"namespace":"other"}]:
+            with self.assertRaises(ValueError):
+                validate_entry(dict(entry, stream={**entry["stream"], **override}))
 
     def test_explicit_main_namespace(self):
         self.entries[0]["stream"]["namespace"] = "main"
@@ -361,11 +369,11 @@ class SQLiteSourceTest(unittest.TestCase):
         previous = [{"type":"STREAM","stream":{"stream_descriptor":{"name":"items"},"stream_state":{}}}]
         with chdir(self.root), patch.object(airbyte_read, "get_source", return_value=source):
             with self.assertRaisesRegex(ValueError, "Incomplete"):
-                airbyte_read.read(self.connector, self.config(), previous, configured)
+                airbyte_read.read(self.connector, self.config(), previous, configured, capabilities=self.options)
 
     def test_connector_rejects_missing_column_without_runtime(self):
         from airbyte_cdk.models import ConfiguredAirbyteCatalogSerializer
-        from runtime.connectors.source_sqlite.source import SourceSQLite
+        from source_sqlite.source import SourceSQLite
         self.entries[0]["stream"]["json_schema"]["properties"]["nonexistent"] = {"type":"string"}
         catalog = ConfiguredAirbyteCatalogSerializer.load({"streams":self.entries})
         with self.assertRaisesRegex(ValueError, "column"):

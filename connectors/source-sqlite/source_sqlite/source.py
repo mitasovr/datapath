@@ -16,9 +16,9 @@ from airbyte_cdk.models import (
 from airbyte_cdk.sources import Source
 
 if __package__:
-    from .contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry
+    from .contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry, source_path
 else:
-    from contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry
+    from contract import CONNECTION_SCHEMA, IDENTIFIER, validate_entry, source_path
 
 
 @contextmanager
@@ -106,12 +106,12 @@ class SourceSQLite(Source):
         return AirbyteConnectionStatus(status=Status.SUCCEEDED)
 
     def discover(self, logger, config):
-        with open_source(Path(config["path"])) as db:
+        with open_source(source_path(config)) as db:
             return available(db)
 
     def read(self, logger, config, catalog, state=None):
         # Full refresh ignores previous cursors. Validate again inside the snapshot.
-        with open_source(Path(config["path"])) as db:
+        with open_source(source_path(config)) as db:
             tables = {r[1] for r in db.execute("PRAGMA main.table_list") if r[2] == "table"}
             selected = []
             for entry in catalog.streams:

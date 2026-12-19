@@ -1,5 +1,6 @@
-"""Airbyte source for the local Codex account's rate limit windows."""
+"""Airbyte source for the local Codex sessions and account limits."""
 import asyncio
+import codex_detail
 import json
 import os
 import pwd
@@ -12,6 +13,7 @@ import time
 from airbyte_cdk.entrypoint import AirbyteEntrypoint
 from airbyte_cdk.models import (
     AirbyteCatalog, AirbyteConnectionStatus, AirbyteMessage, AirbyteRecordMessage,
+    AirbyteStateBlob, AirbyteStateMessage, AirbyteStateType, AirbyteStreamState, StreamDescriptor,
     AirbyteStream, ConnectorSpecification, Status, SyncMode, Type,
 )
 from airbyte_cdk.sources import Source
@@ -21,6 +23,7 @@ SCHEMA = {
     "type": "object",
     "required": ["bucket", "window", "used_percent"],
     "properties": {
+        "start_date": {"type": "string"},
         "bucket": {"type": "string"},
         "window": {"type": "string"},
         "used_percent": {"type": "number"},
@@ -97,8 +100,8 @@ def log_lines(root, since):
                     continue
 
 
-def history(root, now):
-    since = now - timedelta(days=15)
+def history(root, now, start=None):
+    since = start or now - timedelta(days=15)
     samples = {}
     for line in log_lines(root, since):
         try:
@@ -138,7 +141,7 @@ async def exchange(reader, writer):
                 return reply["result"]
         raise ValueError("Codex closed connection")
 
-    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.2.0"}})
+    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.5.0"}})
     await send({"method": "initialized"})
     return await request(2, "account/rateLimits/read", {})
 
@@ -194,18 +197,48 @@ def fetch_limits():
         raise RuntimeError("Cannot read Codex limits. Check local Codex sign-in.") from None
 
 
+
+SESSION_SCHEMA = {"type":"object", "required":["id"], "properties":{
+    **{k:{"type":"string"} for k in ("id","name","project","version")},
+    "archived":{"type":"integer"},
+    "worktrees":{"type":"array","items":{"type":"object","properties":{
+        **{k:{"type":"string"} for k in ("path","name","repo","branch")},
+        **{k:{"type":"integer"} for k in ("commands","first","last")},
+    }}},
+    **{k:{"type":["integer","null"]} for k in ("created_at","updated_at")},
+}}
+DETAIL_SCHEMA = {"type":"object", "required":["id","version","items"],
+                 "properties":{k:{"type":"string"} for k in ("id","version","items")}}
+STREAMS = {"limits":SCHEMA, "usage_history":HISTORY_SCHEMA, "sessions":SESSION_SCHEMA,
+           "session_history":DETAIL_SCHEMA}
+
+
+def start_date(config):
+    if not isinstance(config,dict) or set(config) - {"start_date"}:
+        raise ValueError("Unexpected configuration")
+    if "start_date" not in config:
+        return None
+    raw = config["start_date"]
+    if not isinstance(raw,str) or len(raw) != 10 or raw[4] != "-" or raw[7] != "-":
+        raise ValueError("Expected YYYY-MM-DD")
+    return datetime.strptime(raw,"%Y-%m-%d").replace(tzinfo=timezone.utc)
+
+
 class SourceCodex(Source):
     def spec(self, logger):
         return ConnectorSpecification(connectionSpecification={
-            "type": "object", "properties": {}, "additionalProperties": False,
-        }, supportsIncremental=False)
+            "type":"object", "additionalProperties":False,
+            "x-datapath":{"requireStreamState":True},
+            "properties":{"start_date":{"type":"string","format":"date",
+                "description":"Include activity from this date at midnight UTC (YYYY-MM-DD)."}},
+        }, supportsIncremental=True)
 
     def discover(self, logger, config):
-        if config != {}:
-            raise ValueError("No configuration supported")
+        start_date(config)
         return AirbyteCatalog(streams=[AirbyteStream(
-            name=name, json_schema=schema, supported_sync_modes=[SyncMode.full_refresh])
-            for name, schema in (("limits", SCHEMA), ("usage_history", HISTORY_SCHEMA))])
+            name=name, json_schema=schema, source_defined_cursor=name=="session_history",
+            supported_sync_modes=[SyncMode.incremental] if name=="session_history" else [SyncMode.full_refresh])
+            for name,schema in STREAMS.items()])
 
     def check(self, logger, config):
         try:
@@ -216,21 +249,41 @@ class SourceCodex(Source):
         return AirbyteConnectionStatus(status=Status.SUCCEEDED)
 
     def read(self, logger, config, catalog, state=None):
-        self.discover(logger, config)
-        names = [entry.stream.name for entry in catalog.streams]
-        if (not names or len(set(names)) != len(names) or set(names) - {"limits", "usage_history"}
-                or any(e.stream.namespace or e.sync_mode != SyncMode.full_refresh for e in catalog.streams)):
-            raise ValueError("Expected distinct full refresh streams")
+        start = start_date(config)
+        entries = catalog.streams
+        names = [e.stream.name for e in entries]
+        if (not names or len(set(names)) != len(names) or set(names) - STREAMS.keys()
+                or any(e.stream.namespace or e.sync_mode != (
+                    SyncMode.incremental if e.stream.name=="session_history" else SyncMode.full_refresh)
+                    for e in entries)):
+            raise ValueError("Unexpected configured streams")
+        root = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".codex"
+        previous = {}
+        for checkpoint in state or []:
+            if checkpoint.stream and checkpoint.stream.stream_descriptor.name == "session_history":
+                previous = getattr(checkpoint.stream.stream_state,"versions",{})
+        datasets = {}
+        versions = {}
+        if {"sessions","session_history"}.intersection(names):
+            index, changed, versions = codex_detail.sessions(root, start, previous, "session_history" in names)
+            datasets.update(sessions=index, session_history=changed)
         for name in names:
             if name == "limits":
                 rows = fetch_limits()
+                if start:
+                    rows = [dict(row, start_date=config["start_date"]) for row in rows]
+            elif name == "usage_history":
+                rows = history(root, datetime.now(timezone.utc), start)
             else:
-                root = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".codex"
-                rows = history(root, datetime.now(timezone.utc))
+                rows = datasets[name]
             stamp = int(time.time() * 1000)
             for row in rows:
                 yield AirbyteMessage(type=Type.RECORD, record=AirbyteRecordMessage(
                     stream=name, data=row, emitted_at=stamp))
+            blob = {"versions":versions} if name=="session_history" else {"__ab_no_cursor_state_message":True}
+            yield AirbyteMessage(type=Type.STATE, state=AirbyteStateMessage(
+                type=AirbyteStateType.STREAM, stream=AirbyteStreamState(
+                    stream_descriptor=StreamDescriptor(name=name), stream_state=AirbyteStateBlob(**blob))))
 
 
 def main():

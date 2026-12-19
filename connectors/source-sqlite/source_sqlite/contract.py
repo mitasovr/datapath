@@ -36,18 +36,18 @@ def validate_entry(entry):
     return name
 
 
-def prepare_config(config):
-    """Expand the host home before PyAirbyte enters its temporary HOME."""
+def source_path(config):
     if set(config) != {"path"} or not isinstance(config["path"], str):
         raise ValueError("Expected a SQLite path")
     raw = config["path"]
     path = Path(raw).expanduser() if raw.startswith("~/") else Path(raw)
     if not path.is_absolute():
         raise ValueError("Expected an absolute SQLite path")
-    return {"path": str(path)}, [path]
+    return path
 
 
 CONNECTION_SCHEMA = {
+    "x-datapath": {"fileInputs": ["path"], "defaultNamespace": "main", "requireStreamState": True},
     "type": "object", "additionalProperties": False, "required": ["path"],
     "properties": {
         "path": {"type": "string", "minLength": 1, "airbyte_secret": True},
