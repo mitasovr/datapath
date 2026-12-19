@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from connectors import BUNDLED, source_name
+from connectors import source_name
 
 # Schema compilation only needs YAML and JSON Schema.
 if __name__ != "__main__":
@@ -82,14 +82,14 @@ def get_source(manifest, config, executable=None):
                               local_executable=Path(__file__).with_name("launch_source.py"))
 
 
-def read(manifest, config, state, configured, executable=None):
+def read(manifest, config, state, configured, executable=None, capabilities=None):
     source = get_source(manifest, config, executable)
     catalog = ConfiguredAirbyteCatalog.model_validate(configured)
     available = source.discovered_catalog.streams
     discovered = {(item.namespace, item.name): item for item in available}
     if len(discovered) != len(available):
         raise ValueError("Duplicate stream in discovered catalog")
-    default_namespace = BUNDLED.get(manifest["type"], {}).get("defaultNamespace")
+    default_namespace = (capabilities or {}).get("defaultNamespace")
     streams = {}
     for entry in catalog.streams:
         stream = entry.stream
@@ -116,7 +116,7 @@ def read(manifest, config, state, configured, executable=None):
     keys = set()
     # Packaged snapshot sources finish each stream with a fresh checkpoint.
     # A terminated local executable may otherwise look like a clean EOF.
-    pending = set(streams) if BUNDLED.get(manifest["type"], {}).get("requireStreamState") else set()
+    pending = set(streams) if (capabilities or {}).get("requireStreamState") else set()
     # PyAirbyte's convenience get_records drops protocol STATE messages.
     args = ["read", "--config", "config.json", "--catalog", "catalog.json", "--state", "state.json"]
     for message in messages(source.executor.execute(args)):
@@ -168,7 +168,7 @@ if __name__ == "__main__":
         import airbyte
         from airbyte_protocol.models import ConfiguredAirbyteCatalog
     if action == "read":
-        result = read(manifest, job["config"], job["state"], job["configuredCatalog"], job.get("executable"))
+        result = read(manifest, job["config"], job["state"], job["configuredCatalog"], job.get("executable"), job.get("capabilities"))
     else:
         config = job["config"]
         schema = (manifest["spec"]["connection_specification"] if manifest["type"] == "DeclarativeSource"

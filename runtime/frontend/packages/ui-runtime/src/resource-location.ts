@@ -14,19 +14,27 @@ export function resourceURL(value: string, base: string, prefix: string): string
   } catch { return; }
 }
 
+// Application handlers are open-ended. Never dispatch script, document or browser-internal URLs.
+const blockedProtocols = new Set([
+  "javascript:", "vbscript:", "data:", "blob:", "filesystem:", "about:", "view-source:",
+  "chrome:", "chrome-extension:", "edge:", "moz-extension:", "resource:", "devtools:",
+]);
+
 // Host-only anchor policy. Worker navigation always uses resourceURL directly.
 export function resourceLinkURL(value: string, base: string, prefix: string, registered: readonly string[]) {
-  const local = resourceURL(value, base, prefix);
-  if (local || !prefix || typeof value !== "string" || value.length > 16384) return local;
+  if (!prefix || typeof value !== "string" || value.length > 16384 || /[\u0000-\u001f\u007f]/.test(value)) return;
+  const input = value.trim();
+  const absolute = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(input);
   try {
-    const url = new URL(value, base);
+    const url = new URL(input, base);
+    if (url.username || url.password || blockedProtocols.has(url.protocol)) return;
     if (url.origin !== new URL(base).origin) {
-      if (/^https?:\/\//i.test(value) && !url.username && !url.password) return { external: url.href };
-      return;
+      return absolute ? {external: url.href} : undefined;
     }
-    const path = url.pathname;
-    const match = registered.find(name => path === "/" + name || path === "/" + name + "/");
-    return match ? resourceURL(value, base, match) : undefined;
+    // Even an explicit same-origin URL must respect the resource routing boundary.
+    const match = registered.find(name => url.pathname === "/" + name || url.pathname === "/" + name + "/");
+    const local = resourceURL(input, base, match ?? prefix);
+    return local && absolute ? {external: local} : local;
   } catch { return; }
 }
 

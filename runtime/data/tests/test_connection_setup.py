@@ -16,8 +16,8 @@ class SetupTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.executable = Path(__file__).resolve().parents[2] / "connectors/source_sqlite/source.py"
-        installed = patch.object(events, "installed", return_value=({"environment":"fixture"}, self.executable))
+        self.executable = Path(__file__).resolve().parents[3] / "connectors/source-sqlite/source_sqlite/source.py"
+        installed = patch.object(events, "installed", return_value=({"environment":"fixture","capabilities":{"fileInputs":["path"]}}, self.executable))
         installed.start()
         self.addCleanup(installed.stop)
         self.queue = self.root / "resource-events.sqlite"
@@ -26,7 +26,8 @@ class SetupTest(unittest.TestCase):
         self.config = dict(projectId="p", database=self.root/"dest", connections={"feed":self.binding})
         self.run = Mock(return_value={"type":"object","required":["path"]})
         self.setup = Setup(self.root, self.run)
-        self.job = (self.queue, "news", self.config, "one", "feed", None)
+        revision = events.resolve_source(self.queue, ("p","news","feed"), self.binding)[0]
+        self.job = (self.queue, "news", self.config, "one", "feed", revision)
         with closing(sqlite3.connect(self.config["database"])) as db:
             db.execute("create table runs(request_id text,sync text,status text,records text,finished_at text)")
         events.poll(self.root,self.queue,{})
@@ -49,12 +50,19 @@ class SetupTest(unittest.TestCase):
 
 
     def test_compiled_schema_avoids_subprocess(self):
+        self.binding["emptyValid"] = False
         self.binding["connectionSchema"] = {"type":"object","required":["path"]}
         self.binding["config"] = {"path":"~/declared.sqlite"}
         self.path.write_text(json.dumps({"p":{"news":{"feed":{"config":{}}}}}))
         self.assertTrue(self.setup.waiting(*self.job))
         self.run.assert_not_called()
         self.assertEqual(self.setup.current()["schema"],self.binding["connectionSchema"])
+
+    def test_file_capability_blocks_destination(self):
+        self.assertTrue(self.setup.waiting(*self.job))
+        with self.assertRaises(ValueError):
+            self.setup.answer(self.setup.current()["id"], {"path":str(self.config["database"])})
+        self.assertFalse(self.path.exists())
 
     def test_retry_and_save(self):
         self.assertTrue(self.setup.waiting(*self.job))
@@ -86,7 +94,7 @@ class SetupTest(unittest.TestCase):
         self.config["connections"]["second"] = self.binding
         self.enqueue("two","second")
         for key,name in [("one","feed"),("two","second")]:
-            self.setup.waiting(*self.job[:3], key, name, None)
+            self.setup.waiting(*self.job[:3], key, name, self.job[-1])
         for name in ["feed","second"]:
             prompt = self.setup.current()
             path = self.root/name
@@ -128,6 +136,7 @@ class SetupTest(unittest.TestCase):
 
         (self.root/"compiled/frontend").mkdir(parents=True)
         (self.root/"runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281")
+        self.binding["emptyValid"] = False
         self.binding["connectionSchema"] = {"type":"object","required":["path"]}
         ready = Event()
         with serve(self.root, self.setup), ThreadPoolExecutor(3) as pool:
@@ -163,7 +172,8 @@ class SetupTest(unittest.TestCase):
         (self.root/"runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281")
         self.binding["config"] = {"path":"~/declared.sqlite"}
         self.path.write_text(json.dumps({"p":{"news":{"feed":{"config":{"private":"secret"}}}}}))
-        self.setup.waiting(*self.job)
+        revision = events.resolve_source(self.queue, ("p","news","feed"), self.binding)[0]
+        self.setup.waiting(*self.job[:-1], revision)
         with serve(self.root, self.setup):
             port = int((self.root/"compiled/frontend/connection-port.json").read_text())
             def post(origin, body):

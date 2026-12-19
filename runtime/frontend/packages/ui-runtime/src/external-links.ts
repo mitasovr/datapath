@@ -11,20 +11,24 @@ export function externalLinks(root: HTMLElement) {
     if (dialog?.open) return;
 
     const url = new URL(link.dataset.external);
+    const web = url.protocol === "http:" || url.protocol === "https:";
     const panel = document.createElement("dialog");
     dialog = panel;
     panel.className = "dp-external";
     panel.lang = "ru";
-    panel.setAttribute("aria-label", "Переход на внешний сайт");
+    panel.setAttribute("aria-label", "Открытие ссылки");
     const title = document.createElement("h2");
-    title.textContent = "Вы покидаете Datapath";
+    title.textContent = "Открыть ссылку?";
     const message = document.createElement("p");
-    message.textContent = "В новой вкладке откроется внешний сайт";
+    message.textContent = web
+      ? "Страница откроется в новой вкладке."
+      : "Браузер может передать адрес другому приложению. Проверьте ссылку перед открытием.";
     const address = document.createElement("div");
     address.dir = "ltr";
     const origin = document.createElement("strong");
-    origin.textContent = url.origin;
-    address.append(origin, url.href.slice(url.origin.length));
+    const heading = web ? url.origin : url.protocol;
+    origin.textContent = heading;
+    address.append(origin, url.href.slice(heading.length));
     const actions = document.createElement("footer");
     const cancel = document.createElement("button");
     cancel.type = "button";

@@ -15,11 +15,11 @@ from contextlib import closing
 from pathlib import Path
 
 if __package__:
-    from runtime.connectors import contract, installed
+    from runtime.connectors import installed
     from .dbt_storage import deploy_resource
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from connectors import contract, installed
+    from connectors import installed
     from dbt_storage import deploy_resource
 
 
@@ -30,6 +30,23 @@ def read_events(database, view):
     identifier = '"' + view.replace('"', '""') + '"'
     with closing(sqlite3.connect(Path(database).as_uri() + "?mode=ro", uri=True)) as source:
         return source.execute(f"SELECT event, unique_key, payload FROM {identifier}").fetchall()
+
+
+def prepare_config(config, capabilities):
+    files = []
+    config = dict(config)
+    for field in capabilities.get("fileInputs", []):
+        if field not in config:
+            continue
+        raw = config[field]
+        if not isinstance(raw, str):
+            raise ValueError("Expected a file path")
+        path = Path(raw).expanduser() if raw.startswith("~/") else Path(raw)
+        if not path.is_absolute():
+            raise ValueError("Expected an absolute input path")
+        config[field] = str(path)
+        files.append(path)
+    return config, files
 
 
 def resolve_source(queue, scope, binding):
@@ -54,27 +71,27 @@ def resolve_source(queue, scope, binding):
         config = node["config"]
         files = []
         executable = None
+        capabilities = {}
         if isinstance(manifest, dict):
-            profile = contract(manifest)
-            if profile:
-                config, files = profile.prepare_config(config)
             try:
                 item, executable = installed(Path(queue).parent, manifest)
             except (OSError, ValueError):
                 LOGGER.error("Cannot resolve %s for %s. Check datapath connectors list and install the trusted package.",
                              manifest.get("type"), scope)
-                return None, {}, files, None
+                return None, {}, files, None, {}
+            capabilities = item.get("capabilities", {})
+            config, files = prepare_config(config, capabilities)
             revision = hashlib.sha256(json.dumps([revision, item], sort_keys=True).encode()).hexdigest()
         if config:
             revision = hashlib.sha256(json.dumps(
                 [revision, config], sort_keys=True, allow_nan=False).encode()).hexdigest()
-        return revision, config, files, executable
+        return revision, config, files, executable, capabilities
     except (OSError, KeyError, TypeError, ValueError, RecursionError):
-        return None, {}, [], None
+        return None, {}, [], None, {}
 
 
-def read_airbyte(manifest, catalog, config, state, *, executable=None):
-    return connector_job(manifest, config, "read", executable=executable, configuredCatalog=catalog, state=state)
+def read_airbyte(manifest, catalog, config, state, *, executable=None, capabilities=None):
+    return connector_job(manifest, config, "read", executable=executable, configuredCatalog=catalog, state=state, capabilities=capabilities)
 
 
 def connector_job(manifest, config, action, *, executable=None, **options):
@@ -122,7 +139,7 @@ def handle_airbyte(queue, source, config, key, name, revision):
         raise ValueError("Invalid destination")
     table = f'main."{dest}"'
     scope = (config["projectId"], source, name)
-    current, params, files, executable = resolve_source(queue, scope, binding)
+    current, params, files, executable, capabilities = resolve_source(queue, scope, binding)
     if any(path.is_file() and (path.samefile(queue) or path.samefile(config["database"]))
            for path in files):
         LOGGER.error("Rejected source overlapping a runtime write target for %s", scope)
@@ -151,7 +168,10 @@ def handle_airbyte(queue, source, config, key, name, revision):
         try:
             if not revision or revision != current:
                 raise ValueError("Queued connection has changed")
-            result = read_airbyte(binding["manifest"], binding["configuredCatalog"], params, state, executable=executable)
+            options = {"executable": executable}
+            if capabilities:
+                options["capabilities"] = capabilities
+            result = read_airbyte(binding["manifest"], binding["configuredCatalog"], params, state, **options)
             records = json.dumps(result["records"], allow_nan=False)
             next_state = json.dumps(result["state"], allow_nan=False)
             status = "success"
@@ -232,7 +252,7 @@ def enqueue_sync(db, queue, identity, config, payload):
         payload = json.dumps({"connection": name})
         # A legacy pending request has no pinned revision. Fail it without
         # making a network request if the new view still publishes its key.
-        pinned, _, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
+        pinned, _, _, _, _ = resolve_source(queue, (config["projectId"], identity[0], name), binding)
         revision = json.dumps([binding_scope(config, binding), False if existing else pinned])
     except (ValueError, TypeError):
         # Reject untrusted payloads without persisting their contents.

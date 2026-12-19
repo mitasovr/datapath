@@ -17,7 +17,6 @@ if str(RUNTIME) not in sys.path:
 
 from contracts.worker_ui import load_ui
 from contracts.connections import bindings
-from connectors.source_sqlite.contract import CONNECTION_SCHEMA
 from resource_events import connector_job
 
 
@@ -362,9 +361,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     connections = bindings(resource_directory, index)
     for binding in connections.values():
         manifest = binding["manifest"]
-        if isinstance(manifest, dict) and manifest["type"] == "source-sqlite":
-            binding["connectionSchema"] = CONNECTION_SCHEMA
-        elif isinstance(manifest, str):
+        if isinstance(manifest, str):
             try:
                 binding.update(connector_job(manifest, binding.get("config", {}), "describe"))
             except FileNotFoundError:

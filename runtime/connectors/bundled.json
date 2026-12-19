@@ -1,9 +1,0 @@
-{
-  "source-sqlite": {
-    "package": "datapath-source-sqlite",
-    "version": "1.0.0",
-    "directory": "source_sqlite",
-    "defaultNamespace": "main",
-    "requireStreamState": true
-  }
-}
