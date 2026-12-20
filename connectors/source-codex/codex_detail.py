@@ -11,7 +11,7 @@ import re
 import sqlite3
 import stat
 
-from worktrees import Worktrees, add_missing_activity
+from worktrees import Worktrees, add_git_status, add_missing_activity
 
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 TOKEN_FIELDS = ("input_tokens", "cached_input_tokens", "output_tokens",
@@ -321,4 +321,5 @@ def sessions(root, start, previous, include_history=True):
         items = [{"stream":name,"data":row} for name,rows in data.items() for row in rows]
         changed.append(dict(id=key, version=version, items=json.dumps(items,ensure_ascii=False,separators=(",",":"))))
     add_missing_activity(root, index, cutoff)
+    add_git_status(index)
     return index, changed, versions

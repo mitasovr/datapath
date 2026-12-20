@@ -6,6 +6,8 @@ import re
 import sqlite3
 from urllib.parse import unquote, urlsplit
 
+import pygit2
+
 
 def metadata(path):
     if path.is_symlink() or not path.is_file():
@@ -129,3 +131,49 @@ def add_missing_activity(root, summaries, cutoff):
     except sqlite3.Error:
         # Older Codex versions may not provide the optional projection.
         return
+
+
+def git_status(path):
+    """Compare HEAD with local remote-tracking refs, including for detached worktrees."""
+    result = {}
+    errors = (pygit2.GitError, OSError, ValueError, KeyError, TypeError)
+    try:
+        repo = pygit2.Repository(str(path), flags=pygit2.enums.RepositoryOpenFlag.NO_SEARCH)
+        if repo.is_bare or not repo.workdir or Path(repo.workdir).resolve() != Path(path):
+            return result
+    except errors:
+        return result
+
+    try:
+        result["dirty"] = bool(repo.status(untracked_files="normal", ignored=False))
+    except errors:
+        pass
+
+    try:
+        if repo.head_is_unborn:
+            result["comparison"] = "unborn"
+        elif repo.is_shallow:
+            result["comparison"] = "shallow"
+        else:
+            tips = {repo.branches.remote[name].resolve().target for name in repo.branches.remote}
+            if tips:
+                history = repo.walk(repo.head.target)
+                for tip in tips:
+                    history.hide(tip)
+                result["unpushed"] = sum(1 for _ in history)
+            else:
+                result["comparison"] = "no_remote"
+    except errors:
+        pass
+    return result
+
+
+def add_git_status(summaries):
+    # A Git change does not necessarily change the session history checkpoint.
+    cache = {}
+    for summary in summaries:
+        for tree in summary["worktrees"]:
+            path = tree["path"]
+            if path not in cache:
+                cache[path] = git_status(path)
+            tree.update(cache[path])

@@ -143,6 +143,15 @@
                   },
                   "last": {
                     "type": "integer"
+                  },
+                  "dirty": {
+                    "type": "boolean"
+                  },
+                  "unpushed": {
+                    "type": "integer"
+                  },
+                  "comparison": {
+                    "type": "string"
                   }
                 }
               }

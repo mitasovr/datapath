@@ -91,8 +91,8 @@ test("session route loads a single detail, switches tabs and returns to list", a
     ];
     return page.Response.json({data:{
       codex__history__sessions:[{status:"success",items:JSON.stringify([{id,name:"Example session",archived:0,worktrees:[
-        {path:"/tmp/Example #1",name:"Main",branch:"feature/demo",commands:3,repo:"Example"},
-        {path:"/tmp/worktrees/abcd/demo",name:"abcd",commands:0,repo:"demo"},
+        {path:"/tmp/Example #1",name:"Main",branch:"feature/demo",commands:3,repo:"Example",dirty:true,unpushed:2},
+        {path:"/tmp/worktrees/abcd/demo",name:"abcd",commands:0,repo:"demo",dirty:false,comparison:"no_remote"},
       ]}])}],
       codex__history__limits:[],
       codex__history__detail:[{thread_id:id,request_id:"req",status:"success",items:JSON.stringify(data)}],
@@ -105,11 +105,15 @@ test("session route loads a single detail, switches tabs and returns to list", a
     await vi.waitFor(()=>expect(button("Example session")).toBeTruthy());
     expect(body.querySelector("article a")?.getAttribute("href")).toBe("vscode://file/tmp/Example%20%231/");
     expect(body.textContent).toContain("+1");
+    expect(body.textContent).toContain("Changes");
+    expect(body.textContent).toContain("2 unpushed");
     button("Example session").click();
     await vi.waitFor(()=>expect(body.textContent).toContain("A question"));
     expect(page.location.search).toContain(id);
     expect(body.textContent).toContain("feature/demo");
     expect(body.textContent).toContain("3 commands");
+    expect(body.textContent).toContain("Clean");
+    expect(body.textContent).toContain("No remote refs");
     expect(body.textContent).toContain("/tmp/worktrees/abcd/demo");
     button("Files").click();
     await vi.waitFor(()=>expect(body.textContent).toContain("demo.py"));

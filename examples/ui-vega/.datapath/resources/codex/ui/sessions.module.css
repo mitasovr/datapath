@@ -124,3 +124,7 @@ footer span{margin-right:auto}
 .treeActivity{display:grid;gap:4px;text-align:right;color:#586b61}
 .eventTree{max-width:100%;color:#236e53}
 @media(max-width:680px){.treeRow{align-items:flex-start;flex-direction:column}.treeActivity{text-align:left}.treeHeader,.treeRow{padding:10px 12px}}
+.gitStatus{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;width:100%;margin-top:2px;color:#586b61;font-size:11px}
+.gitStatus span{overflow-wrap:anywhere}
+.gitStatus .gitWarning{color:#874509;background:#fff0d6;padding:1px 5px;border-radius:4px;font-weight:600}
+.treeRow .gitStatus{margin-top:6px;font-size:12px}

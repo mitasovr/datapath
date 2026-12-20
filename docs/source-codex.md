@@ -83,6 +83,18 @@ read-only `thread_history_1.sqlite` projection, which can be incomplete.
 A dash indicates no verified local Git root. The resource stores absolute
 worktree paths and current branch names, visible to its readers.
 
+**Git status** is sampled once per worktree on each refresh, including when
+session history is unchanged. The connector uses pygit2 locally. It never
+fetches, pushes or runs Git commands. Changes include staged, unstaged and
+untracked files. Ignored untracked files do not count. Only the status and
+counts are recorded, without filenames or diffs.
+
+The unpushed count includes commits reachable from HEAD and absent from every
+local remote-tracking branch. This works with detached HEAD and branches
+without an upstream. It is an estimate based on the last fetch, independent
+of a specific push destination. Shallow repositories, repositories without
+remote refs and unborn branches show a reason instead of a zero.
+
 ## Limits
 
 A refresh posts `codex_refresh` with feed `sync`. The list, history changes and

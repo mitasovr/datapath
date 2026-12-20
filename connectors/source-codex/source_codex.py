@@ -141,7 +141,7 @@ async def exchange(reader, writer):
                 return reply["result"]
         raise ValueError("Codex closed connection")
 
-    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.5.0"}})
+    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.6.0"}})
     await send({"method": "initialized"})
     return await request(2, "account/rateLimits/read", {})
 
@@ -204,6 +204,7 @@ SESSION_SCHEMA = {"type":"object", "required":["id"], "properties":{
     "worktrees":{"type":"array","items":{"type":"object","properties":{
         **{k:{"type":"string"} for k in ("path","name","repo","branch")},
         **{k:{"type":"integer"} for k in ("commands","first","last")},
+        "dirty":{"type":"boolean"}, "unpushed":{"type":"integer"}, "comparison":{"type":"string"},
     }}},
     **{k:{"type":["integer","null"]} for k in ("created_at","updated_at")},
 }}
