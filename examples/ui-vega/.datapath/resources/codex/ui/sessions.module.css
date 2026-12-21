@@ -128,3 +128,10 @@ footer span{margin-right:auto}
 .gitStatus span{overflow-wrap:anywhere}
 .gitStatus .gitWarning{color:#874509;background:#fff0d6;padding:1px 5px;border-radius:4px;font-weight:600}
 .treeRow .gitStatus{margin-top:6px;font-size:12px}
+.turnLegend,.turnLegend span{display:flex;align-items:center;gap:6px}
+.turnLegend{flex-wrap:wrap;gap:8px 18px;font-size:12px;color:#42594e;margin:16px 0}
+.turnScroll{overflow-x:auto;margin-bottom:8px}
+.turnScroll svg{display:block;min-width:660px;font-size:12px;font-variant-numeric:tabular-nums}
+.turnScroll text:not([fill]){fill:#4c6158}
+.turnScroll g[role=button]{cursor:pointer}
+.turnScroll g[role=button]:hover rect{fill:#18324a;fill-opacity:.07}

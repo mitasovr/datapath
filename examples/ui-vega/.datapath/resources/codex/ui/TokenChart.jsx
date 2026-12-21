@@ -1,3 +1,4 @@
+import {TurnChart} from "./TurnChart";
 import {useMemo,useState} from "react";
 import {tokenSeries} from "./tokenSeries";
 import styles from "./sessions.module.css";
@@ -5,6 +6,7 @@ import styles from "./sessions.module.css";
 const compact = n => n>=1e6 ? +(n/1e6).toFixed(2)+"M" : n>=1000 ? +(n/1000).toFixed(1)+"k" : String(n);
 const pad = n => String(n).padStart(2,"0");
 function clock(at) {
+  if (!at || !Number.isFinite(Date.parse(at)) && typeof at!=="number") return "—";
   const d=new Date(at);
   return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(":");
 }
@@ -19,11 +21,11 @@ function EventCard({group,turns,close,Entry,date,number,labels}) {
     <div className={styles.scrim} onClick={close}/>
     <section className={styles.eventCard} role="dialog" aria-label="Event details">
       <div className={styles.cardHead}>
-        <div><small>SESSION EVENT</small><h2>{labels[row.kind] || row.kind}</h2></div>
+        <div><small>SESSION EVENT</small><h2>{row.action==="ContextCompaction" ? "Context compaction" : labels[row.kind] || row.kind}</h2></div>
         <button aria-label="Close event details" onClick={close}>Close ×</button>
       </div>
       <div className={styles.cardStats}>
-        <span>{date(row.at).split(" · ")[0]} · {clock(row.at)}</span>
+        <span>{row.at && date(row.at).split(" · ")[0]} · {clock(row.at)}</span>
         {turn?.samples.length>0 && <strong>{number(turn.samples.reduce((n,s)=>n+(s.total_tokens||0),0))} tokens in turn {turn.turn}</strong>}
       </div>
       <Entry key={index} row={row} tab="Timeline" date={date}/>
@@ -52,8 +54,11 @@ export function TokenChart({data,Entry,date,number,labels}) {
   const {start,end,total,path,groups,hasUsage,undated,missing}=series;
   const group=series===selected?.series ? selected.group : null;
   const kinds=Object.keys(labels).filter(key=>events.some(row=>row.kind===key));
-  if (!Number.isFinite(start)) return <section className={styles.tokenChart}>No timestamped activity recorded.</section>;
-  return <section className={styles.tokenChart}>
+  return <>
+    <TurnChart data={data} number={number} date={date} compact={compact}
+      showEvents={(events,turn)=>open({series,group:{rows:events.map(event=>({...event,turn}))}})}/>
+    {!Number.isFinite(start) ? <section className={styles.tokenChart}>No timestamped activity recorded.</section> :
+    <section className={styles.tokenChart}>
     <div className={styles.chartHeader}>
       <strong>Token usage</strong>
       <span>{hasUsage ? number(total)+" cumulative tokens" : "No timed token samples"}</span>
@@ -104,7 +109,8 @@ export function TokenChart({data,Entry,date,number,labels}) {
       {undated>0 && " "+undated+" events without a timestamp."}
       {missing>0 && " "+missing+" token samples omitted."}
     </div>
+    </section>}
     {group && <EventCard group={group} turns={data.turns} close={()=>open(null)} Entry={Entry}
       date={date} number={number} labels={labels}/>}
-  </section>;
+  </>;
 }

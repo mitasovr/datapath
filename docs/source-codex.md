@@ -42,6 +42,13 @@ GraphQL. Each replacement contains four groups of records.
 | `items` | User and assistant messages, safe command labels, file actions, skill references, tools and agent events |
 | `token_usage` | Token counts per response, grouped by turn for display |
 
+The turn chart stacks cached and uncached input, output excluding reasoning,
+and reasoning. Unclassified tokens cover missing breakdowns. The cache line
+divides summed cached input by summed input per turn and skips missing
+counters and zero input. Select a bar for totals, a circle for events or a
+diamond for context compaction. The connector keeps compaction markers
+without the summary or replacement history.
+
 The session chart sums timestamped response totals in chronological order.
 It uses elapsed time along the horizontal axis. A marker sits at the first event
 in a cluster, at the cumulative total recorded by that time. A numbered marker

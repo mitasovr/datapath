@@ -178,6 +178,11 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
   const items = [
     {stream:"turns",data:{thread_id:id,turn_id:"one",at}},
     {stream:"token_usage",data:{thread_id:id,turn_id:"one",at,total_tokens:1234}},
+    {stream:"turns",data:{thread_id:id,turn_id:"two",at}},
+    {stream:"turns",data:{thread_id:id,turn_id:"three",at}},
+    ...[100,300].map(input_tokens=>({stream:"token_usage",data:{thread_id:id,turn_id:"two",input_tokens,
+      cached_input_tokens:100,output_tokens:30,reasoning_output_tokens:10,total_tokens:input_tokens+30}})),
+    {stream:"items",data:{thread_id:id,turn_id:"two",kind:"tool",action:"ContextCompaction",text:"Context compacted"}},
     ...["file","skill"].map(kind=>({stream:"items",data:{thread_id:id,turn_id:"one",kind,at,text:kind+" detail"}})),
   ];
   page.fetch = vi.fn(async () => page.Response.json({data:{
@@ -198,5 +203,18 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
     await vi.waitFor(()=>expect(dialog()?.textContent).toContain("skill detail"));
     dialog()!.querySelector('button[aria-label="Close event details"]')!.click();
     await vi.waitFor(()=>expect(dialog()).toBeNull());
+    const click=(label:string)=>body.querySelector('[aria-label="'+label+'"]')!.dispatchEvent(new page.MouseEvent("click",{bubbles:true}));
+    click("Turn 2 token details");
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("50.0%"));
+    for (const text of ["Uncached input200","Output excluding reasoning40","Reasoning20","Total tokens460"])
+      expect(dialog()?.textContent).toContain(text);
+    click("Close turn details");
+    await vi.waitFor(()=>expect(dialog()).toBeNull());
+    click("Turn 3 token details");
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Cache hit rate—"));
+    click("Close turn details");
+    await vi.waitFor(()=>expect(dialog()).toBeNull());
+    click("Turn 2 context compaction");
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Context compacted"));
   } finally {await page.happyDOM.close();}
 });
