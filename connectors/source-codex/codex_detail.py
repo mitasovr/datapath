@@ -89,6 +89,8 @@ def extract(log, thread_id, start=None, trees=None):
     usage = defaultdict(list)
     fallback_usage = defaultdict(list)
     seen = set()
+    pending_compactions = defaultdict(int)
+    preamble = []
     turn_paths = {}
     event_path = None
     current = "initial"
@@ -140,11 +142,11 @@ def extract(log, thread_id, start=None, trees=None):
         source, a = event.get("type"),event["payload"]
         kind = a.get("type")
         at = str(event.get("timestamp") or "")
-        if source not in ("turn_context","event_msg","response_item","token_usage_record"):
+        if source not in ("compacted","turn_context","event_msg","response_item","token_usage_record"):
             continue
         if source == "event_msg" and kind not in ("task_started","task_complete","turn_aborted","item_completed","token_count"):
             continue
-        if source == "response_item" and kind not in ("message","function_call","custom_tool_call"):
+        if source == "response_item" and kind not in ("compaction","message","function_call","custom_tool_call"):
             continue
         if a.get("turn_id"):
             current = str(a["turn_id"])
@@ -162,7 +164,21 @@ def extract(log, thread_id, start=None, trees=None):
             item = a.get("item") or {}
             if item.get("type") == "CommandExecution":
                 event_path = trees.observe(item.get("cwd"), at, command=True)
+        if current == "initial" and source == "response_item" and kind == "compaction":
+            add("tool", "Context compacted before the first turn", "ContextCompaction")
+            preamble.append(rows[-1])
+            continue
+        if current != "initial" and preamble:
+            for marker in preamble:
+                marker["turn_id"] = current
+            preamble.clear()
         turn = turns.setdefault(current,dict(thread_id=thread_id,turn_id=current,at=at,status="unknown"))
+        # A rollout may record both the compaction and its completed UI item.
+        # Keep the marker only, never the replacement history or summary.
+        if source == "compacted" or (source == "response_item" and kind == "compaction"):
+            pending_compactions[current] += 1
+            add("tool", "Context compacted", "ContextCompaction")
+            continue
         if source == "turn_context":
             for key in ("model","effort"):
                 if isinstance(a.get(key),str):
@@ -238,7 +254,12 @@ def extract(log, thread_id, start=None, trees=None):
         elif typ in ("SubAgentActivity","CollabAgentToolCall"):
             add("agent",item.get("agent_thread_id") or item.get("tool") or typ,
                 str(item.get("kind") or item.get("model") or typ),status=status)
-        elif typ in ("McpToolCall","DynamicToolCall","Extension","WebSearch","ImageView","ImageGeneration","ContextCompaction","Plan"):
+        elif typ == "ContextCompaction":
+            if pending_compactions[current]:
+                pending_compactions[current] -= 1
+            else:
+                add("tool", "Context compacted", typ, status=status, duration_ms=duration)
+        elif typ in ("McpToolCall","DynamicToolCall","Extension","WebSearch","ImageView","ImageGeneration","Plan"):
             detailed.add((current,"tool",item.get("tool") or typ))
             add("tool",str(item.get("tool") or item.get("kind") or typ),
                 item.get("server") or typ,status=status,duration_ms=duration)
@@ -298,7 +319,7 @@ def sessions(root, start, previous, include_history=True):
         try:
             with open_rollout(root, Path(thread["rollout_path"]), key) as file:
                 info = os.fstat(file.fileno())
-                fingerprint = ["worktrees-v1", thread["cwd"], str(start), info.st_ino, info.st_size, info.st_mtime_ns, meta, links[key]]
+                fingerprint = ["compaction-v2", thread["cwd"], str(start), info.st_ino, info.st_size, info.st_mtime_ns, meta, links[key]]
                 version = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
                 summary["version"] = version
                 cached = previous.get(key)

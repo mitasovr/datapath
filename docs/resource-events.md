@@ -117,7 +117,7 @@ work=$(mktemp -d)
 cp -R connectors/source-sqlite connectors/source-codex "$work/"
 .datapath-data/airbyte-env/bin/python -m pip wheel --no-deps "$work/source-sqlite" "$work/source-codex" -w "$work"
 datapath connectors install source-sqlite --instance local --wheel "$work/datapath_source_sqlite-1.1.0-py3-none-any.whl"
-datapath connectors install source-codex --instance local --wheel "$work/source_codex-0.6.0-py3-none-any.whl"
+datapath connectors install source-codex --instance local --wheel "$work/source_codex-0.7.0-py3-none-any.whl"
 datapath connectors list --instance local --json
 ```
 
@@ -127,7 +127,7 @@ also exercise the Datapath registry, queue and PyAirbyte runner.
 ```sh
 PYTHONPATH=connectors/source-sqlite .datapath-data/airbyte-env/bin/python -m unittest discover -s connectors/source-sqlite/tests
 python3.12 -m venv "$work/codex-tests"
-"$work/codex-tests/bin/python" -m pip install "$work/source_codex-0.6.0-py3-none-any.whl"
+"$work/codex-tests/bin/python" -m pip install "$work/source_codex-0.7.0-py3-none-any.whl"
 "$work/codex-tests/bin/python" -m unittest discover -s connectors/source-codex/tests
 ```
 

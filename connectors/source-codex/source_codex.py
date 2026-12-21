@@ -141,7 +141,7 @@ async def exchange(reader, writer):
                 return reply["result"]
         raise ValueError("Codex closed connection")
 
-    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.6.0"}})
+    await request(1, "initialize", {"clientInfo": {"name": "source_codex", "version": "0.7.0"}})
     await send({"method": "initialized"})
     return await request(2, "account/rateLimits/read", {})
 

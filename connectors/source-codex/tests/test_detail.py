@@ -19,6 +19,20 @@ def item(item_type, **fields):
 
 
 class DetailTest(unittest.TestCase):
+    def test_compaction_forms(self):
+        raw = {"type":"compacted","payload":{"message":"private"}}
+        replay = {"type":"response_item","payload":{"type":"compaction","encrypted_content":"private"}}
+        before = extract([replay, event("task_started",turn_id="a")],ID)
+        self.assertEqual([t["turn_id"] for t in before["turns"]], ["a"])
+        self.assertEqual(before["items"][0]["turn_id"],"a")
+        self.assertIn("before",before["items"][0]["text"])
+        typed = item("ContextCompaction")
+        for records in ([raw], [replay], [typed], [raw, typed], [raw, typed, raw]):
+            rows = extract([event("task_started",turn_id="a"), *records],ID)["items"]
+            self.assertEqual([r["action"] for r in rows], ["ContextCompaction"] * (2 if len(records)==3 else 1))
+            self.assertEqual(rows[0]["turn_id"],"a")
+            self.assertNotIn("private",json.dumps(rows))
+
     def test_activity(self):
         logs = [
             event("task_started",turn_id="a"),
