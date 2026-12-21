@@ -11,6 +11,8 @@ import re
 import sqlite3
 import stat
 
+from command_details import describe
+from command_mask import masked_command
 from worktrees import Worktrees, add_git_status, add_missing_activity
 
 UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
@@ -20,7 +22,7 @@ FIELDS = {
     "threads": ("thread_id model model_provider git_branch git_sha cli_version reasoning_effort "
                 "approval_mode agent_role source project parent_id history_mode", "tokens_used created_at_ms updated_at_ms"),
     "turns": ("thread_id turn_id at status model effort", "duration_ms"),
-    "items": ("thread_id turn_id at kind text action evidence status", "exit_code duration_ms"),
+    "items": ("thread_id turn_id at kind text action evidence status details masked_command", "exit_code duration_ms"),
     "token_usage": ("thread_id turn_id at model", " ".join(TOKEN_FIELDS)),
 }
 SCHEMAS = {name: {"type":"object", "required":["thread_id"], "properties":{
@@ -114,29 +116,32 @@ def extract(log, thread_id, start=None, trees=None):
         if skill and action == "read":
             add("skill",skill,"SKILL.md read" if evidence=="Recorded" and status=="completed" else "SKILL.md reference",evidence,status=status)
 
-    def command(cmd, actions, status, code, duration):
-        if isinstance(cmd,list):
-            cmd = " ".join(str(part) for part in cmd)
-        if not isinstance(cmd,str):
-            return
+    def command(cmd, actions, status, code, duration, *, patch_only=False):
+        masked = None if patch_only else masked_command(cmd)
+        details = describe(masked) if masked else None
+        patch_source = cmd if patch_only else masked
+        if isinstance(patch_source,str):
+            for op,path in re.findall(r"\*\*\* (Add|Update|Delete) File: ([^\\\r\n]{1,512})(?=\\[nr]|[\r\n]|$)",patch_source):
+                safe_path = masked_command(path)
+                if safe_path:
+                    file_event(safe_path,op.lower(),"Inferred",status)
+        cmd = masked or "shell"
         # The command label excludes arguments, environment values and outputs.
-        words = re.sub(r"^.*?\s-(?:lc|c)\s+", "", cmd, count=1).strip().split()
+        words = re.sub(r"^(?:\S*/)?(?:ba|z)?sh\s+-(?:lc|c)\s+", "", cmd, count=1).strip().split()
         label = os.path.basename(words[0]) if words else ""
         if not re.fullmatch(r"[a-zA-Z0-9_.+-]{1,60}",label):
             label = "shell"
-        add("command",label,"Run",status=status,exit_code=code,duration_ms=duration)
+        add("command",label,"Run",masked_command=masked,details=clean(details) if details else None,status=status,exit_code=code,duration_ms=duration)
         paths = set()
         for act in actions or []:
             if not isinstance(act,dict):
                 continue
             path = act.get("path")
-            if path and act.get("type") in ("read","search","list_files"):
+            if isinstance(path,str) and masked and path in masked and act.get("type") in ("read","search","list_files"):
                 paths.add(path)
                 file_event(path,act["type"],"Recorded",status)
         for path in set(re.findall(r"[\w~./@+-]+/SKILL[.]md\b",cmd)) - paths:
             file_event(path,"read","Inferred",status)
-        for op,path in re.findall(r"\*\*\* (Add|Update|Delete) File: ([^\\\r\n]{1,512})(?=\\[nr]|[\r\n]|$)",cmd):
-            file_event(path,op.lower(),"Inferred",status)
 
     for event in log:
         source, a = event.get("type"),event["payload"]
@@ -215,10 +220,18 @@ def extract(log, thread_id, start=None, trees=None):
                 raw = a.get("input") or a.get("arguments") or ""
                 if name in ("exec","exec_command","apply_patch","shell","shell_command"):
                     offset = len(rows)
-                    command(raw,[],None,None,None)
+                    try:
+                        args = json.loads(raw) if isinstance(raw,str) else raw
+                    except (ValueError, RecursionError):
+                        args = None
+                    cmd = args.get("cmd") or args.get("command") if isinstance(args,dict) else None
+                    if name=="apply_patch" or (isinstance(raw,str) and raw.startswith(("*** Begin Patch","*** Update File:"))):
+                        command(raw,[],None,None,None,patch_only=True)
+                    else:
+                        command(cmd if isinstance(cmd,(str,list)) else "",[],None,None,None)
                     for row in rows[offset:]:
                         if row["kind"]=="command":
-                            row.update(text=name,evidence="Fallback")
+                            row.update(text=row["text"] if row.get("masked_command") else name,evidence="Fallback")
                 else:
                     add("tool",name,evidence="Fallback")
             continue
@@ -319,7 +332,7 @@ def sessions(root, start, previous, include_history=True):
         try:
             with open_rollout(root, Path(thread["rollout_path"]), key) as file:
                 info = os.fstat(file.fileno())
-                fingerprint = ["compaction-v2", thread["cwd"], str(start), info.st_ino, info.st_size, info.st_mtime_ns, meta, links[key]]
+                fingerprint = ["masked-commands-v1", thread["cwd"], str(start), info.st_ino, info.st_size, info.st_mtime_ns, meta, links[key]]
                 version = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
                 summary["version"] = version
                 cached = previous.get(key)

@@ -39,7 +39,7 @@ GraphQL. Each replacement contains four groups of records.
 | --- | --- |
 | `threads` | Model, project, branch, revision, client, timestamps and available account-independent metadata |
 | `turns` | Turn ID, time, status, duration, model and effort when present |
-| `items` | User and assistant messages, safe command labels, file actions, skill references, tools and agent events |
+| `items` | User and assistant messages, command labels and masked command text, file actions, skill references, tools and agent events |
 | `token_usage` | Token counts per response, grouped by turn for display |
 
 The turn chart stacks cached and uncached input, output excluding reasoning,
@@ -65,13 +65,25 @@ mentions and skill requests do not prove execution. Token usage prefers
 explicit usage records over token-count events to avoid counting both sources.
 Events over 8 MiB, partial lines and malformed JSON are skipped.
 
+**Command details.** Use **Show command details** in the event card, Timeline
+or Tools. The optional summary shows a recognized curl request or Git
+subcommand. The separate `masked_command` field contains shell source or a
+shell-quoted reconstruction of argv. Long commands are paginated in the UI.
+The connector scans locally with detect-secrets 1.5.0, with online verification
+and inline allowlisting disabled. Additional rules cover common flags, headers,
+credentials, assignments, webhooks and private keys. Detected values become
+`[REDACTED]`. If scanning fails, command text and summary are omitted.
+Raw patch tool inputs and malformed fallback payloads are not commands.
+
 **Privacy.** Refreshing the list persists message text and activity for all selected sessions in the
 resource database. Older snapshots remain on disk. Readers can query imported
 sessions, including through GraphQL. A thread filter is not authorization.
 Only install on a trusted instance and use trusted resource projects.
-The connector excludes raw tool output, patch contents, private reasoning
+The connector excludes raw tool output, standalone patch bodies, private reasoning
 and system/developer roles. Redaction of common credentials is best effort.
-A message may still contain sensitive information.
+Commands, including embedded scripts, URLs, request bodies and inline patches,
+and messages can still contain sensitive data. Expanding a command only changes
+its visibility in the UI. Review before sharing.
 
 ## Git worktrees
 

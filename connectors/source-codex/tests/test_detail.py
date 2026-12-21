@@ -33,6 +33,34 @@ class DetailTest(unittest.TestCase):
             self.assertEqual(rows[0]["turn_id"],"a")
             self.assertNotIn("private",json.dumps(rows))
 
+    def test_command_details(self):
+        cmd = """curl -fsS localhost:3281/graphql -H 'Authorization: Bearer auth_only' -d '{"query":"{sessions(limit:1){id}}","variables":"private"}' | python3 -c 'private'"""
+        fallback = {"type":"response_item","payload":{"type":"function_call","name":"exec_command",
+                    "arguments":json.dumps({"cmd":cmd})}}
+        for record in [item("CommandExecution", command=["/bin/zsh","-lc",cmd]), fallback,
+                       item("CommandExecution", command=["sh","-c",cmd+"\nprivate"])]:
+            rows = extract([record],ID)["items"]
+            self.assertEqual(rows[0]["text"],"curl")
+            self.assertIn("POST localhost:3281/graphql",rows[0]["details"])
+            self.assertIn("query sessions",rows[0]["details"])
+            self.assertNotIn("auth_only",json.dumps(rows))
+            self.assertIn("python3 -c",rows[0]["masked_command"])
+
+    def test_safe_targets(self):
+        def read(argv):
+            rows = extract([item("CommandExecution",command=argv,aggregated_output="output_only")],ID)["items"]
+            self.assertNotIn("output_only",json.dumps(rows))
+            self.assertNotIn("private",rows[0].get("details",""))
+            return rows[0].get("details","")
+        self.assertIn("GET https://example.org/api",read(["curl","https://u:private@example.org/api?key=private#private"]))
+        self.assertIn("PUT",read(["curl","-XPUT","-d","private","https://example.org/hooks/private"]))
+        self.assertIn("git status",read(["git","status","--","private"]))
+        self.assertFalse(read(["curl","--unknown","private"]))
+        self.assertFalse(read(["curl","-H","https://private","$URL"]))
+        self.assertFalse(read(["echo","private"]))
+        self.assertIn("example.org",read(["curl","https://private.api.example.org/graphql","-d",'{"query":"{private}"}']))
+        self.assertNotIn("GraphQL",read(["curl","localhost:3281/graphql","-d",'{"query":"{private!}"}']))
+
     def test_activity(self):
         logs = [
             event("task_started",turn_id="a"),
