@@ -75,8 +75,8 @@ footer span{margin-right:auto}
 .chartHeader,.cardHead,.cardStats,.timeAxis{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .chartHeader strong{font-size:17px}
 .chartHeader span,.cardStats strong{color:#17674c;font-weight:600}
-.kinds,.choices{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
-.kinds button,.choices button{font-size:12px;padding:5px 9px;border-radius:20px}
+.kinds{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+.kinds button{font-size:12px;padding:5px 9px;border-radius:20px}
 .tokenPlot{position:relative;margin:24px 16px 10px 56px}
 .tokenCanvas{position:relative;aspect-ratio:5;background:linear-gradient(to bottom,#dce8e2 1px,transparent 1px) 0 0/100% 25%;box-shadow:0 1px #dce8e2}
 .desktopLine,.eventLayer,.mobileLine{position:absolute;inset:0;display:block;overflow:visible}
@@ -96,7 +96,7 @@ footer span{margin-right:auto}
 .cardHead{padding:18px 20px 10px}
 .cardHead h2{margin:2px 0 0;font-size:21px}
 .cardStats{padding:0 20px 14px}
-.choices{margin:12px 18px}
+
 @media(max-width:680px){
   .tokenChart{padding:14px 12px}
   .tokenCanvas{aspect-ratio:2}
@@ -135,3 +135,50 @@ footer span{margin-right:auto}
 .turnScroll text:not([fill]){fill:#4c6158}
 .turnScroll g[role=button]{cursor:pointer}
 .turnScroll g[role=button]:hover rect{fill:#18324a;fill-opacity:.07}
+.routeCard{width:min(920px,100%);display:flex;flex-direction:column;max-height:90vh}
+.routeCard .cardHead,.routeCard footer{flex:none}
+.routeCard footer{justify-content:space-between}
+.eventLayout{display:grid;grid-template-columns:minmax(320px,40%) minmax(0,1fr);border-top:1px solid #e1e9e4;min-height:0;overflow:auto}
+.eventBody{min-width:0;overflow:auto}
+.eventLayout .cardStats{padding-top:16px}
+.route{padding:8px 10px 12px;border-right:1px solid #dfe8e2;background:#f8faf9;overflow:auto}
+.range{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 6px;font-size:12px;color:#51665a}
+.range strong{margin-right:auto}
+.range button{padding:4px 8px;font-size:12px}
+.stop{display:grid;grid-template-columns:78px 32px minmax(0,1fr);align-items:center;width:100%;padding:0 8px;border:0;text-align:left;background:transparent;height:55px}
+.stop.currentStop{background:#e2f2eb;box-shadow:inset 3px 0 #147251}
+.when{text-align:right;font-size:11px;color:#5a6c64}
+.when strong{display:block;font-size:12px;color:#2a4338}
+.rail{display:grid;place-items:center;position:relative;height:100%}
+.rail:before{content:"";position:absolute;top:0;bottom:0;width:4px;background:#b8c9c1}
+.stop:first-of-type .rail:before{top:50%}
+.stop:last-of-type .rail:before{bottom:50%}
+.dot{position:relative;width:14px;height:14px;background:white;border:4px solid currentColor;border-radius:50%}
+.currentStop .dot{background:currentColor;box-shadow:0 0 0 2px white,0 0 0 4px currentColor}
+.userDot{color:#246abe}
+.assistantDot{color:#128464}
+.fileDot{color:#cc7618}
+.commandDot{color:#6852b8}
+.toolDot{color:#0083a2}
+.skillDot{color:#af4387}
+.agentDot{color:#56637b}
+.compactionDot{color:#c63847}
+.stopName{min-width:0;font-size:13px}
+.stopName span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#52675b;font-size:12px}
+@media(max-width:720px){
+  .eventLayout{display:block}
+  .route{border-right:0;border-bottom:1px solid #dfe8e2}
+  .stop{height:46px}
+  .routeCard footer button{font-size:12px}
+  .eventBody{min-height:130px}
+}
+.routeCard .unavailable{opacity:.42;cursor:default;background:white}
+.routeCard .eventLayout{min-height:min(230px,40vh)}
+.overlay{grid-template-columns:minmax(0,1fr)}
+.commandDetails{margin-top:12px;font-size:12px}
+.commandDetails button{font-weight:600;color:#16634a;padding:6px 10px}
+.commandDetails code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border-radius:8px;background:#edf4f0;font-size:13px;margin:8px 0}
+.commandDetails span{color:#596e62}
+.commandDetails .transcript{font:13px/1.6 ui-monospace,monospace;background:#172e29;color:#effaf4;padding:12px;border-radius:8px;margin:8px 0}
+.commandDetails .parts{margin-top:10px}
+.commandDetails .parts span{color:white}

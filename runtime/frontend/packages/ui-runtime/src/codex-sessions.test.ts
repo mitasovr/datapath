@@ -183,6 +183,7 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
     ...[100,300].map(input_tokens=>({stream:"token_usage",data:{thread_id:id,turn_id:"two",input_tokens,
       cached_input_tokens:100,output_tokens:30,reasoning_output_tokens:10,total_tokens:input_tokens+30}})),
     {stream:"items",data:{thread_id:id,turn_id:"two",kind:"tool",action:"ContextCompaction",text:"Context compacted"}},
+    ...Array.from({length:18},(_,i)=>({stream:"items",data:{thread_id:id,turn_id:"three",kind:"command",text:i ? "Run "+(i+1) : "curl",details:"POST localhost:3281/graphql",masked_command:"curl -H [REDACTED] "+"x".repeat(2400)+" | wc -l"}})),
     ...["file","skill"].map(kind=>({stream:"items",data:{thread_id:id,turn_id:"one",kind,at,text:kind+" detail"}})),
   ];
   page.fetch = vi.fn(async () => page.Response.json({data:{
@@ -199,8 +200,17 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
     marker()!.querySelector("circle")!.dispatchEvent(new page.MouseEvent("click",{bubbles:true}));
     await vi.waitFor(()=>expect(dialog()?.textContent).toContain("file detail"));
     expect(dialog()?.textContent).toContain("1,234");
+    const detail=()=>dialog()?.querySelector("article")?.textContent;
+    const nav=(label:string)=>dialog()!.querySelector<HTMLButtonElement>("button[aria-label='"+label+"']")!;
+    expect(nav("Event 1: File (selected)").textContent).toContain("file detail");
+    expect(nav("Event 1: File (selected)").textContent).toContain("2026");
+    expect(nav("Previous event").className).toBeTruthy();
+    nav("Event 2: Skill").click();
+    await vi.waitFor(()=>expect(detail()).toContain("skill detail"));
+    nav("Previous event").click();
+    await vi.waitFor(()=>expect(detail()).toContain("file detail"));
     dialog()!.querySelector('button[aria-label="Next event"]')!.click();
-    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("skill detail"));
+    await vi.waitFor(()=>expect(detail()).toContain("skill detail"));
     dialog()!.querySelector('button[aria-label="Close event details"]')!.click();
     await vi.waitFor(()=>expect(dialog()).toBeNull());
     const click=(label:string)=>body.querySelector('[aria-label="'+label+'"]')!.dispatchEvent(new page.MouseEvent("click",{bubbles:true}));
@@ -214,7 +224,34 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
     await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Cache hit rate—"));
     click("Close turn details");
     await vi.waitFor(()=>expect(dialog()).toBeNull());
+    click("Turn 3 events");
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Events 1–7 of 18"));
+    expect(dialog()?.textContent).not.toContain("POST localhost");
+    nav("Show command details").click();
+    await vi.waitFor(()=>expect(detail()).toContain("POST localhost:3281/graphql"));
+    expect(detail()).toContain("curl -H [REDACTED]");
+    expect(detail()).not.toContain("wc -l");
+    Array.from(dialog()!.querySelectorAll("button")).find(b=>b.textContent==="Continue")!.click();
+    await vi.waitFor(()=>expect(detail()).toContain("wc -l"));
+    nav("Hide command details").click();
+    await vi.waitFor(()=>expect(detail()).not.toContain("POST localhost"));
+    nav("Show command details").click();
+    await vi.waitFor(()=>expect(detail()).toContain("POST localhost"));
+    nav("Later events").click();
+    await vi.waitFor(()=>expect(dialog()?.textContent).not.toContain("POST localhost"));
+    await vi.waitFor(()=>expect(detail()).toContain("Run 8"));
+    nav("Previous event").click();
+    await vi.waitFor(()=>expect(nav("Event 7: Command (selected)")).toBeTruthy());
+    nav("Later events").click();
+    await vi.waitFor(()=>expect(detail()).toContain("Run 8"));
+    nav("Later events").click();
+    await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Events 15–18 of 18"));
+    nav("Event 18: Command").click();
+    await vi.waitFor(()=>expect(nav("Next event").disabled).toBe(true));
+    nav("Close event details").click();
+    await vi.waitFor(()=>expect(dialog()).toBeNull());
     click("Turn 2 context compaction");
     await vi.waitFor(()=>expect(dialog()?.textContent).toContain("Context compacted"));
+    expect(nav("Next event")).toBeNull();
   } finally {await page.happyDOM.close();}
 });

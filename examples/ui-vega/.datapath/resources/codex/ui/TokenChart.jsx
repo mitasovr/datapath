@@ -11,37 +11,66 @@ function clock(at) {
   return [d.getHours(),d.getMinutes(),d.getSeconds()].map(pad).join(":");
 }
 
+const eventSize=7;
+const eventName=(row,labels)=>row.action==="ContextCompaction" ? "Context compaction" : labels[row.kind] || row.kind;
+const dots={user:styles.userDot,assistant:styles.assistantDot,file:styles.fileDot,
+  skill:styles.skillDot,tool:styles.toolDot,command:styles.commandDot,agent:styles.agentDot};
+
 function EventCard({group,turns,close,Entry,date,number,labels}) {
   const [index,select]=useState(0);
-  const row=group.rows[index];
+  const rows=group.rows;
+  const row=rows[index];
   const turn=turns[row.turn-1];
-  const count=group.rows.length;
-  const first=Math.floor(index/6)*6;
+  const count=rows.length;
+  const first=Math.floor(index/eventSize)*eventSize;
+  const end=Math.min(first+eventSize,count);
+  function jump(target) {
+    const disabled=target<0 || target>=count;
+    return {disabled,className:disabled ? styles.unavailable : "",onClick:disabled ? undefined : ()=>select(target)};
+  }
+  const day=event=>clock(event.at)==="—" ? "" : date(event.at).split(" · ")[0];
   return <div className={styles.overlay}>
     <div className={styles.scrim} onClick={close}/>
-    <section className={styles.eventCard} role="dialog" aria-label="Event details">
+    <section className={styles.eventCard+(count>1 ? " "+styles.routeCard : "")} role="dialog" aria-label="Event details">
       <div className={styles.cardHead}>
-        <div><small>SESSION EVENT</small><h2>{row.action==="ContextCompaction" ? "Context compaction" : labels[row.kind] || row.kind}</h2></div>
+        <div><small>SESSION EVENT</small><h2>{count>1 ? "Event "+(index+1)+" of "+count : eventName(row,labels)}</h2></div>
         <button aria-label="Close event details" onClick={close}>Close ×</button>
       </div>
-      <div className={styles.cardStats}>
-        <span>{row.at && date(row.at).split(" · ")[0]} · {clock(row.at)}</span>
-        {turn?.samples.length>0 && <strong>{number(turn.samples.reduce((n,s)=>n+(s.total_tokens||0),0))} tokens in turn {turn.turn}</strong>}
+      <div className={count>1 ? styles.eventLayout : ""}>
+        {count>1 && <div className={styles.route}>
+          <div className={styles.range}>
+            <strong>Events {first+1}–{end} of {count}</strong>
+            {count>eventSize && <>
+              <button aria-label="Earlier events" {...jump(first-eventSize)}>↑ Earlier</button>
+              <button aria-label="Later events" {...jump(end)}>Later ↓</button>
+            </>}
+          </div>
+          {rows.slice(first,end).map((event,i)=>{
+            const pos=first+i, active=pos===index;
+            const name=eventName(event,labels);
+            const color=event.action==="ContextCompaction" ? styles.compactionDot : dots[event.kind];
+            return <button key={pos} className={styles.stop+(active?" "+styles.currentStop:"")}
+              aria-label={"Event "+(pos+1)+": "+name+(active?" (selected)":"")} onClick={()=>select(pos)}>
+              <span className={styles.when}>{day(event)}<strong>{clock(event.at)}</strong></span>
+              <span className={styles.rail}><span className={styles.dot+" "+(color||"")}/></span>
+              <span className={styles.stopName}><strong>{name}</strong>
+                <span>{(event.text || event.action || "").slice(0,100)}</span>
+              </span>
+            </button>;
+          })}
+        </div>}
+        <div className={styles.eventBody} key={index}>
+          <div className={styles.cardStats}>
+            <span>{day(row) && day(row)+" · "}{clock(row.at)}</span>
+            {turn?.samples.length>0 && <strong>{number(turn.samples.reduce((n,s)=>n+(s.total_tokens||0),0))} tokens in turn {turn.turn}</strong>}
+          </div>
+          <Entry row={row} tab="Timeline" date={date}/>
+        </div>
       </div>
-      <Entry key={index} row={row} tab="Timeline" date={date}/>
-      {count>1 && <>
-        <div className={styles.choices}>{group.rows.slice(first,first+6).map((event,i)=>
-          <button key={i} className={first+i===index ? styles.selected : ""} onClick={()=>select(first+i)}>
-            {clock(event.at)} · {labels[event.kind] || event.kind}
-          </button>)}</div>
-        <footer>
-          <span>{index+1} of {count}</span>
-          {first>0 && <button aria-label="Earlier events" onClick={()=>select(first-6)}>«</button>}
-          {index>0 && <button aria-label="Previous event" onClick={()=>select(index-1)}>←</button>}
-          {index+1<count && <button aria-label="Next event" onClick={()=>select(index+1)}>→</button>}
-          {first+6<count && <button aria-label="Later events" onClick={()=>select(first+6)}>»</button>}
-        </footer>
-      </>}
+      {count>1 && <footer>
+        <button aria-label="Previous event" {...jump(index-1)}>← Previous event</button>
+        <button aria-label="Next event" {...jump(index+1)}>Next event →</button>
+      </footer>}
     </section>
   </div>;
 }

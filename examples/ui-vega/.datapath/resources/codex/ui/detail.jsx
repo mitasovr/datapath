@@ -45,7 +45,7 @@ function useDetail(id) {
 function groupItems(rows) {
   const groups = new Map();
   for (const row of rows) {
-    const key = JSON.stringify([row.text,row.action,row.evidence,row.status,row.worktree]);
+    const key = JSON.stringify([row.text,row.details,row.masked_command,row.action,row.evidence,row.status,row.worktree]);
     const entry = groups.get(key);
     if (entry) {
       entry.count++;
@@ -93,6 +93,19 @@ function Text({text}) {
   </div>;
 }
 
+function CommandDetails({details,command}) {
+  const [expanded,toggle]=useState(false);
+  const title=expanded ? "Hide command details" : "Show command details";
+  return <div className={styles.commandDetails}>
+    <button aria-label={title} onClick={()=>toggle(!expanded)}>{expanded ? "▾ " : "▸ "}{title}</button>
+    {expanded && <div>
+      {details && <code>{details}</code>}
+      {command && <Text text={command}/>}
+      <span>{command ? "Detected secrets are masked. Review before sharing." : "Summary only. Refresh to load command text."}</span>
+    </div>}
+  </div>;
+}
+
 function Entry({row,tab,date,max}) {
   if (tab==="Usage") return <article className={styles.entry}>
     <div className={styles.byline}><strong>Turn {row.turn}</strong><span>{row.model || row.samples[0]?.model}</span>
@@ -117,6 +130,7 @@ function Entry({row,tab,date,max}) {
       {row.count>1 && <strong>× {row.count}</strong>}
     </div>
     <Text text={row.text || ""}/>
+    {(row.details || row.masked_command) && <CommandDetails details={row.details} command={row.masked_command}/>}
   </article>;
 }
 
