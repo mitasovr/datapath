@@ -1,0 +1,14 @@
+base_url: https://jsonplaceholder.typicode.com
+tables:
+  posts:
+    columns:
+      id: BIGINT
+      user_id: {type: BIGINT, path: userId}
+      title: VARCHAR
+    list:
+      path: /posts
+      filters:
+        user_id: {eq: userId}
+    get:
+      path: /posts/{id}
+      not_found: 404

@@ -1,0 +1,9 @@
+base_url: https://pokeapi.co/api/v2
+tables:
+  pokemon:
+    columns:
+      name: VARCHAR
+      url: VARCHAR
+    list:
+      path: /pokemon?limit=20
+      records: results

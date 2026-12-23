@@ -1,0 +1,10 @@
+base_url: https://dummyjson.com
+tables:
+  products:
+    columns:
+      id: BIGINT
+      title: VARCHAR
+      price: DOUBLE
+    list:
+      path: /products?limit=0
+      records: products

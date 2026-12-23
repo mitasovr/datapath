@@ -1,0 +1,9 @@
+base_url: https://api.restful-api.dev
+tables:
+  objects:
+    columns:
+      id: VARCHAR
+      name: VARCHAR
+      color: {type: VARCHAR, path: data.color}
+    list:
+      path: /objects
