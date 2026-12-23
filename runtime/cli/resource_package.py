@@ -11,6 +11,7 @@ import zlib
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from connectors import source_name
+from contracts.connections import duckdb_storage
 
 
 MAX_UPLOAD = 2_500_000
@@ -104,7 +105,14 @@ def files_for(index, names=(), *, trusted=False):
         if index["hasura"] != "hasura/subgraph.json":
             raise Problem(422, "Expected hasura/subgraph.json")
         files.add(index["hasura"])
-    if "storage" in index:
+    try:
+        duckdb = duckdb_storage(index)
+    except ValueError as exc:
+        raise Problem(422, str(exc), "index.json") from exc
+    if duckdb:
+        if "manifest" in index["storage"]:
+            files.add("rest.yaml")
+    elif "storage" in index:
         storage = index["storage"]
         if (not isinstance(storage, dict) or storage.get("driver") != "sqlite"
                 or not isinstance(storage.get("path"), str)

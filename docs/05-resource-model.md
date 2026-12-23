@@ -378,6 +378,13 @@ supergraph composition before activating the common GraphQL endpoint.
 - expansion of visualization adapters;
 - migration between declaration versions.
 
+## Read-only DuckDB storage
+
+Set `storage.driver` to `duckdb` and choose either `manifest: "rest.yaml"`
+for live HTTP tables or `path: "catalog.duckdb"` for an existing local file.
+See [DuckDB driver configuration](duckdb-rest.md#datapath-driver) for limits
+and the Hacker News example. SQLite remains the driver for writes.
+
 ## Selecting models for Hasura
 
 Start with the resource's consumers. For each page, report, or external GraphQL query, identify the tables or views, fields, filters, ordering, and read role it needs. Declare the models and permissions in the subgraph referenced by `index.json`. Creating a table in SQLite does not expose it through GraphQL.

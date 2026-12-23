@@ -16,7 +16,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
-from contracts.connections import bindings
+from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 from resource_events import connector_job
 
 
@@ -313,12 +313,16 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
 
     storage = index.get("storage")
     compiled_storage = None
-    if "storage" in index:
+    if duckdb_storage(index):
+        contribution["duckdb"] = {"storage": storage}
+        if "manifest" in storage:
+            contribution["restManifest"] = read_declaration(resource_directory, "rest.yaml", None)
+    elif "storage" in index:
         if (not isinstance(storage, dict) or not {"driver", "path"} <= set(storage)
                 or set(storage) - {"driver", "path", "attachments"}):
             raise ValueError(f"Resource {resource_id} storage must declare driver and path, with optional attachments")
         if storage["driver"] != "sqlite":
-            raise ValueError(f"Resource {resource_id} storage driver must be sqlite")
+            raise ValueError(f"Resource {resource_id} storage driver must be sqlite or duckdb")
         storage_path = storage["path"]
         if (
             not isinstance(storage_path, str)
@@ -411,6 +415,13 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         if not isinstance(subgraph.get("objects"), list):
             raise ValueError(f"Hasura subgraph {name} must contain an objects array")
         contribution["subgraph"] = subgraph
+        if "duckdb" in contribution:
+            links = [obj["definition"] for obj in subgraph["objects"] if obj.get("kind") == "DataConnectorLink"]
+            if len(links) != 1:
+                raise ValueError("DuckDB requires one data connector link")
+            link = links[0]
+            link["url"] = {"singleUrl": {"value": f"http://duckdb-connector:3000/ndc/{resource_id}"}}
+            contribution["duckdb"]["schema"] = link["schema"]
     if compiled_storage is not None:
         contribution["sqliteCollections"] = {
             "resourceId": resource_id,
@@ -552,6 +563,13 @@ def emit_compiled(
     frontend_output = output_directory / "frontend"
     form_api_output = output_directory / "form-api"
     hasura_output.mkdir(parents=True)
+    for item in contributions:
+        if "duckdb" in item:
+            target = output_directory / "duckdb" / item["resource"]["id"]
+            target.parent.mkdir(exist_ok=True)
+            target.with_suffix(".json").write_text(json.dumps(item["duckdb"], sort_keys=True))
+            if "restManifest" in item:
+                target.with_suffix(".yaml").write_text(item["restManifest"], encoding="utf-8")
     (frontend_output / "resources").mkdir(parents=True)
     form_api_output.mkdir(parents=True)
 

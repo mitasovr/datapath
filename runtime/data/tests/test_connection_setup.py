@@ -204,7 +204,7 @@ class SetupTest(unittest.TestCase):
     def test_declarative_check(self):
         from http.server import BaseHTTPRequestHandler, HTTPServer
         from threading import Thread
-        from runtime.data.tests.test_airbyte_sync import DASHBOARD
+        from runtime.data.tests.test_airbyte_sync import AIRBYTE_FIXTURE
         import yaml
         requests = []
         class Handler(BaseHTTPRequestHandler):
@@ -219,7 +219,7 @@ class SetupTest(unittest.TestCase):
         with HTTPServer(("127.0.0.1",0), Handler) as server:
             Thread(target=server.serve_forever,daemon=True).start()
             try:
-                manifest = yaml.safe_load((DASHBOARD/"connectors/hacker_news.yaml").read_text())
+                manifest = yaml.safe_load((AIRBYTE_FIXTURE/"connectors/hacker_news.yaml").read_text())
                 requester = manifest["streams"][0]["retriever"]["requester"]
                 requester["url_base"] = f"http://127.0.0.1:{server.server_port}/"
                 requester["request_parameters"]["tags"] = "{{ config['tag'] }}"

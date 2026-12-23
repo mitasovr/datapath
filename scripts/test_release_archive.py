@@ -77,6 +77,7 @@ def main():
     dockerfiles = {
         "datapath-frontend": "runtime/frontend/Dockerfile",
         "datapath-form-api": "runtime/rust/form-api.Dockerfile",
+        "datapath-duckdb-connector": "runtime/duckdb-rest/Dockerfile",
         "datapath-sqlite-connector": "runtime/frontend/apps/sqlite-connector/Dockerfile",
     }
     images = {f"{namespace}/{name}:{version_number}": path for name, path in dockerfiles.items()}
@@ -150,7 +151,7 @@ def main():
             cleanup_environment["DATAPATH_STATE_DIR"] = str(state)
             run([
                 "docker", "compose", "--project-name", f"datapath-{instance}",
-                "--env-file", str(env_file), "-f", str(compose), "down", "-v",
+                "--env-file", str(env_file), "-f", str(compose), "--profile", "duckdb", "down", "-v",
             ], environment=cleanup_environment, check=False)
         if not args.keep:
             for image in images:

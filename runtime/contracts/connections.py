@@ -67,3 +67,18 @@ def bindings(root, index, checked=None):
             [connector, manifest, catalog, dest, index["storage"]["path"]]).encode()).hexdigest()
         result[name] = {**spec, "manifest": manifest, "configuredCatalog": catalog, "revision": revision}
     return result
+
+
+def duckdb_storage(index):
+    """Validate the read-only storage variant shared by the CLI and compiler."""
+    storage = index.get("storage")
+    if not isinstance(storage, dict) or storage.get("driver") != "duckdb":
+        return False
+    if {"eventSource", "triggers", "dataTypes", "connectors", "connections"}.intersection(index):
+        raise ValueError("DuckDB resources are read-only")
+    if storage == {"driver": "duckdb", "manifest": "rest.yaml"}:
+        return True
+    if (set(storage) == {"driver", "path"} and isinstance(storage["path"], str)
+            and re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])):
+        return True
+    raise ValueError("DuckDB storage requires either manifest rest.yaml or a local .duckdb filename")

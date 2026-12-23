@@ -230,12 +230,12 @@ def main():
                 run(
                     [
                         "docker", "compose", "--project-name", f"datapath-{instance}",
-                        "--env-file", str(env_file), "-f", str(COMPOSE), "down", "-v",
+                        "--env-file", str(env_file), "-f", str(COMPOSE), "--profile", "duckdb", "down", "-v",
                     ],
                     environment=cleanup_environment,
                     check=False,
                 )
-            for image in ("frontend", "form-api", "sqlite-connector"):
+            for image in ("frontend", "form-api", "sqlite-connector", "duckdb-connector"):
                 run(
                     ["docker", "image", "rm", f"{namespace}/datapath-{image}:dev"],
                     environment=environment,

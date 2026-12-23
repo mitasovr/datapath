@@ -38,6 +38,8 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "id", "ui", "queries"],
+  "if": {"required":["storage"], "properties":{"storage":{"properties":{"driver":{"const":"duckdb"}}}}},
+  "then": {"not":{"anyOf":[{"required":["dataTypes"]},{"required":["eventSource"]},{"required":["triggers"]},{"required":["connections"]},{"required":["connectors"]}]}},
   "dependentRequired": {
     "connections": ["connectors", "storage", "eventSource"],
     "connectors": ["connections"]
@@ -56,7 +58,7 @@
       }
     },
     "schemas": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
-    "storage": {
+    "storage": {"oneOf": [{
       "type": "object",
       "additionalProperties": false,
       "required": ["driver", "path"],
@@ -68,7 +70,14 @@
         },
         "attachments": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/storageIdentifier"}}
       }
-    },
+    }, {
+      "type": "object", "additionalProperties": false, "required": ["driver", "path"],
+      "properties": {"driver": {"const": "duckdb"}, "path": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+[.]duckdb$"}}
+    }, {
+      "type": "object", "additionalProperties": false, "required": ["driver", "manifest"],
+      "properties": {"driver": {"const": "duckdb"}, "manifest": {"const": "rest.yaml"}}
+    }]},
+
     "connectors": {
       "type": "object", "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/storageIdentifier"},

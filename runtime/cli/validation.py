@@ -12,7 +12,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
-from contracts.connections import bindings
+from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -382,12 +382,14 @@ def validate_resource(resource: Path, report: Report):
 
     try:
         bindings(resource, index, report.checked_files)
+        if duckdb_storage(index) and "manifest" in index["storage"]:
+            read_declaration(resource, "rest.yaml", report.checked_files)
     except (ValueError, OSError) as exc:
         report.error("DP065", index_file, str(exc))
 
     storage = index.get("storage")
     data_types = index.get("dataTypes", [])
-    if "storage" in index:
+    if "storage" in index and not (isinstance(storage, dict) and storage.get("driver") == "duckdb"):
         if not isinstance(storage, dict):
             report.error("DP060", index_file, "storage must be an object.")
         else:
@@ -406,7 +408,7 @@ def validate_resource(resource: Path, report: Report):
                         require_identifier(name, "SQLite attachment", index_file, report)
                         seen.add(name)
             if storage.get("driver") != "sqlite":
-                report.error("DP060", index_file, "storage.driver must be sqlite.")
+                report.error("DP060", index_file, "storage.driver must be sqlite or duckdb.")
             storage_path = storage.get("path")
             if (
                 not isinstance(storage_path, str)

@@ -1,6 +1,6 @@
 # Datapath data runtime
 
-The runtime combines resource-owned Hasura subgraphs, serves SQLite collections and accepts typed form submissions. See [manual Airbyte snapshots](../../docs/resource-events.md#manual-airbyte-snapshots) for the Hacker News example.
+The runtime combines resource-owned Hasura subgraphs, serves SQLite and DuckDB collections and accepts typed form submissions. See [live REST tables](../../docs/duckdb-rest.md) for the Hacker News read path.
 
 ## Compile configuration only
 
@@ -19,7 +19,8 @@ python3 runtime/data/scripts/manage.py start
 
 The command compiles all declared resources, deploys dbt models, combines
 resource subgraphs into one OpenDD document and starts the SQLite connector,
-Form API, Hasura GraphQL Engine and frontend gateway. Existing
+Form API, Hasura GraphQL Engine and frontend gateway. Projects declaring DuckDB
+storage also start the read-only DuckDB connector. Existing
 images are reused by default, and Docker Compose fetches only missing images.
 Pass `--build-images` to rebuild local images or `--pull-images` to refresh
 versioned images explicitly.
@@ -27,7 +28,7 @@ versioned images explicitly.
 The application is available at `http://127.0.0.1:3281/` and GraphQL at
 `http://127.0.0.1:3281/graphql`.
 
-Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `dashboard` resource, `hackernews` scope, and `front_page` model expose `dashboard__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. Object fields such as `stories` and `status` keep their source names.
+Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `dashboard` resource, `hackernews` scope, and `front_page` model expose `dashboard__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. Object fields such as `title` and `points` keep their source names.
 
 ## Stop or inspect
 

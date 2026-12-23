@@ -11,32 +11,12 @@
   "queries": [
     {
       "id": "front_page",
-      "file": "graphql/front-page.graphql"
+      "file": "graphql/front-page.graphql",
+      "smokeVariables": {
+        "limit": 0
+      }
     }
   ],
-  "hasura": "hasura/subgraph.json",
-  "storage": {
-    "driver": "sqlite",
-    "path": "dashboard.sqlite"
-  },
-  "eventSource": "resource_events",
-  "dataTypes": [
-    {
-      "type": "dashboard_refresh",
-      "schema": "schemas/refresh.json",
-      "table": "sync_requests"
-    }
-  ],
-  "connectors": {
-    "hacker_news": {
-      "file": "connectors/hacker_news.yaml"
-    }
-  },
-  "connections": {
-    "front_page": {
-      "connector": "hacker_news",
-      "configuredCatalog": "catalogs/front_page.json",
-      "destination": "airbyte_runs"
-    }
-  }
+  "storage": {"driver": "duckdb", "manifest": "rest.yaml"},
+  "hasura": "hasura/subgraph.json"
 }

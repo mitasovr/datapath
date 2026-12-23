@@ -32,6 +32,10 @@ EXPECTED_RUNTIME_SERVICES = [
 STATUS_EXIT_CODES = {"running": 0, "degraded": 1, "unknown": 2, "stopped": 3}
 
 
+def duckdb_services(state):
+    return ["duckdb-connector"] if (state / "compiled/duckdb").is_dir() else []
+
+
 def run(command, *, capture=False, environment=None):
     result = subprocess.run(
         command, cwd=RUNTIME, text=True, capture_output=capture, env=environment
@@ -87,6 +91,8 @@ def compose_command(env_file, instance):
         "docker", "compose", "--project-name", f"datapath-{instance}",
         "--env-file", str(env_file), "-f", str(RUNTIME / "compose.yaml")
     ]
+    if duckdb_services(env_file.parent):
+        command.extend(["--profile", "duckdb"])
     storage_override = env_file.parent / "storage.compose.json"
     if storage_override.is_file():
         command.extend(["-f", str(storage_override)])
@@ -130,7 +136,18 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
     roots = resource_data_roots(project, state)
     roots.update(overrides or {})
     volumes = []
+    duckdb_volumes = []
     for resource_id, root in sorted(roots.items()):
+        registry = state / "compiled/duckdb" / (resource_id + ".json")
+        if registry.is_file():
+            storage = json.loads(registry.read_text())["storage"]
+            if "path" in storage:
+                path = root / storage["path"]
+                if path.resolve().parent != root.resolve() or path.is_symlink() or not path.is_file():
+                    raise ValueError(f"Expected an existing DuckDB file in {root}")
+                duckdb_volumes.append({"type":"bind", "source":str(path),
+                                       "target":f"/databases/{resource_id}.duckdb", "read_only":True})
+            continue
         root.mkdir(parents=True, exist_ok=True)
         volumes.append({
             "type": "bind",
@@ -144,6 +161,7 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
         "services": {
             "form-api": {"volumes": volumes},
             "sqlite-connector": {"volumes": volumes},
+            **({"duckdb-connector": {"volumes": duckdb_volumes}} if duckdb_services(state) else {}),
         },
     }, indent=2) + "\n")
     temporary.replace(override)
@@ -311,14 +329,15 @@ def probe_gateway(endpoint, timeout=2):
     return {"reachable": True, "healthy": True, "diagnostic": None}
 
 
-def classify_runtime_status(instance, endpoint, compose, gateway):
+def classify_runtime_status(instance, endpoint, compose, gateway, extra=()):
+    expected = [*EXPECTED_RUNTIME_SERVICES, *extra]
     services = compose["services"]
     observed = {service["service"]: service for service in services}
-    missing = [service for service in EXPECTED_RUNTIME_SERVICES if service not in observed]
+    missing = [service for service in expected if service not in observed]
     unhealthy = [
         service["service"]
         for service in services
-        if service["service"] in EXPECTED_RUNTIME_SERVICES
+        if service["service"] in expected
         and (service["state"] != "running" or service["health"] in {"starting", "unhealthy"})
     ]
     diagnostics = []
@@ -528,19 +547,24 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
     stop_resource_events(state)
     if compile:
         compile_resources(project, state / "compiled")
+    # Retire an optional reader when the last DuckDB resource is removed.
+    previous = state / "storage.compose.json"
+    if not duckdb_services(state) and previous.is_file() and "duckdb-connector" in json.loads(previous.read_text())["services"]:
+        _, environment, compose = runtime_context(state, instance)
+        run(compose + ["--profile", "duckdb", "stop", "duckdb-connector"], environment=environment)
     resources = deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
     if prepare_images == "build":
-        run(compose + ["build", *LOCAL_IMAGE_SERVICES], environment=environment)
+        run(compose + ["build", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
     elif prepare_images == "pull":
-        run(compose + ["pull", *LOCAL_IMAGE_SERVICES], environment=environment)
+        run(compose + ["pull", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
     build_metadata(state)
     print("Starting Hasura GraphQL Engine and gateway...")
     run(
         compose + [
             "up", "-d", "--force-recreate", "--remove-orphans", "--wait", "--wait-timeout", "90",
-            *EXPECTED_RUNTIME_SERVICES,
+            *EXPECTED_RUNTIME_SERVICES, *duckdb_services(state),
         ],
         environment=environment,
     )
@@ -554,6 +578,8 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
 def stop_runtime(state, instance, action="stop"):
     stop_resource_events(state)
     _env_file, environment, compose = runtime_context(state, instance)
+    if not duckdb_services(state):
+        compose.extend(["--profile", "duckdb"])
     run(compose + [action], environment=environment)
 
 
@@ -704,7 +730,7 @@ def main():
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
-    parser.add_argument("--service", choices=EXPECTED_RUNTIME_SERVICES)
+    parser.add_argument("--service", choices=[*EXPECTED_RUNTIME_SERVICES, "duckdb-connector"])
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)
@@ -728,7 +754,7 @@ def main():
             }
             port = "3281"
         endpoint = f"http://127.0.0.1:{port}"
-        report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint))
+        report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint), duckdb_services(state))
         print_runtime_status(report, args.json_output)
         raise SystemExit(status_exit_code(report))
 

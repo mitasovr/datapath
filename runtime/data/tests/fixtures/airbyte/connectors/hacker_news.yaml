@@ -11,7 +11,7 @@ streams:
       type: SimpleRetriever
       requester:
         type: HttpRequester
-        url_base: https://hn.algolia.com/api/v1/
+        url_base: https://example.invalid/
         path: search
         http_method: GET
         request_parameters:

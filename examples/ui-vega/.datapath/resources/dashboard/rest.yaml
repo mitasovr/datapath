@@ -1,0 +1,13 @@
+base_url: https://hn.algolia.com/api/v1
+tables:
+  front_page:
+    columns:
+      id: {type: VARCHAR, path: objectID}
+      title: VARCHAR
+      author: VARCHAR
+      points: BIGINT
+      created_at: VARCHAR
+      url: VARCHAR
+    list:
+      path: /search?tags=front_page&hitsPerPage=100
+      records: hits

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "dashboard",
+  "ui": {
+    "script": "ui/test.js"
+  },
+  "storage": {
+    "driver": "sqlite",
+    "path": "dashboard.sqlite"
+  },
+  "eventSource": "resource_events",
+  "connectors": {
+    "hacker_news": {
+      "file": "connectors/hacker_news.yaml"
+    }
+  },
+  "connections": {
+    "front_page": {
+      "connector": "hacker_news",
+      "configuredCatalog": "catalogs/front_page.json",
+      "destination": "airbyte_runs"
+    }
+  },
+  "queries": []
+}

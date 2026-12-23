@@ -21,6 +21,8 @@ jobs:
             dockerfile: runtime/frontend/Dockerfile
           - image: datapath-form-api
             dockerfile: runtime/rust/form-api.Dockerfile
+          - image: datapath-duckdb-connector
+            dockerfile: runtime/duckdb-rest/Dockerfile
           - image: datapath-sqlite-connector
             dockerfile: runtime/frontend/apps/sqlite-connector/Dockerfile
     steps:

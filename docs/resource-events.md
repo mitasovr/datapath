@@ -89,9 +89,9 @@ journal. Use the same layout for other blocks as their journals are added or mov
 
 ## Manual Airbyte snapshots
 
-The Hacker News dashboard uses a shared
-front-page snapshot. Install the optional runtime dependency once on the host
-from the repository root before using either YAML or packaged CDK sources.
+Install the optional runtime dependency once on the host from the repository
+root before using YAML or packaged Airbyte CDK sources. Live DuckDB REST
+resources do not use this runner.
 
 ```sh
 python3.12 -m venv .datapath-data/airbyte-env
@@ -185,8 +185,8 @@ before enabling it. The version pin covers the direct distribution only.
 
 ### Named connections
 
-Declare connectors and connections in the resource's `index.json`. This is
-the [Hacker News example](../examples/ui-vega/.datapath/resources/dashboard/index.json).
+Declare connectors and connections in the resource’s `index.json`. This
+example uses the [Airbyte test fixture](../runtime/data/tests/fixtures/airbyte/index.json).
 
 ```json
 {
@@ -215,7 +215,7 @@ The runner checks selected stream identities, sync modes and top-level fields
 against discovery. It passes the configured catalog to `read`, validates the
 source rows and primary keys, then validates and stores the projected fields.
 Use `append` for the snapshot destination. The
-[Hacker News catalog](../examples/ui-vega/.datapath/resources/dashboard/catalogs/front_page.json)
+[test catalog](../runtime/data/tests/fixtures/airbyte/catalogs/front_page.json)
 selects `stories` with `full_refresh`. The YAML source defines the API
 request and the `objectID` primary key.
 
@@ -225,9 +225,8 @@ own SQLite database. The compiler snapshots the declaration and its revision
 with the event registry. The trusted backend packager includes only declared
 connector and catalog files. Keep credentials out of manifests.
 
-The dashboard posts `{"type":"dashboard_refresh","feed":"front_page"}` to
-the Form API. The server UUID identifies a single request. The SQLite view
-publishes the following event, with payload encoded as JSON text.
+An event-producing resource can publish the following event through its
+SQLite view, with the payload encoded as JSON text and a unique request ID.
 
 ```json
 {
@@ -450,7 +449,6 @@ fail the whole request and preserve the previous checkpoint.
 
 Create the destination as a persistent dbt table with `request_id TEXT PRIMARY KEY`,
 `sync TEXT` (the connection name), `status TEXT`, `records TEXT` and `finished_at TEXT`.
-See [airbyte_runs](../examples/ui-vega/.datapath/resources/dashboard/dbt/models/airbyte_runs.sql).
 Its nullable legacy state column is retained for existing installations.
 The runtime neither reads it nor populates it. The first run after migration
 starts without a cursor and preserves older snapshots. A pending unversioned
@@ -468,15 +466,13 @@ database and the attached queue database. Both must use rollback journals (DELET
 PERSIST or TRUNCATE). A receipt makes replay safe after commit and before queue
 acknowledgement. Persistence failures are retried after a delay. A failed
 read produces a failed receipt and leaves the prior checkpoint unchanged.
-The dashboard shows the last successful result until another succeeds.
 
 The destination receives one JSON array per successful run. Single-stream
 records are flat for compatibility. Multi-stream records carry `namespace`,
 `stream` and `data`. Empty batches, duplicate primary keys within a stream
 and invalid records fail the read. This is intended for small in-memory
 batches. Incremental merging, scheduled runs and retention policies are
-outside this contract. The example uses full refresh and emits a no-cursor
-state. It reads one page of up to 100 Algolia front_page hits keyed by objectID.
+outside this contract.
 
 ### Local Codex sessions
 

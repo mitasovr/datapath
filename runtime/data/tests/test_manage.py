@@ -476,5 +476,32 @@ class RuntimeSmokeTest(unittest.TestCase):
             sleep.assert_not_called()
 
 
+
+class DuckdbMountTest(unittest.TestCase):
+    def test_only_declared_file_is_mounted_readonly(self):
+        with tempfile.TemporaryDirectory() as work:
+            state = Path(work)
+            registry = state / "compiled/duckdb"
+            registry.mkdir(parents=True)
+            data = state / "files"
+            data.mkdir()
+            (data / "test.duckdb").touch()
+            (registry / "news.json").write_text(json.dumps({"storage":{"driver":"duckdb","manifest":"rest.yaml"}}))
+            (registry / "items.json").write_text(json.dumps({"storage":{"driver":"duckdb","path":"test.duckdb"}}))
+            with patch.object(manage, "resource_data_roots", return_value={"items":data,"news":data}):
+                doc = json.loads(manage.configure_resource_storage(Path("."),state).read_text())
+            services = doc["services"]
+            self.assertEqual(services["duckdb-connector"]["volumes"], [
+                {"type":"bind", "source":str(data / "test.duckdb"), "target":"/databases/items.duckdb", "read_only":True}])
+            self.assertFalse(services["form-api"]["volumes"])
+            self.assertIn("--profile", manage.compose_command(state / "runtime.env", "test"))
+
+    def test_removed_driver_stops_with_its_profile(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(manage, "run") as run:
+            state = Path(work)
+            manage.stop_runtime(state, "fixture")
+            self.assertIn("duckdb", run.call_args.args[0])
+
+
 if __name__ == "__main__":
     unittest.main()

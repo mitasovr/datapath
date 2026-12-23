@@ -8,10 +8,10 @@
       "kind": "DataConnectorLink",
       "version": "v1",
       "definition": {
-        "name": "dashboard_db",
+        "name": "dashboard_live",
         "url": {
           "singleUrl": {
-            "value": "http://sqlite-connector:3000/ndc/dashboard"
+            "value": "http://duckdb-connector:3000/ndc/dashboard"
           }
         },
         "headers": {},
@@ -32,39 +32,64 @@
                   "type": "string"
                 },
                 "aggregate_functions": {},
-                "comparison_operators": {
-                  "_eq": {
-                    "type": "equal"
-                  }
+                "comparison_operators": {},
+                "extraction_functions": {}
+              },
+              "number": {
+                "representation": {
+                  "type": "int32"
                 },
+                "aggregate_functions": {},
+                "comparison_operators": {},
                 "extraction_functions": {}
               }
             },
             "object_types": {
               "front_page": {
                 "fields": {
-                  "request_id": {
+                  "id": {
                     "type": {
                       "type": "named",
                       "name": "text"
                     }
                   },
-                  "status": {
+                  "title": {
                     "type": {
                       "type": "named",
                       "name": "text"
                     }
                   },
-                  "refreshed_at": {
+                  "author": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
+                    }
+                  },
+                  "points": {
+                    "type": {
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "number"
+                      }
+                    }
+                  },
+                  "created_at": {
                     "type": {
                       "type": "named",
                       "name": "text"
                     }
                   },
-                  "stories": {
+                  "url": {
                     "type": {
-                      "type": "named",
-                      "name": "text"
+                      "type": "nullable",
+                      "underlying_type": {
+                        "type": "named",
+                        "name": "text"
+                      }
                     }
                   }
                 },
@@ -89,9 +114,18 @@
       "kind": "DataConnectorScalarRepresentation",
       "version": "v1",
       "definition": {
-        "dataConnectorName": "dashboard_db",
+        "dataConnectorName": "dashboard_live",
         "dataConnectorScalarType": "text",
         "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "dashboard_live",
+        "dataConnectorScalarType": "number",
+        "representation": "Int"
       }
     },
     {
@@ -101,20 +135,28 @@
         "name": "front_page",
         "fields": [
           {
-            "name": "request_id",
+            "name": "id",
             "type": "String!"
           },
           {
-            "name": "status",
+            "name": "title",
             "type": "String!"
           },
           {
-            "name": "refreshed_at",
+            "name": "author",
+            "type": "String"
+          },
+          {
+            "name": "points",
+            "type": "Int"
+          },
+          {
+            "name": "created_at",
             "type": "String!"
           },
           {
-            "name": "stories",
-            "type": "String!"
+            "name": "url",
+            "type": "String"
           }
         ],
         "graphql": {
@@ -122,27 +164,37 @@
         },
         "dataConnectorTypeMapping": [
           {
-            "dataConnectorName": "dashboard_db",
+            "dataConnectorName": "dashboard_live",
             "dataConnectorObjectType": "front_page",
             "fieldMapping": {
-              "request_id": {
+              "id": {
                 "column": {
-                  "name": "request_id"
+                  "name": "id"
                 }
               },
-              "status": {
+              "title": {
                 "column": {
-                  "name": "status"
+                  "name": "title"
                 }
               },
-              "refreshed_at": {
+              "author": {
                 "column": {
-                  "name": "refreshed_at"
+                  "name": "author"
                 }
               },
-              "stories": {
+              "points": {
                 "column": {
-                  "name": "stories"
+                  "name": "points"
+                }
+              },
+              "created_at": {
+                "column": {
+                  "name": "created_at"
+                }
+              },
+              "url": {
+                "column": {
+                  "name": "url"
                 }
               }
             }
@@ -157,7 +209,7 @@
         "name": "front_page",
         "objectType": "front_page",
         "source": {
-          "dataConnectorName": "dashboard_db",
+          "dataConnectorName": "dashboard_live",
           "collection": "front_page"
         },
         "orderableFields": [],
@@ -179,10 +231,12 @@
             "role": "reader",
             "output": {
               "allowedFields": [
-                "request_id",
-                "status",
-                "refreshed_at",
-                "stories"
+                "id",
+                "title",
+                "author",
+                "points",
+                "created_at",
+                "url"
               ]
             }
           }

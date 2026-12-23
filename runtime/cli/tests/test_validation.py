@@ -163,10 +163,33 @@ class ValidationTest(unittest.TestCase):
         source = (home / interface["script"]).read_text()
         declaration = json.loads((home / "index.json").read_text())
         self.assertEqual([q["id"] for q in declaration["queries"]], ["front_page"])
-        for value in ("Hacker News", "Stories by day", "FrontPage", "dashboard_refresh"):
+        for value in ("Hacker News", "Stories by day", "FrontPage", "dashboard__hackernews__front_page"):
             self.assertIn(value, source)
         self.assertNotIn("Available resources", source)
+        self.assertNotIn("dashboard_refresh", source)
+        self.assertTrue({"eventSource","dataTypes","connectors","connections"}.isdisjoint(declaration))
         self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / ".datapath/resources/main/ui/app.jsx").read_text())
+
+    def test_duckdb_driver_for_reads_only(self):
+        with tempfile.TemporaryDirectory() as work:
+            project = self.create_project(Path(work))
+            directory = project / "resources/main"
+            manifest = directory / "index.json"
+            index = json.loads(manifest.read_text())
+            self.write_json(manifest, {**index, "storage": {"driver":"duckdb", "manifest":"rest.yaml"}})
+            self.assertTrue(validate_project(project).errors)
+            (directory / "rest.yaml").write_text("tables: {}")
+            self.assertEqual(validate_project(project).errors, 0)
+            self.write_json(manifest, {**index, "storage": {"driver":"duckdb", "manifest":"../rest.yaml"}})
+            self.assertTrue(validate_project(project).errors)
+            storage = {"driver": "duckdb", "path": "catalog.duckdb"}
+            self.write_json(manifest, {**index, "storage": storage})
+            self.assertEqual(validate_project(project).errors, 0)
+            for extra in ({"eventSource":"jobs"}, {"connections":{}}, {"dataTypes":[]},
+                          {"storage":{**storage, "manifest":"rest.yaml"}},
+                          {"storage":{**storage, "path":"../other.duckdb"}}):
+                self.write_json(manifest, {**index, "storage": storage, **extra})
+                self.assertTrue(validate_project(project).errors, extra)
 
     def test_gateway_keeps_project_redirects_on_the_public_origin(self):
         nginx = (

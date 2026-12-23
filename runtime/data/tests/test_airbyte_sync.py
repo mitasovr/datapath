@@ -10,6 +10,7 @@ from unittest.mock import patch
 from runtime.data.scripts import resource_events
 
 DASHBOARD = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/dashboard"
+AIRBYTE_FIXTURE = Path(__file__).parent / "fixtures/airbyte"
 
 
 class AirbyteSyncTest(unittest.TestCase):
@@ -207,9 +208,9 @@ class AirbyteSyncTest(unittest.TestCase):
 
     def test_dashboard(self):
         manifest = json.loads((DASHBOARD / "index.json").read_text())
-        self.assertEqual(manifest["eventSource"], "resource_events")
-        self.assertTrue((DASHBOARD / "connectors/hacker_news.yaml").is_file())
-        self.assertIn("dashboard_refresh", (DASHBOARD / "ui/app.jsx").read_text())
+        self.assertTrue({"eventSource", "connections", "connectors", "dataTypes"}.isdisjoint(manifest))
+        self.assertNotIn("/api/forms", (DASHBOARD / "ui/app.jsx").read_text())
+        self.assertEqual(manifest["queries"][0]["smokeVariables"], {"limit": 0})
 
     def test_committed_snapshot_survives_failure_and_replay(self):
         result = {"records": [{"objectID": "1"}], "state": [{"type":"LEGACY","data":{"cursor":"a"}}]}
@@ -304,7 +305,7 @@ class ConnectorTest(unittest.TestCase):
         with HTTPServer(("127.0.0.1", 0), Handler) as server, tempfile.TemporaryDirectory() as work:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
-            manifest = airbyte_read.load_manifest((DASHBOARD / "connectors/hacker_news.yaml").read_text())
+            manifest = airbyte_read.load_manifest((AIRBYTE_FIXTURE / "connectors/hacker_news.yaml").read_text())
             manifest["streams"][0]["retriever"]["requester"]["url_base"] = f"http://127.0.0.1:{server.server_port}/"
             from contextlib import chdir
             try:
@@ -312,7 +313,7 @@ class ConnectorTest(unittest.TestCase):
                     source = airbyte_read.airbyte.get_source("source-datapath", source_manifest=manifest, config={})
                     source.check()
                     self.assertEqual(source.get_configured_catalog().streams[0].stream.name, "stories")
-                    configured = json.loads((DASHBOARD / "catalogs/front_page.json").read_text())
+                    configured = json.loads((AIRBYTE_FIXTURE / "catalogs/front_page.json").read_text())
                     snapshot = airbyte_read.read(manifest, {}, [], configured)
                     self.assertEqual(snapshot["records"], [story])
                     self.assertTrue(snapshot["state"])
@@ -355,43 +356,6 @@ class ConnectorTest(unittest.TestCase):
                 thread.join()
 
 
-class FrontPageTest(unittest.TestCase):
-    def test_arrival_order_and_new_ids_since_last_success(self):
-        sql = (DASHBOARD / "dbt/models/front_page.sql").read_text().split("\n", 1)[1]
-        for name in ("sync_requests", "airbyte_runs"):
-            sql = sql.replace("{{ ref('" + name + "') }}", name)
-        with closing(sqlite3.connect(":memory:")) as db:
-            db.executescript("""
-                create table sync_requests(uuid);
-                create table airbyte_runs(request_id, sync, status, records, finished_at);
-                create view front_page as
-            """ + sql)
-
-            def sync(key, records):
-                db.execute("insert into sync_requests values (?)", (key,))
-                db.execute("insert into airbyte_runs values (?, 'front_page', ?, ?, ?)",
-                           (key, "success" if records else "failed", json.dumps(records), f"2026-01-0{key}T12:00:00Z"))
-                rows = json.loads(db.execute("select stories from front_page").fetchone()[0])
-                for row in rows:
-                    arrival = {"a": 6 if int(key) >= 6 else 1, "b": 1, "c": 3, "d": 6}[row["objectID"]]
-                    self.assertEqual(row["loaded_at"], f"2026-01-0{arrival}T12:00:00Z")
-                return [(r["objectID"], r["is_new"]) for r in rows]
-
-            a = {"objectID": "a", "created_at": "2026-01-02T11:00:00+02:00"}
-            b = {"objectID": "b", "created_at": "2026-01-02T10:00:00Z"}
-            self.assertEqual(sync("1", [a, b]), [("b", 0), ("a", 0)])
-            sync("2", None)
-            c = {"objectID": "c", "created_at": "2025-12-01T10:00:00Z"}
-            current = [c, dict(b, points=15)]
-            self.assertEqual(sync("3", current), [("c", 1), ("b", 0)])
-            self.assertEqual(sync("4", None), [("c", 1), ("b", 0)])
-            self.assertEqual(sync("5", current), [("c", 0), ("b", 0)])
-            # A returning story starts a new run, even if it was in the first load.
-            d = {"objectID": "d", "created_at": "2024-01-01T10:00:00Z"}
-            self.assertEqual(sync("6", [b, d, c, a]), [("a", 1), ("d", 1), ("c", 0), ("b", 0)])
-            self.assertEqual(sync("7", [a, b, c, d]), [("a", 0), ("d", 0), ("c", 0), ("b", 0)])
-
-
 class DeclarationTest(unittest.TestCase):
     def test_compiled_registry_and_package(self):
         import sys
@@ -403,7 +367,20 @@ class DeclarationTest(unittest.TestCase):
             with tempfile.TemporaryDirectory() as work:
                 output = Path(work) / "compiled"
                 compile_project(DASHBOARD.parents[1], output)
-                config = json.loads((output / "dbt/events.json").read_text())["dashboard"]
+                self.assertNotIn("dashboard", json.loads((output / "dbt/events.json").read_text()))
+                self.assertNotIn("dashboard", json.loads((output / "form-api/sqlite-collections.json").read_text()))
+                self.assertNotIn("dashboard_refresh", (output / "form-api/data-types.json").read_text())
+                self.assertFalse((output / "dbt/dashboard").exists())
+                self.assertIn("rest.yaml", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
+                self.assertEqual((output / "duckdb/dashboard.yaml").read_bytes(), (DASHBOARD / "rest.yaml").read_bytes())
+                self.assertNotIn("hn.algolia.com", (output / "frontend/resources/dashboard.json").read_text())
+                spec = json.loads((output / "duckdb/dashboard.json").read_text())
+                self.assertEqual(spec["storage"], {"driver":"duckdb", "manifest":"rest.yaml"})
+                self.assertIn("front_page", spec["schema"]["schema"]["object_types"])
+                self.assertIn("http://duckdb-connector:3000/ndc/dashboard", (output / "hasura/subgraphs.json").read_text())
+                self.assertFalse(any(name.startswith(("dbt/", "catalogs/", "connectors/")) for name in zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist()))
+                from compile_resources import compile_resource
+                config = compile_resource(AIRBYTE_FIXTURE, "fixture", "example")["dbtEvents"]
                 binding = config["connections"]["front_page"]
                 registry = json.loads((output / "dbt/events.json").read_text())
                 packaged = registry["codex"]["connections"]
@@ -415,23 +392,23 @@ class DeclarationTest(unittest.TestCase):
                     self.assertEqual(binding["connectionSchema"]["properties"], {})
                 self.assertIn("DeclarativeSource", binding["manifest"])
                 self.assertEqual(binding["configuredCatalog"]["streams"][0]["stream"]["name"], "stories")
-                self.assertIn("catalogs/front_page.json", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
+                self.assertIn("catalogs/front_page.json", zipfile.ZipFile(io.BytesIO(pack(AIRBYTE_FIXTURE)[1])).namelist())
                 self.assertEqual(binding["destination"], "airbyte_runs")
-                self.assertIn("connectors/hacker_news.yaml", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
+                self.assertIn("connectors/hacker_news.yaml", zipfile.ZipFile(io.BytesIO(pack(AIRBYTE_FIXTURE)[1])).namelist())
 
     def test_validate_bindings(self):
         from runtime.contracts.connections import bindings
-        manifest = json.loads((DASHBOARD / "index.json").read_text())
+        manifest = json.loads((AIRBYTE_FIXTURE / "index.json").read_text())
         for field, value in [("connector","missing"), ("destination","../table"), ("config",[]), ("state",{})]:
             doc = json.loads(json.dumps(manifest))
             doc["connections"]["front_page"][field] = value
             with self.assertRaises(ValueError):
-                bindings(DASHBOARD, doc)
+                bindings(AIRBYTE_FIXTURE, doc)
         legacy = json.loads(json.dumps(manifest))
         spec = legacy["connections"]["front_page"]
         spec["catalog"] = spec.pop("configuredCatalog")
         with self.assertRaises(ValueError):
-            bindings(DASHBOARD, legacy)
+            bindings(AIRBYTE_FIXTURE, legacy)
         manifest["connectors"]["hacker_news"]["file"] = "../secret.yaml"
         with self.assertRaises(ValueError):
-            bindings(DASHBOARD, manifest)
+            bindings(AIRBYTE_FIXTURE, manifest)

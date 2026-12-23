@@ -53,6 +53,23 @@ services:
       timeout: 2s
       retries: 30
 
+  duckdb-connector:
+    profiles: [duckdb]
+    image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-duckdb-connector:${DATAPATH_VERSION:-dev}
+    build:
+      context: ../..
+      dockerfile: runtime/duckdb-rest/Dockerfile
+    volumes:
+      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/duckdb:/registry:ro
+    networks: [isolated, duckdb-egress]
+    read_only: true
+    tmpfs: [/tmp]
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/healthz]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
   gateway:
     image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-frontend:${DATAPATH_VERSION:-dev}
     build:
@@ -81,3 +98,4 @@ networks:
   isolated:
     internal: true
   ingress:
+  duckdb-egress:
