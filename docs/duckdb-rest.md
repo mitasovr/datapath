@@ -6,8 +6,8 @@ process and is independent of the Datapath services, Airbyte and Python at query
 
 ## Build and run
 
-Tested on macOS arm64 with Rust, Cargo, a C++17 compiler, Python 3 for the build
-and tests, and the [DuckDB 2.0.1 release](https://github.com/duckdb/duckdb/releases/tag/v2.0.1).
+Tested on macOS arm64 with Rust, Cargo, libclang for bindgen, Python 3 for the
+integration tests, and the [DuckDB 2.0.1 release](https://github.com/duckdb/duckdb/releases/tag/v2.0.1).
 The C API v2 is unstable. The build checks both the CLI version and header hashes.
 From the repository root on Apple Silicon, run the following in a trusted shell.
 
@@ -21,7 +21,10 @@ for asset in cli shared-libs; do
   curl -fSL "$release/duckdb-$asset-osx-arm64.tar.gz" -o "$DUCKDB_INCLUDE/$asset.tar.gz"
   tar -xzf "$DUCKDB_INCLUDE/$asset.tar.gz" -C "$DUCKDB_INCLUDE"
 done
-python3 build.py
+export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+cargo build --locked
+./target/debug/package
+cargo test --locked
 python3 -m unittest discover -s tests -v
 export REST_MANIFEST="$PWD/../../examples/duckdb-rest/posts.yaml"
 "$DUCKDB" -init /dev/null -unsigned -c "
@@ -103,9 +106,16 @@ tables:
 
 ## Implementation
 
-[adapter.cpp](../runtime/duckdb-rest/adapter.cpp) registers the function, reads
-expression nodes and fills DuckDB vectors. [Rust](../runtime/duckdb-rest/src/lib.rs)
-validates YAML, builds requests and decodes records one page at a time. The
-[private ABI](../runtime/duckdb-rest/src/ffi.rs) passes validated values as text for
-DuckDB conversion. Scans are single-threaded and decode all declared columns.
-This favors correctness tests over throughput. Benchmark before large scans.
+The extension and packager are Rust programs. [build.rs](../runtime/duckdb-rest/build.rs)
+checks the official DuckDB 2.0.1 header hashes and uses bindgen to generate the
+C API v2 function table. The [adapter](../runtime/duckdb-rest/src/ffi.rs) exports
+`rest_init_c_api_v2` from the Cargo cdylib, registers the function, reads
+expression nodes and fills DuckDB vectors. [The scan implementation](../runtime/duckdb-rest/src/lib.rs)
+validates YAML, builds requests and decodes records one page at a time.
+The [packager](../runtime/duckdb-rest/src/bin/package.rs) copies the built cdylib
+and appends the unsigned DuckDB metadata. Run `cargo build --locked` before
+packaging after every code change. The Rust integration test checks the packaged
+bytes and loads the extension in the CLI.
+
+Scans are single-threaded and decode all declared columns. The adapter passes
+validated values as text for DuckDB conversion. Benchmark before large scans.
