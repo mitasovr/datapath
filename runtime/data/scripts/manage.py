@@ -158,10 +158,13 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
     override.parent.mkdir(parents=True, exist_ok=True)
     temporary = override.with_suffix(".json.tmp")
     temporary.write_text(json.dumps({
+        # Remember a live reader for retirement without declaring an empty
+        # service in the storage override used by older Compose projects.
+        "x-datapath-duckdb": bool(duckdb_services(state)),
         "services": {
             "form-api": {"volumes": volumes},
             "sqlite-connector": {"volumes": volumes},
-            **({"duckdb-connector": {"volumes": duckdb_volumes}} if duckdb_services(state) else {}),
+            **({"duckdb-connector": {"volumes": duckdb_volumes}} if duckdb_volumes else {}),
         },
     }, indent=2) + "\n")
     temporary.replace(override)
@@ -549,9 +552,11 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         compile_resources(project, state / "compiled")
     # Retire an optional reader when the last DuckDB resource is removed.
     previous = state / "storage.compose.json"
-    if not duckdb_services(state) and previous.is_file() and "duckdb-connector" in json.loads(previous.read_text())["services"]:
-        _, environment, compose = runtime_context(state, instance)
-        run(compose + ["--profile", "duckdb", "stop", "duckdb-connector"], environment=environment)
+    if not duckdb_services(state) and previous.is_file():
+        storage = json.loads(previous.read_text())
+        if storage.get("x-datapath-duckdb") or "duckdb-connector" in storage["services"]:
+            _, environment, compose = runtime_context(state, instance)
+            run(compose + ["--profile", "duckdb", "stop", "duckdb-connector"], environment=environment)
     resources = deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
