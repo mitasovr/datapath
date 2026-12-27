@@ -187,11 +187,78 @@ def deploy_duckdb(project, state, overrides, environment):
             os.replace(staged, database)
 
 
+def private_connection_mounts(project, state, roots):
+    mounts = []
+    for resource_id, root in roots.items():
+        registry = state / "compiled/duckdb" / (resource_id + ".json")
+        directory = root / "rest-connections"
+        if directory.is_symlink() or "rest-connections" in root.resolve().parts:
+            raise ValueError("Reserved REST connection path")
+        if not registry.is_file():
+            if directory.exists():
+                raise ValueError("Cannot expose a REST connection directory to SQLite")
+            continue
+        spec = json.loads(registry.read_text())
+        if not spec.get("rest"):
+            continue
+        if not managed_duckdb(spec):
+            raise ValueError("REST mounts require a managed DuckDB")
+        private = directory.resolve()
+        if private.is_relative_to(state.resolve()) or private.is_relative_to(project.resolve()):
+            raise ValueError("REST connection data must be outside runtime and resource definitions")
+        manifest = project / "project.json"
+        if manifest.is_file():
+            for item in json.loads(manifest.read_text())["resources"]:
+                source = (project / item["path"]).resolve()
+                if private.is_relative_to(source) or source.is_relative_to(private):
+                    raise ValueError("REST connection directory overlaps a resource package")
+        for other, path in roots.items():
+            if other != resource_id and (private.is_relative_to(path.resolve()) or path.resolve().is_relative_to(private)):
+                raise ValueError(f"REST connection directory overlaps {other}")
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = directory.lstat()
+        if info.st_uid != os.getuid() or info.st_mode & 0o777 != 0o700:
+            raise ValueError("Unsafe REST connection directory permissions")
+        mounts.append({"type":"bind", "source":str(directory), "target":f"/grants/{resource_id}"})
+    return mounts
+
+
+def setup_services_for_status(state):
+    override = state / "storage.compose.json"
+    if override.is_file() and "rest-setup" in json.loads(override.read_text())["services"]:
+        return ["rest-setup"]
+    return []
+
+
+def setup_services(state, mounts):
+    if not mounts:
+        return {}
+    return {
+        "gateway": {"depends_on":{"rest-setup":{"condition":"service_healthy"}}},
+        "rest-setup": {
+            "image": "${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-duckdb-connector:${DATAPATH_VERSION:-dev}",
+            "command": ["/app/bin/rest_setup"],
+            "user": f"{os.getuid()}:{os.getgid()}",
+            "networks": ["ingress"],
+            "read_only": True,
+            "volumes": [
+                {"type":"bind","source":str(state / "compiled/duckdb"),"target":"/registry","read_only":True},
+                *mounts,
+            ],
+            "healthcheck": {
+                "test":["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:3000/healthz"],
+                "interval":"2s","timeout":"2s","retries":30,
+            },
+        },
+    }
+
+
 def configure_resource_storage(project: Path, state: Path, overrides=None) -> Path:
     roots = resource_data_roots(project, state)
     roots.update(overrides or {})
     volumes = []
-    duckdb_volumes = []
+    grants = private_connection_mounts(project, state, roots)
+    duckdb_volumes = [dict(mount, read_only=True) for mount in grants]
     managed = False
     for resource_id, root in sorted(roots.items()):
         registry = state / "compiled/duckdb" / (resource_id + ".json")
@@ -248,6 +315,7 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
         # service in the storage override used by older Compose projects.
         "x-datapath-duckdb": bool(duckdb_services(state)),
         "services": {
+            **setup_services(state, grants),
             "form-api": form,
             "sqlite-connector": {"volumes": volumes},
             **({"duckdb-connector": {
@@ -868,7 +936,7 @@ def main():
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
-    parser.add_argument("--service", choices=[*EXPECTED_RUNTIME_SERVICES, "duckdb-connector"])
+    parser.add_argument("--service", choices=[*EXPECTED_RUNTIME_SERVICES, "duckdb-connector", "rest-setup"])
     parser.add_argument("--follow", action="store_true")
     parser.add_argument("--tail", type=int, default=200)
     parser.add_argument("--port", type=int)
@@ -892,7 +960,7 @@ def main():
             }
             port = "3281"
         endpoint = f"http://127.0.0.1:{port}"
-        report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint), duckdb_services(state))
+        report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint), duckdb_services(state) + setup_services_for_status(state))
         print_runtime_status(report, args.json_output)
         raise SystemExit(status_exit_code(report))
 

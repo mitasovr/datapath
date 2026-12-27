@@ -37,6 +37,16 @@ class SetupTest(unittest.TestCase):
         with closing(sqlite3.connect(self.queue)) as db:
             events.enqueue_sync(db,self.queue,("news","airbyte.sync",key),self.config,json.dumps({"connection":name}))
 
+    def test_file_inputs_cannot_read_private_connection_files(self):
+        path = self.root / "rest-connections/one.json"
+        path.parent.mkdir()
+        path.write_text("{}")
+        link = self.root / "other.json"
+        link.symlink_to(path)
+        for value in (path,link):
+            with self.assertRaises(ValueError):
+                events.prepare_config({"path":str(value)},{"fileInputs":["path"]})
+
     def test_expired_job_cannot_save(self):
         self.setup.waiting(*self.job)
         with closing(sqlite3.connect(self.queue)) as db:

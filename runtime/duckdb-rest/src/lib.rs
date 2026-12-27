@@ -1,6 +1,7 @@
 mod ffi;
 pub mod rest_config;
 pub mod review;
+pub mod setup;
 use rest_config::RestConfig;
 mod http;
 

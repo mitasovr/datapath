@@ -10,3 +10,4 @@
 **/*.tsbuildinfo
 .DS_Store
 
+**/rest-connections

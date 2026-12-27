@@ -15,7 +15,7 @@ def load_ui(resource: Path, spec, checked=None):
         if not isinstance(ref, str) or not ref.strip() or Path(ref).is_absolute():
             raise ValueError(f"{path}: expected a relative {key} path")
         asset = (resource / ref).resolve()
-        if not asset.is_relative_to(resource.resolve()):
+        if "rest-connections" in asset.parts or not asset.is_relative_to(resource.resolve()):
             raise ValueError(f"Path escapes resource directory: {ref}")
         if not asset.is_file():
             raise ValueError(f"Resource file does not exist: {asset}")

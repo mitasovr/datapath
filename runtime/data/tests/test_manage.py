@@ -486,6 +486,67 @@ class RuntimeSmokeTest(unittest.TestCase):
 
 
 class DuckdbMountTest(unittest.TestCase):
+    def test_setup_owns_private_state_beside_database(self):
+        with tempfile.TemporaryDirectory() as work:
+            state = Path(work) / "runtime"
+            registry = state / "compiled/duckdb"
+            registry.mkdir(parents=True)
+            spec = {"storage":{"driver":"duckdb", "path":"news.duckdb"},
+                    "managed":True, "rest":{"one":{"schema":"hn"}}}
+            (registry / "news.json").write_text(json.dumps(spec))
+            root = Path(work) / "news"
+            grants = root / "rest-connections"
+            roots = {"news":root,"other":Path(work) / "other"}
+            with patch.object(manage, "resource_data_roots", return_value=roots):
+                services = json.loads(manage.configure_resource_storage(Path("."),state).read_text())["services"]
+                service = services["rest-setup"]
+                self.assertNotIn("DATAPATH_GRAPHQL_PORT", service.get("environment", {}))
+                self.assertEqual(service["networks"], ["ingress"])
+                self.assertNotIn("ports", service)
+                self.assertEqual(grants.stat().st_mode & 0o777, 0o700)
+                mounts = {name: m for name,s in services.items() for m in s.get("volumes",[])
+                          if m["source"] == str(grants)}
+                self.assertEqual(set(mounts), {"duckdb-connector","rest-setup"})
+                self.assertTrue(mounts["duckdb-connector"]["read_only"])
+                self.assertFalse(mounts["rest-setup"].get("read_only"))
+                self.assertEqual({m["target"] for m in service["volumes"]},{"/grants/news","/registry"})
+                roots["other"] = grants / "nested"
+                with self.assertRaises(ValueError):
+                    manage.configure_resource_storage(Path("."),state)
+                roots.pop("other")
+                grants.rmdir()
+                grants.symlink_to(root / "duckdb")
+                with self.assertRaises(ValueError):
+                    manage.configure_resource_storage(Path("."),state)
+
+    def test_retired_rest_directory_is_never_mounted_in_sqlite(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work) / "data"
+            (root / "rest-connections").mkdir(parents=True)
+            with patch.object(manage, "resource_data_roots", return_value={"news":root}), self.assertRaises(ValueError):
+                manage.configure_resource_storage(Path("."), Path(work) / "state")
+
+    def test_external_resource_must_not_own_setup_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            project = base / "project"
+            project.mkdir()
+            (project / "project.json").write_text(json.dumps({"resources":[{"path":"../external"}]}))
+            registry = base / "state/compiled/duckdb"
+            registry.mkdir(parents=True)
+            spec = {"storage":{"driver":"duckdb", "path":"news.duckdb"},
+                    "managed":True, "rest":{"one":{"schema":"hn"}}}
+            (registry / "news.json").write_text(json.dumps(spec))
+            root = base / "external/data"
+            with patch.object(manage, "resource_data_roots", return_value={"news":root}), self.assertRaises(ValueError):
+                manage.configure_resource_storage(project, base / "state")
+            from runtime.contracts.worker_ui import load_ui
+            private = root / "rest-connections"
+            private.mkdir(parents=True,exist_ok=True)
+            (private / "one.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                load_ui(root, {"script":"rest-connections/one.json"})
+
     def test_live_reader_needs_no_storage_service_and_retires_when_removed(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work)

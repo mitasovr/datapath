@@ -20,6 +20,7 @@ RUN pip install --no-cache-dir dbt-core==1.11.17 dbt-duckdb==1.12.0 duckdb==2.0.
 COPY runtime/data/scripts/dbt_storage.py /app/scripts/dbt_storage.py
 COPY runtime/data/dbt_packages /app/dbt_packages
 COPY --from=build /sdk/libduckdb.so /sdk/libduckdb.so
+COPY --from=build /build/target/release/rest_setup /app/bin/rest_setup
 COPY --from=build /build/target/release/query /app/bin/query
 COPY --from=build /build/target/rest.duckdb_extension /app/rest.duckdb_extension
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/datapath/

@@ -44,6 +44,8 @@ def prepare_config(config, capabilities):
         path = Path(raw).expanduser() if raw.startswith("~/") else Path(raw)
         if not path.is_absolute():
             raise ValueError("Expected an absolute input path")
+        if "rest-connections" in path.resolve().parts:
+            raise ValueError("Private REST connection file")
         config[field] = str(path)
         files.append(path)
     return config, files
