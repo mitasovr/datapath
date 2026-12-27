@@ -8,7 +8,7 @@
     "dev": "pnpm --filter @datapath/web dev",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "pnpm --filter @datapath/sqlite-connector typecheck && pnpm --filter @datapath/web typecheck"
+    "typecheck": "pnpm --filter @datapath/sqlite-connector typecheck && pnpm --filter @datapath/web typecheck && pnpm --dir apps/web exec tsc -p ../../tsconfig.resource-ui.json"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.0",

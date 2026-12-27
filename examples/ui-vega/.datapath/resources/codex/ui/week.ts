@@ -14,8 +14,8 @@ export function week(points: Point[]) {
     if (!first && point.used > 0) first = point;
     previous = point;
   }
-  const last = points[points.length - 1];
-  if (!first) return {start:null, end:null, forecast:null};
+  const last = previous;
+  if (!first || !last) return {start:null, end:null, forecast:null};
   const start = first.t;
   const end = start + 7 * day;
   let forecast: Point | null = null;
@@ -33,22 +33,28 @@ export function chartPoints(points: Point[], start: number) {
   const keep = new Set([0, points.length - 1]);
   const first = points.findIndex(p => p.t === start);
   if (first >= 0) keep.add(first);
-  for (let i = first; i > 0; i--) {
-    if (points[i].used < points[i-1].used) {
-      keep.add(i-1);
-      keep.add(i);
-      break;
+  const width = Math.ceil(points.length / 36);
+  let previous: Point | undefined;
+  let reset = -1;
+  let low: [number, Point] | undefined;
+  let high: [number, Point] | undefined;
+  for (const entry of points.entries()) {
+    const [i, point] = entry;
+    if (i <= first && previous && point.used < previous.used) reset = i;
+    previous = point;
+
+    // Keep the first minimum and the last maximum of each bucket.
+    if (!low || point.used < low[1].used) low = entry;
+    if (!high || point.used >= high[1].used) high = entry;
+    if ((i + 1) % width === 0 || i === points.length - 1) {
+      keep.add(low[0]);
+      keep.add(high[0]);
+      low = high = undefined;
     }
   }
-  const width = Math.ceil(points.length / 36);
-  for (let i = 0; i < points.length; i += width) {
-    let low = i, high = i;
-    for (let j = i + 1; j < Math.min(points.length, i + width); j++) {
-      if (points[j].used < points[low].used) low = j;
-      if (points[j].used >= points[high].used) high = j;
-    }
-    keep.add(low);
-    keep.add(high);
+  if (reset > 0) {
+    keep.add(reset - 1);
+    keep.add(reset);
   }
   return points.filter((_, i) => keep.has(i));
 }

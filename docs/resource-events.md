@@ -99,7 +99,15 @@ python3.12 -m venv .datapath-data/airbyte-env
 ```
 
 For another installation path set `DATAPATH_AIRBYTE_PYTHON` to the absolute
-path of the environment's Python before starting Datapath. Install only
+path of the environment's Python before starting Datapath. This also applies
+when launching from a separate Git worktree. The default is relative to the
+checkout containing the event worker, even with custom storage roots.
+Before launching from that worktree, export the path to the installed interpreter
+and check it with `"$DATAPATH_AIRBYTE_PYTHON" -I -c 'import airbyte'`.
+A healthy gateway does not prove that the event worker can launch a connector.
+After a failure, inspect `resource-events.log` for the first exception. Once the
+environment is corrected, submit a fresh refresh through the resource form and
+verify the matching request ID and success status through GraphQL. Install only
 trusted resource projects. The runner has host network access. Filtering
 custom components and passing a minimal environment do not sandbox a project.
 Keep credentials out of events, which the queue persists.

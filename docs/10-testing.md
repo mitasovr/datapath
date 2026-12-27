@@ -89,6 +89,20 @@ pnpm --dir runtime/frontend typecheck
 pnpm --dir runtime/frontend build
 ```
 
+The standard `typecheck` command checks the SQLite connector, web app and
+[resource UI TypeScript project](../runtime/frontend/tsconfig.resource-ui.json).
+The latter includes TS and TSX files under each resource's `ui/` directory
+in the root project and example projects, plus the CLI starter. It emits
+no files. The check runs in CI and the local `frontend-build` suite.
+JavaScript and JSX still require build and behavior tests.
+
+When adding a resource in a new location, check the compiler input list
+and extend the configuration if the files are missing.
+
+```sh
+pnpm --dir runtime/frontend/apps/web exec tsc -p ../../tsconfig.resource-ui.json --listFilesOnly
+```
+
 The current unit-test scope is the stable declarations package and runtime
 project loader. Its gates are 80% statements, functions, and lines, and 70%
 branches. Rendering components should receive their own DOM tests when filters,

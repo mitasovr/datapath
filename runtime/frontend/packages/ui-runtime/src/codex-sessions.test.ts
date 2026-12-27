@@ -42,6 +42,40 @@ test("Codex keeps the latest sessions after a failed manual sync and retries", a
   } finally { await page.happyDOM.close(); }
 });
 
+test("weekly forecast requires two distinct observations inside the active week", async () => {
+  const {day, week} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const first = {t: 0, used: 10};
+  const noPace = {start: 0, end: 7 * day, forecast: null};
+  expect(week([])).toEqual({start: null, end: null, forecast: null});
+  expect(week([first])).toEqual(noPace);
+  expect(week([first, {t: 0, used: 20}])).toEqual(noPace);
+  expect(week([first, {t: 7 * day, used: 30}])).toEqual(noPace);
+});
+
+test("chart reduction keeps the first low and last high through the final partial bucket", async () => {
+  const {chartPoints} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const points = Array.from({length: 82}, (_, t) => ({t, used: 15}));
+  expect(chartPoints([], -1)).toEqual([]);
+  expect(chartPoints(points.slice(0, 80), -1)).toEqual(points.slice(0, 80));
+  for (const length of [81, 82]) {
+    const samples = points.slice(0, length);
+    expect(chartPoints(samples, -1)).toEqual(samples.filter(({t}) => t % 3 !== 1));
+  }
+});
+
+test("token markers consume simultaneous samples once and stop at the end of the series", async () => {
+  const {tokenSeries} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/tokenSeries");
+  const at = (t: number) => new Date(t * 1000).toISOString();
+  const events = [0, 1, 2].map(t => ({at: at(t), kind: "file", text: String(t)}));
+  const usage = [0, 3, 5, -1, NaN].map(total_tokens => ({at: at(1), total_tokens}));
+  const result = tokenSeries([...usage, {at: at(1)}], events);
+  expect(result.groups.map(group => group.total)).toEqual([0, 8, 8]);
+  expect(result).toMatchObject({total: 8, missing: 3, hasUsage: true});
+  expect(tokenSeries([{at: at(1), total_tokens: 0}], events.slice(1, 2))).toMatchObject({
+    hasUsage: true, total: 0, groups: [{x: 0.5, total: 0}],
+  });
+});
+
 test("weekly pace follows observed declines and irregular timestamps", async () => {
   const {week} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
   const day = 86400000;
