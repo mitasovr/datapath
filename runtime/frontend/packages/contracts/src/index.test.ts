@@ -179,3 +179,19 @@ test("source-sqlite projects through a connection catalog", () => {
   expect(accepts("catalogs/../items.json")).toBe(false);
   expect(accepts("catalogs/items.json", { path: "/tmp/x" })).toBe(false);
 });
+
+test("live REST mounts have no Airbyte sync destination or pre-authorized origin", () => {
+  const manifest = {
+    version: 1, id: "feed", ui: {script:"ui/bundle.js"}, queries: [],
+    restConnectors: {news:{file:"rest/news.json"}},
+    restConnections: {feed:{restConnector:"news", prefill:{domain:"example.org"}}},
+    storage: {driver:"duckdb", path:"news.duckdb", restMounts:[{restConnection:"feed", schema:"stories"}]},
+  };
+  expect(resourceManifestSchema.safeParse(manifest).success).toBe(true);
+  for (const extra of [
+    {connections:{}}, {restConnections:undefined}, {restConnectors:{}},
+    {restConnections:{feed:{restConnector:"news",enabled:true}}},
+    {storage:{driver:"duckdb",manifest:"rest.yaml"}},
+    {storage:{driver:"sqlite",path:"db.sqlite"}},
+  ]) expect(resourceManifestSchema.safeParse({...manifest, ...extra}).success).toBe(false);
+});

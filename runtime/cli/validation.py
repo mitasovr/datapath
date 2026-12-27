@@ -12,6 +12,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 
 
@@ -341,7 +342,7 @@ def validate_resource(resource: Path, report: Report):
     reject_unknown(
         index,
         {"version", "id", "ui", "queries", "routing", "schemas",
-         "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections"},
+         "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections"},
         index_file,
         report,
         "resource manifest",
@@ -382,10 +383,11 @@ def validate_resource(resource: Path, report: Report):
 
     try:
         bindings(resource, index, report.checked_files)
+        rest = rest_bindings(resource, index, report.checked_files)
         if duckdb_storage(index):
             if "manifest" in index["storage"]:
                 read_declaration(resource, "rest.yaml", report.checked_files)
-            if "dataTypes" in index:
+            if "dataTypes" in index or rest:
                 read_declaration(resource, "dbt/dbt_project.yml", report.checked_files)
     except (ValueError, OSError) as exc:
         report.error("DP065", index_file, str(exc))

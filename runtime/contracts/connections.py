@@ -79,6 +79,16 @@ def duckdb_storage(index):
         raise ValueError("DuckDB resources do not support sync or triggers")
     if storage == {"driver": "duckdb", "manifest": "rest.yaml"} and "dataTypes" not in index:
         return True
+    if {"restConnectors","restConnections"}.intersection(index) or "restMounts" in storage:
+        if (set(storage) != {"driver", "path", "restMounts"}
+                or not isinstance(storage["path"], str)
+                or not re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])
+                or not isinstance(storage["restMounts"], list) or not storage["restMounts"]
+                or not index.get("restConnectors") or not index.get("restConnections")):
+            raise ValueError("REST mounts require a managed DuckDB file, connectors and connections")
+        if "dataTypes" not in index:
+            return True
+        storage = {k:v for k,v in storage.items() if k != "restMounts"}
     if "dataTypes" in index:
         if (set(storage) - {"driver", "path"}
                 or not isinstance(storage.get("path"), str)

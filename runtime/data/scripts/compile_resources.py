@@ -16,6 +16,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 from resource_events import connector_job
 
@@ -284,7 +285,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     index = read_json(resource_directory / "index.json")
     allowed = {
         "version", "id", "ui", "queries", "routing",
-        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections",
+        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections",
     }
     unsupported = sorted(set(index) - allowed)
     if unsupported:
@@ -313,11 +314,14 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
 
     storage = index.get("storage")
     compiled_storage = None
+    rest = rest_bindings(resource_directory, index)
     if duckdb_storage(index):
         contribution["duckdb"] = {"storage": storage}
         if "manifest" in storage:
             contribution["restManifest"] = read_declaration(resource_directory, "rest.yaml", None)
-        if "dataTypes" in index:
+        if rest:
+            contribution["duckdb"]["rest"] = rest
+        if "dataTypes" in index or rest:
             contribution["duckdb"]["managed"] = True
             read_declaration(resource_directory, "dbt/dbt_project.yml", None)
             compiled_storage = {"driver": "duckdb", "path": storage["path"]}
@@ -594,6 +598,7 @@ def emit_compiled(
     for name, declarations in data_types.items():
         if len(declarations) == 1:
             worker_types.setdefault(next(iter(declarations)), []).append(name)
+    rest_resources = {item["resource"]["id"] for item in contributions if item.get("duckdb", {}).get("rest")}
     for resource in sorted_frontend:
         if resource["id"] in worker_types:
             resource = {**resource, "workerFormTypes": sorted(worker_types[resource["id"]])}
@@ -618,6 +623,7 @@ def emit_compiled(
             {
                 "id": resource["id"],
                 "label": resource["id"],
+                **({"restConnections": True} if resource["id"] in rest_resources else {}),
                 "file": f"resources/{resource['id']}.json",
                 **({
                     "prefix": resource_prefixes[resource["id"]],
@@ -755,7 +761,7 @@ def compile_project(project_directory: Path, output_directory: Path):
         resource = (project_directory / entry["path"]).resolve()
         index = json.loads((resource / "index.json").read_text())
         storage = index.get("storage")
-        if storage and (storage["driver"] == "sqlite" or "dataTypes" in index):
+        if storage and (storage["driver"] == "sqlite" or "dataTypes" in index or "restConnections" in index):
             target = (snapshot if storage["driver"] == "sqlite" else duckdb_snapshot) / index["id"]
             shutil.copytree(resource / "dbt", target / "dbt",
                             ignore=shutil.ignore_patterns("target", "logs", "dbt_packages", "rest-connections"))

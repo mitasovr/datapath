@@ -49,9 +49,16 @@
       }
     }
   },
+  "allOf": [{
+    "if": {"required":["restConnections"]},
+    "then": {"properties":{"storage":{"required":["restMounts"]}}},
+    "else": {"properties":{"storage":{"not":{"required":["restMounts"]}}}}
+  }],
   "dependentRequired": {
     "connections": ["connectors", "storage", "eventSource"],
-    "connectors": ["connections"]
+    "connectors": ["connections"],
+    "restConnections": ["restConnectors", "storage"],
+    "restConnectors": ["restConnections"]
   },
   "properties": {
     "version": {"const": 1},
@@ -81,12 +88,43 @@
       }
     }, {
       "type": "object", "additionalProperties": false, "required": ["driver", "path"],
-      "properties": {"driver": {"const": "duckdb"}, "path": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+[.]duckdb$"}}
+      "properties": {
+        "driver": {"const": "duckdb"},
+        "path": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+[.]duckdb$"},
+        "restMounts": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["restConnection", "schema"],
+            "properties": {
+              "restConnection": {"$ref": "#/$defs/storageIdentifier"},
+              "schema": {"$ref": "#/$defs/storageIdentifier"}
+            }
+          }
+        }
+      }
     }, {
       "type": "object", "additionalProperties": false, "required": ["driver", "manifest"],
       "properties": {"driver": {"const": "duckdb"}, "manifest": {"const": "rest.yaml"}}
     }]},
-
+    "restConnectors": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["file"],
+        "properties": {"file": {"type": "string", "pattern": "^rest/[a-z][a-z0-9_]*[.](json|ya?ml)$"}}
+      }
+    },
+    "restConnections": {
+      "type": "object", "minProperties": 1,
+      "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["restConnector"],
+        "properties": {
+          "restConnector": {"$ref": "#/$defs/storageIdentifier"},
+          "prefill": {"type": "object", "additionalProperties": false, "properties": {"domain": {"type": "string"}}}
+        }
+      }
+    },
     "connectors": {
       "type": "object", "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/storageIdentifier"},

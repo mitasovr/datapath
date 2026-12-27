@@ -11,6 +11,7 @@ import zlib
 if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from connectors import source_name
+from contracts.rest import rest_files
 from contracts.connections import duckdb_storage
 
 
@@ -29,7 +30,7 @@ class Problem(Exception):
 
 
 DBT_MODEL = re.compile(r"dbt/models/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+[.](?:sql|yml|yaml)")
-BACKEND_KEYS = {"hasura", "storage", "dataTypes", "eventSource", "triggers", "connectors", "connections"}
+BACKEND_KEYS = {"hasura", "storage", "dataTypes", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections"}
 
 
 def needs_backend(index):
@@ -107,6 +108,10 @@ def files_for(index, names=(), *, trusted=False):
         files.add(index["hasura"])
     try:
         duckdb = duckdb_storage(index)
+        if "restConnectors" in index or "restConnections" in index:
+            if not duckdb:
+                raise ValueError("REST connections require DuckDB")
+            files.update(rest_files(index).values())
     except ValueError as exc:
         raise Problem(422, str(exc), "index.json") from exc
     if duckdb and "manifest" in index["storage"]:
@@ -117,7 +122,7 @@ def files_for(index, names=(), *, trusted=False):
                 or not isinstance(storage.get("path"), str)
                 or not re.fullmatch(r"[a-zA-Z0-9_-]+[.](sqlite|db)", storage["path"])):
             raise Problem(422, "Expected a local SQLite filename")
-    if "storage" in index and (not duckdb or "dataTypes" in index):
+    if "storage" in index and (not duckdb or "dataTypes" in index or "restConnections" in index):
         files.add("dbt/dbt_project.yml")
         files.update(name for name in names if name == "dbt/packages.yml" or DBT_MODEL.fullmatch(name))
     return files
