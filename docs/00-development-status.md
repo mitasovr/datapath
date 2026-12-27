@@ -10,18 +10,19 @@ For new UI, follow [React in ResourceWorker](24-resource-ui.md). The React
 demo reads prices and restores saved choices through GraphQL and writes
 selection events through the Form API.
 
-The Hacker News resource reads the public front page through DuckDB.
+The Hacker News resource reads individual stories and their shared read flags through the [published DuckDB view](../examples/ui-vega/.datapath/resources/hacker_news/graphql/front-page.graphql).
 
 ```text
 Hacker News API
   → DuckDB REST scan
-  → DuckDB NDC
+  → front_page dbt view ← read_state (wide) ← read_journal (to_journal) ← read_events ← DuckDB Service ← Form API
+  → DuckDB Service (NDC)
   → Hasura v3 GraphQL Engine
   → GraphQL operations
   → React in ResourceWorker
 ```
 
-The dashboard charts stories by day and lists current results by arrival and publication time.
+The Hacker News resource charts stories by day and lists current results by arrival and publication time.
 It highlights stories added since the previous successful refresh in this tab. Loading, error, and empty states are handled.
 GraphQL root fields use the `resource__scope__table` namespace.
 

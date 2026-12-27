@@ -20,6 +20,22 @@ class DeliveryWorkflowTest(unittest.TestCase):
         self.assertIn("verify", release["jobs"]["images"]["needs"])
         self.assertIn("images", release["jobs"]["release"]["needs"])
 
+    def test_duckdb_image_contains_the_embedded_library(self):
+        image = (ROOT / "runtime/duckdb-rest/Dockerfile").read_text().split("FROM python:")[-1]
+        self.assertIn("COPY --from=build /sdk/libduckdb.so", image)
+        self.assertNotIn("/usr/local/bin/duckdb", image)
+
+    def test_duckdb_integration_runs_locally_and_in_ci(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from run_test_suite import FAST, RELEASE
+        commands = FAST["duckdb"]
+        self.assertEqual(commands, RELEASE["duckdb"])
+        self.assertEqual(commands[0][1:], ["scripts/test_duckdb.py"])
+        ci = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
+        steps = ci["jobs"]["duckdb-tests"]["steps"]
+        self.assertTrue(any("scripts/test_duckdb.py" in step.get("run", "") for step in steps))
+
     def test_release_publishes_every_first_party_compose_image(self):
         compose = yaml.safe_load((ROOT / "runtime/data/compose.yaml").read_text())
         release = yaml.safe_load((ROOT / ".github/workflows/release.yaml").read_text())

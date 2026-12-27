@@ -38,3 +38,8 @@ button:disabled{opacity:.6;cursor:default}
 .newStory td:first-child{box-shadow:inset 3px 0 #f65f16}
 .newStory:hover td{background:#ffefd6}
 .newBadge{display:inline-block;margin-right:8px;padding:2px 6px;border-radius:4px;background:#a53705;color:white;font:700 10px/1.4 system-ui;letter-spacing:.05em;vertical-align:2px}
+
+.mark{font-size:12px;padding:5px 10px;min-width:106px}
+.readStory .storyTitle{color:#667085;font-weight:400}
+.readStory .mark{color:#276147;background:#edf7ef;border-color:#cfe5d6}
+.readStory .mark:hover{border-color:#65a480}

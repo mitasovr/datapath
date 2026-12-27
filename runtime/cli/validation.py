@@ -385,8 +385,6 @@ def validate_resource(resource: Path, report: Report):
         bindings(resource, index, report.checked_files)
         rest = rest_bindings(resource, index, report.checked_files)
         if duckdb_storage(index):
-            if "manifest" in index["storage"]:
-                read_declaration(resource, "rest.yaml", report.checked_files)
             if "dataTypes" in index or rest:
                 read_declaration(resource, "dbt/dbt_project.yml", report.checked_files)
     except (ValueError, OSError) as exc:

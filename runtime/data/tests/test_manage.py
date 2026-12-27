@@ -547,24 +547,15 @@ class DuckdbMountTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_ui(root, {"script":"rest-connections/one.json"})
 
-    def test_live_reader_needs_no_storage_service_and_retires_when_removed(self):
+    def test_manifest_not_accepted_in_runtime_registry(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work)
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
             news = registry / "news.json"
-            news.write_text(json.dumps({"storage": {"driver": "duckdb", "manifest": "rest.yaml"}}))
-            with patch.object(manage, "resource_data_roots", return_value={"news": state}):
-                doc = json.loads(manage.configure_resource_storage(Path("."), state).read_text())
-            self.assertNotIn("duckdb-connector", doc["services"])
-            self.assertIn("--profile", manage.compose_command(state / "runtime.env", "test"))
-
-            news.unlink()
-            registry.rmdir()
-            with patch.object(manage, "run") as run, patch.object(manage, "build_metadata"), \
-                    patch.object(manage, "smoke_test"), patch.object(manage, "resource_data_roots", return_value={}):
-                manage.start_runtime(Path("."), state, "test", compile=False)
-            self.assertEqual(run.call_args_list[0].args[0][-4:], ["--profile", "duckdb", "stop", "duckdb-connector"])
+            news.write_text(json.dumps({"storage": {"driver":"duckdb", "manifest":"rest.yaml"}}))
+            with patch.object(manage, "resource_data_roots", return_value={"news":state}), self.assertRaises(ValueError):
+                manage.configure_resource_storage(Path("."), state)
 
     def test_only_duckdb_service_owns_the_directory(self):
         with tempfile.TemporaryDirectory() as work:

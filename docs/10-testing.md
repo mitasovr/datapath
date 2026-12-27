@@ -16,13 +16,20 @@ python -m pip install -r requirements-test.txt
 pnpm --dir runtime/frontend install --frozen-lockfile
 ```
 
+Both profiles require the [DuckDB CLI, SDK and dbt adapter](duckdb-rest.md#build-and-run).
+The DuckDB suite builds the Rust extension, loads it into the CLI, runs the
+Form API journal test against the authenticated DuckDB service, and runs
+Python integration tests against a local HTTP fixture. These cover a write
+during a slow read, cache invalidation and graceful shutdown. Run it individually with
+`python scripts/test_duckdb.py`. Missing dependencies fail the suite.
+
 Run every local release check with:
 
 ```sh
 python scripts/run_test_suite.py
 ```
 
-Use `--profile fast` for Python, Rust, frontend, and declaration checks.
+Use `--profile fast` for Python, Rust, DuckDB integration, frontend, and declaration checks.
 Use `--baseline path/to/report.json` to pin a comparison. By default the
 runner compares against the preceding report for the same profile. Each run
 saves Markdown, JSON and per-suite logs in `test-results/runs/`.

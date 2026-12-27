@@ -28,7 +28,10 @@ versioned images explicitly.
 The application is available at `http://127.0.0.1:3281/` and GraphQL at
 `http://127.0.0.1:3281/graphql`.
 
-Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `dashboard` resource, `hackernews` scope, and `front_page` model expose `dashboard__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. Object fields such as `title` and `points` keep their source names.
+Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/ui-vega/.datapath/resources/hacker_news/graphql/front-page.graphql)
+returns individual rows with `id`, `title`, `author`, `points`, `created_at`, `url`
+and `is_read`. The latter comes from the dbt journal projection. Refreshing
+the page issues a query without submitting a form.
 
 ## Stop or inspect
 

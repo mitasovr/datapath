@@ -207,13 +207,13 @@ class SQLiteSourceTest(unittest.TestCase):
         with patch.object(sys, "path", [str(Path(events.__file__).parent), *sys.path]):
             from compile_resources import compile_project
         project = self.root / "project"
-        resource = project / "resources/dashboard"
-        example = Path(__file__).parents[3] / "examples/ui-vega/.datapath/resources/dashboard"
+        resource = project / "resources/test_feed"
+        example = Path(__file__).parents[3] / "runtime/data/tests/fixtures/airbyte"
         shutil.copytree(example, resource)
         (project / "project.json").write_text(json.dumps({
-            "version": 1, "id": "project", "defaultResource": "dashboard",
+            "version": 1, "id": "project", "defaultResource": "test_feed",
             "data": {"path": "../data"},
-            "resources": [{"path":"resources/dashboard", "prefix":"news"}],
+            "resources": [{"path":"resources/test_feed", "prefix":"news"}],
         }))
         shutil.copytree(self.catalog.parent, resource / "catalogs", dirs_exist_ok=True)
         index = resource / "index.json"
@@ -224,7 +224,7 @@ class SQLiteSourceTest(unittest.TestCase):
         compile_project(project, self.root / "compiled")
         registry = (self.root / "compiled/dbt/events.json").read_text()
         self.assertNotIn(str(self.source), registry)
-        config = json.loads(registry)["dashboard"]
+        config = json.loads(registry)["test_feed"]
         self.assertEqual(config["connections"]["feed"]["configuredCatalog"]["streams"], self.entries)
 
     def multi(self):

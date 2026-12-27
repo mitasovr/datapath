@@ -1,0 +1,19 @@
+{
+  "check": {"table": "front_page", "operation": "list"},
+  "tables": {
+    "front_page": {
+      "columns": {
+        "id": {"type": "VARCHAR", "path": "objectID"},
+        "title": "VARCHAR",
+        "author": "VARCHAR",
+        "points": "BIGINT",
+        "created_at": "VARCHAR",
+        "url": "VARCHAR"
+      },
+      "list": {
+        "path": "/api/v1/search?tags=front_page&hitsPerPage=100",
+        "records": "hits"
+      }
+    }
+  }
+}

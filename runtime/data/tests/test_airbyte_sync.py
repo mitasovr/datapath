@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from runtime.data.scripts import resource_events
 
-DASHBOARD = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/dashboard"
+HACKER_NEWS = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/hacker_news"
 AIRBYTE_FIXTURE = Path(__file__).parent / "fixtures/airbyte"
 
 
@@ -19,7 +19,7 @@ class AirbyteSyncTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.db = self.root / "news.sqlite"
-        self.resources = {"dashboard": {
+        self.resources = {"hacker_news": {
             "eventSource": "resource_events", "database": self.db, "projectId": "example",
             "connections": {
                 name: {"manifest": "type: DeclarativeSource", "configuredCatalog": {"streams":[]}, "destination": dest, "revision": "v1"}
@@ -39,7 +39,7 @@ class AirbyteSyncTest(unittest.TestCase):
             """)
 
     def poll(self):
-        resource_events.poll(DASHBOARD.parent, self.root / "queue", self.resources)
+        resource_events.poll(HACKER_NEWS.parent, self.root / "queue", self.resources)
 
     def enqueue(self, key, **payload):
         with closing(sqlite3.connect(self.db)) as db, db:
@@ -47,7 +47,7 @@ class AirbyteSyncTest(unittest.TestCase):
 
     def test_resource_defaults_and_owner_override(self):
         default = {"region":"eu","nested":{"enabled":True}}
-        connection = self.resources["dashboard"]["connections"]["front_page"]
+        connection = self.resources["hacker_news"]["connections"]["front_page"]
         connection["config"] = default
         self.enqueue("two", connection="other")
         with patch.object(resource_events, "read_airbyte", return_value={
@@ -60,14 +60,14 @@ class AirbyteSyncTest(unittest.TestCase):
             self.assertEqual(read.call_args.args[-2:], ({"region":"changed"}, []))
             self.enqueue("four", connection="front_page")
             (self.root / "connections.json").write_text(json.dumps({
-                "example":{"dashboard":{"front_page":{"config":{"key":"override"}}}}}))
+                "example":{"hacker_news":{"front_page":{"config":{"key":"override"}}}}}))
             self.poll()
             self.assertEqual(read.call_args.args[-2:], ({"key":"override"}, []))
 
     def test_shared_config_file(self):
         config = {"region":"eu","auth":{"key":"private-token"}}
         settings = self.root / "connections.json"
-        settings.write_text(json.dumps({"example":{"dashboard":{"front_page":{"config":config}}}}))
+        settings.write_text(json.dumps({"example":{"hacker_news":{"front_page":{"config":config}}}}))
         self.enqueue("two", connection="other")
         with patch.object(resource_events, "read_airbyte", return_value={
                 "records":[1],"state":[{"type":"LEGACY","data":{"cursor":1}}]}) as read:
@@ -75,7 +75,7 @@ class AirbyteSyncTest(unittest.TestCase):
             self.assertEqual([c.args[-2] for c in read.call_args_list], [config, {}])
             self.assertNotIn(b"private-token", (self.root / "queue").read_bytes())
             self.enqueue("next", connection="front_page")
-            settings.write_text(json.dumps({"example":{"dashboard":{"front_page":{"config":{"region":"us"}}}}}))
+            settings.write_text(json.dumps({"example":{"hacker_news":{"front_page":{"config":{"region":"us"}}}}}))
             self.poll()
             self.assertEqual(read.call_args.args[-2:], ({"region":"us"}, []))
 
@@ -85,7 +85,7 @@ class AirbyteSyncTest(unittest.TestCase):
             for n, value in enumerate([{"config":{}, "destination":"x"}, {"config":{}, "streams":[]}, {"config":[]}]):
                 if n:
                     self.enqueue(str(n), connection="front_page")
-                path.write_text(json.dumps({"example":{"dashboard":{"front_page":value}}}))
+                path.write_text(json.dumps({"example":{"hacker_news":{"front_page":value}}}))
                 with self.assertLogs("datapath.resource_events", "ERROR"):
                     self.poll()
             read.assert_not_called()
@@ -138,8 +138,8 @@ class AirbyteSyncTest(unittest.TestCase):
         }) as read:
             self.poll()
             self.enqueue("stale", connection="front_page")
-            resource_events.poll(DASHBOARD.parent, self.root / "queue", self.resources, worker=unittest.mock.Mock())
-            self.resources["dashboard"]["connections"]["front_page"]["revision"] = "changed"
+            resource_events.poll(HACKER_NEWS.parent, self.root / "queue", self.resources, worker=unittest.mock.Mock())
+            self.resources["hacker_news"]["connections"]["front_page"]["revision"] = "changed"
             self.enqueue("next", connection="front_page")
             with self.assertLogs("datapath.resource_events", "ERROR"):
                 self.poll()
@@ -149,8 +149,8 @@ class AirbyteSyncTest(unittest.TestCase):
         for field in ("projectId", "database"):
             with self.subTest(field=field), patch.object(resource_events, "read_airbyte") as read:
                 self.enqueue(field, connection="front_page")
-                resource_events.poll(DASHBOARD.parent, self.root / "queue", self.resources, worker=unittest.mock.Mock())
-                config = self.resources["dashboard"]
+                resource_events.poll(HACKER_NEWS.parent, self.root / "queue", self.resources, worker=unittest.mock.Mock())
+                config = self.resources["hacker_news"]
                 with patch.dict(config, {field: str(self.root / "elsewhere")}):
                     self.poll()
                 read.assert_not_called()
@@ -163,7 +163,7 @@ class AirbyteSyncTest(unittest.TestCase):
             db.executescript("""
                 create table events(source_resource, event, unique_key, payload, completed,
                     primary key(source_resource,event,unique_key));
-                insert into events values ('dashboard','airbyte.sync','one','{"sync":"front_page"}',0);
+                insert into events values ('hacker_news','airbyte.sync','one','{"sync":"front_page"}',0);
             """)
         with patch.object(resource_events, "read_airbyte") as read:
             self.poll()
@@ -180,10 +180,10 @@ class AirbyteSyncTest(unittest.TestCase):
         executor.submit.side_effect = futures
         worker = resource_events.SyncWorker(executor)
         for _ in range(2):
-            resource_events.poll(DASHBOARD.parent, self.root / "queue", self.resources, worker=worker)
+            resource_events.poll(HACKER_NEWS.parent, self.root / "queue", self.resources, worker=worker)
         self.assertEqual([call.args[-3] for call in executor.submit.call_args_list], ["one","three"])
         futures[0].set_result(None)
-        resource_events.poll(DASHBOARD.parent, self.root / "queue", self.resources, worker=worker)
+        resource_events.poll(HACKER_NEWS.parent, self.root / "queue", self.resources, worker=worker)
         self.assertEqual(executor.submit.call_args.args[-3], "two")
 
     def test_private_checkpoint_does_not_follow_copied_receipts(self):
@@ -194,7 +194,7 @@ class AirbyteSyncTest(unittest.TestCase):
             clone = self.root / "clone.sqlite"
             shutil.copyfile(self.db, clone)
             self.db = clone
-            self.resources["dashboard"]["database"] = clone
+            self.resources["hacker_news"]["database"] = clone
             self.enqueue("new-db", connection="front_page")
             self.poll()
             self.assertEqual(read.call_args.args[-1], [])
@@ -206,10 +206,10 @@ class AirbyteSyncTest(unittest.TestCase):
             self.poll()
             read.assert_not_called()
 
-    def test_dashboard(self):
-        manifest = json.loads((DASHBOARD / "index.json").read_text())
-        self.assertTrue({"eventSource", "connections", "connectors", "dataTypes"}.isdisjoint(manifest))
-        self.assertNotIn("/api/forms", (DASHBOARD / "ui/app.jsx").read_text())
+    def test_hacker_news(self):
+        manifest = json.loads((HACKER_NEWS / "index.json").read_text())
+        self.assertTrue({"eventSource", "connections", "connectors"}.isdisjoint(manifest))
+        self.assertEqual([x["type"] for x in manifest["dataTypes"]], ["story_read_event"])
         self.assertEqual(manifest["queries"][0]["smokeVariables"], {"limit": 0})
 
     def test_committed_snapshot_survives_failure_and_replay(self):
@@ -246,11 +246,11 @@ class AirbyteSyncTest(unittest.TestCase):
             "records": [{"id": 1}], "state": []
         }):
             worker = resource_events.SyncWorker(pool)
-            resource_events.poll(DASHBOARD.parent, queue, self.resources, worker=worker)
+            resource_events.poll(HACKER_NEWS.parent, queue, self.resources, worker=worker)
             pool.submit(lambda: None).result(timeout=5)
             with closing(sqlite3.connect(self.db)) as db, db:
                 db.execute("delete from resource_events")
-            resource_events.poll(DASHBOARD.parent, queue, self.resources, worker=worker)
+            resource_events.poll(HACKER_NEWS.parent, queue, self.resources, worker=worker)
             with closing(sqlite3.connect(queue)) as db:
                 self.assertEqual(db.execute("select completed from events").fetchone(), (1,))
 
@@ -366,19 +366,49 @@ class DeclarationTest(unittest.TestCase):
             from compile_resources import compile_project
             with tempfile.TemporaryDirectory() as work:
                 output = Path(work) / "compiled"
-                compile_project(DASHBOARD.parents[1], output)
-                self.assertNotIn("dashboard", json.loads((output / "dbt/events.json").read_text()))
-                self.assertNotIn("dashboard", json.loads((output / "form-api/sqlite-collections.json").read_text()))
-                self.assertNotIn("dashboard_refresh", (output / "form-api/data-types.json").read_text())
-                self.assertFalse((output / "dbt/dashboard").exists())
-                self.assertIn("rest.yaml", zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist())
-                self.assertEqual((output / "duckdb/dashboard.yaml").read_bytes(), (DASHBOARD / "rest.yaml").read_bytes())
-                self.assertNotIn("hn.algolia.com", (output / "frontend/resources/dashboard.json").read_text())
-                spec = json.loads((output / "duckdb/dashboard.json").read_text())
-                self.assertEqual(spec["storage"], {"driver":"duckdb", "manifest":"rest.yaml"})
+                compile_project(HACKER_NEWS.parents[1], output)
+                self.assertNotIn("hacker_news", json.loads((output / "dbt/events.json").read_text()))
+                registry = json.loads((output / "form-api/sqlite-collections.json").read_text())
+                self.assertNotIn("hacker_news", registry)
+                worker = json.loads((output / "frontend/resources/hacker_news.json").read_text())
+                self.assertEqual(worker["workerFormTypes"], ["story_read_event"])
+                self.assertNotIn("workerQueryFields", worker)
+                document = worker["queries"]["front_page"]["document"]
+                fields = ["id", "title", "author", "points", "created_at", "url", "is_read"]
+                self.assertEqual(document.split(), [
+                    "query", "FrontPage($limit:", "Int", "=", "100)", "{",
+                    "hacker_news__hackernews__front_page(limit:", "$limit)", "{", *fields, "}", "}",
+                ])
+                form = json.loads((output / "form-api/data-types.json").read_text())["story_read_event"]
+                self.assertEqual(form["storage"], {"driver":"duckdb", "path":"news.duckdb"})
+                self.assertEqual(form["table"], "read_events")
+                self.assertEqual(form["resourceId"], "hacker_news")
+                self.assertFalse((output / "dbt/hacker_news").exists())
+                self.assertIn("rest/algolia.json", zipfile.ZipFile(io.BytesIO(pack(HACKER_NEWS)[1])).namelist())
+                self.assertFalse((output / "duckdb/hacker_news.yaml").exists())
+                rest = json.loads((output / "duckdb/hacker_news.json").read_text())["rest"]["algolia"]
+                self.assertEqual(rest["schema"], "hn")
+                self.assertNotIn("base_url", rest["spec"])
+                self.assertNotIn("hn.algolia.com", (output / "frontend/resources/hacker_news.json").read_text())
+                spec = json.loads((output / "duckdb/hacker_news.json").read_text())
+                self.assertEqual(spec["storage"]["path"], "news.duckdb")
+                self.assertEqual(spec["journals"], {"story_read_event":{"table":"read_events","columns":["id","is_read"]}})
+                self.assertFalse((output / "duckdb/hacker_news.sql").exists())
+                packed = zipfile.ZipFile(io.BytesIO(pack(HACKER_NEWS)[1]))
+                for path in ["dbt/dbt_project.yml", "dbt/packages.yml", "dbt/models/read_events.sql",
+                             "dbt/models/read_journal.sql", "dbt/models/read_state.sql", "dbt/models/front_page.sql"]:
+                    self.assertEqual((output / "duckdb-dbt/hacker_news" / path).read_bytes(), packed.read(path))
+                schema = spec["schema"]["schema"]
+                self.assertCountEqual([c["name"] for c in schema["collections"]], ["front_page","browse_table"])
+                browser = json.loads((output / "frontend/resources/table_browser.json").read_text())
+                self.assertEqual([f for f in browser["workerQueryFields"] if f.startswith("hacker_news__")],
+                                 ["hacker_news__hackernews__browse_table"])
+                self.assertIn("dbt/models/browse_table.sql", packed.namelist())
+                self.assertEqual(set(schema["object_types"]["front_page"]["fields"]), set(fields))
+                self.assertNotIn("duckdb.sql", packed.namelist())
                 self.assertIn("front_page", spec["schema"]["schema"]["object_types"])
-                self.assertIn("http://duckdb-connector:3000/ndc/dashboard", (output / "hasura/subgraphs.json").read_text())
-                self.assertFalse(any(name.startswith(("dbt/", "catalogs/", "connectors/")) for name in zipfile.ZipFile(io.BytesIO(pack(DASHBOARD)[1])).namelist()))
+                self.assertIn("http://duckdb-connector:3000/ndc/hacker_news", (output / "hasura/subgraphs.json").read_text())
+                self.assertFalse(any(name.startswith(("catalogs/", "connectors/")) for name in zipfile.ZipFile(io.BytesIO(pack(HACKER_NEWS)[1])).namelist()))
                 from compile_resources import compile_resource
                 config = compile_resource(AIRBYTE_FIXTURE, "fixture", "example")["dbtEvents"]
                 binding = config["connections"]["front_page"]

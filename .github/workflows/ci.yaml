@@ -16,6 +16,33 @@ jobs:
       - name: Test the Rust workspace
         run: cargo +1.99 test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 
+  duckdb-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install DuckDB test toolchain
+        run: |
+          rustup toolchain install 1.99 --profile minimal
+          echo "RUSTUP_TOOLCHAIN=1.99" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y libclang-dev
+          python -m pip install dbt-core==1.11.17 dbt-duckdb==1.12.0 duckdb==2.0.1
+          echo "DATAPATH_DUCKDB_DBT=$(command -v dbt)" >> "$GITHUB_ENV"
+          mkdir -p runtime/duckdb-rest/target/sdk
+          cd runtime/duckdb-rest/target/sdk
+          for asset in cli shared-libs; do
+            curl -fsSL --retry 3 "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-$asset-linux-amd64.tar.gz" -o "$asset.tgz"
+          done
+          echo 'b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca  cli.tgz' | sha256sum -c -
+          echo 'e25502612fed533a243b61f23a2a574daad030e7e88906222a5f0ab30d06769e  shared-libs.tgz' | sha256sum -c -
+          tar xzf cli.tgz
+          tar xzf shared-libs.tgz
+      - name: Exercise DuckDB and Form API
+        run: python scripts/test_duckdb.py
+
   python-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -84,7 +111,7 @@ jobs:
             --project examples/ui-vega/.datapath \
             --state "$temporary_state"
           test -f "$temporary_state/compiled/frontend/index.json"
-          test -f "$temporary_state/compiled/frontend/resources/dashboard.json"
+          test -f "$temporary_state/compiled/frontend/resources/hacker_news.json"
       - name: Validate Compose
         run: docker compose -f runtime/data/compose.yaml config --quiet
 

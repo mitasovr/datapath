@@ -102,9 +102,6 @@
           }
         }
       }
-    }, {
-      "type": "object", "additionalProperties": false, "required": ["driver", "manifest"],
-      "properties": {"driver": {"const": "duckdb"}, "manifest": {"const": "rest.yaml"}}
     }]},
     "restConnectors": {
       "type": "object", "minProperties": 1,

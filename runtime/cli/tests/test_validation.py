@@ -159,16 +159,95 @@ class ValidationTest(unittest.TestCase):
         project = CLI.parents[1] / "examples/ui-vega/.datapath"
         entries = json.loads((project / "project.json").read_text())["resources"]
         home = project / next(entry["path"] for entry in entries if entry["prefix"] == "hacker-news")
+        self.assertEqual(home.name, "hacker_news")
+        self.assertEqual(json.loads((home / "index.json").read_text())["id"], "hacker_news")
+        self.assertEqual(json.loads((home / "hasura/subgraph.json").read_text())["name"], "hacker_news")
+        self.assertIn("name: hacker_news", (home / "dbt/dbt_project.yml").read_text())
         interface = json.loads((home / "index.json").read_text())["ui"]
         source = (home / interface["script"]).read_text()
         declaration = json.loads((home / "index.json").read_text())
         self.assertEqual([q["id"] for q in declaration["queries"]], ["front_page"])
-        for value in ("Hacker News", "Stories by day", "FrontPage", "dashboard__hackernews__front_page"):
+        for value in ("Hacker News", "Stories by day", "FrontPage", "hacker_news__hackernews__front_page"):
             self.assertIn(value, source)
         self.assertNotIn("Available resources", source)
-        self.assertNotIn("dashboard_refresh", source)
-        self.assertTrue({"eventSource","dataTypes","connectors","connections"}.isdisjoint(declaration))
+        self.assertEqual([item["type"] for item in declaration["dataTypes"]], ["story_read_event"])
+        self.assertIn("story_read_event", source)
+        self.assertIn("is_read", source)
+        self.assertTrue({"eventSource","connectors","connections"}.isdisjoint(declaration))
         self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / ".datapath/resources/main/ui/app.jsx").read_text())
+
+    def test_journal_contract(self):
+        from contracts.connections import duckdb_storage
+        root = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+        index = json.loads((root / "index.json").read_text())
+        self.assertTrue(duckdb_storage(index))
+        for change in ({"path": "../bad.duckdb"}, {"sql":"../other.sql"}, {"flag":"id"}, {"path":"bad.db"}):
+            with self.assertRaises(ValueError):
+                duckdb_storage({**index, "storage": {**index["storage"], **change}})
+        for change in ({"dataTypes":[]}, {"connections":{}}, {"hasura":None},
+                       {"dataTypes":[{**index["dataTypes"][0],"writeCheck":"checks"}]}):
+            with self.assertRaises(ValueError):
+                duckdb_storage({**index, **change})
+
+    def test_duckdb_journal_requires_dbt_and_rejects_sql(self):
+        from contracts.connections import duckdb_storage
+        source = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+        index = json.loads((source / "index.json").read_text())
+        self.assertNotIn("sql", index["storage"])
+        with self.assertRaises(ValueError):
+            duckdb_storage({**index, "storage": {**index["storage"], "sql":"duckdb.sql"}})
+        with tempfile.TemporaryDirectory() as work:
+            project = self.create_project(Path(work))
+            root = project / "resources/main"
+            copytree(source, root, dirs_exist_ok=True)
+            self.write_json(root / "index.json", {**index, "id":"main"})
+            (root / "dbt/dbt_project.yml").unlink()
+            self.assertIn("dbt/dbt_project.yml", str(validate_project(project).diagnostics))
+
+    def test_managed_duckdb_without_rest(self):
+        import io
+        import zipfile
+        from resource_package import pack
+        sys.path.insert(0, str(CLI.parent / "data/scripts"))
+        from compile_resources import compile_project
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            project = self.create_project(root)
+            directory = project / "resources/main"
+            source = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+            copytree(source, directory, dirs_exist_ok=True)
+            index = json.loads((directory / "index.json").read_text())
+            index["id"] = "main"
+            index["storage"].pop("restMounts")
+            index.pop("restConnectors")
+            index.pop("restConnections")
+            (directory / "rest/algolia.json").unlink()
+            (directory / "dbt/models/live_stories.sql").write_text("select 1 as id")
+            subgraph = directory / "hasura/subgraph.json"
+            subgraph.write_text(subgraph.read_text().replace("hacker_news", "main"))
+            self.write_json(directory / "index.json", index)
+            report = validate_project(project)
+            self.assertEqual(report.errors, 0, report.diagnostics)
+            with zipfile.ZipFile(io.BytesIO(pack(directory)[1])) as package:
+                self.assertIn("dbt/models/read_events.sql", package.namelist())
+                self.assertNotIn("rest.yaml", package.namelist())
+            output = root / "compiled"
+            compile_project(project, output)
+            self.assertTrue(json.loads((output / "duckdb/main.json").read_text())["managed"])
+            self.assertTrue((output / "duckdb-dbt/main/dbt/dbt_project.yml").is_file())
+            self.assertFalse((output / "duckdb/main.yaml").exists())
+            self.assertFalse((output / "dbt/main").exists())
+            index.pop("hasura")
+            index["queries"] = []
+            self.write_json(directory / "index.json", index)
+            self.assertEqual(validate_project(project).errors, 0)
+            compile_project(project, output)
+            self.assertNotIn("schema", json.loads((output / "duckdb/main.json").read_text()))
+            self.assertIn("story_read_event", json.loads((output / "form-api/data-types.json").read_text()))
+            (directory / "dbt/dbt_project.yml").unlink()
+            self.assertTrue(validate_project(project).errors)
+            with self.assertRaises(ValueError):
+                compile_project(project, output)
 
     def test_duckdb_driver_for_reads_only(self):
         with tempfile.TemporaryDirectory() as work:
@@ -179,7 +258,7 @@ class ValidationTest(unittest.TestCase):
             self.write_json(manifest, {**index, "storage": {"driver":"duckdb", "manifest":"rest.yaml"}})
             self.assertTrue(validate_project(project).errors)
             (directory / "rest.yaml").write_text("tables: {}")
-            self.assertEqual(validate_project(project).errors, 0)
+            self.assertTrue(validate_project(project).errors)
             self.write_json(manifest, {**index, "storage": {"driver":"duckdb", "manifest":"../rest.yaml"}})
             self.assertTrue(validate_project(project).errors)
             storage = {"driver": "duckdb", "path": "catalog.duckdb"}

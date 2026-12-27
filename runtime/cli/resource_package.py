@@ -114,8 +114,6 @@ def files_for(index, names=(), *, trusted=False):
             files.update(rest_files(index).values())
     except ValueError as exc:
         raise Problem(422, str(exc), "index.json") from exc
-    if duckdb and "manifest" in index["storage"]:
-        files.add("rest.yaml")
     if not duckdb and "storage" in index:
         storage = index["storage"]
         if (not isinstance(storage, dict) or storage.get("driver") != "sqlite"

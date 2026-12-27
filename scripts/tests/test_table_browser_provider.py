@@ -61,7 +61,7 @@ class TableBrowserProviderTest(unittest.TestCase):
         self.assertEqual(browser["prefix"], "tables")
         self.assertCountEqual(browser["workerQueryFields"], [
             "tasktracker__tasks__browse_table", "uploader__files__browse_table",
-            "personal_budget__budget__browse_table",
+            "personal_budget__budget__browse_table", "hacker_news__hackernews__browse_table",
         ])
         self.assertFalse(any("workerQueryFields" in item for item in bindings if item != browser))
         self.assertFalse((PROJECT / "compositions/table_browser").exists())

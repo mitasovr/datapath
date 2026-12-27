@@ -88,10 +88,9 @@ impl Resource {
         let mut config: Value = serde_json::from_slice(&fs::read(dir.join(format!("{id}.json")))?)?;
         let storage = &config["storage"];
         ensure!(storage["driver"] == "duckdb", "unknown driver");
+        ensure!(storage.get("manifest").is_none(), "invalid DuckDB storage");
         let manifest = config.get("rest").map(|_| dir.join(format!("{id}.json")));
-        let source = if storage["manifest"] == "rest.yaml" {
-            Source::Rest(dir.join(format!("{id}.yaml")))
-        } else if config["managed"] == true {
+        let source = if config["managed"] == true {
             let name = storage["path"].as_str().context("missing database")?;
             ensure!(
                 name.strip_suffix(".duckdb").is_some_and(|stem| {

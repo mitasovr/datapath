@@ -145,6 +145,8 @@ def journal_directory(root, filename):
 
 
 def managed_duckdb(spec):
+    if "manifest" in spec["storage"]:
+        raise ValueError("Invalid DuckDB storage. Use restConnections and restMounts.")
     return spec.get("managed", False)
 
 

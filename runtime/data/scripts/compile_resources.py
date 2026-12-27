@@ -317,8 +317,6 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     rest = rest_bindings(resource_directory, index)
     if duckdb_storage(index):
         contribution["duckdb"] = {"storage": storage}
-        if "manifest" in storage:
-            contribution["restManifest"] = read_declaration(resource_directory, "rest.yaml", None)
         if rest:
             contribution["duckdb"]["rest"] = rest
         if "dataTypes" in index or rest:
@@ -585,8 +583,6 @@ def emit_compiled(
                     for entry in item.get("dataTypes", [])
                 }
             target.with_suffix(".json").write_text(json.dumps(spec, sort_keys=True))
-            if "restManifest" in item:
-                target.with_suffix(".yaml").write_text(item["restManifest"], encoding="utf-8")
     (frontend_output / "resources").mkdir(parents=True)
     form_api_output.mkdir(parents=True)
 

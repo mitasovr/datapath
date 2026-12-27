@@ -1,10 +1,11 @@
 query FrontPage($limit: Int = 100) {
-  dashboard__hackernews__front_page(limit: $limit) {
+  hacker_news__hackernews__front_page(limit: $limit) {
     id
     title
     author
     points
     created_at
     url
+    is_read
   }
 }

@@ -18,7 +18,7 @@ Zero downtime and public multi-tenant operation need separate acceptance tests.
 | [Gateway](../runtime/frontend/apps/web/nginx.conf) and [Compose](../runtime/data/compose.yaml) | Application URL, GraphQL, forms and compiled frontend | An authenticated management listener that survives gateway recreation |
 | [Watcher](../runtime/cli/source_watcher.py) | Publish an immutable frontend revision when backend files and root redirect are unchanged | Invoke explicitly under a shared lock. Avoid double publication by the watcher |
 | [Runtime lifecycle](../runtime/data/scripts/manage.py) | Storage deployment, Hasura metadata, forms, smoke checks, resource events and backup helpers | Durable job state and recovery across project files, data and services. Existing promotion starts a second candidate instance |
-| [Example bindings](../examples/ui-vega/.datapath/project.json) | Project owns prefix, data location and worker grants | Handle external paths and aliases. The resource dashboard serves /hacker-news and table_browser serves /tables |
+| [Example bindings](../examples/ui-vega/.datapath/project.json) | Project owns prefix, data location and worker grants | Handle external paths and aliases. The resource `hacker_news` serves /hacker-news and table_browser serves /tables |
 
 ## Proposed contract
 

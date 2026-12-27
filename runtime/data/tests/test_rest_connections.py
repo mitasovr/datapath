@@ -81,3 +81,13 @@ class RestConnections(unittest.TestCase):
         index["storage"]["restMounts"][0]["schema"] = "main"
         with self.assertRaises(ValueError):
             rest_bindings(self.root, index)
+
+    def test_news(self):
+        from runtime.contracts.rest import rest_bindings
+        news = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/hacker_news"
+        index = json.loads((news / "index.json").read_text())
+        self.assertNotIn("manifest", index["storage"])
+        hn = rest_bindings(news, index)["algolia"]
+        self.assertEqual(hn["prefill"], {"domain": "hn.algolia.com"})
+        self.assertEqual(hn["spec"]["check"], {"table": "front_page", "operation": "list"})
+        self.assertIn("hn.front_page", (news / "dbt/models/live_stories.sql").read_text())

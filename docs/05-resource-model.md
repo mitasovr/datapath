@@ -402,12 +402,14 @@ supergraph composition before activating the common GraphQL endpoint.
 - expansion of visualization adapters;
 - migration between declaration versions.
 
-## Read-only DuckDB storage
+## DuckDB storage
 
-Set `storage.driver` to `duckdb` and choose either `manifest: "rest.yaml"`
-for live HTTP tables or `path: "catalog.duckdb"` for an existing local file.
-See [DuckDB driver configuration](duckdb-rest.md#datapath-driver) for limits
-and the Hacker News example. SQLite remains the driver for writes.
+A resource can own one DuckDB file with a Form API journal, virtual REST
+tables and dbt views. For writes declare `path`, nonempty `dataTypes` and a dbt
+project. Add `hasura` only for GraphQL publication and `manifest` only for REST. Without forms, choose either `manifest`
+(in-memory REST) or `path` (existing read-only file). See [DuckDB driver configuration](duckdb-rest.md#datapath-driver).
+Use the [journal projection](21-append-only-field-journals.md#user-changes-to-source-data)
+when users annotate, override or otherwise change what they see.
 
 ## Selecting models for Hasura
 

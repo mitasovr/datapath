@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import frontPageQuery from "../graphql/front-page.graphql";
 import "./news.css";
@@ -70,19 +70,26 @@ function storyHref(story) {
   return "https://news.ycombinator.com/item?id=" + encodeURIComponent(story.id);
 }
 
-function Stories({rows, frontPage = false}) {
+function Stories({refreshing, rows, pending, onMark, needsRead}) {
   return <div className="scroll">
     <table>
-      <thead><tr><th>Title</th><th>Author</th><th>Score</th><th>Published</th>{frontPage && <th>Loaded ↓</th>}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id} className={row.is_new ? "newStory" : undefined}>
+      <thead><tr><th>Title</th><th>Author</th><th>Score</th><th>Published</th><th>Loaded ↓</th><th>Status</th></tr></thead>
+      <tbody>{rows.map(row => <tr key={row.id} className={row.is_read ? "readStory" : row.is_new ? "newStory" : undefined}>
         <td>
-          {!!row.is_new && <span className="newBadge">NEW</span>}
+          {!row.is_read && !!row.is_new && <span className="newBadge">NEW</span>}
           <a className="storyTitle" href={storyHref(row)}>{row.title}</a>
         </td>
         <td>{row.author || "—"}</td>
         <td className="score">{row.score ?? "—"}</td>
         <td>{dateLabel(row.published_at)}</td>
-        {frontPage && <td>{dateLabel(row.loaded_at)}</td>}
+        <td>{dateLabel(row.loaded_at)}</td>
+        <td>
+          {refreshing ? "Refreshing…" : <button type="button" className="mark" onClick={() => onMark(row)}
+            aria-label={(row.is_read ? "Mark as unread: " : "Mark as read: ") + row.title}
+            title={row.is_read ? "Mark as unread" : "Mark as read"}>
+            {pending.has(row.id) ? "Saving…" : needsRead ? "Refresh the feed" : row.is_read ? "✓ Read" : "Mark as read"}
+          </button>}
+        </td>
       </tr>)}</tbody>
     </table>
   </div>;
@@ -94,9 +101,64 @@ function FrontPage() {
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState(new Set());
+  const queued = useRef([]);
+  const outstanding = useRef(new Set());
+  const saving = useRef(false);
+  const [needsRead, setNeedsRead] = useState(false);
+
+  function mark(row) {
+    if ((!saving.current && (busy || needsRead)) || outstanding.current.has(row.id)) return;
+    outstanding.current.add(row.id);
+    setPending(new Set(outstanding.current));
+    queued.current.push({type: "story_read_event", id: row.id, is_read: row.is_read ? 0 : 1});
+    if (saving.current) return;
+    saving.current = true;
+    setError("");
+    drain();
+  }
+
+  function finish() {
+    outstanding.current.clear();
+    saving.current = false;
+    setPending(new Set());
+    setBusy(false);
+  }
+
+  async function drain() {
+    let saved = false;
+    while (queued.current.length) {
+      const event = queued.current.shift();
+      let rejected = false;
+      try {
+        const response = await fetch("/api/forms", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(event),
+        });
+        if (!response.ok) {
+          rejected = response.status >= 400 && response.status < 500;
+          throw Error("HTTP " + response.status);
+        }
+        saved = true;
+      } catch (e) {
+        if (!rejected) setNeedsRead(true);
+        const reason = rejected ? "Could not save the change." : "Could not confirm the change. Refresh the feed.";
+        setError(previous => [previous, event.id + " — " + reason + " " + e.message].filter(Boolean).join(" "));
+      }
+    }
+    if (saved) {
+      setNeedsRead(true);
+      setBusy(true);
+      setRevision(n => n + 1);
+    } else {
+      finish();
+    }
+  }
 
   useEffect(() => {
     let active = true;
+    const afterSave = saving.current;
     async function read() {
       try {
         const response = await fetch("/graphql", {
@@ -106,11 +168,15 @@ function FrontPage() {
         });
         if (!response.ok) throw Error("Hacker News HTTP " + response.status);
         const {data, errors} = await response.json();
-        const rows = data?.dashboard__hackernews__front_page;
-        if (errors?.length || !Array.isArray(rows)) throw Error(errors?.[0]?.message || "Cannot read Hacker News");
+        const rows = data?.hacker_news__hackernews__front_page;
+        if (errors?.length || !Array.isArray(rows)) {
+          const message = errors?.[0]?.message;
+          throw Error(message && message !== "internal error" ? message :
+            "Could not load the feed. If you see Connect algolia above, set up the connection. Otherwise, select Refresh.");
+        }
         const ids = new Set();
         for (const row of rows) {
-          if (!row?.id || !row.title || !Number.isFinite(Date.parse(row.created_at)) || ids.has(row.id)) {
+          if (!row?.id || ![0, 1].includes(row.is_read) || !row.title || !Number.isFinite(Date.parse(row.created_at)) || ids.has(row.id)) {
             throw Error("Invalid Hacker News story");
           }
           ids.add(row.id);
@@ -123,18 +189,23 @@ function FrontPage() {
             const seen = prior.get(row.id);
             return {
               ...row, score: row.points, published_at: row.created_at,
-              loaded_at: seen?.loaded_at ?? now, is_new: !!previous && !seen,
+              loaded_at: seen?.loaded_at ?? now, is_new: seen && afterSave ? seen.is_new : !!previous && !seen,
               arrival: seen?.arrival ?? revision,
             };
           });
           stories.sort((a, b) => b.arrival - a.arrival || Date.parse(b.published_at) - Date.parse(a.published_at));
           return {stories, refreshed_at: now};
         });
-        setPage(0);
+        setPage(p => afterSave ? Math.min(p, Math.max(0, Math.ceil(rows.length / 10) - 1)) : 0);
+        setNeedsRead(false);
       } catch (e) {
-        if (active) setError(e.message);
+        if (active) setError(previous => [previous, (afterSave ? "Saved. Refresh the feed to check the change. " : "") + e.message].filter(Boolean).join(" "));
       } finally {
-        if (active) setBusy(false);
+        if (active) {
+          // A different story can be queued while GraphQL is still fetching the live feed.
+          if (queued.current.length) drain();
+          else finish();
+        }
       }
     }
     read();
@@ -142,7 +213,7 @@ function FrontPage() {
   }, [revision]);
 
   function refresh() {
-    if (busy) return;
+    if (busy || saving.current) return;
     setBusy(true);
     setError("");
     setRevision(n => n + 1);
@@ -157,10 +228,10 @@ function FrontPage() {
           <h2>Front page</h2>
           <p>Live · Algolia{feed?.refreshed_at && " · " + dateLabel(feed.refreshed_at)}</p>
         </div>
-        <button className="sync" disabled={busy} onClick={refresh}>{busy ? "Обновление…" : "Обновить"}</button>
+        <button className="sync" disabled={busy || pending.size > 0} onClick={refresh}>{busy || pending.size > 0 ? "Refreshing…" : "Refresh"}</button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {stories.length > 0 ? <Stories frontPage rows={stories.slice(page * 10, page * 10 + 10)}/> :
+      {stories.length > 0 ? <Stories refreshing={busy && !saving.current} needsRead={needsRead && !busy} pending={pending} onMark={mark} rows={stories.slice(page * 10, page * 10 + 10)}/> :
         !busy && !error && <p>No front-page stories.</p>}
       {pages > 1 && <div className="pager">
         <button disabled={!page} onClick={() => page > 0 && setPage(page - 1)}>Previous</button>

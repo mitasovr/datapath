@@ -68,6 +68,36 @@ class HttpPolicy(Fixture):
                 self.query("from orders", MANIFEST + "auth: {type: bearer}\n", error="credential changed")
                 self.assertFalse(self.urls)
 
+    def test_registry_rejects_legacy_manifest_before_access(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            schema = {"schema":{"collections":[{"name":"orders","type":"row"}],
+                      "object_types":{"row":{"fields":{"id":{}}}}}}
+            (root / "old.yaml").write_text(MANIFEST.replace("PORT", str(self.server.server_port)))
+            binary = Path(__file__).resolve().parents[1] / "target/debug/query"
+            with subprocess.Popen([binary, "serve"], stdout=subprocess.PIPE,
+                    env=dict(os.environ, DUCKDB_REGISTRY=work, DUCKDB_FILES=work,
+                             BIND="127.0.0.1:0")) as server:
+                try:
+                    base = "http://" + server.stdout.readline().decode().strip() + "/ndc/old"
+                    query = {"fields":{"id":{"type":"column","column":"id"}}}
+                    request = Request(base + "/query", json.dumps({"collection":"orders","query":query}).encode(),
+                                      {"Content-Type":"application/json"})
+                    for storage in ({"manifest":"rest.yaml"}, {"manifest":"rest.yaml","path":"old.duckdb"},
+                                    {"manifest":"other.yaml","path":"old.duckdb"}):
+                        (root / "old.json").write_text(json.dumps({
+                            "storage":{"driver":"duckdb", **storage}, "schema":schema}))
+                        for route, endpoint in (("schema", base + "/schema"), ("query", request)):
+                            with self.subTest(storage=storage, endpoint=route):
+                                with self.assertRaises(HTTPError) as error:
+                                    with urlopen(endpoint, timeout=6):
+                                        pass
+                                with error.exception as response:
+                                    self.assertEqual(response.code, 404)
+                    self.assertFalse(self.urls)
+                finally:
+                    server.terminate()
+
     def test_cli_uncached_credentials_and_rotation(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier

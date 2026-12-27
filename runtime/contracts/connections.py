@@ -77,8 +77,6 @@ def duckdb_storage(index):
         return False
     if {"eventSource", "triggers", "connectors", "connections"}.intersection(index):
         raise ValueError("DuckDB resources do not support sync or triggers")
-    if storage == {"driver": "duckdb", "manifest": "rest.yaml"} and "dataTypes" not in index:
-        return True
     if {"restConnectors","restConnections"}.intersection(index) or "restMounts" in storage:
         if (set(storage) != {"driver", "path", "restMounts"}
                 or not isinstance(storage["path"], str)

@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "id": "dashboard",
+  "id": "test_feed",
   "ui": {
     "script": "ui/test.js"
   },
   "storage": {
     "driver": "sqlite",
-    "path": "dashboard.sqlite"
+    "path": "test_feed.sqlite"
   },
   "eventSource": "resource_events",
   "connectors": {

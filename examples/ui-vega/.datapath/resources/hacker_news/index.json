@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "hacker_news",
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css"
+  },
+  "routing": {
+    "file": "routes.json"
+  },
+  "queries": [
+    {
+      "id": "front_page",
+      "file": "graphql/front-page.graphql",
+      "smokeVariables": {
+        "limit": 0
+      }
+    }
+  ],
+  "restConnectors": {
+    "algolia": {
+      "file": "rest/algolia.json"
+    }
+  },
+  "restConnections": {
+    "algolia": {
+      "restConnector": "algolia",
+      "prefill": {
+        "domain": "hn.algolia.com"
+      }
+    }
+  },
+  "storage": {
+    "driver": "duckdb",
+    "path": "news.duckdb",
+    "restMounts": [
+      {
+        "restConnection": "algolia",
+        "schema": "hn"
+      }
+    ]
+  },
+  "dataTypes": [
+    {
+      "type": "story_read_event",
+      "table": "read_events",
+      "schema": "schemas/read.json"
+    }
+  ],
+  "hasura": "hasura/subgraph.json"
+}

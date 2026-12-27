@@ -17,6 +17,7 @@ from render_coverage_summary import frontend_metrics, python_metrics
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 FAST = {
+    "duckdb": [[PYTHON, "scripts/test_duckdb.py"]],
     "python": [[PYTHON, "scripts/test_python.py"]],
     "rust": [["cargo", "test", "--workspace", "--locked", "--manifest-path", "runtime/rust/Cargo.toml"]],
     "frontend": [["pnpm", "--dir", "runtime/frontend", "test:coverage"]],
@@ -61,6 +62,10 @@ def test_counts(name, output):
         observed = set(re.findall(r"^PASS ([\w-]+)$", output, re.M))
         expected = SCENARIOS[name]
         return {"passed": sum(scenario in observed for scenario in expected), "required": len(expected)}
+    if name == "duckdb":
+        rust = test_counts("rust", output)
+        python = test_counts("python", output)
+        return {"executed": rust.get("executed", 0) + python.get("executed", 0)}
     if name == "rust":
         results = re.findall(r"test result: .*? (\d+) passed; (\d+) failed; (\d+) ignored;", output)
         if results:

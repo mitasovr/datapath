@@ -240,7 +240,7 @@ def main():
         run(cli + ["status", "--instance", instance], environment=environment)
         run(cli + ["logs", "gateway", "--tail", "20", "--instance", instance], environment=environment)
 
-        resource_directory = project / ".datapath/resources/dashboard"
+        resource_directory = project / ".datapath/resources/hacker_news"
         resource_index = json.loads((resource_directory / "index.json").read_text())
         previous_success = None
         status = state / "diagnostics/source-watcher.json"
@@ -248,7 +248,7 @@ def main():
             previous_success = json.loads(status.read_text()).get("lastSuccessAt")
             status.unlink()
         old_pointer = runtime_config(port, "revision.json")
-        title = "Delivery acceptance dashboard"
+        title = "Delivery acceptance Hacker News"
         sheet = resource_directory / resource_index["ui"]["styles"]
         sheet.write_text(sheet.read_text() + f"\n/* {title} */\n")
         watcher = wait_for_watcher(state, previous_success)
@@ -259,8 +259,8 @@ def main():
             raise RuntimeError("The gateway still serves the old UI revision")
         for pointer, should_contain_title in ((old_pointer, False), (new_pointer, True)):
             index = runtime_config(port, pointer["index"])
-            dashboard = next(entry for entry in index["resources"] if entry["id"] == "dashboard")
-            if (title in json.dumps(runtime_config(port, dashboard["file"]))) != should_contain_title:
+            hacker_news = next(entry for entry in index["resources"] if entry["id"] == "hacker_news")
+            if (title in json.dumps(runtime_config(port, hacker_news["file"]))) != should_contain_title:
                 raise RuntimeError("The runtime pointer did not resolve to the expected immutable UI")
         graphql_smoke_test(port)
 

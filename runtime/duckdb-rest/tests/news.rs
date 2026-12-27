@@ -7,12 +7,18 @@ use std::{
     thread,
 };
 
+fn fixture(resource: &std::path::Path) -> String {
+    let spec: Value =
+        serde_json::from_slice(&fs::read(resource.join("rest/algolia.json")).unwrap()).unwrap();
+    assert!(spec.get("base_url").is_none());
+    json!({"base_url":"https://hn.algolia.com","tables":spec["tables"]}).to_string()
+}
+
 #[test]
 fn live_front_page_reads_current_records_on_every_scan() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let resource = root.join("../../examples/ui-vega/.datapath/resources/dashboard");
-    let source = fs::read_to_string(resource.join("rest.yaml")).expect("live dashboard manifest");
-    assert!(source.contains("https://hn.algolia.com/api/v1"));
+    let resource = root.join("../../examples/ui-vega/.datapath/resources/hacker_news");
+    let source = fixture(&resource);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let manifest = root.join(format!("target/news-{}.yaml", std::process::id()));
     fs::write(
@@ -77,11 +83,11 @@ fn ndc_reads_projected_columns_and_honors_limits() {
     let binary = dir.ancestors().nth(2).unwrap().join("query");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join("../../examples/ui-vega/.datapath/resources/dashboard/rest.yaml");
+    let file = root.join("../../examples/ui-vega/.datapath/resources/hacker_news");
     let manifest = root.join(format!("target/ndc-{}.yaml", std::process::id()));
     fs::write(
         &manifest,
-        fs::read_to_string(file).unwrap().replace(
+        fixture(&file).replace(
             "https://hn.algolia.com",
             &format!("http://{}", listener.local_addr().unwrap()),
         ),
@@ -164,6 +170,7 @@ fn http_driver_reads_a_file_without_modifying_it() {
     fs::write(temp.join("sample.json"), spec.to_string()).unwrap();
     let mut server = Command::new(binary)
         .arg("serve")
+        .env("DUCKDB", temp.join("no-cli"))
         .env("DUCKDB_REGISTRY", &temp)
         .env("DUCKDB_FILES", &temp)
         .env("BIND", "127.0.0.1:0")
