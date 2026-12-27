@@ -6,6 +6,21 @@ fn main() {
     let sdk = env::var_os("DUCKDB_INCLUDE")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("target/sdk"));
+    let sdk = sdk.canonicalize().expect("resolve DuckDB SDK");
+    // Only the service links the shared engine. dbt and CLI continue to load
+    // a standalone extension using the host-provided v2 function table.
+    println!("cargo:rustc-link-arg-bin=query=-L{}", sdk.display());
+    println!("cargo:rustc-link-arg-bin=query=-lduckdb");
+    println!(
+        "cargo:rustc-link-arg-bin=query=-Wl,-rpath,{}",
+        sdk.display()
+    );
+    bindgen::Builder::default()
+        .header(sdk.join("duckdb.h").to_string_lossy())
+        .allowlist_function("duckdb_(library_version|open_ext|close|connect|disconnect|interrupt|create_config|destroy_config|set_config|free|query|destroy_result|result_error|prepare|destroy_prepare|bind_null|bind_int64|bind_double|bind_varchar_length|execute_prepared|execute_prepared_streaming|fetch_chunk|destroy_data_chunk|data_chunk_get_size|data_chunk_get_vector|vector_get_data|string_t_data|string_t_length)")
+        .generate_comments(false)
+        .generate().expect("generate embedded DuckDB C bindings")
+        .write_to_file(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("engine.rs")).unwrap();
     // The v2 function table isn't stable. Reject any other layout before generating Rust.
     for (name, expected) in [
         (

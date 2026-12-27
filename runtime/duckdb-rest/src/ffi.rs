@@ -113,6 +113,48 @@ owned!(
     duckdb_v2_table_function_destroy
 );
 
+owned!(
+    Setting,
+    duckdb_v2_custom_option_handle,
+    duckdb_v2_custom_option_destroy
+);
+
+unsafe fn settings(context: duckdb_v2_context_handle) -> Result<super::RestConfig> {
+    let config = out!(duckdb_v2_context_get_config, context);
+    let mut scope = 0;
+    let mut value = null_mut();
+    call!(
+        duckdb_v2_config_get_option_value,
+        config,
+        &text("datapath_rest"),
+        &mut value,
+        &mut scope
+    );
+    let value = Value(value);
+    let raw = copy_text(out!(duckdb_v2_value_get_varchar, value.0))?;
+    if !raw.is_empty() {
+        return Ok(serde_json::from_str(&raw)?);
+    }
+    // CLI and dbt load the extension in a process scoped to one resource.
+    if let Some(registry) = std::env::var_os("REST_MOUNTS") {
+        return Ok(super::RestConfig {
+            manifest: registry.into(),
+            mounted: true,
+            ..Default::default()
+        });
+    }
+    Ok(super::RestConfig {
+        mounted: false,
+        approvals: Default::default(),
+        manifest: std::env::var_os("REST_MANIFEST")
+            .context("set REST_MANIFEST to a trusted YAML file")?
+            .into(),
+        secret: std::env::var_os("REST_SECRET_FILE").map(Into::into),
+        version: std::env::var("REST_MANIFEST_SHA256").ok(),
+        credential: std::env::var("REST_CREDENTIAL_SHA256").ok(),
+    })
+}
+
 struct Binding {
     plan: Plan,
     predicates: Vec<(usize, String)>,
@@ -150,7 +192,7 @@ unsafe extern "C" fn bind(
         let factory = out!(duckdb_v2_context_get_factory, context);
         let arg = Value(out!(duckdb_v2_function_bind_get_arg_value, info, 0));
         let name = copy_text(out!(duckdb_v2_value_get_varchar, arg.0))?;
-        let plan = Plan::load(&name)?;
+        let plan = Plan::load(&name, settings(context)?)?;
         for (name, column) in &plan.table.columns {
             let kind = match column.kind() {
                 Kind::Bigint => "BIGINT",
@@ -320,6 +362,35 @@ unsafe extern "C" fn rest_init_c_api_v2(input: *mut duckdb_v2_extension_input) {
             factory,
             &text("VARCHAR")
         ));
+        let setting = Setting(out!(duckdb_v2_custom_option_create, factory));
+        call!(
+            duckdb_v2_custom_option_set_name,
+            setting.0,
+            &text("datapath_rest")
+        );
+        call!(duckdb_v2_custom_option_set_type, setting.0, ty.0);
+        let empty = Value(out!(duckdb_v2_value_create_varchar, factory, &text("")));
+        call!(
+            duckdb_v2_custom_option_set_default_value,
+            setting.0,
+            empty.0
+        );
+        call!(
+            duckdb_v2_custom_option_set_supports_scope,
+            setting.0,
+            DUCKDB_V2_SETTING_SCOPE_GLOBAL,
+            true
+        );
+        call!(
+            duckdb_v2_custom_option_set_default_scope,
+            setting.0,
+            DUCKDB_V2_SETTING_SCOPE_GLOBAL
+        );
+        call!(
+            duckdb_v2_extension_register_custom_option,
+            input.extension,
+            setting.0
+        );
         call!(
             duckdb_v2_function_signature_add_parameter,
             signature,

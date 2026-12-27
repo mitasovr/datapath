@@ -1,4 +1,6 @@
 mod ffi;
+pub mod rest_config;
+use rest_config::RestConfig;
 
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::IndexMap;
@@ -114,9 +116,8 @@ struct Plan {
 }
 
 impl Plan {
-    fn load(name: &str) -> Result<Self> {
-        let file =
-            std::env::var("REST_MANIFEST").context("set REST_MANIFEST to a trusted YAML file")?;
+    fn load(name: &str, config: RestConfig) -> Result<Self> {
+        let file = config.manifest;
         // Parse YAML mappings before IndexMap so duplicate keys are rejected.
         let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&std::fs::read(file)?)?;
         let mut manifest: Manifest = serde_yaml_ng::from_value(yaml)?;

@@ -54,6 +54,7 @@ services:
       retries: 30
 
   duckdb-connector:
+    stop_grace_period: 60s
     profiles: [duckdb]
     image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-duckdb-connector:${DATAPATH_VERSION:-dev}
     build:

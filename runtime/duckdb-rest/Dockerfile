@@ -12,14 +12,14 @@ RUN set -eu; case "$TARGETARCH" in \
     tar xzf cli.tgz; tar xzf shared-libs.tgz
 ENV DUCKDB=/sdk/duckdb DUCKDB_INCLUDE=/sdk
 COPY runtime/duckdb-rest/ ./
-RUN cargo build --locked --release && target/release/package && cargo test --release --locked --test extension
+RUN cargo build --locked --release && target/release/package && cargo test --release --locked --test extension --bin query
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget && rm -rf /var/lib/apt/lists/*
-COPY --from=build /sdk/duckdb /usr/local/bin/duckdb
+COPY --from=build /sdk/libduckdb.so /sdk/libduckdb.so
 COPY --from=build /build/target/release/query /app/bin/query
 COPY --from=build /build/target/rest.duckdb_extension /app/rest.duckdb_extension
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/datapath/
-ENV HOME=/tmp
+ENV HOME=/tmp USER=datapath
 USER 65534:65534
 CMD ["/app/bin/query", "serve"]

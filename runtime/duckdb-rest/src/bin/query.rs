@@ -1,6 +1,15 @@
-//! Execute one read-only NDC collection query using a trusted REST_MANIFEST.
+//! Serve NDC reads and private journal operations for registered DuckDB resources.
 //! The caller owns resource selection. Requests never supply SQL, files or URLs.
 use anyhow::{ensure, Context, Result};
+#[path = "../cache.rs"]
+mod cache;
+#[path = "../engine.rs"]
+mod engine;
+#[path = "../filters.rs"]
+mod filters;
+#[path = "../owner.rs"]
+mod owner;
+use datapath_rest::rest_config;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::{
@@ -27,9 +36,9 @@ struct Query {
     fields: BTreeMap<String, Field>,
     limit: Option<u32>,
     offset: Option<u32>,
-    predicate: Option<Value>,
+    predicate: Option<filters::Predicate>,
     aggregates: Option<Value>,
-    order_by: Option<Value>,
+    order_by: Option<filters::OrderBy>,
     groups: Option<Value>,
 }
 
@@ -50,15 +59,21 @@ use axum::{
     Json, Router,
 };
 use std::{path::PathBuf, sync::Arc, time::Duration};
-use tokio::{process::Command, sync::Semaphore};
+use tokio::sync::Semaphore;
 
 struct Resource {
+    journals: Value,
+    secret: Option<PathBuf>,
     schema: Value,
     source: Source,
 }
 enum Source {
     Rest(PathBuf),
     File(PathBuf),
+    Database {
+        path: PathBuf,
+        manifest: Option<PathBuf>,
+    },
 }
 
 impl Resource {
@@ -69,8 +84,26 @@ impl Resource {
         let mut config: Value = serde_json::from_slice(&fs::read(dir.join(format!("{id}.json")))?)?;
         let storage = &config["storage"];
         ensure!(storage["driver"] == "duckdb", "unknown driver");
+        let manifest = config.get("rest").map(|_| dir.join(format!("{id}.json")));
         let source = if storage["manifest"] == "rest.yaml" {
             Source::Rest(dir.join(format!("{id}.yaml")))
+        } else if config["managed"] == true {
+            let name = storage["path"].as_str().context("missing database")?;
+            ensure!(
+                name.strip_suffix(".duckdb").is_some_and(|stem| {
+                    !stem.is_empty()
+                        && stem
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+                }),
+                "invalid DuckDB path"
+            );
+            let root =
+                PathBuf::from(env::var_os("DUCKDB_FILES").unwrap_or_else(|| "/databases".into()));
+            Source::Database {
+                path: root.join(id).join(name),
+                manifest,
+            }
         } else {
             ensure!(storage["path"].is_string(), "missing database");
             let files =
@@ -78,7 +111,12 @@ impl Resource {
             Source::File(files.join(format!("{id}.duckdb")))
         };
         Ok(Self {
+            secret: Some(
+                PathBuf::from(env::var_os("REST_GRANTS_DIR").unwrap_or_else(|| "/grants".into()))
+                    .join(id),
+            ),
             schema: config["schema"].take(),
+            journals: config["journals"].take(),
             source,
         })
     }
@@ -107,99 +145,91 @@ fn identifier(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-async fn read(request: Request, resource: &Resource) -> Result<Value> {
+fn execute(request: Request, resource: &Resource, cancel: &engine::Cancel) -> Result<Value> {
     let q = request.query;
     ensure!(
         request.arguments.is_empty()
             && request.collection_relationships.is_empty()
             && request.variables.is_none()
-            && q.predicate.is_none()
             && q.aggregates.is_none()
-            && q.order_by.is_none()
             && q.groups.is_none(),
         "unsupported NDC query"
     );
     let table = request.collection;
     ensure!(identifier(&table), "invalid table");
-    let columns = resource.columns(&table)?;
+    let mut columns = filters::Columns::new(resource.columns(&table)?);
     let mut projection = Vec::new();
     for field in q.fields.values() {
         ensure!(
-            field.r#type == "column"
-                && field.fields.is_none()
-                && field.arguments.is_empty()
-                && identifier(&field.column)
-                && columns.contains_key(&field.column),
+            field.r#type == "column" && field.fields.is_none() && field.arguments.is_empty(),
             "unsupported column"
         );
-        projection.push(format!("\"{}\"", field.column));
+        projection.push(columns.select(&field.column)?);
     }
     projection.sort();
     projection.dedup();
     if projection.is_empty() {
         projection.push("1".to_string());
     }
+    let fields = projection.join(",");
+    let from = match &resource.source {
+        Source::Rest(_) => format!("rest_scan('{table}')"),
+        Source::Database { .. } => format!("main.\"{table}\""),
+        Source::File(_) => format!("\"{table}\""),
+    };
+    let mut sql = format!("SELECT {fields} FROM {from}");
+    let mut params = Vec::new();
+    if let Some(predicate) = &q.predicate {
+        sql.push_str(" WHERE ");
+        sql.push_str(&predicate.sql(&mut columns, &mut params)?);
+    }
+    if let Some(order) = &q.order_by {
+        order.apply(&mut columns, &mut sql)?;
+    }
     if q.limit == Some(0) {
         return Ok(json!([{"rows":[]}]));
     }
-    let mut command = Command::new(env::var_os("DUCKDB").unwrap_or_else(|| "duckdb".into()));
-    command.kill_on_drop(true).args([
-        "-init",
-        "/dev/null",
-        "-no-agent",
-        "-batch",
-        "-bail",
-        "-json",
-    ]);
-    let fields = projection.join(",");
-    let mut sql = match &resource.source {
-        Source::Rest(path) => {
-            let extension = env::current_exe()?
-                .ancestors()
-                .nth(2)
-                .context("missing extension directory")?
-                .join("rest.duckdb_extension");
-            command.arg("-unsigned").env("REST_MANIFEST", path);
-            format!(
-                "LOAD '{}'; SELECT {fields} FROM rest_scan('{table}')",
-                extension.display().to_string().replace('\'', "''")
-            )
-        }
-        Source::File(path) => {
-            command.arg("-readonly").arg(path);
-            format!("SET enable_external_access=false; SELECT {fields} FROM \"{table}\"")
-        }
-    };
     if let Some(limit) = q.limit {
         sql.push_str(&format!(" LIMIT {limit}"))
     }
     if let Some(offset) = q.offset {
         sql.push_str(&format!(" OFFSET {offset}"))
     }
-    // Bound the bytes before deserialization. Dropping the child on timeout
-    // or overflow stops the scan without returning a partial result.
-    let bytes = tokio::time::timeout(Duration::from_secs(30), async {
-        use std::process::Stdio;
-        use tokio::io::AsyncReadExt;
-        const MAX_OUTPUT: u64 = 16 * 1024 * 1024;
-        let mut child = command.args(["-c", &sql]).stdout(Stdio::piped()).spawn()?;
-        let mut bytes = Vec::new();
-        child
-            .stdout
-            .take()
-            .context("missing DuckDB stdout")?
-            .take(MAX_OUTPUT + 1)
-            .read_to_end(&mut bytes)
-            .await?;
-        ensure!(
-            bytes.len() as u64 <= MAX_OUTPUT,
-            "DuckDB result exceeds 16 MiB"
-        );
-        ensure!(child.wait().await?.success(), "DuckDB query failed");
-        Ok::<_, anyhow::Error>(bytes)
-    })
-    .await??;
-    let records: Vec<Map<String, Value>> = serde_json::from_slice(&bytes)?;
+    let cache_key = serde_json::to_string(&(&sql, &params))?;
+    let (lease, pending) = owner::Lease::acquire(resource, Some(&cache_key))?;
+    if let Some(bytes) = pending.as_ref().and_then(cache::Ticket::get) {
+        return project(&bytes, &q);
+    }
+    let session = lease.engine().connect()?;
+    if matches!(resource.source, Source::Database { .. }) {
+        session.exec(&columns.hint(&table))?;
+    }
+    let bytes = session.read_bound(&sql, &params, cancel)?;
+    let result = project(&bytes, &q)?;
+    cancel.check()?;
+    if let Some(key) = pending {
+        key.insert(bytes);
+    }
+    Ok(result)
+}
+
+async fn read(
+    request: Request,
+    resource: Resource,
+    slot: Option<tokio::sync::OwnedSemaphorePermit>,
+) -> Result<Value> {
+    let cancel = engine::Cancel::default();
+    let _guard = engine::InterruptOnDrop(cancel.clone());
+    let worker = cancel;
+    let work = tokio::task::spawn_blocking(move || {
+        let _slot = slot;
+        execute(request, &resource, &worker)
+    });
+    tokio::time::timeout(Duration::from_secs(30), work).await??
+}
+
+fn project(bytes: &[u8], q: &Query) -> Result<Value> {
+    let records: Vec<Map<String, Value>> = serde_json::from_slice(bytes)?;
     let mut rows = Vec::with_capacity(records.len());
     for record in records {
         let mut row = Map::new();
@@ -229,14 +259,17 @@ async fn query(
     State(slots): State<Arc<Semaphore>>,
     Json(request): Json<Request>,
 ) -> std::result::Result<Json<Value>, Failure> {
-    let _slot = slots
-        .try_acquire()
+    let slot = slots
+        .try_acquire_owned()
         .map_err(|_| failure(StatusCode::SERVICE_UNAVAILABLE, "DuckDB busy"))?;
     let resource = resource(&id)?;
-    read(request, &resource).await.map(Json).map_err(|err| {
-        eprintln!("DuckDB {id}: {err}");
-        failure(StatusCode::BAD_REQUEST, "DuckDB query failed")
-    })
+    read(request, resource, Some(slot))
+        .await
+        .map(Json)
+        .map_err(|err| {
+            eprintln!("DuckDB {id}: {err}");
+            failure(StatusCode::BAD_REQUEST, "DuckDB query failed")
+        })
 }
 
 #[tokio::main]
@@ -264,7 +297,16 @@ async fn main() -> Result<()> {
         )
         .await?;
         println!("{}", listener.local_addr()?);
-        axum::serve(listener, app).await?;
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut stop = signal(SignalKind::terminate())?;
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                tokio::select! {
+                    _ = stop.recv() => (),
+                    _ = tokio::signal::ctrl_c() => (),
+                }
+            })
+            .await?;
         return Ok(());
     }
     let mut bytes = Vec::new();
@@ -280,10 +322,13 @@ async fn main() -> Result<()> {
         "{}",
         read(
             request,
-            &Resource {
+            Resource {
                 schema,
+                secret: None,
+                journals: Value::Null,
                 source: Source::Rest(path)
-            }
+            },
+            None
         )
         .await?
     );
