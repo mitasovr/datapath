@@ -21,23 +21,23 @@ def require_healthy(store):
 
 def databases(store, compiled, project):
     roots = manage.resource_data_roots(project, store.state)
-    return {key: db for key, (_, db) in manage.storage_databases(compiled, roots).items()}
+    return manage.storage_databases(compiled, roots)
 
 
 def validate_backend(store, candidate, view, key):
     """Compare actual deployment paths, including project-relative data roots."""
     old = databases(store, store.active, store.project)
     new = databases(store, candidate, view)
-    if len(set(new.values())) != len(new):
-        raise Problem(409, "SQLite storage is already assigned")
+    if len({db.path for db in new.values()}) != len(new):
+        raise Problem(409, "Database storage is already assigned")
     if key in new:
-        if key in old and new[key] != old[key]:
+        if key in old and (new[key].path, new[key].driver) != (old[key].path, old[key].driver):
             raise Problem(409, "Changing an existing database path requires migration")
-        if key not in old and new[key].exists():
+        if key not in old and new[key].path.exists():
             raise Problem(409, "Retained database requires explicit reconciliation")
     if key in old and key not in new and (candidate / "frontend/resources" / (key + ".json")).exists():
         raise Problem(409, "Removing storage requires explicit migration")
-    return set(old.values()) | set(new.values())
+    return {db.path: db.driver for entries in (new, old) for db in entries.values()}
 
 
 @contextmanager
@@ -64,10 +64,10 @@ def activation(store, paths):
             snapshot = None
             if db.exists():
                 snapshot = backup / f"{i}.sqlite"
-                manage.backup_sqlite(db, snapshot)
-            snapshots[db] = snapshot
+                manage.backup_database(db, snapshot, paths[db])
+            snapshots[db] = (paths[db], snapshot)
         (backup / "databases.json").write_text(json.dumps({
-            str(db): file.name if file else None for db, file in snapshots.items()
+            str(db): file.name if file else None for db, (_, file) in snapshots.items()
         }))
         yield start
     except Exception as error:

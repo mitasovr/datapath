@@ -44,6 +44,15 @@ work. If nothing equivalent exists, name the missing runtime capability.
 Never silently drop functionality, weaken SES or CSP, bypass fetch, extend the
 host or switch renderers as a workaround.
 
+## Decide where persistent state lives
+
+Apply [user changes to source data](../../../docs/21-append-only-field-journals.md#user-changes-to-source-data)
+before choosing storage or Worker grants. Append user input through Form API
+to the owning journal. Have a resource SQL model combine edits with live or
+imported rows and expose the result through Hasura. Render that projection
+and re-read it after saving. Keep ephemeral UI state local. If a driver lacks
+this capability, report the gap instead of moving the join into React.
+
 ## Scope the resource
 
 Follow the repository task tracker, test plan and instance rules. Identify the target project, resource ID, route prefix, and requested interactions. Check the existing manifest and data contracts before adding dependencies or storage. Keep local-only state local. Include reads or writes only when needed.
@@ -146,7 +155,7 @@ async function save(period, seats) {
 
 Replace the example discriminator and fields with the target contract. Missing types yield 400, foreign or shared types 403. Surface server validation failures. Leave UUID and created_at generation to the server.
 
-For a journal, use a persistent [datapath_table](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
+For every journal follow the [mandatory dbt macro workflow](../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables). Stop and agree on the solution with the human if the predefined macros cannot cover any requirement. For SQLite and [DuckDB](../../../docs/16-form-api.md#duckdb-contract-for-resource-authors), use a persistent [datapath_table](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
 
 ## Build and verify
 

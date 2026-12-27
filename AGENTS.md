@@ -35,6 +35,23 @@ in the affected code, test with a different peer and without the binding,
 and inspect rebuilt assets. Stop and discuss a missing contract with the
 user before extending it or adding a workaround.
 
+## Journaled tables
+
+For every table with history, including typed events, use the predefined
+[dbt journal macros](docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables).
+Check the driver and required semantics before implementation. If these
+macros cannot solve the task for **any** reason, stop the affected work,
+explain the gap and options, and obtain the human’s decision before proceeding.
+Approval of a database or feature alone never authorizes a macro bypass,
+a new deployment path, or a change to the shared contract.
+
+## Persistent user actions
+
+For any persistent user input, follow [user changes to source data](docs/21-append-only-field-journals.md#user-changes-to-source-data).
+Append through Form API. Compute the current state from source tables and
+journal events in a resource SQL model. Publish the result through Hasura.
+Never join source and edit streams in the Worker or update source rows directly.
+
 ## Resource UI authoring
 
 - For any resource UI request, use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)

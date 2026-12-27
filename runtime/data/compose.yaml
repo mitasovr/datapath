@@ -24,7 +24,6 @@ services:
       STORAGE_ROOT: /data
     volumes:
       - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
-      - ${DATAPATH_STATE_DIR:-./.runtime}/data:/data
     networks: [isolated]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/healthz]
@@ -42,7 +41,6 @@ services:
       STORAGE_ROOT: /data
     volumes:
       - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
-      - ${DATAPATH_STATE_DIR:-./.runtime}/data:/data
     networks: [isolated]
     depends_on:
       form-api:

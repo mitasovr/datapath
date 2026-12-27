@@ -7,10 +7,14 @@
   {% set keys = [row_id.translate(ascii_fold), version.translate(ascii_fold)] %}
   {% set selected = [] %}
   {% if execute %}
-    {% set schema = run_query(
-      'select name, lower(name) from pragma_table_xinfo(' ~ literal(relation.identifier) ~ ', ' ~ literal(relation.schema) ~
-      ') where hidden <> 1 order by cid'
-    ) %}
+    {% if target.type == 'duckdb' %}
+      {% set schema = run_query('select name, lower(name) from pragma_table_info(' ~ literal(relation | string) ~ ') order by cid') %}
+    {% else %}
+      {% set schema = run_query(
+        'select name, lower(name) from pragma_table_xinfo(' ~ literal(relation.identifier) ~ ', ' ~ literal(relation.schema) ~
+        ') where hidden <> 1 order by cid'
+      ) %}
+    {% endif %}
     {% set columns = schema.columns[0].values() %}
     {% set column_keys = schema.columns[1].values() %}
     {% if keys[0] not in column_keys or keys[1] not in column_keys %}
@@ -36,7 +40,21 @@
     {% endif %}
   {% endif %}
 
-  {% if selected %}
+  {% if selected and target.type == 'duckdb' %}
+    {# Encode before unpivoting so DuckDB cannot coerce heterogeneous cells to one type. #}
+    select src.{{ quote(row_id) }} as row_id, cells.field, src.{{ quote(version) }} as version,
+           cells.value_json, null::varchar as override
+      from {{ relation }} as src
+      cross join lateral (values
+        {% for field in selected %}
+          {% set cell = 'src.' ~ quote(field) %}
+          ({{ literal(field) }}, case
+             when typeof({{ cell }}) = 'BLOB' or cast(to_json({{ cell }}) as varchar) in ('NaN','Infinity','-Infinity')
+             then error('Unsupported journal value')
+             else coalesce(cast(to_json({{ cell }}) as varchar), 'null') end){{ ',' if not loop.last }}
+        {% endfor %}
+      ) as cells(field, value_json)
+  {% elif selected %}
     {# Drop the JSON subtype of text expressions and retain enough digits for binary64 round trips. #}
     {# json_quote rejects BLOBs. Force a JSON error for infinities on all supported SQLite versions. #}
     select row_id, field, version,

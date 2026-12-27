@@ -5,6 +5,7 @@ import argparse
 import fcntl
 import os
 import json
+import re
 import secrets
 import shutil
 import socket
@@ -13,7 +14,9 @@ from contextlib import closing
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
+from typing import NamedTuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -132,16 +135,79 @@ def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
     return roots
 
 
+def journal_directory(root, filename):
+    directory = root / "duckdb"
+    db = directory / filename
+    if (directory.is_symlink() or db.resolve().parent != directory.resolve()
+            or any(path.is_symlink() for path in (db, directory / ".lock", Path(str(db) + ".wal")))):
+        raise ValueError(f"Invalid managed DuckDB path in {root}")
+    return directory
+
+
+def managed_duckdb(spec):
+    return spec.get("managed", False)
+
+
+
+def deploy_duckdb(project, state, overrides, environment):
+    """Build against a closed copy. Publish only after every dbt model succeeds."""
+    registry = state / "compiled/duckdb"
+    for model in sorted(registry.glob("*.json")):
+        resource = model.stem
+        spec = json.loads(model.read_text())
+        storage = spec["storage"]
+        if not managed_duckdb(spec):
+            continue
+        roots = resource_data_roots(project, state)
+        roots.update(overrides or {})
+        directory = journal_directory(roots[resource], storage["path"])
+        database = directory / storage["path"]
+        image = f"{environment.get('DATAPATH_IMAGE_NAMESPACE') or 'datapathproject'}/datapath-duckdb-connector:{environment.get('DATAPATH_VERSION') or 'dev'}"
+        with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory(dir=directory) as staging, \
+                (directory / ".lock").open("a") as lock:
+            # Snapshot changed declarations even if Docker Desktop still has the old registry mounted.
+            rest_env = []
+            if spec.get("rest"):
+                (Path(work) / "mounts.json").write_text(json.dumps({"rest": spec["rest"]}))
+                rest_env = ["-e", "REST_MOUNTS=/resource/mounts.json"]
+            shutil.copytree(state / "compiled/duckdb-dbt" / resource / "dbt", Path(work) / "dbt")
+            staged = Path(staging) / database.name
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if Path(str(database) + ".wal").exists():
+                raise ValueError(f"Uncheckpointed DuckDB file: {database}")
+            if database.exists():
+                shutil.copyfile(database, staged)
+            run(["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
+                 "--user", f"{os.getuid()}:{os.getgid()}",
+                 "-v", f"{staging}:/db", "-v", f"{work}:/resource:ro",
+                 *rest_env, image,
+                 "python3", "/app/scripts/dbt_storage.py", "/db/" + database.name], environment=environment)
+            if staged.is_symlink() or not staged.is_file() or Path(str(staged) + ".wal").exists():
+                raise ValueError(f"Expected a checkpointed DuckDB file: {database}")
+            os.replace(staged, database)
+
+
 def configure_resource_storage(project: Path, state: Path, overrides=None) -> Path:
     roots = resource_data_roots(project, state)
     roots.update(overrides or {})
     volumes = []
     duckdb_volumes = []
+    managed = False
     for resource_id, root in sorted(roots.items()):
         registry = state / "compiled/duckdb" / (resource_id + ".json")
         if registry.is_file():
-            storage = json.loads(registry.read_text())["storage"]
-            if "path" in storage:
+            spec = json.loads(registry.read_text())
+            storage = spec["storage"]
+            if managed_duckdb(spec):
+                directory = journal_directory(root, storage["path"])
+                for other, other_root in roots.items():
+                    if other != resource_id and (directory.is_relative_to(other_root) or other_root.is_relative_to(directory)):
+                        raise ValueError(f"Managed DuckDB directory overlaps {other}")
+                directory.mkdir(parents=True, exist_ok=True)
+                managed = True
+                duckdb_volumes.append({"type": "bind", "source": str(directory),
+                                       "target": f"/databases/{resource_id}"})
+            elif "path" in storage:
                 path = root / storage["path"]
                 if path.resolve().parent != root.resolve() or path.is_symlink() or not path.is_file():
                     raise ValueError(f"Expected an existing DuckDB file in {root}")
@@ -156,15 +222,22 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
         })
     override = state / "storage.compose.json"
     override.parent.mkdir(parents=True, exist_ok=True)
+    form = {"volumes": list(volumes)}
+    owner = {"user":f"{os.getuid()}:{os.getgid()}"} if managed else {}
     temporary = override.with_suffix(".json.tmp")
     temporary.write_text(json.dumps({
         # Remember a live reader for retirement without declaring an empty
         # service in the storage override used by older Compose projects.
         "x-datapath-duckdb": bool(duckdb_services(state)),
         "services": {
-            "form-api": {"volumes": volumes},
+            "form-api": form,
             "sqlite-connector": {"volumes": volumes},
-            **({"duckdb-connector": {"volumes": duckdb_volumes}} if duckdb_volumes else {}),
+            **({"duckdb-connector": {
+                "image": "${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-duckdb-connector:${DATAPATH_VERSION:-dev}",
+                # Older CLI versions lack the base service and its profile.
+                **({} if managed else {"profiles": ["duckdb"]}),
+                "volumes": duckdb_volumes, **owner,
+            }} if duckdb_volumes else {}),
         },
     }, indent=2) + "\n")
     temporary.replace(override)
@@ -418,26 +491,26 @@ def deploy_storage(project, state, overrides):
     if (compiled / "dbt").is_dir():
         roots = resource_data_roots(project, state)
         roots.update(overrides or {})
-        databases = storage_databases(compiled, roots)
+        databases = storage_databases(compiled, roots, sqlite_only=True)
         registry_path = compiled / "dbt/events.json"
         registry = json.loads(registry_path.read_text()) if registry_path.is_file() else {}
         pending = dict(databases)
         deployed = set()
         while pending:
-            for resource_id, (_, database) in list(pending.items()):
+            for resource_id, database in list(pending.items()):
                 names = registry.get(resource_id, {}).get("attachments", [])
                 if not set(names) <= deployed:
                     continue
-                attachments = {name: databases[name][1] for name in names}
-                deploy_resource(compiled / "dbt" / resource_id, database, attachments=attachments)
+                attachments = {name: databases[name].path for name in names}
+                deploy_resource(compiled / "dbt" / resource_id, database.path, attachments=attachments)
                 deployed.add(resource_id)
                 del pending[resource_id]
             if pending and all(not set(registry.get(name, {}).get("attachments", [])) <= deployed
                                for name in pending):
                 raise ValueError(f"Cyclic SQLite attachment deployment: {', '.join(pending)}")
         return {
-            name: {"attachments": [], "triggers": [], **registry.get(name, {}), "database": str(database)}
-            for name, (_, database) in databases.items()
+            name: {"attachments": [], "triggers": [], **registry.get(name, {}), "database": str(database.path)}
+            for name, database in databases.items()
         }
     return {}
 
@@ -557,13 +630,14 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         if storage.get("x-datapath-duckdb") or "duckdb-connector" in storage["services"]:
             _, environment, compose = runtime_context(state, instance)
             run(compose + ["--profile", "duckdb", "stop", "duckdb-connector"], environment=environment)
-    resources = deploy_storage(project, state, storage_overrides)
     configure_resource_storage(project, state, storage_overrides)
+    resources = deploy_storage(project, state, storage_overrides)
     env_file, environment, compose = runtime_context(state, instance)
     if prepare_images == "build":
         run(compose + ["build", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
     elif prepare_images == "pull":
         run(compose + ["pull", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
+    deploy_duckdb(project, state, storage_overrides, environment)
     build_metadata(state)
     print("Starting Hasura GraphQL Engine and gateway...")
     run(
@@ -600,8 +674,36 @@ def backup_sqlite(source, destination):
             origin.backup(copy)
 
 
-def storage_databases(compiled, roots):
+class StorageDatabase(NamedTuple):
+    relative: Path
+    path: Path
+    driver: str
+
+
+def backup_database(source, destination, driver):
+    if driver == "sqlite":
+        return backup_sqlite(source, destination)
+    if driver != "duckdb":
+        raise ValueError(f"Unknown storage driver: {driver}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with (source.parent / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if Path(str(source) + ".wal").exists():
+            raise ValueError("DuckDB must be checkpointed before backup")
+        shutil.copy2(source, destination)
+
+
+def storage_databases(compiled, roots, *, sqlite_only=False):
     databases = {}
+    if not sqlite_only:
+        for model in sorted((compiled / "duckdb").glob("*.json")):
+            spec = json.loads(model.read_text())
+            storage = spec["storage"]
+            if not managed_duckdb(spec):
+                continue
+            name = storage["path"]
+            directory = journal_directory(roots[model.stem], name)
+            databases[model.stem] = StorageDatabase(Path("duckdb") / name, directory / name, "duckdb")
     for manifest in sorted((compiled / "dbt").glob("*/storage.json")):
         resource_id = manifest.parent.name
         root = roots[resource_id]
@@ -609,7 +711,7 @@ def storage_databases(compiled, roots):
         database = (root / path).resolve()
         if path.is_absolute() or ".." in path.parts or root not in database.parents:
             raise ValueError(f"SQLite path escapes resource storage: {resource_id}/{path}")
-        databases[resource_id] = (path, database)
+        databases[resource_id] = StorageDatabase(path, database, "sqlite")
     return databases
 
 
@@ -617,16 +719,30 @@ def previous_storage_roots(state, current_roots):
     manifest = state / "storage.compose.json"
     if not manifest.is_file():
         return current_roots
-    mounts = json.loads(manifest.read_text())["services"]["form-api"]["volumes"]
-    return {
-        **current_roots,
-        **{Path(mount["target"]).name: Path(mount["source"]).resolve() for mount in mounts},
-    }
+    services = json.loads(manifest.read_text())["services"]
+    readers = {mount["source"] for mount in services.get("duckdb-connector", {}).get("volumes", [])}
+    roots = dict(current_roots)
+    for mount in services.get("duckdb-connector", {}).get("volumes", []):
+        if mount["target"].startswith("/databases/") and not mount.get("read_only"):
+            roots[Path(mount["target"]).name] = Path(mount["source"]).resolve().parent
+    for mount in services["form-api"]["volumes"]:
+        if not mount["target"].startswith("/data/"):
+            continue
+        source = Path(mount["source"]).resolve()
+        roots[Path(mount["target"]).name] = source.parent if mount["source"] in readers else source
+    return roots
 
 
 def restore_promotion_databases(database_backups):
-    for database, snapshot in database_backups.items():
-        if snapshot is not None:
+    for database, (driver, snapshot) in database_backups.items():
+        if driver == "duckdb":
+            Path(str(database) + ".wal").unlink(missing_ok=True)
+            if snapshot is None:
+                database.unlink(missing_ok=True)
+            else:
+                database.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(snapshot, database)
+        elif snapshot is not None:
             backup_sqlite(snapshot, database)
         else:
             for suffix in ("", "-journal", "-wal", "-shm"):
@@ -659,11 +775,11 @@ def promote_runtime(project, state, instance):
     candidate_databases = storage_databases(candidate / "compiled", active_roots)
     candidate_storage = {}
     isolated_roots = {}
-    for resource_id, (path, database) in candidate_databases.items():
+    for resource_id, (path, database, driver) in candidate_databases.items():
         root = isolated_roots.setdefault(active_roots[resource_id], candidate / "storage" / resource_id)
         candidate_storage[resource_id] = root
         if database.is_file() and not (root / path).exists():
-            backup_sqlite(database, root / path)
+            backup_database(database, root / path, driver)
 
     try:
         print("Starting isolated candidate runtime...")
@@ -686,16 +802,15 @@ def promote_runtime(project, state, instance):
     database_backups = {}
     active_start_attempted = False
     try:
-        databases = sorted({
-            database for entries in (old_databases, candidate_databases)
-            for _, database in entries.values()
-        })
-        for index, database in enumerate(databases):
+        # For a path already in use, snapshot the active format.
+        databases = {db.path: db.driver for entries in (candidate_databases, old_databases)
+                     for db in entries.values()}
+        for index, (database, driver) in enumerate(sorted(databases.items())):
             snapshot = None
             if database.is_file():
                 snapshot = backup / "databases" / f"{index}.sqlite"
-                backup_sqlite(database, snapshot)
-            database_backups[database] = snapshot
+                backup_database(database, snapshot, driver)
+            database_backups[database] = (driver, snapshot)
         for name in promoted_names:
             active_path = state / name
             if active_path.exists():

@@ -14,8 +14,11 @@ ENV DUCKDB=/sdk/duckdb DUCKDB_INCLUDE=/sdk
 COPY runtime/duckdb-rest/ ./
 RUN cargo build --locked --release && target/release/package && cargo test --release --locked --test extension --bin query
 
-FROM debian:bookworm-slim
+FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir dbt-core==1.11.17 dbt-duckdb==1.12.0 duckdb==2.0.1
+COPY runtime/data/scripts/dbt_storage.py /app/scripts/dbt_storage.py
+COPY runtime/data/dbt_packages /app/dbt_packages
 COPY --from=build /sdk/libduckdb.so /sdk/libduckdb.so
 COPY --from=build /build/target/release/query /app/bin/query
 COPY --from=build /build/target/rest.duckdb_extension /app/rest.duckdb_extension

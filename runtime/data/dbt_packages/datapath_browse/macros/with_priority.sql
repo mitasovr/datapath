@@ -6,11 +6,13 @@
 {% macro with_priority(model, row_id, field, version, override) %}
   {% set relation = ref(model) if model is string else model %}
   {% set quote = datapath_browse.sqlite_identifier %}
-  {% set physical = quote(relation.schema) ~ '.' ~ quote(relation.identifier) %}
-  {% set row_col = 'src.' ~ quote(row_id) ~ ' collate binary' %}
-  {% set field_col = 'src.' ~ quote(field) ~ ' collate binary' %}
+  {% set physical = relation if target.type == 'duckdb' else quote(relation.schema) ~ '.' ~ quote(relation.identifier) %}
+  {% set collation = '' if target.type == 'duckdb' else ' collate binary' %}
+  {% set equal = 'is not distinct from' if target.type == 'duckdb' else 'is' %}
+  {% set row_col = 'src.' ~ quote(row_id) ~ collation %}
+  {% set field_col = 'src.' ~ quote(field) ~ collation %}
   {% set version_col = 'src.' ~ quote(version) %}
-  {% set override_col = 'src.' ~ quote(override) ~ ' collate binary' %}
+  {% set override_col = 'src.' ~ quote(override) ~ collation %}
   with event_versions as (
     select {{ row_col }} as entity,
            {{ field_col }} as attribute,
@@ -44,6 +46,6 @@
          end as is_current
     from {{ physical }} as src
     join current_versions
-      on {{ row_col }} is current_versions.entity
-     and {{ field_col }} is current_versions.attribute
+      on {{ row_col }} {{ equal }} current_versions.entity
+     and {{ field_col }} {{ equal }} current_versions.attribute
 {% endmacro %}

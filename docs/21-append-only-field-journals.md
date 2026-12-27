@@ -1,6 +1,62 @@
 # Append-only field change journals
 
-An append-only field change journal is an optional modeling convention for resources
+## Required approach for all journaled tables
+
+Use the predefined [dbt macros](#dbt-macros-for-projections-and-overrides) for
+every table with a change history, including typed events, imported snapshots,
+and single flags. This also applies to work without a UI. Before implementing,
+map each operation to a shared macro and check support for the chosen adapter,
+ordering, nulls and overrides. Resource SQL may prepare inputs, join the result
+to its source and select the public columns.
+
+If the macros cannot meet the requirement for **any reason**, stop that part
+of the work. Explain the missing capability, compare the possible solutions
+and their consequences, and ask the human to choose before implementing one.
+This includes an absent adapter, a failed build or a semantic mismatch.
+Obtain approval before extending the package, implementing equivalent logic
+locally, changing storage, or introducing a deployment path. Approval of a
+feature, driver or Form API change covers only that decision. Technical
+feasibility and reviewer agreement cannot grant approval.
+
+## User changes to source data
+
+Every persistent user change enters through the [Form API](16-form-api.md)
+and an append-only journal owned by the resource. This applies to small
+choices such as read flags, ratings and favorites as well as corrections,
+overrides, deletion and restoration. Only the shape of the journal is optional.
+Transient interactions such as opening a menu or changing pages stay in React.
+
+1. Identify a stable key in the source, including account or container when
+   necessary. Decide who shares the result. A per-user flag needs a trusted
+   identity and an appropriate partition key. A browser-generated ID cannot
+   establish identity.
+2. Submit the key and desired change to an exclusively owned form type.
+   Record explicit values including undo or clear. Preserve earlier events.
+   Keep REST data live and keep imported data under its original owner.
+3. Use the shared journal macros in a resource dbt model over the source table and the journal. Resolve
+   current values by key and, for partial edits, by field. Use deterministic
+   insertion order for ties. A left join keeps untouched rows. Define defaults,
+   clearing, visibility, and what happens when source rows disappear or return.
+4. Publish the resulting model with explicit Hasura fields and permissions.
+   The Worker reads this projection in one GraphQL operation. Never reconstruct
+   current state by joining separate source and edit queries in React, granting
+   extra Worker access for that purpose, or using browser storage as a journal.
+   After acknowledgement re-read the projection. If that read fails, show the
+   last confirmed result and retry the read without resubmitting the change.
+
+If the current driver cannot combine the inputs, identify the missing server
+capability before choosing another design. A read-only feed does not turn a
+persistent choice into session state.
+
+In [Hacker News](../examples/ui-vega/.datapath/resources/hacker_news/dbt/models/front_page.sql),
+`live_stories` scans REST and `read_events` stores only user actions and event
+metadata. The public `front_page` view chooses the latest value by event order
+and defaults to unread. Returning stories recover their previous state.
+The read flag is shared by the resource. A refresh never appends an event.
+
+## Field journal convention
+
+The flexible field layout is an optional modeling convention for resources
 that need flexible records, field-level history, and deterministic projections.
 It is not enforced by the Form API. The API validates complete entities against
 the selected resource schema and does not assign domain meaning to property
@@ -158,8 +214,8 @@ entities that satisfy the registered schema.
 
 ## dbt macros for projections and overrides
 
-Use the [SQLite dbt package reference](../runtime/data/dbt_packages/datapath_browse/README.md)
-for dependency configuration, signatures, SQLite and JSON value semantics, and
+Use the [SQLite and DuckDB journal macro reference](../runtime/data/dbt_packages/datapath_browse/README.md)
+for dependency configuration, signatures, adapter and JSON value semantics, and
 a Form API request example.
 
 For a new resource, start from the shape of the input:

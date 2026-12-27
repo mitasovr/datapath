@@ -30,6 +30,9 @@
 {% macro browse(model, key, qualify_schema=true, parent='') %}
   {% set relation = ref(model) if model is string else model %}
   {% set keys = [key] if key is string else key %}
+  {% if target.type == 'duckdb' %}
+    {{ return(datapath_browse.duckdb_browse(relation, keys, qualify_schema, parent)) }}
+  {% endif %}
   select cast(null as text) as kind,
          cast(null as text) as table_name,
          cast(null as text) as column_name,

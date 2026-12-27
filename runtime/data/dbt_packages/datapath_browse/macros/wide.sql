@@ -2,13 +2,20 @@
   {% set relation = ref(model) if model is string else model %}
   {% set quote = datapath_browse.sqlite_identifier %}
   {% set literal = datapath_browse.sql_literal %}
-  {% set field_col = 'src.' ~ quote(field) ~ ' collate binary' %}
-  {% set order_col = 'src.' ~ quote(order_by or '_rowid_') %}
+  {% set duckdb = target.type == 'duckdb' %}
+  {% set field_col = 'src.' ~ quote(field) ~ ('' if duckdb else ' collate binary') %}
+  {% set order_col = 'src.' ~ quote(order_by or ('rowid' if duckdb else '_rowid_')) %}
   {% set names = column_order | list %}
   {% if execute %}
     {% if order_by is none %}
-      {% set kind = run_query('select type from main.sqlite_schema where name = ' ~ literal(relation.identifier)) %}
-      {% if kind.rows | length != 1 or kind.rows[0][0] != 'table' %}
+      {% if duckdb %}
+        {% set physical = adapter.get_relation(database=relation.database, schema=relation.schema, identifier=relation.identifier) %}
+        {% set table = physical is not none and physical.type == 'table' %}
+      {% else %}
+        {% set kind = run_query('select type from main.sqlite_schema where name = ' ~ literal(relation.identifier)) %}
+        {% set table = kind.rows | length == 1 and kind.rows[0][0] == 'table' %}
+      {% endif %}
+      {% if not table %}
         {{ exceptions.raise_compiler_error('wide: supply an order_by column for ' ~ relation.identifier) }}
       {% endif %}
     {% endif %}
@@ -19,7 +26,7 @@
       order by min({{ order_col }}), {{ field_col }}
     {% endset %}
     {% for kind, label in run_query(discover).rows %}
-      {% if kind != 'text' %}
+      {% if label is none or kind != ('VARCHAR' if duckdb else 'text') %}
         {{ exceptions.raise_compiler_error('wide: field names must be text in ' ~ relation.identifier) }}
       {% endif %}
       {% if label[6:] not in names %}{% do names.append(label[6:]) %}{% endif %}

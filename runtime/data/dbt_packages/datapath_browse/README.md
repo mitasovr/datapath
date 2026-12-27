@@ -1,6 +1,6 @@
-# Datapath SQLite table browser
+# Datapath table browser for SQLite and DuckDB
 
-Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite dbt project. Call
+Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite or DuckDB dbt project. Call
 `{{ datapath_browse.browse('entries', 'uuid') }}` once per relation in
 `browse_table.sql`, separating calls with SQL `union all`. Pass a dbt model
 name or a relation returned by `source()`, and a column name or a list of
@@ -27,6 +27,31 @@ Cell values travel as text, with SQL nulls preserved, blobs in hexadecimal, and
 numbers encoded without losing SQLite precision. The model exposes every
 visible column, including generated SQLite columns, for each registered
 relation.
+
+The DuckDB implementation reads the declared schema at dbt build time and
+preserves the same output layout. It encodes each cell before combining
+columns. Integers and floating-point or decimal values use their text
+representations, BLOBs use hex, and other non-null values use text.
+The service sets a connection-local list of columns needed for the current
+collection, including filter and order targets. This lets the macro skip
+a live count when the catalog requests names and types. Direct SQL without
+this hint always computes the count. See [DuckDB providers](../../../../docs/131-table-browser.md#duckdb-providers).
+
+## Journal macros on SQLite and DuckDB
+
+Follow the [journal workflow](../../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables)
+for every journaled table. Both adapters provide `datapath_table`, `to_journal`,
+`with_priority` and `wide`.
+
+For DuckDB see [Hacker News](../../../../examples/ui-vega/.datapath/resources/hacker_news/dbt).
+Set `profile: datapath_duckdb` and use the same local package dependency.
+In `datapath_table`, configure `sequence='read_revision'` for a column with
+`default nextval('read_revision')`. On redeploy the materialization checks
+the declared types, defaults, nullability and constraints and preserves rows.
+`to_journal` encodes each selected cell as JSON text before unpivoting.
+Pass a unique order column to `wide` for views. Reserve required fields with
+`column_order` for an empty table. Discovery reads the journal during dbt
+deployment, so keep its inputs local. Join live REST views after projection.
 
 ## Persistent SQLite tables
 
