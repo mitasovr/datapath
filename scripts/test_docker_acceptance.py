@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,57 @@ def require_stopped(cli, instance, environment):
 def runtime_config(port, path):
     with urlopen(f"http://127.0.0.1:{port}/runtime/{path}", timeout=15) as response:
         return json.load(response)
+
+
+class ModuleScripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.sources = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "script" and attributes.get("type") == "module" and attributes.get("src"):
+            self.sources.append(attributes["src"])
+
+
+def navigation_smoke_test(port):
+    """Check the deployed shell and its actual modules, including a stale asset URL."""
+    base = f"http://127.0.0.1:{port}"
+    issues = []
+    entrypoints = None
+    for route in ("/main", "/tables", "/tables/sources/example/orders"):
+        with urlopen(base + route, timeout=15) as page:
+            if page.geturl() != base + route or page.headers.get_content_type() != "text/html":
+                raise RuntimeError(f"Expected application HTML at {route}")
+            if "no-store" not in page.headers.get("Cache-Control", ""):
+                issues.append(f"{route} can cache stale module URLs")
+            scripts = ModuleScripts()
+            scripts.feed(page.read().decode())
+        if not scripts.sources or (entrypoints and scripts.sources != entrypoints):
+            raise RuntimeError(f"Missing or inconsistent application modules at {route}")
+        entrypoints = scripts.sources
+        for src in entrypoints:
+            if not src.startswith("/assets/") or not src.endswith(".js"):
+                raise RuntimeError(f"Unexpected application module URL at {route}")
+            with urlopen(base + src, timeout=15) as script:
+                if script.headers.get_content_type() not in ("application/javascript", "text/javascript"):
+                    issues.append(f"{route} module {src} returned {script.headers.get_content_type()}")
+                body = script.read().lstrip()
+                if not body or body.startswith(b"<"):
+                    issues.append(f"{route} module {src} is empty or markup")
+    for path in ("/assets/index-obsolete.js", "/assets/index-obsolete.css", "/runtime/missing.json"):
+        try:
+            with urlopen(base + path, timeout=15) as response:
+                issues.append(f"{path} returned {response.status} {response.headers.get_content_type()} instead of 404")
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            error.close()
+    with urlopen(base + "/assets/resource-worker-entry.js", timeout=15) as worker:
+        if "connect-src 'none'" not in worker.headers.get("Content-Security-Policy", ""):
+            issues.append("ResourceWorker lost its network restriction")
+    if issues:
+        raise RuntimeError(" | ".join(issues))
 
 
 def graphql_smoke_test(port):
@@ -182,6 +234,7 @@ def main():
         require_stopped(cli, instance, environment)
         run(cli + ["start", "--project", str(project), "--instance", instance, "--build-images"], environment=environment)
         graphql_smoke_test(port)
+        navigation_smoke_test(port)
         upload_smoke_test(port)
         print("PASS upload")
         run(cli + ["status", "--instance", instance], environment=environment)
