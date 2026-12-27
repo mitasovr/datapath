@@ -19,7 +19,7 @@ export function CatalogResource({ provider, createReader, actions }: {
   const open = actions.expanded.has(JSON.stringify(path));
   return <li>
     <button type="button" className="tb-catalog-resource" aria-expanded={open} onClick={() => actions.toggle(path)}>
-      <span aria-hidden="true">{open ? "▾" : "▸"}</span> {provider.id}
+      <span aria-hidden="true">{open ? "▾" : "▸"}</span> {provider.label ?? provider.id}
     </button>
     {open && <CatalogLevel path={path} hierarchical={provider.catalogHasParent} read={read} actions={actions} />}
   </li>;

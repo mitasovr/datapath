@@ -6,7 +6,7 @@ import {
 import type { TableAction as DeclarativeAction } from "./navigation";
 import {
   applyPhysicalOperations, exactCellFilter, formatCell, isCellType, matchesNativeRecord,
-  usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows, serverTextMatch,
+  usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows, serverTextMatch, useScan,
   type PhysicalColumn, type PhysicalRow, type PhysicalTable, type ReadPhysicalRecords,
 } from "./table-browser-query.js";
 import { buildWideTable } from "./table-browser-wide.js";
@@ -248,8 +248,9 @@ export function openBrowserTable(route: string, table: string, resource?: string
   } } };
 }
 
-export function TableBrowserView({ table, search, read, readRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource, withCatalog }: {
-  withCatalog?: boolean; navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; readRowCells?: ReadPhysicalRecords; browseRoute: string;
+export function TableBrowserView({ table, search, read, loadRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource, withCatalog }: {
+  withCatalog?: boolean; navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; browseRoute: string;
+  loadRowCells?: () => Promise<ReadPhysicalRecords | null>;
   tableAliases?: Record<string, string>; recordKeyColumns?: Record<string, string>;
   dispatch: (action: DeclarativeAction) => void; error?: string;
 }) {
@@ -284,9 +285,12 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
   const scanAll = layout === "wide" || Boolean(sorts.length || filters.length || recordFilter);
   const lookup = !scanAll && (!explicitPage || !search.rawRow) ? anchorKey : undefined;
   const located = usePhysicalAnchor(read, object, lookup, anchorRecordColumn);
-  const textMatch = readRowCells ? serverTextMatch(filters, layout === "wide" ? roles?.row : undefined) : undefined;
-  const matchingRows = textMatch && readRowCells ? { ...textMatch, read: readRowCells } : undefined;
-  const allRows = usePhysicalRows(read, scanAll ? object : undefined, columns, 0, undefined, matchingRows);
+  const textMatch = loadRowCells && serverTextMatch(filters, layout === "wide" ? roles?.row : undefined);
+  const support = useScan(read, "row_cells", () => loadRowCells!(), Boolean(textMatch && columns));
+  // Undefined means discovery is pending or failed. Only a confirmed absence allows a flat scan.
+  const ready = !textMatch || support?.data !== undefined;
+  const matchingRows = textMatch && support?.data ? { ...textMatch, read: support.data } : undefined;
+  const allRows = usePhysicalRows(read, scanAll && ready ? object : undefined, columns, 0, undefined, matchingRows);
   const ordered = useMemo(() => allRows?.data && applyPhysicalOperations(allRows.data, sorts, filters, recordFilter, recordKeyColumn),
     [allRows?.data, sorts, filters, recordFilter, recordKeyColumn]);
   const wide = useMemo(
@@ -366,7 +370,7 @@ export function TableBrowserView({ table, search, read, readRowCells, browseRout
     const visibleFields = new Set(wide.fields);
     update({ pivotOrder: [...fields, ...(search.pivotOrder ?? []).filter(field => !visibleFields.has(field))] });
   }
-  const rowError = allRows?.error ?? pageRows?.error;
+  const rowError = support?.error ?? allRows?.error ?? pageRows?.error;
   const errors = [...new Set([error, catalog?.error, columnScan?.error, located?.error, rowError].filter(Boolean))];
 
   return <section className="dp-table-browser" lang="en" aria-label="Table browser">

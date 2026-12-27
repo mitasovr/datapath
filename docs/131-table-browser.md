@@ -40,8 +40,31 @@ For example, to publish only task tracker tables, use
 The catalog lists the granted fields matching `<resource>__<scope>__browse_table`.
 Use the resource ID as the subgraph name and the standard generated GraphQL
 type names. Verify each grant against the deployed schema. A stale grant
-produces a query error. No grants means an empty catalog. The Worker cannot
-introspect the schema. Each grant exposes all rows accessible through that field.
+produces a query error. No grants means an empty catalog. All Workers may query `__schema` and
+`__type` for role-visible metadata. Only granted roots populate this catalog. Each grant exposes all rows accessible through that field.
+
+## DuckDB providers
+
+Managed DuckDB resources can publish the same model through their existing
+DuckDB Service. Follow the [Hacker News dbt model](../examples/ui-vega/.datapath/resources/hacker_news/dbt/models/browse_table.sql)
+and [Hasura metadata](../examples/ui-vega/.datapath/resources/hacker_news/hasura/subgraph.json).
+Declare equality operators and the filter and order types for the browser.
+Grant the exact query root to the browser. The example grants
+`hacker_news__hackernews__browse_table`. It includes all columns and DDL of
+the following objects, including the shared history of edits.
+
+| Relation | Key | Contents |
+| --- | --- | --- |
+| `live_stories` | `id` | Current REST response |
+| `read_events` | `uuid` | Persistent Form API events |
+| `read_journal` | `row_id, field, version` | One change per field and revision |
+| `read_state` | `row_id` | Latest read flag per story |
+| `front_page` | `id` | Current stories with read flags |
+
+Expand **Hacker News** in the catalog or open `/tables/sources/hacker_news/front_page` to see the joined rows.
+Listing the catalog, inspecting columns and browsing local journal relations
+do not fetch the feed. A live row count and a page of cells use separate
+requests. If the feed changes between them, reopen the table to refresh it.
 
 ## How pages are read
 
@@ -50,6 +73,19 @@ names and types. Use the empty string for root relations. Opening a relation
 queries its metadata, columns and cells by its own name.
 
 The client reconstructs rows from cells in source column order. Page size counts rows. Filters across columns match the same assembled row. Sorts run in header selection order before pagination. Some filters and sorts require scanning the entire relation. With a changing live source, successive GraphQL requests may see different data.
+
+On the first eligible text filter for the selected provider, the browser
+queries `__type` for the granted model's fields. If the optional `row_cells`
+relationship is present, the browser requests the cells of matching rows
+grouped by table and row key. Otherwise it reads flat cells and filters
+locally. A successful lookup is reused while the provider remains selected.
+An empty catalog, ordinary browsing and filters that cannot use this
+relationship do not need introspection.
+
+A failed lookup, missing type or invalid field list displays an error.
+A failed data query also remains visible. The browser never interprets
+validation messages as field availability or retries a failed query as
+a full scan.
 
 ## Explore and share
 

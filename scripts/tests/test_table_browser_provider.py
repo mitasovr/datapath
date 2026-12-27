@@ -1,6 +1,7 @@
 """Verify the table browser compiles without a registered provider."""
 
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -73,6 +74,18 @@ class TableBrowserProviderTest(unittest.TestCase):
         for invalid in [["__schema"], ["warehouse*"], [field, field], field]:
             with self.subTest(fields=invalid), self.assertRaisesRegex(AssertionError, "workerQueryFields must list"):
                 self.compile(fields=invalid)
+
+    def test_browser_sources_and_bundle_do_not_embed_granted_providers(self):
+        bindings = read(PROJECT / "project.json")["resources"]
+        browser = next(item for item in bindings if item["path"] == "resources/table_browser")
+        self.assertTrue((BROWSER / "ui/bundle.js").is_file())
+        for field in browser["workerQueryFields"]:
+            resource = field.split("__")[0]
+            name = r"[ _-]?".join(map(re.escape, resource.split("_")))
+            for path in (BROWSER / "ui").rglob("*"):
+                if path.is_file():
+                    with self.subTest(asset=path.name, provider=resource):
+                        self.assertIsNone(re.search(rf"\b{name}(?:__|\b)", path.read_text(), re.I))
 
     def test_browser_is_independent_of_installed_resources(self):
         browser = self.compile()

@@ -44,7 +44,9 @@ function allowed(query: string, prefixes: readonly string[], fields: readonly st
         checked.add(name);
         return true;
       }
-      return fields.includes(node.name.value) || prefixes.some(prefix => node.name.value.startsWith(prefix));
+      const name = node.name.value;
+      return name === "__schema" || name === "__type"
+        || fields.includes(name) || prefixes.some(prefix => name.startsWith(prefix));
     });
   }
   return operations.every(op => check(op.selectionSet));

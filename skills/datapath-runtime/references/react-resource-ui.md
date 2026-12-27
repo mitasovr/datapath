@@ -36,6 +36,14 @@ Never silently omit the control or weaken isolation.
 
 ### Worker permissions
 
+Every ResourceWorker may query `__schema` and `__type` on `/graphql`, even
+without a local subgraph or grants. They expose metadata for the active
+Hasura role, including models the Worker cannot read. Keep secrets out of
+schema descriptions and defaults. Never derive data permissions from
+introspection or add these two fields to `workerQueryFields`. Verify
+optional fields through `__type` before using them. Surface HTTP, GraphQL
+and incomplete metadata errors. Never parse error text to infer support.
+
 The project owner may grant additional exact GraphQL query roots via
 `resources[].workerQueryFields` in `project.json`. Read the list from
 `window.workerQueryFields`. The host checks aliases and fragments against
@@ -95,7 +103,7 @@ Read initial state from `window.location` at startup. Use `location` and
    without escaping the resource. Omit styles if no stylesheet is emitted.
 4. Use `fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)})`.
    For `/graphql`, send query and variables, check HTTP and GraphQL errors,
-   and use only local or explicitly granted query roots. For `/api/forms`,
+   and read data only from local or explicitly granted query roots. For `/api/forms`,
    send an entity or nonempty array. Each entity needs an explicit type declared
    exclusively by this resource. The host checks the entire batch and ignores
    custom headers. Keep bodies within 65,536 UTF-16 code units.

@@ -34,6 +34,30 @@ primitive is a platform capability that maintainers design and release
 separately. Resource developers can use it once the installed runtime exposes
 it.
 
+## Resource independence
+
+Each resource owns its UI, SQL, metadata and data. A consumer must not
+recognize a particular producer by ID, label, route, query root or private
+schema. A producer must not change its behavior for a particular consumer.
+This includes optimizations, defaults, display names, errors and fallbacks.
+Moving a special case to a shared helper or the runtime preserves the coupling.
+
+Use public contracts for behavior and project configuration for bindings.
+An authorized exact GraphQL root can be supplied through
+[`workerQueryFields`](24-resource-ui.md). An access grant alone says
+nothing about optional fields. Use [GraphQL introspection](24-resource-ui.md#worker-permissions)
+to discover published fields. All Workers can see role-visible schema metadata
+independently of their data grants. Keep permission failures and incomplete data
+visible. A navigation link to a registered resource root grants no access
+and must not drive business logic.
+
+Before changing either side, check whether substituting a different
+implementation of the same contract would require a code edit. Verify a
+substitute, a missing binding and unsupported optional features. Inspect
+both sources and shipped artifacts. If a capability is missing, describe
+the gap and obtain the user's decision before changing a shared contract,
+adding permissions or introducing another path.
+
 ## Resource data locations
 
 Durable data belongs to a resource, not to a runtime instance. The project may

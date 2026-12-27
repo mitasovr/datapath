@@ -1,6 +1,6 @@
 # Publishing a table in the browser
 
-The table browser reconstructs SQLite rows and columns from the `browse_table` model. The database owner selects which relations to expose. The same browser resource works across projects and supports an empty catalog.
+The table browser reconstructs SQLite and DuckDB rows and columns from the `browse_table` model. The database owner selects which relations to expose. The same browser resource works across projects and supports an empty catalog.
 
 ## Add a table to a connected database
 
@@ -14,13 +14,22 @@ The table browser reconstructs SQLite rows and columns from the `browse_table` m
    ```
 
    Check key uniqueness and apply the project declarations.
-3. Open the configured browser route. Check that the columns, order, and row count agree with SQLite. Even an empty table has a `kind = table` catalog entry.
+3. Open the configured browser route. Check that the columns, order, and row count agree with the source relation. Even an empty table has a `kind = table` catalog entry.
 
 ## Connect a new database
 
 Mount the database resource and publish its `browse_table` model through its Hasura subgraph. Grant its exact query root in the browser entry’s `workerQueryFields` in project.json. Open `/tables` and verify the corresponding branch. Table URLs follow `/tables/sources/<resource-id>/<table-name>`. If a source is missing, verify that the role can see the `<subgraph>__<scope>__browse_table` root field, its arguments, and its result fields.
 
 See the [table browser contract](../../../../../docs/131-table-browser.md) for the grant format and provider requirements.
+
+For [DuckDB providers](../../../../../docs/131-table-browser.md#duckdb-providers),
+declare the collection and its filter and ordering types in Hasura.
+Verify the published relations under the provider in the catalog.
+The browser formats multiword IDs for display and keeps the original ID in links.
+
+The browser uses `__type` to check for the optional `row_cells` relationship
+before filtering by text. Introspection exposes the current role's metadata
+to all Workers. The catalog still requires explicit project grants.
 
 ## Wide layout
 

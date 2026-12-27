@@ -261,7 +261,7 @@ test.each(["wide", "physical"] as const)("loads only matching row cells in %s", 
     })) as Row[];
   });
   render(<TableBrowserView table="sample" browseRoute="browse" dispatch={() => undefined}
-    read={readPhysical} readRowCells={readRowCells}
+    read={readPhysical} loadRowCells={async () => readRowCells}
     search={{ layout, pivotRow: "group", pivotField: "key", pivotVersion: "amount",
       pivotValue: "payload", browseFilters: [JSON.stringify(["group", "A"])],
       browseOrder: layout === "physical" ? [JSON.stringify(["amount", "asc"])] : undefined }} />);

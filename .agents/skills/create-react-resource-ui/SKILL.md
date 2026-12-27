@@ -11,6 +11,23 @@ to the resource directory. All routes share this Worker. Component trees,
 `$file` wrappers and declarative UI actions are rejected. Keep layout, state,
 events and data access in the resource.
 
+Write UI text, errors, accessible names, code and tests in English per
+`AGENTS.md`. The author's language applies to conversation. Check the changed
+source and the compiled UI before handing it over.
+
+For changes to Table Browser, including provider names and labels, also use
+[use-table-browser](../use-table-browser/SKILL.md).
+
+## Keep resources independent
+
+Apply [resource independence](../../../docs/05-resource-model.md#resource-independence)
+before editing any resource. Never adjust one resource's code for another
+resource's identity or private schema, in either direction. Resolve authorized
+bindings from project configuration. Do not select labels, queries, behavior
+or optimizations by peer name, ID, route or exact root. Check existing branches
+and the built bundle. Test a substitute peer and no binding. If a common
+contract is missing, discuss the gap with the user before changing it.
+
 ## Check feasibility and tell the author
 
 Before implementation, map each requested interaction to the
@@ -64,9 +81,17 @@ Verify the link in the host Shadow DOM and click through. See [resource location
 
 ## Read and write through fetch
 
-Use literal relative endpoints, JSON and POST. The [host policy](../../../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts) ignores caller headers, omits credentials, rejects redirects and limits request bodies to 65,536 UTF-16 code units. Handle non-2xx responses before decoding success data. Show loading, empty and error states.
+Use literal relative endpoints, JSON and POST. The [host policy](../../../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts) ignores caller headers, uses same-origin credentials, rejects redirects and limits request bodies to 65,536 UTF-16 code units. Handle non-2xx responses before decoding success data. Show loading, empty and error states.
 
 ### Worker permissions
+
+Every ResourceWorker may query `__schema` and `__type` on `/graphql`, even
+without a local subgraph or grants. They expose metadata for the active
+Hasura role, including models the Worker cannot read. Keep secrets out of
+schema descriptions and defaults. Never derive data permissions from
+introspection or add these two fields to `workerQueryFields`. Verify
+optional fields through `__type` before using them. Surface HTTP, GraphQL
+and incomplete metadata errors. Never parse error text to infer support.
 
 The project owner may grant additional exact GraphQL query roots via
 `resources[].workerQueryFields` in `project.json`. Read the list from
@@ -102,7 +127,7 @@ async function load(variables = {}) {
 }
 ```
 
-Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every root field must belong to this resource or match an explicit project grant. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
+Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every data root field must belong to this resource or match an explicit project grant. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
 
 ### Form API
 
@@ -127,10 +152,19 @@ For a journal, use a persistent [datapath_table](../../../examples/ui-vega/.data
 
 Adapt the [esbuild helper](../../../examples/ui-vega/build-react-demo.mjs) outside the resource. Adjust the UI directory, entry point and paths to the frontend workspace. Bundle React and ReactDOM into one minified production browser script with automatic JSX, CSS Modules and the GraphQL text loader. Avoid external chunks. Rebuild after changing source, CSS or query documents. Ship the generated JS and CSS together, each at most 800,000 UTF-8 bytes.
 
+For every resource UI change in this repository, run
+`pnpm --dir runtime/frontend typecheck` before handoff. Fix diagnostics
+without weakening strict checks. The command checks TypeScript and TSX,
+including nested UI modules. JSX and JavaScript still need build and
+behavior checks. When adding a new resource location, verify that its
+TypeScript files appear in the [compiler input list](../../../docs/10-testing.md#frontend)
+and update the resource UI configuration if needed.
+
 For the reference project, run from the repository root. Install dependencies only if needed.
 
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
+pnpm --dir runtime/frontend typecheck
 node examples/ui-vega/build-react-demo.mjs
 datapath validate --project examples/ui-vega/.datapath --json
 pnpm --dir runtime/frontend test resource-fetch resource-ses resource-worker

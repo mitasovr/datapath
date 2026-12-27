@@ -55,7 +55,7 @@ async function readBatches<Row>(
   return rows;
 }
 
-function useScan<Result>(
+export function useScan<Result>(
   read: ReadPhysicalRecords, key: string, load: (signal: ScanSignal) => Promise<Result>, enabled = true,
 ) {
   const [settled, setSettled] = useState<{ read: ReadPhysicalRecords; key: string; data?: Result; error?: string }>();

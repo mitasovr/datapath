@@ -1,5 +1,13 @@
 # Repository instructions
 
+## Repository language
+
+Write repository content in English, including UI text, accessibility labels,
+errors, comments, documentation and tests. Use the user's language in the
+conversation. Existing non-English strings do not override this rule.
+Preserve user data and external identifiers. Check changed files and rebuilt
+assets for unintended non-English text before staging.
+
 ## Mandatory skill usage
 
 - Use `$project-task-tracker` for every repository work request, including
@@ -12,6 +20,20 @@
   HTTP API source connector, including prose-only designs and YAML manifests.
   Apply its guidance on API behavior, pagination, incremental state, and
   verification.
+
+- Use [$use-table-browser](.agents/skills/use-table-browser/SKILL.md) for all
+  Table Browser changes, including catalog labels, provider names, navigation,
+  access grants and changes prompted by a different resource.
+
+## Resource isolation
+
+Apply [resource independence](docs/05-resource-model.md#resource-independence)
+to every resource change. Never adapt one resource's code to another
+resource's identity, including in the reverse direction. Use shared public
+contracts and authorized project bindings. Check for existing exceptions
+in the affected code, test with a different peer and without the binding,
+and inspect rebuilt assets. Stop and discuss a missing contract with the
+user before extending it or adding a workaround.
 
 ## Resource UI authoring
 

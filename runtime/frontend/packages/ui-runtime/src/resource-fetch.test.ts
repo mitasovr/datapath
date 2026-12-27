@@ -1,3 +1,4 @@
+import { getIntrospectionQuery } from "graphql";
 import { expect, it, vi } from "vitest";
 import { resourceRequest, workerFetch } from "./resource-fetch";
 
@@ -13,15 +14,53 @@ it("returns HTTP failures without calling the network", async () => {
       "{ ...F } fragment F on Query { other { price } }",
       "{ ...F } fragment F on Query { ...F }",
       "{ ... on Query { other { price } } }",
-      "{ __schema { types { name } } }",
       `mutation { ${own} { price } }`,
       `subscription { ${own} { price } }`,
       `query A { ${own} { price } } query B { other { secret } }`,
     ]) expect((await send(request(query))).status).toBe(403);
     expect((await send(request("{"))).status).toBe(400);
     expect((await send({...request("{}"), url:"https://other"})).status).toBe(403);
+    for (const action of ["list", "preview", "test", "activate", "cancel", "revoke"]) {
+      expect((await send({url: "/api/rest-connections", method:"POST",
+        body: JSON.stringify({resource: "demo", action})})).status).toBe(403);
+    }
     expect((await send({...request("{}"), method:"GET"})).status).toBe(405);
     expect(network).not.toHaveBeenCalled();
+  } finally { network.mockRestore(); }
+});
+
+it("allows role-visible schema metadata even without a subgraph or grants", async () => {
+  const network = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({data: {}}));
+  try {
+    const send = resourceRequest([], new AbortController().signal);
+    const fetch = workerFetch(send);
+    const body = JSON.stringify({
+      query: "query Inspect($name: String!) { info: __type(name: $name) { fields { name } } }",
+      variables: {name: "Query"},
+    });
+    expect((await fetch("/graphql", {method:"POST", body})).status).toBe(200);
+    expect(network).toHaveBeenCalledWith("/graphql", expect.objectContaining({body}));
+    expect((await send(request("{ ...F } fragment F on Query { __schema { types { name } } }"))).status).toBe(200);
+    expect((await send(request(getIntrospectionQuery()))).status).toBe(200);
+    expect(network).toHaveBeenCalledTimes(3);
+  } finally { network.mockRestore(); }
+});
+
+it("checks each data field independently of introspection", async () => {
+  const network = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({}));
+  try {
+    const send = resourceRequest(["demo__pricing__"], new AbortController().signal, [], ["other__db__items"]);
+    const schema = "__schema { queryType { name } }";
+    for (const query of [
+      `{ ${schema} secret { value } }`,
+      "{ __type: secret { value } }",
+      `{ ${schema} ...F } fragment F on Query { __schema: secret { value } }`,
+      `query A { ${schema} } query B { secret { value } }`,
+      `mutation { ${schema} }`,
+      "{ __schema_extra { name } }", "{ __typeMore { name } }", "{ __typename }",
+    ]) expect((await send(request(query))).status).toBe(403);
+    expect(network).not.toHaveBeenCalled();
+    expect((await send(request(`{ ${schema} ${own} { price } other__db__items { name } }`))).status).toBe(200);
   } finally { network.mockRestore(); }
 });
 
@@ -62,12 +101,12 @@ it("allows only explicitly owned Form API entities, including every batch item",
   } finally { network.mockRestore(); }
 });
 
-it("allows only exact additional project fields, without introspection or prefix expansion", async () => {
+it("allows only exact additional project fields, without prefix expansion", async () => {
   const network = vi.spyOn(globalThis,"fetch").mockResolvedValue(new Response("{}"));
   try {
     const send = resourceRequest([],new AbortController().signal,[],["other__db__items"]);
     expect((await send(request("{ alias: other__db__items { name } }"))).status).toBe(200);
-    for (const q of ["{ other__db__items_more { name } }","{ __schema { types { name } } }",
+    for (const q of ["{ other__db__items_more { name } }",
       "{ ...F } fragment F on Query { other__db__secret { name } }"]) {
       expect((await send(request(q))).status).toBe(403);
     }

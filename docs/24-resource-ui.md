@@ -35,7 +35,7 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
 | Navigation and sharing | Local React views and resource entry routes | Relative resource links stay local. Absolute URLs and application links require confirmation. Programmatic navigation stays within the current prefix. |
-| Remote data | Mediated JSON POST to the resource's GraphQL subgraph or exclusively owned Form API types | Cross-resource reads require explicit project grants. No arbitrary targets or shared form types. |
+| Remote data | Mediated GraphQL queries, role-visible introspection and exclusively owned Form API types | Cross-resource data reads require explicit project grants. No arbitrary targets or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
 ## Report a limitation
@@ -155,6 +155,7 @@ change to the JSX or CSS module.
 
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
+pnpm --dir runtime/frontend typecheck
 node examples/ui-vega/build-react-demo.mjs
 datapath validate --project examples/ui-vega/.datapath --json
 ```
@@ -182,7 +183,7 @@ const { data, errors } = await response.json();
 
 The Worker sends the URL, method and body to the host via Threads. The host
 checks every operation in the document, even when an operation name is supplied.
-Only queries are allowed. Every root field must match the rendering resource’s
+Only queries are allowed. Every data root field must match the rendering resource’s
 compiled subgraph prefix or an exact project grant, including fields reached
 through fragments or aliased in the response.
 
@@ -199,6 +200,27 @@ and text body. Streaming and cancellation through a caller signal are unsupporte
 
 ### Worker permissions
 
+Every ResourceWorker can query `__schema` and `__type` through the same
+`POST /graphql` bridge, even without a subgraph or grants. These two root
+fields expose the schema visible to the active Hasura role. This includes
+names, descriptions and defaults from other resources. Keep secrets out of
+schema metadata. Visibility does not authorize data reads. The host checks
+every other root in the same request independently, including aliases,
+fragments and other operations. Do not list these two fields in project grants.
+
+For example, to inspect a known type, pass its GraphQL name as `name`.
+
+```graphql
+query Inspect($name: String!) {
+  __type(name: $name) {
+    fields(includeDeprecated: true) { name }
+  }
+}
+```
+
+Check the HTTP response, GraphQL errors and the returned type before using
+the fields. A null type or incomplete response cannot confirm field absence.
+
 The project owner may grant additional exact GraphQL query roots via
 `resources[].workerQueryFields` in `project.json`. Read the list from
 `window.workerQueryFields`. The host checks aliases and fragments against
@@ -214,6 +236,10 @@ the input invalidates its key. Keep the input mounted until submission finishes.
 Ordinary fetch remains JSON-only.
 
 ### Write to a resource journal
+
+For persistent input, follow [user changes to source data](21-append-only-field-journals.md#user-changes-to-source-data).
+Combine source rows and edits in SQL and fetch the resulting Hasura model
+after each acknowledged write. Never merge separate feeds and edits in React.
 
 Register the JSON Schema and persistent table in `dataTypes` as shown above.
 Use the [Form API](16-form-api.md) with a JSON object or a nonempty array.
