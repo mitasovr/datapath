@@ -191,6 +191,13 @@ class ValidationTest(unittest.TestCase):
                 self.write_json(manifest, {**index, "storage": storage, **extra})
                 self.assertTrue(validate_project(project).errors, extra)
 
+    def test_setup_backend_does_not_receive_browser_credentials(self):
+        nginx = (CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf").read_text()
+        setup = nginx.split("location = /api/rest-connections {", 1)[1].split("}", 1)[0]
+        self.assertIn("proxy_set_header Host $http_host;", setup)
+        for header in ("Authorization", "Cookie", "Proxy-Authorization"):
+            self.assertIn(f'proxy_set_header {header} "";', setup)
+
     def test_gateway_keeps_project_redirects_on_the_public_origin(self):
         nginx = (
             CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf"

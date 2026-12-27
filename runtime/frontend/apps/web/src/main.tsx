@@ -1,3 +1,4 @@
+import { RestSetup } from "./rest-setup";
 import { ConnectionSetup } from "./connection-setup";
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -66,6 +67,8 @@ function RuntimeApplication() {
     return <div className="dp-error" role="alert">Unknown runtime resource: {location.entry.id}</div>;
   }
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
+    {location.entry.restConnections && <RestSetup key={location.entry.id} resource={location.entry.id}
+      refresh={() => window.location.reload()} />}
     <ResourceScopeContext.Provider value={{...location.entry, linkPrefixes}}>
     <ResourceRenderer
       resource={resource}

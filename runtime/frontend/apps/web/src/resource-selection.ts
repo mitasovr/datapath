@@ -11,6 +11,7 @@ export interface RuntimeResourceEntry {
   file: string;
   prefix: string;
   isDefault: boolean;
+  restConnections?: boolean;
 }
 
 export interface RuntimeIndex {

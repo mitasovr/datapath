@@ -88,3 +88,13 @@ body,
 .dp-connection .glyphicon-remove::after { content: "×"; }
 .dp-connection .glyphicon-arrow-up::after { content: "↑"; }
 .dp-connection .glyphicon-arrow-down::after { content: "↓"; }
+
+.dp-rest-bar { background: #f0f5ff; border-bottom: 1px solid #d5e0f3; color: #23395a; padding: .6rem 1rem; font-size: .9rem; }
+.dp-rest-bar > div { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.dp-rest-bar > div + div { margin-top: .5rem; }
+.dp-rest-bar > div > button, .dp-rest-bar > button { padding: .4rem .8rem; cursor: pointer; color: #174eae; background: white; border: 1px solid #aac0e5; border-radius: .45rem; font: inherit; }
+.dp-rest-bar > div > button { margin-left: auto; }
+.dp-rest h3 { font-size: 1rem; margin-bottom: .5rem; }
+.dp-rest pre { background: #f5f7fb; padding: .75rem; border-radius: .5rem; max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dp-rest summary { color: #174eae; cursor: pointer; margin-top: .75rem; }
+.dp-rest footer { flex-wrap: wrap; align-items: center; }
