@@ -9,7 +9,7 @@
 mod sys {
     include!(concat!(env!("OUT_DIR"), "/duckdb.rs"));
 }
-use super::{Kind, Plan, Scan};
+use super::{Kind, Op, Plan, Scan};
 use anyhow::{anyhow, ensure, Context, Result};
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -157,7 +157,7 @@ unsafe fn settings(context: duckdb_v2_context_handle) -> Result<super::RestConfi
 
 struct Binding {
     plan: Plan,
-    predicates: Vec<(usize, String)>,
+    predicates: Vec<(usize, Op, String)>,
 }
 
 // The setter takes ownership only on success. DuckDB invokes destroy once
@@ -242,10 +242,14 @@ unsafe extern "C" fn pushdown(
         // Never accept/remove a predicate. All hints must be rechecked by DuckDB.
         for i in 0..count {
             let expr = out!(duckdb_v2_table_function_filter_pushdown_get_filter, info, i);
-            if out!(duckdb_v2_expression_get_type, expr) != DUCKDB_V2_EXPRESSION_TYPE_COMPARE_EQUAL
-            {
-                continue;
-            }
+            let op = match out!(duckdb_v2_expression_get_type, expr) {
+                DUCKDB_V2_EXPRESSION_TYPE_COMPARE_EQUAL => Op::Eq,
+                DUCKDB_V2_EXPRESSION_TYPE_COMPARE_GREATERTHAN => Op::Gt,
+                DUCKDB_V2_EXPRESSION_TYPE_COMPARE_GREATERTHANOREQUALTO => Op::Gte,
+                DUCKDB_V2_EXPRESSION_TYPE_COMPARE_LESSTHAN => Op::Lt,
+                DUCKDB_V2_EXPRESSION_TYPE_COMPARE_LESSTHANOREQUALTO => Op::Lte,
+                _ => continue,
+            };
             let lhs = out!(duckdb_v2_expression_get_child, expr, 0);
             let rhs = out!(duckdb_v2_expression_get_child, expr, 1);
             if out!(duckdb_v2_expression_get_type, lhs)
@@ -275,10 +279,11 @@ unsafe extern "C" fn pushdown(
                 }
                 _ => continue,
             };
-            binding.predicates.push((column, literal));
+            binding.predicates.push((column, op, literal));
         }
         binding.predicates.sort_by_key(|p| p.0);
-        binding.predicates.dedup_by_key(|p| p.0);
+        let mut seen = std::collections::HashSet::new();
+        binding.predicates.retain(|p| seen.insert((p.0, p.1)));
         Ok(())
     })
 }

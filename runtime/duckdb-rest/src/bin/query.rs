@@ -7,6 +7,8 @@ mod cache;
 mod engine;
 #[path = "../filters.rs"]
 mod filters;
+#[path = "../infer.rs"]
+mod infer;
 #[path = "../journal.rs"]
 mod journal;
 #[path = "../owner.rs"]
@@ -276,6 +278,9 @@ async fn query(
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if env::args().nth(1).as_deref() == Some("infer") {
+        return infer::from_stdin(env::args().nth(2).unwrap_or_default());
+    }
     if env::args().nth(1).as_deref() == Some("serve") {
         let app = Router::new()
             .route("/healthz", get(|| async { "ok" }))

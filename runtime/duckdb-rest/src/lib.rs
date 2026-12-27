@@ -1,13 +1,15 @@
 mod ffi;
 pub mod rest_config;
+pub mod review;
 use rest_config::RestConfig;
+mod http;
 
 use anyhow::{bail, ensure, Context, Result};
 use indexmap::IndexMap;
-use reqwest::{blocking::Client, redirect::Policy, Url};
+use reqwest::Url;
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::HashSet, io::Read, time::Duration};
+use std::collections::HashSet;
 
 const MAX_PAGES: usize = 100;
 const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -16,6 +18,11 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 #[serde(deny_unknown_fields)]
 struct Manifest {
     base_url: String,
+    auth: Option<http::Auth>,
+    cache_ttl_seconds: Option<u64>,
+    #[serde(default)]
+    retries: u8,
+    requests_per_second: Option<u32>,
     tables: IndexMap<String, Table>,
 }
 
@@ -81,11 +88,17 @@ struct List {
     pagination: Option<Pagination>,
 }
 
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Filter {
-    eq: String,
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Op {
+    Eq,
+    Gt,
+    Gte,
+    Lt,
+    Lte,
 }
+
+type Filter = IndexMap<Op, String>;
 
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -97,10 +110,38 @@ struct Get {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Pagination {
-    parameter: String,
-    next: String,
+#[serde(untagged, deny_unknown_fields)]
+enum Pagination {
+    Cursor {
+        parameter: String,
+        next: String,
+    },
+    Number {
+        #[serde(rename = "type")]
+        kind: PageKind,
+        parameter: String,
+        #[serde(default)]
+        start: u64,
+        size_parameter: String,
+        size: usize,
+        #[serde(default)]
+        stop: Stop,
+    },
+}
+
+#[derive(Clone, Copy, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum Stop {
+    #[default]
+    Short,
+    Empty,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum PageKind {
+    Offset,
+    Page,
 }
 
 fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
@@ -112,15 +153,74 @@ fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
 
 struct Plan {
     base: String,
+    offline: bool,
+    policy: http::Policy,
     table: Table,
 }
 
+// Every bind and scan within the same SQL statement must see the
+// configuration pinned by the NDC parent, even during credential rotation.
+fn check_version(expected: Option<&str>, data: &[u8], kind: &str) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    if let Some(expected) = expected {
+        ensure!(
+            format!("{:x}", Sha256::digest(data)) == expected,
+            "{kind} changed"
+        );
+    }
+    Ok(())
+}
+
 impl Plan {
-    fn load(name: &str, config: RestConfig) -> Result<Self> {
-        let file = config.manifest;
+    fn load(name: &str, mut config: RestConfig) -> Result<Self> {
         // Parse YAML mappings before IndexMap so duplicate keys are rejected.
-        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&std::fs::read(file)?)?;
-        let mut manifest: Manifest = serde_yaml_ng::from_value(yaml)?;
+        let bytes = std::fs::read(&config.manifest)?;
+        check_version(config.version.as_deref(), &bytes, "manifest")?;
+        if config.mounted {
+            let (schema, table) = name.split_once('.').context("expected schema.table")?;
+            let registry: Value = serde_json::from_slice(&bytes)?;
+            let (connection, entry) = registry["rest"]
+                .as_object()
+                .context("missing REST mounts")?
+                .iter()
+                .find(|(_, b)| b["schema"] == schema)
+                .context("unknown REST mount")?;
+            // No snapshot in dbt. Bind types without using an author's prefill.
+            let expected = config.approvals.get(connection).cloned();
+            let origin = if let Some(hash) = &expected {
+                ensure!(rest_config::identifier(connection), "invalid connection");
+                let path = config
+                    .secret
+                    .as_ref()
+                    .context("missing approvals")?
+                    .join(format!("{connection}.json"));
+                let (grant, current) = rest_config::Grant::read(
+                    &path,
+                    entry["revision"].as_str().context("revision")?,
+                )?
+                .context("approval revoked")?;
+                ensure!(hash == &current, "approval changed");
+                config.secret = Some(path);
+                config.credential = Some(current);
+                review::target(
+                    grant
+                        .origin
+                        .strip_prefix("https://")
+                        .context("invalid domain")?,
+                )?
+            } else {
+                "https://offline.invalid".into()
+            };
+            let spec = review::manifest(&entry["spec"], &origin)?;
+            let mut plan = Self::from_manifest(table, spec, config)?;
+            plan.offline = expected.is_none();
+            return Ok(plan);
+        }
+        let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_slice(&bytes)?;
+        Self::from_manifest(name, serde_yaml_ng::from_value(yaml)?, config)
+    }
+
+    fn from_manifest(name: &str, mut manifest: Manifest, config: RestConfig) -> Result<Self> {
         let table = manifest
             .tables
             .swap_remove(name)
@@ -162,18 +262,36 @@ impl Plan {
                 matches!(column.kind(), Kind::Bigint | Kind::Varchar),
                 "unsupported filter type"
             );
-            ensure!(
-                !filter.eq.is_empty() && params.insert(filter.eq.clone()),
-                "invalid or duplicate query parameter"
-            );
+            ensure!(!filter.is_empty(), "empty filter");
+            for (op, parameter) in filter {
+                ensure!(
+                    *op == Op::Eq || matches!(column.kind(), Kind::Bigint),
+                    "range filter requires BIGINT"
+                );
+                ensure!(
+                    !parameter.is_empty() && params.insert(parameter.clone()),
+                    "invalid or duplicate query parameter"
+                );
+            }
         }
         if let Some(page) = &list.pagination {
-            ensure!(
-                !page.next.is_empty()
-                    && !page.parameter.is_empty()
-                    && params.insert(page.parameter.clone()),
-                "invalid cursor mapping"
-            );
+            let mut add = |name: &str| !name.is_empty() && params.insert(name.to_owned());
+            match page {
+                Pagination::Cursor { parameter, next } => {
+                    ensure!(!next.is_empty() && add(parameter), "invalid cursor mapping");
+                }
+                Pagination::Number {
+                    parameter,
+                    size_parameter,
+                    size,
+                    ..
+                } => {
+                    ensure!(
+                        *size > 0 && add(parameter) && add(size_parameter),
+                        "invalid pagination"
+                    );
+                }
+            }
         }
         if let Some(get) = &table.get {
             ensure!(
@@ -187,13 +305,30 @@ impl Plan {
                 "get requires BIGINT id and /path/{{id}}"
             );
         }
-        Ok(Self { base, table })
+        ensure!(
+            manifest.cache_ttl_seconds.unwrap_or_default() <= 3600,
+            "invalid cache_ttl_seconds"
+        );
+        let policy = http::Policy::new(
+            manifest.retries,
+            manifest.requests_per_second,
+            manifest.auth,
+            config,
+        )?;
+        Ok(Self {
+            base,
+            offline: false,
+            policy,
+            table,
+        })
     }
 }
 
 struct Scan {
     table: Table,
-    client: Client,
+    client: http::Requester,
+    pages: usize,
+    offset: u64,
     url: Url,
     detail: Option<i64>,
     seen: HashSet<String>,
@@ -204,16 +339,17 @@ struct Scan {
 }
 
 impl Scan {
-    fn new(plan: &Plan, predicates: &[(usize, String)]) -> Result<Self> {
+    fn new(plan: &Plan, predicates: &[(usize, Op, String)]) -> Result<Self> {
+        ensure!(!plan.offline, "REST connection requires approval");
         let table = plan.table.clone();
         let mut url = Url::parse(&format!("{}{}", plan.base, table.list.path))?;
         let mut detail = None;
-        for (index, value) in predicates {
+        for (index, op, value) in predicates {
             let (name, _) = table
                 .columns
                 .get_index(*index)
                 .context("invalid filter column")?;
-            if let (Some(get), "id") = (&table.get, name.as_str()) {
+            if let (Some(get), "id", Op::Eq) = (&table.get, name.as_str(), *op) {
                 let key = value.parse::<i64>()?;
                 url = Url::parse(&format!(
                     "{}{}",
@@ -223,18 +359,16 @@ impl Scan {
                 detail = Some(key);
                 break;
             }
-            if let Some(filter) = table.list.filters.get(name) {
-                url.query_pairs_mut().append_pair(&filter.eq, value);
+            if let Some(parameter) = table.list.filters.get(name).and_then(|f| f.get(op)) {
+                url.query_pairs_mut().append_pair(parameter, value);
             }
         }
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(15))
-            .user_agent("datapath-rest/0.1")
-            .build()?;
+        let client = http::Requester::new(plan.policy.clone(), &url)?;
         Ok(Self {
             table,
             client,
+            pages: 0,
+            offset: 0,
             url,
             detail,
             seen: HashSet::new(),
@@ -245,25 +379,57 @@ impl Scan {
         })
     }
 
-    fn page(&mut self) -> Result<()> {
-        ensure!(self.seen.len() < MAX_PAGES, "page limit exceeded");
+    fn page_url(&self) -> Result<Url> {
+        ensure!(self.pages < MAX_PAGES, "page limit exceeded");
         let mut url = self.url.clone();
         let list = &self.table.list;
-        if let (Some(page), Some(cursor)) = (&list.pagination, self.cursor.take()) {
-            url.query_pairs_mut().append_pair(&page.parameter, &cursor);
+        if self.detail.is_none() {
+            match &list.pagination {
+                Some(Pagination::Number {
+                    kind,
+                    parameter,
+                    start,
+                    size,
+                    size_parameter,
+                    ..
+                }) => {
+                    let step = match kind {
+                        PageKind::Offset => self.offset,
+                        PageKind::Page => self.pages as u64,
+                    };
+                    let pos = start.checked_add(step).context("pagination overflow")?;
+                    url.query_pairs_mut()
+                        .append_pair(parameter, &pos.to_string())
+                        .append_pair(size_parameter, &size.to_string());
+                }
+                Some(Pagination::Cursor { parameter, .. }) => {
+                    if let Some(cursor) = &self.cursor {
+                        url.query_pairs_mut().append_pair(parameter, cursor);
+                    }
+                }
+                None => {}
+            }
         }
-        let response = self.client.get(url).send().map_err(|e| e.without_url())?;
-        let status = response.status();
+        Ok(url)
+    }
+
+    fn page(&mut self) -> Result<()> {
+        let (status, bytes) = self.client.get(self.page_url()?)?;
+        self.consume(status, bytes)
+    }
+
+    fn consume(&mut self, status: reqwest::StatusCode, bytes: Vec<u8>) -> Result<()> {
+        let list = &self.table.list;
+        self.pages += 1;
         let get = self.table.get.as_ref().filter(|_| self.detail.is_some());
         self.done = true;
         if get.and_then(|g| g.not_found) == Some(status.as_u16()) {
             return Ok(());
         }
         ensure!(status.as_u16() == 200, "HTTP {status}");
-        let mut bytes = vec![];
-        response.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
         ensure!(bytes.len() as u64 <= MAX_BYTES, "page too large");
         let body: Value = serde_json::from_slice(&bytes)?;
+        self.client.check_response(&body)?;
         let rows = if let Some(get) = get {
             vec![lookup(&body, &get.records)
                 .context("missing detail records")?
@@ -272,8 +438,19 @@ impl Scan {
             let rows = lookup(&body, &list.records)
                 .and_then(Value::as_array)
                 .context("expected records array")?;
-            if let Some(page) = &list.pagination {
-                match lookup(&body, &page.next).context("missing cursor")? {
+            if let Some(Pagination::Number { size, stop, .. }) = &list.pagination {
+                ensure!(rows.len() <= *size, "response exceeds requested size");
+                self.done = match stop {
+                    Stop::Short => rows.len() < *size,
+                    Stop::Empty => rows.is_empty(),
+                };
+                self.offset = self
+                    .offset
+                    .checked_add(rows.len() as u64)
+                    .context("offset overflow")?;
+            }
+            if let Some(Pagination::Cursor { next, .. }) = &list.pagination {
+                match lookup(&body, next).context("missing cursor")? {
                     Value::Null => (),
                     Value::String(token) if !token.is_empty() => {
                         ensure!(self.seen.insert(token.clone()), "repeated cursor");

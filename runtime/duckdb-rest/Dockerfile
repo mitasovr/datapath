@@ -25,4 +25,5 @@ COPY --from=build /build/target/rest.duckdb_extension /app/rest.duckdb_extension
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/datapath/
 ENV HOME=/tmp USER=datapath
 USER 65534:65534
+RUN echo '[{"id":1}]' | /app/bin/query infer
 CMD ["/app/bin/query", "serve"]

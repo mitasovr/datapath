@@ -43,8 +43,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.requests.append(self.path)
-        code, data = self.server.reply(self.path)
+        self.server.headers_seen.append(self.headers)
+        code, data, *headers = self.server.reply(self.path)
         self.send_response(code)
+        for name, value in (headers[0] if headers else {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
 
@@ -69,6 +72,7 @@ class Fixture(unittest.TestCase):
 
     def setUp(self):
         self.server.requests = self.urls = []
+        self.server.headers_seen = []
         self.server.reply = respond
 
     def query(self, sql, manifest=MANIFEST, error=None, table="orders"):

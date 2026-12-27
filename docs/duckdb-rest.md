@@ -69,6 +69,9 @@ export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr
 cargo build --locked
 ./target/debug/package
 cargo test --locked
+python3 -m venv target/dbt
+target/dbt/bin/pip install dbt-core==1.11.17 dbt-duckdb==1.12.0 duckdb==2.0.1
+export DATAPATH_DUCKDB_DBT="$PWD/target/dbt/bin/dbt"
 python3 -m unittest discover -s tests -v
 export REST_MANIFEST="$PWD/../../examples/duckdb-rest/posts.yaml"
 "$DUCKDB" -init /dev/null -unsigned -c "
@@ -84,7 +87,12 @@ process with trusted users, SQL and manifests. Rust reads the file named by
 and network permission system. A SQL filter on a mapped column may send its value
 to the configured endpoint. Do not put credentials in the manifest or URLs.
 
-## Examples
+The [REST client](../runtime/duckdb-rest/src/http.rs) never follows HTTP
+redirects, including redirects to the same host. A redirect could bypass
+destination checks by pointing a validated URL at a different server.
+Use the final endpoint directly. See the [OWASP SSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+## Standalone CLI examples
 
 Choose one [manifest](../examples/duckdb-rest) per process. Change the name passed
 to `rest_scan` when switching examples. The tests use a local HTTP server with
@@ -98,7 +106,7 @@ fixed records. Live sources can change independently.
 | [pokemon.yaml](../examples/duckdb-rest/pokemon.yaml) | pokemon | [PokéAPI](https://pokeapi.co/docs/v2) first 20 results |
 | [objects.yaml](../examples/duckdb-rest/objects.yaml) | objects | [restful-api.dev](https://restful-api.dev/) public objects, including optional nested color |
 
-## Manifest contract
+## Standalone CLI manifest contract
 
 ```yaml
 base_url: https://api.example.com/v1
@@ -132,6 +140,8 @@ tables:
   The returned detail ID must match. Only explicit `not_found: 404` maps a detail
   404 to no rows. A front-page list, for example, cannot use a global item lookup.
 - DuckDB can offer top-level BIGINT and VARCHAR equality comparisons as hints.
+  For BIGINT columns, map one or more comparisons, for example
+  `quantity: {eq: qty, gt: above, gte: min, lt: below, lte: max}`.
   A mapped filter must never exclude matching rows. DuckDB checks all predicates
   again, including ones sent over HTTP. Unsupported expressions run locally.
   SQL LIMIT and ordering are local. A scan may read more pages than the result size.
@@ -144,12 +154,88 @@ tables:
   Only HTTP 200 is accepted apart from the configured detail exception. Redirects
   are disabled. The connector assumes the source reports errors through HTTP status
   and follows the declared response shape. It provides no snapshot isolation across
-  requests. There is no authentication, retry, shared rate limiter, cache, persistent
-  cursor, automatic catalog attachment or cancellation of an in-flight HTTP call.
+  requests. There is no persistent cursor, automatic catalog attachment or
+  cancellation of an in-flight HTTP call.
+
+## Credentials and caching
+
+For standalone CLI tests, set `REST_SECRET_FILE` to a protected JSON file
+containing `origin` and `token`. Use a canonical HTTPS origin without a
+trailing slash. The CLI accepts `auth: {type: bearer}` or
+`auth: {type: api_key, header: X-API-Key}` in its trusted manifest.
+In Datapath enter the key only in the runtime setup dialog.
+
+The optional top-level `cache_ttl_seconds` (0–3600, default 0) caches successful
+SQL responses in the NDC process. Standalone scans always go to the API.
+Entries expire on access and are discarded on restart. The reader keeps
+up to 16 results of at most 1 MiB each. Keys include the resource, manifest,
+SQL, credential digest when applicable and the managed file's identity,
+size and change timestamps under the read lock. A WAL bypasses caching.
+Use a TTL only where stale upstream data and time-dependent SQL are acceptable.
+Hacker News leaves caching off.
+
+## Request policy and pagination
+
+The following example uses the native Rust reader. It requires no Airbyte
+runtime. Configure the top-level options on a trusted REST manifest.
+
+```yaml
+base_url: https://api.example.com
+requests_per_second: 5
+retries: 2
+tables:
+  orders:
+    columns:
+      id: BIGINT
+      quantity: BIGINT
+    list:
+      path: /orders
+      records: data
+      filters:
+        quantity: {gte: min_quantity}
+      pagination: {type: page, parameter: page, start: 1, size_parameter: limit, size: 50}
+```
+
+- The first request includes `page=1&limit=50`. Each full page advances the
+  page number by one. For offsets use `type: offset` and `start: 0` and
+  map `parameter` to the offset key. A full page advances by `size` records.
+  The default start is zero. Both strategies require stable ordering.
+  The default `stop: short` ends on fewer records than requested. With
+  server-side size caps use `stop: empty` to continue until an empty
+  page. Offsets advance by the actual row count. An exact multiple needs
+  an extra empty page. Cursor mode remains available
+  for providers with explicit continuation tokens.
+- By default a GET has one attempt. Set `retries` from 0 to 5 to retry
+  connection errors, incomplete transfers, timeouts and HTTP 408, 429, 500, 502, 503 or
+  504 on the identical URL. A valid Retry-After (seconds or HTTP date)
+  takes precedence. A wait above five seconds fails the scan. Absent or
+  malformed hints use exponential backoff starting at 100 ms. Authentication
+  errors, malformed bodies and decoding failures stop the scan.
+- Optional positive integer `requests_per_second` spaces attempts including
+  retries within **one scan**. Separate scans and processes have independent
+  budgets. The NDC deadline still covers the entire query.
+- SQL pushdown applies to predicates DuckDB exposes to the extension.
+  The service applies filtering and ordering before pagination. REST pushdown depends on the manifest and DuckDB query plan.
+
+## Infer columns from sample records
+
+Pipe a local JSON array to `target/debug/query infer` or give the dotted
+path to the array, for example `target/debug/query infer data.items < sample.json`.
+The command takes up to 8 MiB and emits a JSON fragment usable in YAML.
+It reads no network or credentials and never generates Hasura metadata.
+Review the inferred columns before adding them to a manifest. Nested fields
+use underscore aliases with explicit paths. Mixed numeric types widen to
+DOUBLE when within the safe integer range. Oversized numbers, null-only fields, conflicting types, arrays and ambiguous aliases
+require an explicit modeling choice. Sample coverage determines what can
+be discovered. Bind and deployment still use fixed declared column types.
 
 ## Implementation
 
-The extension and packager are Rust programs. [build.rs](../runtime/duckdb-rest/build.rs)
+[The Rust service](../runtime/duckdb-rest/src/bin/query.rs) uses the
+[embedded engine](../runtime/duckdb-rest/src/engine.rs) for reads and
+parameterized journal appends. Its query adapter streams bounded JSON from
+DuckDB chunks. Only the CLI examples and SDK tests require a CLI executable.
+The standalone extension and packager are Rust programs. [build.rs](../runtime/duckdb-rest/build.rs)
 checks the official DuckDB 2.0.1 header hashes and uses bindgen to generate the
 C API v2 function table. The [adapter](../runtime/duckdb-rest/src/ffi.rs) exports
 `rest_init_c_api_v2` from the Cargo cdylib, registers the function, reads
