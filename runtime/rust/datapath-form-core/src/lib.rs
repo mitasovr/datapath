@@ -1,3 +1,5 @@
+mod duckdb;
+
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -152,6 +154,7 @@ struct Column {
 }
 
 struct PreparedDataType {
+    duckdb: bool,
     table: String,
     storage: StorageKey,
     columns: Vec<Column>,
@@ -202,6 +205,7 @@ impl FormRuntime {
     ) -> Result<Self, RegistryBuildError> {
         let mut definitions = Vec::with_capacity(registry.len());
         let mut checks = Vec::new();
+        let mut duckdb = HashSet::new();
         for (key, entry) in registry {
             if key != entry.type_name && key != format!("{}:{}", entry.resource_id, entry.type_name)
             {
@@ -210,7 +214,16 @@ impl FormRuntime {
                     type_name: entry.type_name,
                 });
             }
-            if entry.storage.driver != "sqlite" {
+            if entry.storage.driver == "duckdb" {
+                if entry.write_check.is_some() {
+                    return Err(FormError::new(
+                        "invalid_resource",
+                        "DuckDB writeCheck is unsupported",
+                    )
+                    .into());
+                }
+                duckdb.insert((entry.resource_id.clone(), entry.type_name.clone()));
+            } else if entry.storage.driver != "sqlite" {
                 return Err(RegistryBuildError::UnsupportedDriver(entry.storage.driver));
             }
             if let Some(check) = entry.write_check {
@@ -225,7 +238,7 @@ impl FormRuntime {
                 schema: entry.schema,
             });
         }
-        let mut runtime = Self::new(storage_root, definitions)?;
+        let mut runtime = Self::prepare(storage_root.as_ref(), definitions, duckdb)?;
         let storage = runtime.storage.get_mut().expect("new storage mutex");
         for (type_name, check) in checks {
             let definition = runtime
@@ -246,7 +259,14 @@ impl FormRuntime {
         storage_root: impl AsRef<Path>,
         definitions: Vec<DataTypeDefinition>,
     ) -> Result<Self, FormError> {
-        let storage_root = storage_root.as_ref();
+        Self::prepare(storage_root.as_ref(), definitions, HashSet::new())
+    }
+
+    fn prepare(
+        storage_root: &Path,
+        definitions: Vec<DataTypeDefinition>,
+        duckdb: HashSet<(String, String)>,
+    ) -> Result<Self, FormError> {
         let mut prepared = BTreeMap::new();
         let mut storage = HashMap::<StorageKey, Connection>::new();
 
@@ -264,35 +284,50 @@ impl FormRuntime {
                     ),
                 ));
             }
-            let database_path = storage_path(
-                storage_root,
-                &definition.resource_id,
-                &definition.storage_path,
-            )?;
             let key = StorageKey {
                 resource_id: definition.resource_id.clone(),
                 path: definition.storage_path.clone(),
             };
-            if !storage.contains_key(&key) {
-                let connection =
-                    Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
-                        .map_err(|error| {
-                            storage_error(format!("{}: {error}", database_path.display()))
-                        })?;
-                storage.insert(key.clone(), connection);
-            }
             let columns = schema_columns(&definition.schema)?;
-            validate_table(
-                storage.get(&key).expect("storage was inserted"),
-                &definition.table,
-                &columns,
-            )?;
+            let is_duckdb = duckdb.contains(&identity);
+            if is_duckdb {
+                duckdb::validate(
+                    &definition.resource_id,
+                    &identity.1,
+                    &definition.storage_path,
+                    &definition.table,
+                    &columns,
+                )?;
+            } else {
+                let database_path = storage_path(
+                    storage_root,
+                    &definition.resource_id,
+                    &definition.storage_path,
+                )?;
+
+                if !storage.contains_key(&key) {
+                    let connection = Connection::open_with_flags(
+                        &database_path,
+                        OpenFlags::SQLITE_OPEN_READ_WRITE,
+                    )
+                    .map_err(|error| {
+                        storage_error(format!("{}: {error}", database_path.display()))
+                    })?;
+                    storage.insert(key.clone(), connection);
+                }
+                validate_table(
+                    storage.get(&key).expect("storage was inserted"),
+                    &definition.table,
+                    &columns,
+                )?;
+            }
             let validator = jsonschema::validator_for(&definition.schema).map_err(|error| {
                 FormError::new("invalid_resource", format!("Invalid JSON Schema: {error}"))
             })?;
             prepared.insert(
                 identity,
                 PreparedDataType {
+                    duckdb: is_duckdb,
                     table: definition.table,
                     storage: key,
                     columns,
@@ -372,6 +407,17 @@ impl FormRuntime {
         record: &Value,
         matches: &[(&str, &PreparedDataType)],
     ) -> Result<Value, FormError> {
+        if matches.iter().any(|(_, def)| def.duckdb) {
+            let [(name, def)] = matches else {
+                return Err(FormError::new(
+                    "incompatible_storage",
+                    "DuckDB requires a single destination",
+                ));
+            };
+            return Ok(duckdb::submit(vec![(record.clone(), *name, *def)])?
+                .pop()
+                .unwrap());
+        }
         let mut stores = self
             .storage
             .lock()
@@ -488,6 +534,9 @@ impl FormRuntime {
             .at(index));
         }
 
+        if resolved.iter().any(|(_, _, d)| d.duckdb) {
+            return duckdb::submit(resolved).map(Value::Array);
+        }
         let storage_key = *storage_keys.first().expect("batch has one storage");
         let mut stores = self
             .storage
@@ -602,7 +651,7 @@ fn storage_path(root: &Path, resource_id: &str, relative: &str) -> Result<PathBu
         return Err(FormError::new(
             "invalid_resource",
             format!(
-                "SQLite path escapes resource storage: {}",
+                "Database path escapes resource storage: {}",
                 relative.display()
             ),
         ));

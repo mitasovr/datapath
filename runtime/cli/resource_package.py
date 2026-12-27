@@ -109,15 +109,15 @@ def files_for(index, names=(), *, trusted=False):
         duckdb = duckdb_storage(index)
     except ValueError as exc:
         raise Problem(422, str(exc), "index.json") from exc
-    if duckdb:
-        if "manifest" in index["storage"]:
-            files.add("rest.yaml")
-    elif "storage" in index:
+    if duckdb and "manifest" in index["storage"]:
+        files.add("rest.yaml")
+    if not duckdb and "storage" in index:
         storage = index["storage"]
         if (not isinstance(storage, dict) or storage.get("driver") != "sqlite"
                 or not isinstance(storage.get("path"), str)
                 or not re.fullmatch(r"[a-zA-Z0-9_-]+[.](sqlite|db)", storage["path"])):
             raise Problem(422, "Expected a local SQLite filename")
+    if "storage" in index and (not duckdb or "dataTypes" in index):
         files.add("dbt/dbt_project.yml")
         files.update(name for name in names if name == "dbt/packages.yml" or DBT_MODEL.fullmatch(name))
     return files

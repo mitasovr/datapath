@@ -7,6 +7,8 @@ mod cache;
 mod engine;
 #[path = "../filters.rs"]
 mod filters;
+#[path = "../journal.rs"]
+mod journal;
 #[path = "../owner.rs"]
 mod owner;
 use datapath_rest::rest_config;
@@ -291,7 +293,8 @@ async fn main() -> Result<()> {
                 }),
             )
             .layer(DefaultBodyLimit::max(65536))
-            .with_state(Arc::new(Semaphore::new(4)));
+            .with_state(Arc::new(Semaphore::new(4)))
+            .merge(journal::router()?);
         let listener = tokio::net::TcpListener::bind(
             env::var("BIND").unwrap_or_else(|_| "0.0.0.0:3000".into()),
         )

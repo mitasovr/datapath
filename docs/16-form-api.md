@@ -1,11 +1,15 @@
 # Form API contract
 
+Persistent user input always appends to a resource journal. Read the
+[server-side projection](21-append-only-field-journals.md#user-changes-to-source-data)
+through Hasura after acknowledgement.
+
 For new resource UI, [submit JSON from React in ResourceWorker](24-resource-ui.md#write-to-a-resource-journal).
 Workers must name an exclusively owned type. For one file, use
 [host-mediated upload](24-resource-ui.md#worker-permissions).
 
 The Form API is the schema-driven write boundary for Datapath resources. A
-resource registers a discriminator, JSON Schema, SQLite table, and storage
+resource registers a discriminator, JSON Schema, SQLite or DuckDB journal table, and storage
 location. Clients submit complete entities to `/api/forms`; the API validates
 them and persists the schema properties without assigning domain meaning to
 their names.
@@ -47,6 +51,47 @@ The runtime owns two storage columns:
 
 The server replaces any submitted values of these fields before validation. Resource schemas must not declare those names. `type` is the runtime-wide data
 type discriminator and is not stored as a user column.
+
+For both storage drivers, follow the [required journal macro workflow](21-append-only-field-journals.md#required-approach-for-all-journaled-tables).
+If the predefined macros cannot implement the requested behavior, agree on
+the solution with the human before changing the implementation.
+
+## DuckDB contract for resource authors
+
+Use a [managed DuckDB file](duckdb-rest.md#datapath-driver) with `path` and nonempty `dataTypes`. REST is optional. Form submissions work without `hasura`. Declare it only for GraphQL publication.
+Declare the table in a dbt model with `{{ config(materialized='datapath_table', sequence='revision') }}`. Supply `uuid VARCHAR
+PRIMARY KEY`, `created_at VARCHAR NOT NULL`, and `event_order BIGINT NOT NULL
+DEFAULT nextval('revision')` with a persistent sequence declared by the resource.
+The latter orders events even within one batch. Keep these out of the input
+schema. Use INTEGER for integer and boolean values, DOUBLE for numbers and
+VARCHAR for text and serialized arrays or objects. The same nullability rules
+as SQLite apply. The service validates table columns at startup.
+
+Use one exclusive form type per destination. A single event must resolve to
+one destination when DuckDB is involved. A batch writes to one database in a
+transaction. DuckDB rejects fan-out and `writeCheck`. SQLite retains its
+existing routing and check behavior.
+
+### Internal DuckDB transport
+
+Clients continue to submit to `/api/forms`. Form API validates the JSON
+schema and routing and generates UUIDs and timestamps. Its startup schema
+checks and validated submissions use an authenticated HTTP endpoint on
+the internal DuckDB service. The gateway has no route to this endpoint.
+The service resolves tables, columns and files from its compiled registry.
+A mismatch between the registered filename, table or columns and the form
+contract rejects the operation. Only the service builds parameterized SQL.
+There is no direct file fallback or automatic retry of an ambiguous append.
+
+For managed databases the runtime creates a random bearer token in
+`<instance-state>/duckdb-service.token` with mode 0600. On restart it
+checks file ownership, permissions and token format. If the file was
+exposed, stop the runtime, remove the token and restart to generate a
+new one. The runtime mounts the file
+read-only in those two services. Compose carries the service URL and file
+path. Keep the token outside resource packages. REST source credentials
+are independent. The transport uses HTTP on the trusted internal Docker
+network. There is no host port or TLS for this private endpoint.
 
 ## SQLite contract for resource authors
 
@@ -147,9 +192,9 @@ an envelope named `records`, `rows`, or `events`, and it does not infer shared
 domain fields.
 
 A JSON array is an atomic batch. Each element must resolve to one destination
-and all elements must share one SQLite database. Overlaps within a database
+and all elements must share one database. Overlaps within a database
 return 422 `unsupported_batch_routing`. Crossing databases returns 422
-`incompatible_storage`. Send a single JSON object for multi-destination routing.
+`incompatible_storage`. Only SQLite accepts multi-destination routing, using a single JSON object outside ResourceWorker.
 If validation, storage resolution, or insertion fails for any entity, the server writes none of them. A successful
 response is an array in request order, with generated `uuid` and `created_at`
 on every entity.
@@ -219,8 +264,8 @@ For extracted data, a table can be the container and a row the record. Each
 field change is an appended entity, and a view selects the latest value for a
 container, record, and field.
 
-This is a recommendation, not a Form API constraint. A resource may use other
-property names, store non-journal entities, or define another identity model.
+The resource chooses its identity model and property names. Every persistent
+user change still goes through Form API into the owning journal.
 
 ## Errors and atomicity
 

@@ -39,7 +39,16 @@
   "additionalProperties": false,
   "required": ["version", "id", "ui", "queries"],
   "if": {"required":["storage"], "properties":{"storage":{"properties":{"driver":{"const":"duckdb"}}}}},
-  "then": {"not":{"anyOf":[{"required":["dataTypes"]},{"required":["eventSource"]},{"required":["triggers"]},{"required":["connections"]},{"required":["connectors"]}]}},
+  "then": {
+    "not": {"anyOf":[{"required":["eventSource"]},{"required":["triggers"]},{"required":["connections"]},{"required":["connectors"]}]},
+    "if": {"required":["dataTypes"]},
+    "then": {
+      "properties":{
+        "storage":{"required":["path"]},
+        "dataTypes":{"minItems":1,"items":{"not":{"required":["writeCheck"]}}}
+      }
+    }
+  },
   "dependentRequired": {
     "connections": ["connectors", "storage", "eventSource"],
     "connectors": ["connections"]

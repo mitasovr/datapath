@@ -223,7 +223,25 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
     override = state / "storage.compose.json"
     override.parent.mkdir(parents=True, exist_ok=True)
     form = {"volumes": list(volumes)}
-    owner = {"user":f"{os.getuid()}:{os.getgid()}"} if managed else {}
+    owner = {}
+    if managed:
+        # Keep the bearer out of the Compose document, registry and resource packages.
+        token = state / "duckdb-service.token"
+        if not token.exists():
+            with os.fdopen(os.open(token, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as output:
+                output.write(secrets.token_hex(32))
+        info = token.lstat()
+        if (token.is_symlink() or not token.is_file() or info.st_uid != os.getuid()
+                or info.st_mode & 0o777 != 0o600 or info.st_size != 64
+                or not re.fullmatch(rb"[0-9a-fA-F]{64}", token.read_bytes())):
+            raise ValueError("Invalid DuckDB service token or unsafe file permissions")
+        target = "/run/secrets/duckdb-token"
+        mount = {"type":"bind", "source":str(token), "target":target, "read_only":True}
+        form["volumes"].append(mount)
+        form["depends_on"] = {"duckdb-connector":{"condition":"service_healthy"}}
+        form["environment"] = {"DUCKDB_TOKEN_FILE":target, "DUCKDB_SERVICE_URL":"http://duckdb-connector:3000"}
+        duckdb_volumes.append(mount)
+        owner = {"user":f"{os.getuid()}:{os.getgid()}", "environment":{"DUCKDB_TOKEN_FILE":target}}
     temporary = override.with_suffix(".json.tmp")
     temporary.write_text(json.dumps({
         # Remember a live reader for retirement without declaring an empty

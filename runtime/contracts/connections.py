@@ -17,7 +17,8 @@ FILE = re.compile(r"connectors/[a-z][a-z0-9_]*[.]ya?ml")
 
 def declaration(root, path, checked):
     file = root.resolve() / path
-    if file.resolve() != file or not file.is_file() or file.stat().st_size > 800_000:
+    limit = 800_000
+    if file.resolve() != file or not file.is_file() or file.stat().st_size > limit:
         raise ValueError(f"Expected regular declaration file within size limit: {path}")
     text = file.read_text(encoding="utf-8")
     if not text.strip():
@@ -70,15 +71,25 @@ def bindings(root, index, checked=None):
 
 
 def duckdb_storage(index):
-    """Validate the read-only storage variant shared by the CLI and compiler."""
+    """Validate DuckDB storage shared by the CLI and compiler."""
     storage = index.get("storage")
     if not isinstance(storage, dict) or storage.get("driver") != "duckdb":
         return False
-    if {"eventSource", "triggers", "dataTypes", "connectors", "connections"}.intersection(index):
-        raise ValueError("DuckDB resources are read-only")
-    if storage == {"driver": "duckdb", "manifest": "rest.yaml"}:
+    if {"eventSource", "triggers", "connectors", "connections"}.intersection(index):
+        raise ValueError("DuckDB resources do not support sync or triggers")
+    if storage == {"driver": "duckdb", "manifest": "rest.yaml"} and "dataTypes" not in index:
+        return True
+    if "dataTypes" in index:
+        if (set(storage) - {"driver", "path"}
+                or not isinstance(storage.get("path"), str)
+                or not re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])):
+            raise ValueError("A DuckDB journal requires a local .duckdb file")
+        types = index.get("dataTypes")
+        if (("hasura" in index and not index["hasura"]) or not isinstance(types, list) or not types
+                or any(not isinstance(item, dict) or "writeCheck" in item for item in types)):
+            raise ValueError("A DuckDB journal needs form types without writeCheck")
         return True
     if (set(storage) == {"driver", "path"} and isinstance(storage["path"], str)
             and re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])):
         return True
-    raise ValueError("DuckDB storage requires either manifest rest.yaml or a local .duckdb filename")
+    raise ValueError("DuckDB storage requires a local .duckdb filename")

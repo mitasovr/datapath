@@ -505,6 +505,46 @@ class DuckdbMountTest(unittest.TestCase):
                 manage.start_runtime(Path("."), state, "test", compile=False)
             self.assertEqual(run.call_args_list[0].args[0][-4:], ["--profile", "duckdb", "stop", "duckdb-connector"])
 
+    def test_only_duckdb_service_owns_the_directory(self):
+        with tempfile.TemporaryDirectory() as work:
+            state = Path(work)
+            registry = state / "compiled/duckdb"
+            registry.mkdir(parents=True)
+            storage = {"driver":"duckdb","path":"news.duckdb"}
+            (registry / "news.json").write_text(json.dumps({"storage":storage, "managed":True}))
+            with patch.object(manage, "resource_data_roots", return_value={"news":state / "data"}):
+                doc = json.loads(manage.configure_resource_storage(Path("."), state).read_text())
+                services = doc["services"]
+                self.assertFalse(services["sqlite-connector"]["volumes"])
+                token, = services["form-api"]["volumes"]
+                writer, service_token = services["duckdb-connector"]["volumes"]
+                self.assertEqual(writer["source"], str(state / "data/duckdb"))
+                self.assertEqual(writer["target"], "/databases/news")
+                self.assertFalse(writer.get("read_only"))
+                self.assertEqual(token,service_token)
+                self.assertTrue(token["read_only"])
+                path = Path(token["source"])
+                key = path.read_text()
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertRegex(key, "^[0-9a-f]{64}$")
+                manage.configure_resource_storage(Path("."), state)
+                self.assertEqual(path.read_text(), key)
+                path.chmod(0o644)
+                with self.assertRaisesRegex(ValueError, "DuckDB service token"):
+                    manage.configure_resource_storage(Path("."), state)
+                path.chmod(0o600)
+                path.write_text("z" * 64)
+                with self.assertRaisesRegex(ValueError, "DuckDB service token"):
+                    manage.configure_resource_storage(Path("."), state)
+                path.write_text(key)
+                self.assertNotIn(key,json.dumps(doc))
+                self.assertIn("duckdb-connector",services["form-api"]["depends_on"])
+                self.assertEqual(manage.previous_storage_roots(state,{}), {"news":(state / "data").resolve()})
+                self.assertNotIn("/data:/data", (SCRIPTS.parent / "compose.yaml").read_text())
+                (state / "data/duckdb/news.duckdb").symlink_to(state / "other")
+                with self.assertRaises(ValueError):
+                    manage.configure_resource_storage(Path("."), state)
+
     def test_duckdb_journal_cannot_share_a_sqlite_mount(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work)

@@ -102,8 +102,15 @@ async fn forms(
             "Content-Type must be application/json or multipart/form-data",
         ));
     };
-    runtime
-        .submit(payload)
+    tokio::task::spawn_blocking(move || runtime.submit(payload))
+        .await
+        .map_err(|_| {
+            HttpError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "storage_unavailable",
+                "Form worker failed",
+            )
+        })?
         .map(|value| (StatusCode::CREATED, Json(value)).into_response())
         .map_err(core_error)
 }

@@ -30,7 +30,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 24
+CACHE_VERSION = 25
 
 
 def read_json(path: Path):
@@ -42,7 +42,7 @@ def read_json(path: Path):
 
 def resolve_inside(root: Path, relative: str) -> Path:
     resolved = (root / relative).resolve()
-    if resolved != root and root not in resolved.parents:
+    if "rest-connections" in resolved.parts or (resolved != root and root not in resolved.parents):
         raise ValueError(f"Path escapes resource directory: {relative}")
     if not resolved.is_file():
         raise ValueError(f"Resource file does not exist: {resolved}")
@@ -317,6 +317,10 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         contribution["duckdb"] = {"storage": storage}
         if "manifest" in storage:
             contribution["restManifest"] = read_declaration(resource_directory, "rest.yaml", None)
+        if "dataTypes" in index:
+            contribution["duckdb"]["managed"] = True
+            read_declaration(resource_directory, "dbt/dbt_project.yml", None)
+            compiled_storage = {"driver": "duckdb", "path": storage["path"]}
     elif "storage" in index:
         if (not isinstance(storage, dict) or not {"driver", "path"} <= set(storage)
                 or set(storage) - {"driver", "path", "attachments"}):
@@ -422,7 +426,7 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             link = links[0]
             link["url"] = {"singleUrl": {"value": f"http://duckdb-connector:3000/ndc/{resource_id}"}}
             contribution["duckdb"]["schema"] = link["schema"]
-    if compiled_storage is not None:
+    if compiled_storage is not None and compiled_storage["driver"] == "sqlite":
         contribution["sqliteCollections"] = {
             "resourceId": resource_id,
             "storage": compiled_storage,
@@ -541,6 +545,8 @@ def emit_compiled(
         for data_type in contribution.get("dataTypes", []):
             name = data_type["type"]
             declarations = data_types.setdefault(name, {})
+            if declarations and any(d["storage"]["driver"] == "duckdb" for d in [data_type, *declarations.values()]):
+                raise ValueError(f"DuckDB form type must have a single owner: {name}")
             if resource_id in declarations:
                 raise ValueError(f"Duplicate data type: {resource_id}:{name}")
             declarations[resource_id] = data_type
@@ -567,7 +573,14 @@ def emit_compiled(
         if "duckdb" in item:
             target = output_directory / "duckdb" / item["resource"]["id"]
             target.parent.mkdir(exist_ok=True)
-            target.with_suffix(".json").write_text(json.dumps(item["duckdb"], sort_keys=True))
+            spec = dict(item["duckdb"])
+            if spec.get("managed"):
+                spec["journals"] = {
+                    entry["type"]: {"table": entry["table"],
+                                    "columns": sorted(set(entry["schema"]["properties"]) - {"type"})}
+                    for entry in item.get("dataTypes", [])
+                }
+            target.with_suffix(".json").write_text(json.dumps(spec, sort_keys=True))
             if "restManifest" in item:
                 target.with_suffix(".yaml").write_text(item["restManifest"], encoding="utf-8")
     (frontend_output / "resources").mkdir(parents=True)
@@ -734,16 +747,18 @@ def compile_project(project_directory: Path, output_directory: Path):
     )
 
     snapshot = output_directory / "dbt"
-    if snapshot.exists():
-        shutil.rmtree(snapshot)
+    duckdb_snapshot = output_directory / "duckdb-dbt"
+    for directory in (snapshot, duckdb_snapshot):
+        if directory.exists():
+            shutil.rmtree(directory)
     for entry in manifest["resources"]:
         resource = (project_directory / entry["path"]).resolve()
         index = json.loads((resource / "index.json").read_text())
         storage = index.get("storage")
-        if storage and storage["driver"] == "sqlite":
-            target = snapshot / index["id"]
+        if storage and (storage["driver"] == "sqlite" or "dataTypes" in index):
+            target = (snapshot if storage["driver"] == "sqlite" else duckdb_snapshot) / index["id"]
             shutil.copytree(resource / "dbt", target / "dbt",
-                            ignore=shutil.ignore_patterns("target", "logs", "dbt_packages"))
+                            ignore=shutil.ignore_patterns("target", "logs", "dbt_packages", "rest-connections"))
             (target / "storage.json").write_text(json.dumps(storage))
     if event_registry:
         (snapshot / "events.json").write_text(json.dumps(event_registry))
