@@ -18,6 +18,26 @@ and future Android mapping is defined in [the mobile binding contract](19-mobile
 - Platform adapters must not duplicate business logic.
 - Mobile composition is fixed only after the benchmark gate in this document.
 
+## Project selection and state ownership
+
+The [DP-88718 architecture register](26-resource-project-architecture.md)
+tracks decisions, open questions and deferred work for resource composition.
+
+Each platform provides an application manager. The user selects a root
+resource whose dependency graph defines the application. A runtime executes
+one application instance at a time. The root supplies the launch UI. If it
+has none, the host shows a placeholder without selecting a dependency UI.
+
+The runtime is stateless. Resources own all persistent application state,
+including journals, pending work and progress needed to resume processing.
+The runtime can perform storage operations on behalf of resources. Open
+connections, running subscriptions and other temporary execution handles
+can be discarded on shutdown. Restarting a project must require only the
+selected instance, root resource and its dependencies, without a separate runtime history.
+
+This is the target architecture. The current CLI persists a project binding
+for each named instance as described in [Project and resource lifecycle](09-source-lifecycle.md).
+
 ## Proposed crate boundaries
 
 The names are working package names. Their responsibilities are normative even

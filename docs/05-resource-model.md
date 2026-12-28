@@ -16,7 +16,11 @@ For the shared Rust crates and platform adapter contract, see
 
 The runtime is a universal compiler and executor for file-based declarations. It does not distribute specific user databases, Airbyte connectors, GraphQL operations, or dashboards. These entities are described in the user's project and grouped into resources.
 
-A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. There is no administrative UI or control panel.
+A coding agent follows skills to create and modify resources, invoke the CLI, restart the runtime, and verify the resulting data application. The current MVP has no administrative UI or control panel.
+
+In the [target architecture](17-cross-platform-runtime-boundary.md#project-selection-and-state-ownership),
+resources own persistent application state. The stateless runtime executes
+one application instance at a time from a root resource and its dependencies.
 
 ## Runtime ownership
 

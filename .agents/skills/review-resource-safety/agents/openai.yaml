@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Resource Safety"
+  short_description: "Review Datapath resource permissions and data flows"
+  default_prompt: "Use $review-resource-safety to check a Datapath resource before enabling it."

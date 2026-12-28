@@ -134,8 +134,10 @@ follow a local path.
 Hasura subgraphs are developed and compiled independently. Activation in the
 shared GraphQL endpoint still includes supergraph composition validation so that
 global objects, names, connector schemas, and cross-subgraph relationships remain
-consistent. Runtime state stores one project binding, not a second resource or
-project registry.
+consistent. The current CLI persists one project binding per named instance.
+In the [target architecture](17-cross-platform-runtime-boundary.md#project-selection-and-state-ownership),
+each platform's application manager launches a selected root resource and its dependencies. Resources
+own persistent application state and the runtime is stateless.
 
 ## Shared filters: architectural direction for MVP 2+
 
