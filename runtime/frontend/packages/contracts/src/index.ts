@@ -1,4 +1,5 @@
 import { z } from "zod";
+import manifest from "../../../../contracts/schemas/resource.schema.json";
 
 const identifierSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 
@@ -233,11 +234,15 @@ const dataTypeEntrySchema = z.object({
   writeCheck: storageIdentifierSchema.optional(),
 }).strict();
 
+const exactVersion = z.string().regex(new RegExp(manifest.$defs.exactVersion.pattern));
+
 export const resourceManifestSchema = z.object({
-  version: z.literal(1),
-  id: z.string().min(1),
-  ui: z.object({ script: z.string().min(1), styles: z.string().min(1).optional() }).strict(),
-  queries: z.array(queryEntrySchema),
+  manifestVersion: z.literal(1),
+  id: storageIdentifierSchema,
+  version: exactVersion,
+  dependencies: z.record(storageIdentifierSchema, exactVersion).optional(),
+  ui: z.object({ script: z.string().min(1), styles: z.string().min(1).optional() }).strict().optional(),
+  queries: z.array(queryEntrySchema).optional(),
   routing: z.object({
     file: z.string().min(1),
   }).strict().optional(),

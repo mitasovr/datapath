@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "manifestVersion": 1,
+  "version": "0.1.0",
   "id": "hacker_news",
   "ui": {
     "script": "ui/bundle.js",

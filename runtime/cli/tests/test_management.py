@@ -26,7 +26,7 @@ def package(source="run()", **extra):
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w") as archive:
         archive.writestr("index.json", json.dumps({
-            "version": 1, "id": "demo", "ui": {"script": "ui/app.js"}, "queries": [],
+            "manifestVersion": 1, "version": "0.1.0", "id": "demo", "ui": {"script": "ui/app.js"}, "queries": [],
         }))
         archive.writestr("ui/app.js", source)
         for name, value in extra.items():
@@ -147,7 +147,7 @@ class ManagementTest(unittest.TestCase):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("index.json", json.dumps({
-                "id": "demo", "version": 1, "ui": {"script": "ui/app.js"},
+                "id": "demo", "manifestVersion": 1, "version": "0.1.0", "ui": {"script": "ui/app.js"},
                 "queries": [], "routing": {"file": "routes.json"},
             }))
             z.writestr("routes.json", "{}")

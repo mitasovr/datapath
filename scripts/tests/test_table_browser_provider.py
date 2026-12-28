@@ -29,7 +29,7 @@ class TableBrowserProviderTest(unittest.TestCase):
             metadata = project / "resources/metadata"
             metadata.mkdir()
             (metadata / "index.json").write_text(json.dumps({
-                "version": 1, "id": "metadata", "hasura": "subgraph.json",
+                "manifestVersion": 1, "version": "0.1.0", "id": "metadata", "hasura": "subgraph.json",
             }))
             (metadata / "subgraph.json").write_text(json.dumps({
                 "name": "metadata", "graphql": {"scope": "test"}, "objects": [],
@@ -37,7 +37,7 @@ class TableBrowserProviderTest(unittest.TestCase):
             for resource in additional_resources:
                 folder = project / "resources" / resource
                 folder.mkdir()
-                (folder / "index.json").write_text(json.dumps({"version": 1, "id": resource}))
+                (folder / "index.json").write_text(json.dumps({"manifestVersion": 1, "version": "0.1.0", "id": resource}))
             (project / "project.json").write_text(json.dumps({
                 "version": 1,
                 "defaultResource": "table_browser",

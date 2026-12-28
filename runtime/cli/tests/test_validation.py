@@ -27,7 +27,7 @@ class ValidationTest(unittest.TestCase):
         })
         resource = project / "resources/main"
         self.write_json(resource / "index.json", {
-            "version": 1,
+            "manifestVersion": 1, "version": "0.1.0",
             "id": "main",
             "ui": {"script": "ui/app.js"},
             "queries": [],
@@ -60,6 +60,18 @@ class ValidationTest(unittest.TestCase):
             self.write_json(index_path, index)
             report = validate_project(project)
             self.assertIn("DP020", {item.code for item in report.diagnostics})
+
+    def test_requires_an_object_even_for_non_default_resource_manifests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+            manifest["resources"].append({"path": "resources/extra", "prefix": "extra"})
+            self.write_json(project / "project.json", manifest)
+            for value in (None, [], True):
+                with self.subTest(value=value):
+                    self.write_json(project / "resources/extra/index.json", value)
+                    report = validate_project(project)
+                    self.assertEqual([item.code for item in report.diagnostics], ["DP010"])
 
     def test_accepts_minimal_project(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -326,7 +338,7 @@ class ValidationTest(unittest.TestCase):
             ]
             other = project / "resources/other"
             self.write_json(other / "index.json", {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": "other",
                 "ui": {"script": "ui/app.js"},
                 "queries": [],
@@ -359,7 +371,7 @@ class ValidationTest(unittest.TestCase):
                 })
                 other = project / "resources/other"
                 self.write_json(other / "index.json", {
-                    "version": 1,
+                    "manifestVersion": 1, "version": "0.1.0",
                     "id": "other",
                     "ui": {"script": "ui/app.js"},
                     "queries": [],
@@ -382,7 +394,7 @@ class ValidationTest(unittest.TestCase):
             project = self.create_project(root)
             external = root / "external-resource"
             self.write_json(external / "index.json", {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": "external",
                 "ui": {"script": "ui/app.js"},
                 "queries": [],
@@ -468,7 +480,7 @@ class ValidationTest(unittest.TestCase):
 
             todos = project / "resources/todos"
             self.write_json(todos / "index.json", {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": "todos",
                 "ui": {"script": "ui/app.js"},
                 "queries": [],

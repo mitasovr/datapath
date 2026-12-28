@@ -1,0 +1,30 @@
+"""Portable package metadata shared by the graph check and project readers."""
+
+import json
+from pathlib import Path
+import re
+
+from .connections import NAME
+
+
+_SCHEMA = json.loads((Path(__file__).parent / "schemas/resource.schema.json").read_text())
+EXACT_VERSION = re.compile(_SCHEMA["$defs"]["exactVersion"]["pattern"])
+RESOURCE_FIELDS = frozenset(_SCHEMA["properties"])
+
+
+def validate_package(index):
+    if not isinstance(index, dict):
+        raise ValueError("Resource manifest must be an object")
+    if type(index.get("manifestVersion")) is not int or index["manifestVersion"] != 1:
+        raise ValueError("manifestVersion must be the integer 1")
+    if not isinstance(index.get("id"), str) or not NAME.fullmatch(index["id"]):
+        raise ValueError("Package id must be a lowercase resource identifier")
+    dependencies = index.get("dependencies", {})
+    if not isinstance(dependencies, dict):
+        raise ValueError("Resource manifest has unsupported fields: dependencies must map IDs to exact versions")
+    version = index.get("version")
+    if not isinstance(version, str) or not EXACT_VERSION.fullmatch(version):
+        raise ValueError("version must be an exact SemVer string")
+    for name, pin in dependencies.items():
+        if not NAME.fullmatch(name) or not isinstance(pin, str) or not EXACT_VERSION.fullmatch(pin):
+            raise ValueError(f"Invalid dependencies entry {name!r}: expected a lowercase ID and exact SemVer")

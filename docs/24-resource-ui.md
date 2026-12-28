@@ -82,7 +82,8 @@ resource. Adapt the registration and names to the target project.
 
    ```json
    {
-     "version": 1,
+     "manifestVersion": 1,
+     "version": "0.1.0",
      "id": "react_demo",
      "storage": { "driver": "sqlite", "path": "react_demo.sqlite" },
      "hasura": "hasura/subgraph.json",

@@ -39,6 +39,15 @@ Validation covers JSON syntax, manifest structure, safe relative paths, file exi
 
 Diagnostics contain a severity, stable `DP` code, file, message, and optional remediation hint. The command exits with status 1 when errors exist.
 
+## Check a resource graph
+
+```sh
+datapath resources resolve --catalog examples/resource-catalog --root shop --json
+```
+
+See [local resource graphs](../../docs/resource-graph.md) for package versions,
+exact dependencies, namespace diagnostics and the boundary with project validation.
+
 ## Develop
 
 ```sh
@@ -158,7 +167,8 @@ and reconcile changes before trying again. All client responses are JSON.
 Use `--no-wait` on deploy/delete and `datapath manage operation ID` to poll.
 Pass `--idempotency-key KEY` to replay the same request after a lost response.
 
-By default only a self-contained UI release with version 1, lowercase id, `queries: []`,
+By default only a self-contained UI release with `manifestVersion: 1`,
+an exact SemVer `version`, a lowercase id, `queries: []`,
 `ui.script` under ui/ ending in .js, optional ui.styles ending in .css and
 optional routing.file pointing to routes.json is supported. CLI packages these
 files directly from the directory. Build the UI first. Source files and tests

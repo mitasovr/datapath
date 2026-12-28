@@ -16,6 +16,8 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.resource_graph import DuckDBNamespaces
+from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 from resource_events import connector_job
@@ -283,11 +285,8 @@ def compile_frontend_resource(resource_directory: Path, index):
 
 def compile_resource(resource_directory: Path, resource_path: str, project_id: str):
     index = read_json(resource_directory / "index.json")
-    allowed = {
-        "version", "id", "ui", "queries", "routing",
-        "schemas", "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections",
-    }
-    unsupported = sorted(set(index) - allowed)
+    validate_package(index)
+    unsupported = sorted(set(index) - RESOURCE_FIELDS)
     if unsupported:
         raise ValueError(
             f"Resource manifest has unsupported fields: {', '.join(unsupported)}"
@@ -533,7 +532,7 @@ def emit_compiled(
     data_types = {}
     sqlite_registry = {}
     resource_ids = set()
-    namespaces = {"project", "main", "temp", "information_schema", "pg_catalog", "system"}
+    namespaces = DuckDBNamespaces()
     for contribution in contributions:
         resource = contribution["resource"]
         resource_id = resource["id"]
@@ -542,10 +541,9 @@ def emit_compiled(
         resource_ids.add(resource_id)
         spec = contribution.get("duckdb", {})
         if spec.get("managed"):
-            for name in ["dp_" + resource_id, *(r["schema"] for r in spec.get("rest", {}).values())]:
-                if name.lower() in namespaces:
-                    raise ValueError(f"Conflicting DuckDB schema: {name}")
-                namespaces.add(name.lower())
+            namespaces.managed(resource_id)
+            for connection, mount in spec.get("rest", {}).items():
+                namespaces.mount(resource_id, connection, mount["schema"])
         resource_index.append(resource)
         if contribution["frontend"]:
             frontend_resources.append(contribution["frontend"])

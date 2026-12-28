@@ -193,7 +193,7 @@ class RuntimeConfigurationTest(unittest.TestCase):
         resource = project / "resources" / resource_id
         resource.mkdir(parents=True)
         (resource / "index.json").write_text(json.dumps({
-            "version": 1,
+            "manifestVersion": 1, "version": "0.1.0",
             "id": resource_id,
             "entrypoint": {"interface": "main"},
             "interfaces": [{"id": "main", "file": "ui.json"}],

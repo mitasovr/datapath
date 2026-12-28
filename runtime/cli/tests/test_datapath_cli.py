@@ -29,7 +29,7 @@ class DatapathCliTest(unittest.TestCase):
             "resources": [{"path": "resources/main", "prefix": "main"}],
         })
         self.write_json(project / "resources/main/index.json", {
-            "version": 1,
+            "manifestVersion": 1, "version": "0.1.0",
             "id": "main",
             "ui": {"script": "ui/app.js"},
             "queries": [],
@@ -53,7 +53,7 @@ class DatapathCliTest(unittest.TestCase):
             project = self.create_project(root)
             external = root / "external"
             self.write_json(external / "index.json", {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": "external",
                 "ui": {"script": "ui/app.js"},
                 "queries": [],

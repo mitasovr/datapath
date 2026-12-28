@@ -276,7 +276,8 @@ def init_project(destination: Path):
         "resources": [{"path": "resources/main", "prefix": "main"}],
     }, indent=2) + "\n")
     (resource / "index.json").write_text(json.dumps({
-        "version": 1,
+        "manifestVersion": 1,
+        "version": "0.1.0",
         "id": "main",
         "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
         "queries": [],
@@ -479,6 +480,23 @@ def manage_instances(args):
 
 
 def manage_resources(args):
+    if args.resources_command == "resolve":
+        from contracts.resource_graph import resolve_graph
+        try:
+            graph = resolve_graph(args.catalog, args.root)
+        except (ValueError, OSError) as error:
+            if not args.json_output:
+                raise
+            print(json.dumps({"error": str(error)}))
+            raise SystemExit(1)
+        if args.json_output:
+            print(json.dumps(graph, indent=2))
+        else:
+            print(f"Root: {graph['root']}")
+            for item in graph["resources"]:
+                print(f"{item['id']} {item['version']}\t{item['path']}")
+        return
+
     project = resolve_project(args.project or default_project())
     editor = ProjectResources(project)
     if args.resources_command == "list":
@@ -550,8 +568,12 @@ def main():
     instances_commands = instances_parser.add_subparsers(dest="instances_command", required=True)
     instances_list = instances_commands.add_parser("list", help="List running and stopped instances")
     instances_list.add_argument("--json", action="store_true", dest="json_output")
-    resources_parser = commands.add_parser("resources", help="Edit resources in a project manifest")
+    resources_parser = commands.add_parser("resources", help="Resolve a local catalog or edit project resources")
     resources_commands = resources_parser.add_subparsers(dest="resources_command", required=True)
+    resolve = resources_commands.add_parser("resolve", help="Check exact dependencies and DuckDB schemas offline")
+    resolve.add_argument("--catalog", type=Path, required=True, help="Directory containing */index.json")
+    resolve.add_argument("--root", required=True, help="Root resource ID")
+    resolve.add_argument("--json", action="store_true", dest="json_output")
     resources_list = resources_commands.add_parser("list", help="List project resources")
     resources_show = resources_commands.add_parser("show", help="Show one project resource")
     resources_show.add_argument("resource_id")

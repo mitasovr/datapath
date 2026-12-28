@@ -18,7 +18,7 @@ class ProjectResourcesTest(unittest.TestCase):
 
     def create_resource(self, path: Path, resource_id: str):
         self.write_json(path / "index.json", {
-            "version": 1,
+            "manifestVersion": 1, "version": "0.1.0",
             "id": resource_id,
             "ui": {"script": "ui/app.js"},
             "queries": [],
@@ -53,7 +53,7 @@ class ProjectResourcesTest(unittest.TestCase):
             root = Path(temporary)
             project = self.create_project(root)
             invalid = root / "invalid"
-            self.write_json(invalid / "index.json", {"version": 1, "id": "invalid"})
+            self.write_json(invalid / "index.json", {"manifestVersion": 1, "version": "0.1.0", "id": "invalid"})
             manifest_path = project / "project.json"
             original = manifest_path.read_bytes()
 

@@ -164,11 +164,15 @@ under the resource path.
 
 `index.json` lists a resource's contents and relationships. It does not need to inline configuration: large or native specifications remain in separate files.
 
-Version 1 example:
+Every resource declares its format with `manifestVersion` (integer `1`) and
+its release with `version` (exact SemVer). See [local resource graphs](resource-graph.md)
+for dependency pins and offline validation. The project and route tree have
+their own numeric `version` fields.
 
 ```json
 {
-  "version": 1,
+  "manifestVersion": 1,
+  "version": "0.1.0",
   "id": "news_feed",
   "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
   "routing": {"file": "routes.json"},

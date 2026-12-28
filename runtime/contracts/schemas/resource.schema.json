@@ -3,6 +3,10 @@
   "$id": "https://datapath.local/schemas/resource.schema.json",
   "title": "Datapath resource manifest",
   "$defs": {
+    "exactVersion": {
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}(?:-(?!0[0-9]+(?:[.+]|$))[0-9A-Za-z-]+(?:[.](?!0[0-9]+(?:[.+]|$))[0-9A-Za-z-]+)*)?(?:[+][0-9A-Za-z-]+(?:[.][0-9A-Za-z-]+)*)?$"
+    },
     "fileEntry": {
       "type": "object",
       "additionalProperties": false,
@@ -37,7 +41,7 @@
   },
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "id", "ui", "queries"],
+  "required": ["manifestVersion", "id", "version"],
   "if": {"required":["storage"], "properties":{"storage":{"properties":{"driver":{"const":"duckdb"}}}}},
   "then": {
     "not": {"anyOf":[{"required":["eventSource"]},{"required":["triggers"]},{"required":["connections"]},{"required":["connectors"]}]},
@@ -61,8 +65,14 @@
     "restConnectors": ["restConnections"]
   },
   "properties": {
-    "version": {"const": 1},
-    "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},
+    "manifestVersion": {"const": 1},
+    "version": {"$ref": "#/$defs/exactVersion"},
+    "dependencies": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/storageIdentifier"},
+      "additionalProperties": {"$ref": "#/$defs/exactVersion"}
+    },
+    "id": {"$ref": "#/$defs/storageIdentifier"},
     "ui": {"$ref": "ui.schema.json"},
     "queries": {"type": "array", "items": {"$ref": "#/$defs/queryEntry"}},
     "routing": {

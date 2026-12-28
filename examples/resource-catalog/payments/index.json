@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "payments",
+  "version": "1.4.0",
+  "dependencies": {
+    "auth": "1.3.0"
+  }
+}

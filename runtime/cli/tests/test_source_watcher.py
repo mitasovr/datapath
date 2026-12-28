@@ -91,7 +91,7 @@ class SourceWatcherTest(unittest.TestCase):
             "resources": [{"path": "resources/main", "prefix": "main"}],
         })
         self.write_json(project / "resources/main/index.json", {
-            "version": 1,
+            "manifestVersion": 1, "version": "0.1.0",
             "id": "main",
             "ui": {"script": "ui/app.js"},
             "queries": [],
@@ -114,7 +114,7 @@ class SourceWatcherTest(unittest.TestCase):
             project = self.create_project(root / "project")
             external = root / "external-resource"
             self.write_json(external / "index.json", {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": "external",
                 "ui": {"script": "ui/app.js"},
                 "queries": [],

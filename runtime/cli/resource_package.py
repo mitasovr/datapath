@@ -12,6 +12,7 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from connectors import source_name
 from contracts.rest import rest_files
+from contracts.resource_manifest import validate_package
 from contracts.connections import duckdb_storage
 
 
@@ -42,11 +43,13 @@ def release_names(root):
 
 
 def files_for(index, names=(), *, trusted=False):
-    if (not isinstance(index, dict) or type(index.get("version")) is not int
-            or index["version"] != 1 or not isinstance(index.get("id"), str)
-            or not IDENTIFIER.fullmatch(index["id"])):
-        raise Problem(422, "Invalid release id or version", "index.json")
-    if set(index) - ({"version", "id", "ui", "queries", "routing"} | BACKEND_KEYS):
+    try:
+        validate_package(index)
+    except ValueError as exc:
+        raise Problem(422, str(exc), "index.json") from exc
+    if not IDENTIFIER.fullmatch(index["id"]):
+        raise Problem(422, "Invalid release id", "index.json")
+    if set(index) - ({"manifestVersion", "version", "id", "ui", "queries", "routing"} | BACKEND_KEYS):
         raise Problem(422, "Unsupported resource field", "index.json")
     if needs_backend(index) and not trusted:
         raise Problem(422, "Backend packages require serve --trusted-backend", "index.json")

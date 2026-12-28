@@ -111,7 +111,7 @@ class SQLiteSourceTest(unittest.TestCase):
         from runtime.cli.resource_package import files_for
         self.file.unlink()
         self.index["connections"]["feed"]["config"] = {"path":"~/" + self.source.name}
-        manifest = dict(version=1, id="news", ui={"script":"ui/app.js"}, queries=[],
+        manifest = dict(manifestVersion=1, version="0.1.0", id="news", ui={"script":"ui/app.js"}, queries=[],
                         connectors=self.index["connectors"], connections=self.index["connections"])
         self.assertIn("catalogs/feed.json", files_for(manifest, trusted=True))
         with patch.dict(os.environ, {"HOME": str(self.root)}):
@@ -171,7 +171,7 @@ class SQLiteSourceTest(unittest.TestCase):
 
     def test_package(self):
         from runtime.cli.resource_package import files_for
-        manifest = dict(version=1, id="news", ui={"script":"ui/app.js"}, queries=[],
+        manifest = dict(manifestVersion=1, version="0.1.0", id="news", ui={"script":"ui/app.js"}, queries=[],
                         connectors=self.index["connectors"], connections=self.index["connections"])
         self.assertEqual(files_for(manifest, trusted=True), {"index.json", "ui/app.js", "catalogs/feed.json"})
 
@@ -307,7 +307,7 @@ class SQLiteSourceTest(unittest.TestCase):
 
     def test_release_round_trip(self):
         from runtime.cli.resource_package import pack, unpack, Problem
-        manifest = dict(version=1, id="news", ui={"script":"ui/app.js"}, queries=[],
+        manifest = dict(manifestVersion=1, version="0.1.0", id="news", ui={"script":"ui/app.js"}, queries=[],
                         connectors=self.index["connectors"], connections=self.index["connections"])
         (self.root / "index.json").write_text(json.dumps(manifest))
         (self.root / "ui").mkdir()

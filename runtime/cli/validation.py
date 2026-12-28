@@ -12,6 +12,7 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 
@@ -334,19 +335,17 @@ def validate_route_tree(value, path, report):
 
 def validate_resource(resource: Path, report: Report):
     index_file = resource / "index.json"
+    previous = len(report.diagnostics)
     index = read_json(index_file, report)
     if not isinstance(index, dict):
+        if len(report.diagnostics) == previous:
+            report.error("DP010", index_file, "Resource manifest must be an object.")
         return None
-    if index.get("version") != 1:
-        report.error("DP010", index_file, "Resource version must be 1.")
-    reject_unknown(
-        index,
-        {"version", "id", "ui", "queries", "routing", "schemas",
-         "storage", "dataTypes", "hasura", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections"},
-        index_file,
-        report,
-        "resource manifest",
-    )
+    reject_unknown(index, RESOURCE_FIELDS, index_file, report, "resource manifest")
+    try:
+        validate_package(index)
+    except ValueError as exc:
+        report.error("DP010", index_file, str(exc))
     resource_id = index.get("id")
     require_identifier(resource_id, "Resource id", index_file, report)
 

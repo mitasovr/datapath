@@ -61,7 +61,7 @@ class CompileResourcesTest(unittest.TestCase):
         self.write_json(
             resource / "index.json",
             {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": resource_id,
                 "schemas": [
                     {"id": f"{resource_id}_event", "file": "schemas/event.json"},
@@ -92,7 +92,7 @@ class CompileResourcesTest(unittest.TestCase):
         self.write_json(
             resource / "index.json",
             {
-                "version": 1,
+                "manifestVersion": 1, "version": "0.1.0",
                 "id": resource_id,
                 "schemas": [
                     {"id": f"{resource_id}_event", "file": "schemas/event.json"},

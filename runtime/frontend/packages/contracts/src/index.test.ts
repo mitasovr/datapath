@@ -9,7 +9,7 @@ import {
 describe("declaration contracts", () => {
   test("accepts a complete resource manifest", () => {
     const value = resourceManifestSchema.parse({
-      version: 1,
+      manifestVersion: 1, version: "0.1.0",
       id: "dashboard",
       ui: { script: "ui/app.js" },
       queries: [{ id: "stories", file: "graphql/stories.graphql" }],
@@ -21,7 +21,7 @@ describe("declaration contracts", () => {
 
   test("accepts inline SQLite data types and rejects legacy declarations", () => {
     const manifest = {
-      version: 1,
+      manifestVersion: 1, version: "0.1.0",
       id: "events",
       ui: { script: "ui/app.js" },
       queries: [],
@@ -41,9 +41,26 @@ describe("declaration contracts", () => {
     }).success).toBe(false);
   });
 
+  test("validates exact package pins independently of the manifest format", () => {
+    const resource = {
+      id: "wrapper", manifestVersion: 1, version: "0.1.0-alpha.1+local",
+      dependencies: { catalog: "1.2.3" },
+    };
+    expect(resourceManifestSchema.parse(resource)).toEqual(resource);
+    for (const change of [
+      { manifestVersion: "1.0.0" }, { version: "1.0.0-01" }, { version: "01.2.3" },
+      { dependencies: { catalog: "1.x" } }, { dependencies: { "bad-id": "1.0.0" } },
+      { manifestVersion: undefined }, { version: 1 }, { resourceVersion: "0.1.0" },
+      { version: undefined, ui: {script: "ui/app.js"}, queries: [] },
+    ]) expect(resourceManifestSchema.safeParse({...resource, ...change}).success).toBe(false);
+    const ui = { id: "old", ui: {script: "ui/app.js"}, queries: [] };
+    expect(resourceManifestSchema.safeParse({...ui, version: 1}).success).toBe(false);
+    expect(resourceManifestSchema.safeParse({...ui, manifestVersion: 1}).success).toBe(false);
+  });
+
   test("rejects legacy cross-resource declarations", () => {
     expect(() => resourceManifestSchema.parse({
-      version: 1,
+      manifestVersion: 1, version: "0.1.0",
       id: "dashboard",
       ui: { script: "ui/app.js" },
       queries: [],
@@ -168,7 +185,7 @@ describe("declaration contracts", () => {
 
 test("source-sqlite projects through a connection catalog", () => {
   const accepts = (catalog: string, extra = {}) => resourceManifestSchema.safeParse({
-    version: 1, id: "news", queries: [], ui: { script: "ui/app.js" },
+    manifestVersion: 1, version: "0.1.0", id: "news", queries: [], ui: { script: "ui/app.js" },
     connectors: { local: { type: "source-sqlite", ...extra } },
     connections: { feed: { connector: "local", destination: "runs", config: {path: "~/test.db"}, configuredCatalog: catalog } },
   }).success;
@@ -182,7 +199,7 @@ test("source-sqlite projects through a connection catalog", () => {
 
 test("live REST mounts have no Airbyte sync destination or pre-authorized origin", () => {
   const manifest = {
-    version: 1, id: "feed", ui: {script:"ui/bundle.js"}, queries: [],
+    manifestVersion: 1, version: "0.1.0", id: "feed", ui: {script:"ui/bundle.js"}, queries: [],
     restConnectors: {news:{file:"rest/news.json"}},
     restConnections: {feed:{restConnector:"news", prefill:{domain:"example.org"}}},
     storage: {driver:"duckdb", path:"news.duckdb", restMounts:[{restConnection:"feed", schema:"stories"}]},

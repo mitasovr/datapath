@@ -75,7 +75,7 @@ class RestConnections(unittest.TestCase):
     def test_package_and_reserved_schema(self):
         from runtime.contracts.rest import rest_bindings
         from runtime.cli.resource_package import files_for
-        index = dict(self.index, version=1,id="sales",ui={"script":"ui/app.js"},queries=[])
+        index = dict(self.index, manifestVersion=1, version="0.1.0",id="sales",ui={"script":"ui/app.js"},queries=[])
         self.assertIn("rest/crm.json", files_for(index, trusted=True))
         self.assertEqual(self.compile()["north"]["spec"]["auth"]["parameter"], "key")
         index["storage"]["restMounts"][0]["schema"] = "main"

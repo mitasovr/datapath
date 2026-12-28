@@ -103,20 +103,16 @@ def validate_spec(spec):
             require(not set("{}$").intersection(path), "address interpolation")
 
 
-def rest_bindings(root, index, checked=None):
+def rest_declarations(index):
+    """Check mount references without opening connector files."""
     storage = index.get("storage", {})
     if not isinstance(storage, dict):
         require(not {"restConnectors", "restConnections"}.intersection(index), "storage")
-        return {}
+        return {}, {}
     if not {"restConnectors", "restConnections"}.intersection(index) and "restMounts" not in storage:
-        return {}
+        return {}, {}
     require(storage.get("driver") == "duckdb", "storage driver")
-    specs = {}
-    for name, path in rest_files(index).items():
-        text = declaration(root, path, checked)
-        spec = json.loads(text, object_pairs_hook=unique) if path.endswith(".json") else load_yaml(text)
-        validate_spec(spec)
-        specs[name] = spec
+    files = rest_files(index)
     instances = objects(index.get("restConnections"), "connections")
     mounts = storage.get("restMounts")
     require(isinstance(mounts, list) and mounts, "mounts")
@@ -130,15 +126,28 @@ def rest_bindings(root, index, checked=None):
         schemas.add(schema)
         instance = instances[connection]
         connector = instance.get("restConnector")
-        require(named(connector) and connector in specs and not set(instance) - {"restConnector", "prefill"},
+        require(named(connector) and connector in files and not set(instance) - {"restConnector", "prefill"},
                 "connection reference or fields")
         prefill = instance.get("prefill", {})
         require(isinstance(prefill, dict) and not set(prefill) - {"domain"}
                 and isinstance(prefill.get("domain", ""), str), "prefill")
+        result[connection] = {"schema": schema, "connector": connector, "prefill": prefill}
+    require(result.keys() == instances.keys(), "unmounted connection")
+    return files, result
+
+
+def rest_bindings(root, index, checked=None):
+    files, result = rest_declarations(index)
+    specs = {}
+    for name, path in files.items():
+        text = declaration(root, path, checked)
+        spec = json.loads(text, object_pairs_hook=unique) if path.endswith(".json") else load_yaml(text)
+        validate_spec(spec)
+        specs[name] = spec
+    for connection, mount in result.items():
+        connector, schema = mount["connector"], mount["schema"]
         # A suggested domain must never change previously confirmed settings.
         payload = [index.get("id"), connection, connector, schema, specs[connector]]
         revision = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
-        result[connection] = {"schema": schema, "connector": connector, "spec": specs[connector],
-                              "prefill": prefill, "revision": revision}
-    require(result.keys() == instances.keys(), "unmounted connection")
+        mount.update(spec=specs[connector], revision=revision)
     return result

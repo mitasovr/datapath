@@ -45,7 +45,8 @@ Set resource/index.json to the following, substituting the chosen id.
 
 ```json
 {
-  "version": 1,
+  "manifestVersion": 1,
+  "version": "0.1.0",
   "id": "my_app",
   "queries": [],
   "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}

@@ -1,0 +1,9 @@
+{
+  "manifestVersion": 1,
+  "id": "shop",
+  "version": "1.0.0",
+  "dependencies": {
+    "cart": "2.0.0",
+    "payments": "1.4.0"
+  }
+}
