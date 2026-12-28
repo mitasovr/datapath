@@ -102,13 +102,13 @@ jobs:
       - name: Validate example and skills
         run: |
           python -m pip install -r requirements-test.txt
-          python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
+          python3 runtime/cli/datapath.py validate --project examples/basic/.datapath
           python3 scripts/validate_skills.py
       - name: Compile runtime inputs
         run: |
           temporary_state="$(mktemp -d)"
           python3 runtime/data/scripts/manage.py compile \
-            --project examples/ui-vega/.datapath \
+            --project examples/basic/.datapath \
             --state "$temporary_state"
           test -f "$temporary_state/compiled/frontend/index.json"
           test -f "$temporary_state/compiled/frontend/resources/hacker_news.json"

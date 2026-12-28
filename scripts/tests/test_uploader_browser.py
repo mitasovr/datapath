@@ -6,7 +6,7 @@ import unittest
 from scripts.sqlite_test_support import build_resource
 
 
-RESOURCE = Path(__file__).resolve().parents[2] / "examples/ui-vega/.datapath/resources/uploader"
+RESOURCE = Path(__file__).resolve().parents[2] / "examples/basic/.datapath/resources/uploader"
 
 
 class UploaderBrowserTest(unittest.TestCase):

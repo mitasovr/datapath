@@ -26,7 +26,7 @@ FAST = {
         ["pnpm", "--dir", "runtime/frontend", "build"],
     ],
     "contracts": [
-        [PYTHON, "runtime/cli/datapath.py", "validate", "--project", "examples/ui-vega/.datapath"],
+        [PYTHON, "runtime/cli/datapath.py", "validate", "--project", "examples/basic/.datapath"],
         [PYTHON, "scripts/validate_skills.py"],
     ],
 }
@@ -208,7 +208,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="datapath-test-") as state:
             if suite == "contracts":
                 commands = commands + [[PYTHON, "runtime/data/scripts/manage.py", "compile",
-                                        "--project", "examples/ui-vega/.datapath", "--state", state]]
+                                        "--project", "examples/basic/.datapath", "--state", state]]
             started = time.time()
             item = execute(suite, commands, folder)
             item["coverage"] = coverage(suite, started)

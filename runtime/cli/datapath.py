@@ -20,7 +20,7 @@ from project_resources import ProjectResources
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parent
-DEFAULT_PROJECT = REPOSITORY / "examples/ui-vega/.datapath"
+DEFAULT_PROJECT = REPOSITORY / "examples/basic/.datapath"
 VERSION = "0.1.0"
 AGENT_EXECUTABLES = {
     "codex": ("codex",),

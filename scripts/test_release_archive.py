@@ -70,7 +70,7 @@ def main():
     archive = temporary / f"datapath-{version_number}.tar.gz"
     install_root = temporary / f"datapath-{version_number}"
     data_home = temporary / "data"
-    project = temporary / "work/examples/ui-vega"
+    project = temporary / "work/examples/basic"
     instance = "release-" + uuid4().hex[:12]
     namespace = "datapath-" + instance
     port = free_port()
@@ -99,7 +99,7 @@ def main():
             source.extractall(temporary, filter="data")
         if (install_root / ".git").exists():
             raise RuntimeError("Release installation unexpectedly contains Git metadata")
-        shutil.copytree(install_root / "examples/ui-vega", project)
+        shutil.copytree(install_root / "examples/basic", project)
 
         for image, dockerfile in images.items():
             run(["docker", "build", "-f", dockerfile, "-t", image, "."], cwd=install_root)

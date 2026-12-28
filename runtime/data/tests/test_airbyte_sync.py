@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from runtime.data.scripts import resource_events
 
-HACKER_NEWS = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/hacker_news"
+HACKER_NEWS = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources/hacker_news"
 AIRBYTE_FIXTURE = Path(__file__).parent / "fixtures/airbyte"
 
 
@@ -380,7 +380,7 @@ class DeclarationTest(unittest.TestCase):
                     "hacker_news__hackernews__front_page(limit:", "$limit)", "{", *fields, "}", "}",
                 ])
                 form = json.loads((output / "form-api/data-types.json").read_text())["story_read_event"]
-                self.assertEqual(form["storage"], {"driver":"duckdb", "path":"news.duckdb"})
+                self.assertEqual(form["storage"], {"driver":"duckdb", "path":"project.duckdb"})
                 self.assertEqual(form["table"], "read_events")
                 self.assertEqual(form["resourceId"], "hacker_news")
                 self.assertFalse((output / "dbt/hacker_news").exists())
@@ -391,7 +391,9 @@ class DeclarationTest(unittest.TestCase):
                 self.assertNotIn("base_url", rest["spec"])
                 self.assertNotIn("hn.algolia.com", (output / "frontend/resources/hacker_news.json").read_text())
                 spec = json.loads((output / "duckdb/hacker_news.json").read_text())
-                self.assertEqual(spec["storage"]["path"], "news.duckdb")
+                self.assertEqual(spec["storage"]["path"], "project.duckdb")
+                self.assertEqual(spec["legacyPath"], "news.duckdb")
+                self.assertEqual(spec["ownerSchema"], "dp_hacker_news")
                 self.assertEqual(spec["journals"], {"story_read_event":{"table":"read_events","columns":["id","is_read"]}})
                 self.assertFalse((output / "duckdb/hacker_news.sql").exists())
                 packed = zipfile.ZipFile(io.BytesIO(pack(HACKER_NEWS)[1]))

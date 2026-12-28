@@ -30,6 +30,12 @@ def validate_backend(store, candidate, view, key):
     new = databases(store, candidate, view)
     if len({db.path for db in new.values()}) != len(new):
         raise Problem(409, "Database storage is already assigned")
+    # Keep one physical snapshot, but apply the existing reconciliation
+    # checks to the logical owner even when its peers share the database.
+    for compiled, entries in ((store.active, old), (candidate, new)):
+        registry = compiled / "duckdb" / (key + ".json")
+        if registry.is_file() and manage.managed_duckdb(json.loads(registry.read_text())):
+            entries[key] = entries["@project"]
     if key in new:
         if key in old and (new[key].path, new[key].driver) != (old[key].path, old[key].driver):
             raise Problem(409, "Changing an existing database path requires migration")
@@ -51,12 +57,13 @@ def activation(store, paths):
     backup = state / "management-recovery"
     backup.mkdir(mode=0o700)
     snapshots = {}
+    published = {}
     attempted = False
 
     def start():
         nonlocal attempted
         attempted = True
-        manage.start_runtime(store.project, state, instance, compile=False)
+        manage.start_runtime(store.project, state, instance, compile=False, published=published)
 
     try:
         manage.stop_runtime(state, instance)
@@ -74,7 +81,7 @@ def activation(store, paths):
         try:
             if attempted:
                 manage.stop_runtime(state, instance)
-                manage.restore_promotion_databases(snapshots)
+                manage.restore_promotion_databases(snapshots, published)
             if (backup / "previous").exists():
                 manage.remove_tree(store.active)
                 (backup / "previous").rename(store.active)

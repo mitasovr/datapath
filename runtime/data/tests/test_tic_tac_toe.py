@@ -7,7 +7,7 @@ from pathlib import Path
 
 from runtime.data.scripts.dbt_storage import dbt_executable, deploy_resource
 
-MODELS = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/tic_tac_toe/dbt/models"
+MODELS = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources/tic_tac_toe/dbt/models"
 
 
 class GameTest(unittest.TestCase):

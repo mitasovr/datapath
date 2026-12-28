@@ -44,11 +44,12 @@ fn request(resource: &str, body: Value) -> Result<Value, FormError> {
 
 // Pin the compiled registry across schema checks and each subsequent
 // submission, without sending a filename or column names to the service.
-fn contract(file: &str, table: &str, columns: &[Column]) -> String {
+fn contract(resource: &str, file: &str, table: &str, columns: &[Column]) -> String {
     use sha2::{Digest, Sha256};
     let mut names: Vec<_> = columns.iter().map(|c| &c.name).collect();
     names.sort();
-    let bytes = serde_json::to_vec(&(file, table, names)).expect("serializable column names");
+    let bytes = serde_json::to_vec(&(format!("dp_{resource}"), file, table, names))
+        .expect("serializable column names");
     format!("{:x}", Sha256::digest(bytes))
 }
 
@@ -70,7 +71,7 @@ pub(super) fn validate(
     }
 
     let response = request(resource, json!({"action":"describe","type":name}))?;
-    if response["contract"] != contract(relative, table, columns) {
+    if response["contract"] != contract(resource, relative, table, columns) {
         return Err(invalid());
     }
     let actual = response["fields"].as_array().ok_or_else(invalid)?;
@@ -124,9 +125,14 @@ pub(super) fn submit(rows: Vec<(Value, &str, &PreparedDataType)>) -> Result<Vec<
                 "DuckDB requires one database",
             ));
         }
-        contracts
-            .entry(name)
-            .or_insert_with(|| contract(&storage.path, &definition.table, &definition.columns));
+        contracts.entry(name).or_insert_with(|| {
+            contract(
+                &storage.resource_id,
+                &storage.path,
+                &definition.table,
+                &definition.columns,
+            )
+        });
         events.push(persisted_record(
             record,
             name,

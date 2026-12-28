@@ -57,12 +57,12 @@ this capability, report the gap instead of moving the join into React.
 
 Follow the repository task tracker, test plan and instance rules. Identify the target project, resource ID, route prefix, and requested interactions. Check the existing manifest and data contracts before adding dependencies or storage. Keep local-only state local. Include reads or writes only when needed.
 
-Use [react_demo](../../../examples/ui-vega/.datapath/resources/react_demo/) as a working example. Its pricing model, shared selection and route are specific to that demo. The [UI guide](../../../docs/24-resource-ui.md) describes the runtime limits.
+Use [react_demo](../../../examples/basic/.datapath/resources/react_demo/) as a working example. Its pricing model, shared selection and route are specific to that demo. The [UI guide](../../../docs/24-resource-ui.md) describes the runtime limits.
 
 ## Wire the interface
 
 - For a new resource, register its path and unique prefix in the project's `project.json`. Preserve the existing default. For an existing resource, preserve routes and unrelated declarations.
-- Set `ui` directly in `index.json`. See the [manifest](../../../examples/ui-vega/.datapath/resources/react_demo/index.json).
+- Set `ui` directly in `index.json`. See the [manifest](../../../examples/basic/.datapath/resources/react_demo/index.json).
 - Compose the entire screen in JSX. Use this index fragment.
 
 ```json
@@ -73,7 +73,7 @@ Paths resolve relative to the resource directory and must stay inside the resour
 
 ## Write for the isolated DOM
 
-Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx).
+Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/basic/.datapath/resources/react_demo/ui/plan.jsx).
 
 - The Worker runs SES lockdown and evaluates Happy DOM and the bundle in a compartment. Use the supplied `document`, `window` and mediated `fetch`. Avoid global prototype patches, native Worker messaging, shared storage, external scripts and dynamic imports. Never fall back to executing the bundle on the host. A standalone preview may use synthetic data for debugging.
 - Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Text input is experimental. File selection requires an exclusively owned form type. Canvas, image tags, inline styles and disabled attributes are unavailable. Guard actions in handlers.
@@ -155,11 +155,11 @@ async function save(period, seats) {
 
 Replace the example discriminator and fields with the target contract. Missing types yield 400, foreign or shared types 403. Surface server validation failures. Leave UUID and created_at generation to the server.
 
-For every journal follow the [mandatory dbt macro workflow](../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables). Stop and agree on the solution with the human if the predefined macros cannot cover any requirement. For SQLite and [DuckDB](../../../docs/16-form-api.md#duckdb-contract-for-resource-authors), use a persistent [datapath_table](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/ui-vega/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
+For every journal follow the [mandatory dbt macro workflow](../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables). Stop and agree on the solution with the human if the predefined macros cannot cover any requirement. For SQLite and [DuckDB](../../../docs/16-form-api.md#duckdb-contract-for-resource-authors), use a persistent [datapath_table](../../../examples/basic/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/basic/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
 
 ## Build and verify
 
-Adapt the [esbuild helper](../../../examples/ui-vega/build-react-demo.mjs) outside the resource. Adjust the UI directory, entry point and paths to the frontend workspace. Bundle React and ReactDOM into one minified production browser script with automatic JSX, CSS Modules and the GraphQL text loader. Avoid external chunks. Rebuild after changing source, CSS or query documents. Ship the generated JS and CSS together, each at most 800,000 UTF-8 bytes.
+Adapt the [esbuild helper](../../../examples/basic/build-react-demo.mjs) outside the resource. Adjust the UI directory, entry point and paths to the frontend workspace. Bundle React and ReactDOM into one minified production browser script with automatic JSX, CSS Modules and the GraphQL text loader. Avoid external chunks. Rebuild after changing source, CSS or query documents. Ship the generated JS and CSS together, each at most 800,000 UTF-8 bytes.
 
 For every resource UI change in this repository, run
 `pnpm --dir runtime/frontend typecheck` before handoff. Fix diagnostics
@@ -174,8 +174,8 @@ For the reference project, run from the repository root. Install dependencies on
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
 pnpm --dir runtime/frontend typecheck
-node examples/ui-vega/build-react-demo.mjs
-datapath validate --project examples/ui-vega/.datapath --json
+node examples/basic/build-react-demo.mjs
+datapath validate --project examples/basic/.datapath --json
 pnpm --dir runtime/frontend test resource-fetch resource-ses resource-worker
 ```
 

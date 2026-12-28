@@ -75,6 +75,7 @@ enum Source {
     Rest(PathBuf),
     File(PathBuf),
     Database {
+        owner: String,
         path: PathBuf,
         manifest: Option<PathBuf>,
     },
@@ -92,19 +93,16 @@ impl Resource {
         let manifest = config.get("rest").map(|_| dir.join(format!("{id}.json")));
         let source = if config["managed"] == true {
             let name = storage["path"].as_str().context("missing database")?;
+            let owner = format!("dp_{id}");
             ensure!(
-                name.strip_suffix(".duckdb").is_some_and(|stem| {
-                    !stem.is_empty()
-                        && stem
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-                }),
-                "invalid DuckDB path"
+                name == "project.duckdb" && config["ownerSchema"] == owner,
+                "invalid managed binding"
             );
             let root =
                 PathBuf::from(env::var_os("DUCKDB_FILES").unwrap_or_else(|| "/databases".into()));
             Source::Database {
-                path: root.join(id).join(name),
+                path: root.join("project").join(name),
+                owner,
                 manifest,
             }
         } else {
@@ -177,7 +175,7 @@ fn execute(request: Request, resource: &Resource, cancel: &engine::Cancel) -> Re
     let fields = projection.join(",");
     let from = match &resource.source {
         Source::Rest(_) => format!("rest_scan('{table}')"),
-        Source::Database { .. } => format!("main.\"{table}\""),
+        Source::Database { owner, .. } => format!("\"{owner}\".\"{table}\""),
         Source::File(_) => format!("\"{table}\""),
     };
     let mut sql = format!("SELECT {fields} FROM {from}");
@@ -203,7 +201,7 @@ fn execute(request: Request, resource: &Resource, cancel: &engine::Cancel) -> Re
     if let Some(bytes) = pending.as_ref().and_then(cache::Ticket::get) {
         return project(&bytes, &q);
     }
-    let session = lease.engine().connect()?;
+    let session = lease.session()?;
     if matches!(resource.source, Source::Database { .. }) {
         session.exec(&columns.hint(&table))?;
     }

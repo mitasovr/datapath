@@ -31,7 +31,7 @@ RESOURCE_PREFIX = re.compile(
     r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
 )
 RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 25
+CACHE_VERSION = 26
 
 
 def read_json(path: Path):
@@ -320,9 +320,12 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
         if rest:
             contribution["duckdb"]["rest"] = rest
         if "dataTypes" in index or rest:
-            contribution["duckdb"]["managed"] = True
+            contribution["duckdb"].update(
+                managed=True, ownerSchema="dp_" + resource_id, legacyPath=storage["path"],
+                storage={**storage, "path": "project.duckdb"},
+            )
             read_declaration(resource_directory, "dbt/dbt_project.yml", None)
-            compiled_storage = {"driver": "duckdb", "path": storage["path"]}
+            compiled_storage = {"driver": "duckdb", "path": "project.duckdb"}
     elif "storage" in index:
         if (not isinstance(storage, dict) or not {"driver", "path"} <= set(storage)
                 or set(storage) - {"driver", "path", "attachments"}):
@@ -530,12 +533,19 @@ def emit_compiled(
     data_types = {}
     sqlite_registry = {}
     resource_ids = set()
+    namespaces = {"project", "main", "temp", "information_schema", "pg_catalog", "system"}
     for contribution in contributions:
         resource = contribution["resource"]
         resource_id = resource["id"]
         if resource_id in resource_ids:
             raise ValueError(f"Duplicate resource id across projects: {resource_id}")
         resource_ids.add(resource_id)
+        spec = contribution.get("duckdb", {})
+        if spec.get("managed"):
+            for name in ["dp_" + resource_id, *(r["schema"] for r in spec.get("rest", {}).values())]:
+                if name.lower() in namespaces:
+                    raise ValueError(f"Conflicting DuckDB schema: {name}")
+                namespaces.add(name.lower())
         resource_index.append(resource)
         if contribution["frontend"]:
             frontend_resources.append(contribution["frontend"])

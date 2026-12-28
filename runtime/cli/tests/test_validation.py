@@ -129,7 +129,7 @@ class ValidationTest(unittest.TestCase):
             self.assertEqual(report.errors, 0, report.diagnostics)
 
     def test_repository_project_is_ready_for_single_project_routing(self):
-        project = CLI.parents[1] / ".datapath"
+        project = CLI.parents[1] / "examples/basic/.datapath"
         manifest = json.loads((project / "project.json").read_text())
 
         self.assertEqual(manifest["defaultResource"], "main")
@@ -138,7 +138,9 @@ class ValidationTest(unittest.TestCase):
                 Path(entry["path"]).name: entry["prefix"]
                 for entry in manifest["resources"]
             },
-            {"main": "main", "tasktracker": "tasktracker"},
+            {"main": "main", "tasktracker": "tasktracker", "codex": "codex", "uploader": "uploader",
+             "hacker_news": "hacker-news", "personal_budget": "personal-budget", "table_browser": "tables",
+             "react_demo": "react-demo", "tic_tac_toe": "tic-tac-toe", "todolist": "todolist"},
         )
         main_resource = project / "resources/tasktracker"
         main_index = json.loads((main_resource / "index.json").read_text())
@@ -156,7 +158,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(report.errors, 0, report.diagnostics)
 
     def test_hacker_news_home_is_a_single_worker_without_navigation(self):
-        project = CLI.parents[1] / "examples/ui-vega/.datapath"
+        project = CLI.parents[1] / "examples/basic/.datapath"
         entries = json.loads((project / "project.json").read_text())["resources"]
         home = project / next(entry["path"] for entry in entries if entry["prefix"] == "hacker-news")
         self.assertEqual(home.name, "hacker_news")
@@ -174,11 +176,11 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("story_read_event", source)
         self.assertIn("is_read", source)
         self.assertTrue({"eventSource","connectors","connections"}.isdisjoint(declaration))
-        self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / ".datapath/resources/main/ui/app.jsx").read_text())
+        self.assertIn('label: "Hacker News", prefix: "hacker-news"', (CLI.parents[1] / "examples/basic/.datapath/resources/main/ui/app.jsx").read_text())
 
     def test_journal_contract(self):
         from contracts.connections import duckdb_storage
-        root = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+        root = CLI.parents[1] / "examples/basic/.datapath/resources/hacker_news"
         index = json.loads((root / "index.json").read_text())
         self.assertTrue(duckdb_storage(index))
         for change in ({"path": "../bad.duckdb"}, {"sql":"../other.sql"}, {"flag":"id"}, {"path":"bad.db"}):
@@ -191,7 +193,7 @@ class ValidationTest(unittest.TestCase):
 
     def test_duckdb_journal_requires_dbt_and_rejects_sql(self):
         from contracts.connections import duckdb_storage
-        source = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+        source = CLI.parents[1] / "examples/basic/.datapath/resources/hacker_news"
         index = json.loads((source / "index.json").read_text())
         self.assertNotIn("sql", index["storage"])
         with self.assertRaises(ValueError):
@@ -214,7 +216,7 @@ class ValidationTest(unittest.TestCase):
             root = Path(work).resolve()
             project = self.create_project(root)
             directory = project / "resources/main"
-            source = CLI.parents[1] / "examples/ui-vega/.datapath/resources/hacker_news"
+            source = CLI.parents[1] / "examples/basic/.datapath/resources/hacker_news"
             copytree(source, directory, dirs_exist_ok=True)
             index = json.loads((directory / "index.json").read_text())
             index["id"] = "main"

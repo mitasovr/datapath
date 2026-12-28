@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { expect, test, vi } from "vitest";
 
-const bundle = readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/hacker_news/ui/bundle.js", import.meta.url), "utf8");
+const bundle = readFileSync(new URL("../../../../../examples/basic/.datapath/resources/hacker_news/ui/bundle.js", import.meta.url), "utf8");
 const article = {id: "11", title: "Article", url: "https://example.org/a?q=1#notes", created_at: new Date(2020, 0, 2, 23, 58).toISOString()};
 const ask = {id: "12", title: "Ask HN", created_at: "2019-01-01T00:00:00Z"};
 const bad = {id: "13", title: "Bad URL", url: "javascript:void(0)", created_at: "2018-01-01T00:00:00Z"};

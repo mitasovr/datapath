@@ -20,7 +20,9 @@ python3 runtime/data/scripts/manage.py start
 The command compiles all declared resources, deploys dbt models, combines
 resource subgraphs into one OpenDD document and starts the SQLite connector,
 Form API, Hasura GraphQL Engine and frontend gateway. Projects declaring DuckDB
-storage also start the read-only DuckDB connector. Existing
+storage also start the DuckDB connector. It owns the managed project file,
+serves read-only NDC queries and accepts authenticated journal appends.
+Existing installations require [offline migration](../../docs/duckdb-rest.md#offline-migration-and-recovery). Existing
 images are reused by default, and Docker Compose fetches only missing images.
 Pass `--build-images` to rebuild local images or `--pull-images` to refresh
 versioned images explicitly.
@@ -28,7 +30,7 @@ versioned images explicitly.
 The application is available at `http://127.0.0.1:3281/` and GraphQL at
 `http://127.0.0.1:3281/graphql`.
 
-Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/ui-vega/.datapath/resources/hacker_news/graphql/front-page.graphql)
+Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/basic/.datapath/resources/hacker_news/graphql/front-page.graphql)
 returns individual rows with `id`, `title`, `author`, `points`, `created_at`, `url`
 and `is_read`. The latter comes from the dbt journal projection. Refreshing
 the page issues a query without submitting a form.

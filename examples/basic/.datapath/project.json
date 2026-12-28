@@ -27,14 +27,14 @@
       "prefix": "personal-budget"
     },
     {
-      "path": "../../../.datapath/resources/main",
+      "path": "resources/main",
       "prefix": "main",
       "data": {
         "path": "../../../.datapath-data/catalog"
       }
     },
     {
-      "path": "../../../.datapath/resources/tasktracker",
+      "path": "resources/tasktracker",
       "prefix": "tasktracker",
       "data": {
         "path": "../../../.datapath-data/main"

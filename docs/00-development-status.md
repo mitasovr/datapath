@@ -10,7 +10,7 @@ For new UI, follow [React in ResourceWorker](24-resource-ui.md). The React
 demo reads prices and restores saved choices through GraphQL and writes
 selection events through the Form API.
 
-The Hacker News resource reads individual stories and their shared read flags through the [published DuckDB view](../examples/ui-vega/.datapath/resources/hacker_news/graphql/front-page.graphql).
+The Hacker News resource reads individual stories and their shared read flags through the [published DuckDB view](../examples/basic/.datapath/resources/hacker_news/graphql/front-page.graphql).
 
 ```text
 Hacker News API

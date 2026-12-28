@@ -15,7 +15,7 @@ import {
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultProjectDirectory = path.resolve(
   currentDirectory,
-  "../../../../examples/ui-vega/.datapath",
+  "../../../../examples/basic/.datapath",
 );
 const projectDirectory = path.resolve(process.env.DATAPATH_PROJECT ?? defaultProjectDirectory);
 const compiler = path.resolve(currentDirectory, "../../../data/scripts/compile_resources.py");

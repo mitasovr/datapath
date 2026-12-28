@@ -21,7 +21,7 @@ test("Codex keeps the latest sessions after a failed manual sync and retries", a
     }]}});
   });
   try {
-    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    page.eval(readFileSync(new URL("../../../../../examples/basic/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
     const body = page.document.body;
     await vi.waitFor(() => expect(body.querySelector("article button")?.textContent).toBe("Thread 2"));
     expect(requests).toBe(0);
@@ -43,7 +43,7 @@ test("Codex keeps the latest sessions after a failed manual sync and retries", a
 });
 
 test("weekly forecast requires two distinct observations inside the active week", async () => {
-  const {day, week} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const {day, week} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/week");
   const first = {t: 0, used: 10};
   const noPace = {start: 0, end: 7 * day, forecast: null};
   expect(week([])).toEqual({start: null, end: null, forecast: null});
@@ -53,7 +53,7 @@ test("weekly forecast requires two distinct observations inside the active week"
 });
 
 test("chart reduction keeps the first low and last high through the final partial bucket", async () => {
-  const {chartPoints} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const {chartPoints} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/week");
   const points = Array.from({length: 82}, (_, t) => ({t, used: 15}));
   expect(chartPoints([], -1)).toEqual([]);
   expect(chartPoints(points.slice(0, 80), -1)).toEqual(points.slice(0, 80));
@@ -64,7 +64,7 @@ test("chart reduction keeps the first low and last high through the final partia
 });
 
 test("token markers consume simultaneous samples once and stop at the end of the series", async () => {
-  const {tokenSeries} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/tokenSeries");
+  const {tokenSeries} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/tokenSeries");
   const at = (t: number) => new Date(t * 1000).toISOString();
   const events = [0, 1, 2].map(t => ({at: at(t), kind: "file", text: String(t)}));
   const usage = [0, 3, 5, -1, NaN].map(total_tokens => ({at: at(1), total_tokens}));
@@ -77,7 +77,7 @@ test("token markers consume simultaneous samples once and stop at the end of the
 });
 
 test("weekly pace follows observed declines and irregular timestamps", async () => {
-  const {week} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const {week} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/week");
   const day = 86400000;
   const point = (t:number, used:number) => ({t:t*day,used});
   const old = point(0,90);
@@ -93,7 +93,7 @@ test("weekly pace follows observed declines and irregular timestamps", async () 
 });
 
 test("dense usage retains reset and endpoints within the worker budget", async () => {
-  const {chartPoints} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const {chartPoints} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/week");
   const samples = Array.from({length:3000}, (_,t) => ({t,used:t<401?80:Math.floor((t-401)/100)}));
   const visible = chartPoints(samples,501);
   expect(visible.length).toBeLessThanOrEqual(80);
@@ -101,7 +101,7 @@ test("dense usage retains reset and endpoints within the worker budget", async (
 });
 
 test("one percent jitter with the same reset stays in the week", async () => {
-  const {week} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/week");
+  const {week} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/week");
   const samples = [1,2,1,2].map((used,t)=>({used,t,reset:123456+t}));
   expect(week(samples).start).toBe(0);
   expect(week([...samples,{used:1,t:4,reset:555555}]).start).toBe(4);
@@ -135,7 +135,7 @@ test("session route loads a single detail, switches tabs and returns to list", a
   const body = page.document.body;
   const button = (label:string) => Array.from(body.querySelectorAll("button")).find(b=>b.textContent?.startsWith(label))!;
   try {
-    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    page.eval(readFileSync(new URL("../../../../../examples/basic/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
     await vi.waitFor(()=>expect(button("Example session")).toBeTruthy());
     expect(body.querySelector("article a")?.getAttribute("href")).toBe("vscode://file/tmp/Example%20%231/");
     expect(body.textContent).toContain("+1");
@@ -176,7 +176,7 @@ test("missing local history never submits a job", async () => {
   });
   const body = page.document.body;
   try {
-    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    page.eval(readFileSync(new URL("../../../../../examples/basic/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
     await vi.waitFor(()=>expect(body.querySelector("article button")).toBeTruthy());
     body.querySelector("article button")!.click();
     await vi.waitFor(()=>expect(body.textContent).toContain("No local history"));
@@ -186,7 +186,7 @@ test("missing local history never submits a job", async () => {
 });
 
 test("token timeline sorts usage, groups close events and preserves exact totals", async () => {
-  const {tokenSeries} = await import("../../../../../examples/ui-vega/.datapath/resources/codex/ui/tokenSeries");
+  const {tokenSeries} = await import("../../../../../examples/basic/.datapath/resources/codex/ui/tokenSeries");
   const at = (i:number) => new Date(i*1000).toISOString();
   const events = [100,0,1,1].map((i,n)=>({at:at(i),kind:"file",text:String(n)}));
   const result = tokenSeries([{at:at(60),total_tokens:12},{at:at(1),total_tokens:3}],events);
@@ -228,7 +228,7 @@ test("session chart opens and dismisses a marker and steps through simultaneous 
   const body=page.document.body;
   const dialog=()=>body.querySelector('[role="dialog"]');
   try {
-    page.eval(readFileSync(new URL("../../../../../examples/ui-vega/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
+    page.eval(readFileSync(new URL("../../../../../examples/basic/.datapath/resources/codex/ui/bundle.js", import.meta.url), "utf8"));
     const marker=()=>body.querySelector('g[aria-label="Open 2 events"]');
     await vi.waitFor(()=>expect(marker()).toBeTruthy());
     marker()!.querySelector("circle")!.dispatchEvent(new page.MouseEvent("click",{bubbles:true}));

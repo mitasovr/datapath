@@ -68,7 +68,7 @@ VARCHAR for text and serialized arrays or objects. The same nullability rules
 as SQLite apply. The service validates table columns at startup.
 
 Use one exclusive form type per destination. A single event must resolve to
-one destination when DuckDB is involved. A batch writes to one database in a
+one destination when DuckDB is involved. A batch writes to one owner schema in a
 transaction. DuckDB rejects fan-out and `writeCheck`. SQLite retains its
 existing routing and check behavior.
 
@@ -78,8 +78,8 @@ Clients continue to submit to `/api/forms`. Form API validates the JSON
 schema and routing and generates UUIDs and timestamps. Its startup schema
 checks and validated submissions use an authenticated HTTP endpoint on
 the internal DuckDB service. The gateway has no route to this endpoint.
-The service resolves tables, columns and files from its compiled registry.
-A mismatch between the registered filename, table or columns and the form
+The service resolves the project file, owner schema, tables and columns from its compiled registry.
+A mismatch between the registered schema, filename, table or columns and the form
 contract rejects the operation. Only the service builds parameterized SQL.
 There is no direct file fallback or automatic retry of an ambiguous append.
 

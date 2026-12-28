@@ -1,10 +1,10 @@
 # Project task tracker
 
 The repository owns a file-defined Datapath task-tracking resource in
-`/.datapath/resources/tasktracker`. It stores an append-only SQLite event journal and
+`examples/basic/.datapath/resources/tasktracker`. It stores an append-only SQLite event journal and
 renders the current or historical project state as a Gantt chart.
 
-Open `/tasktracker` for the timeline. Both project manifests point the
+Open `/tasktracker` for the timeline. The basic project points the
 tracker to the existing journal directory `.datapath-data/main`. The catalog
 at `/main` has no access to the tracker’s database.
 
@@ -141,9 +141,9 @@ Shareable task-tracker state is owned by the active route search parameters:
   timeline, and task cloud;
 - `detail` identifies the open task by its short task ID.
 
-The React interface in `.datapath/resources/tasktracker/ui` reads the Worker location,
+The React interface in `examples/basic/.datapath/resources/tasktracker/ui` reads the Worker location,
 uses `history.pushState` for changes and restores filters on `popstate`. Unknown
 query keys and fragments survive edits. Both UUIDs and short IDs work for
 selection. The page number and collapsed branches are local. Pages contain
 12 tasks to limit the size of Remote DOM updates. Rebuild the tracker
-with `node examples/ui-vega/build-tracker.mjs`.
+with `node examples/basic/build-tracker.mjs`.

@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 
-PROJECT = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath"
+PROJECT = Path(__file__).resolve().parents[3] / "examples/basic/.datapath"
 RESOURCE = PROJECT / "resources/codex"
 
 

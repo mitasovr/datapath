@@ -32,3 +32,8 @@ class Mounts(unittest.TestCase):
             denied = run("select * from rest_scan('north.orders')")
             self.assertNotEqual(denied.returncode, 0)
             self.assertIn("requires approval", denied.stderr)
+            # Even a reused alias must not bind a previous owner's view.
+            registry.write_text(json.dumps(dict(json.loads(registry.read_text()),ownerSchema="dp_alpha")))
+            for token in ("north.orders", "dp_other.north.orders"):
+                self.assertNotEqual(run(f"describe select * from rest_scan('{token}')").returncode, 0)
+            self.assertEqual(run("describe select * from rest_scan('dp_alpha.north.orders')").returncode, 0)

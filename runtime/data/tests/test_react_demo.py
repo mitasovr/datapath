@@ -7,7 +7,7 @@ from pathlib import Path
 from runtime.data.scripts.dbt_storage import dbt_executable, deploy_resource
 
 
-RESOURCE = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources/react_demo"
+RESOURCE = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources/react_demo"
 
 
 @unittest.skipUnless(dbt_executable(), "requires dbt-sqlite")

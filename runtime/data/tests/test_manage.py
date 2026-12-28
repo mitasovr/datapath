@@ -491,12 +491,12 @@ class DuckdbMountTest(unittest.TestCase):
             state = Path(work) / "runtime"
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
-            spec = {"storage":{"driver":"duckdb", "path":"news.duckdb"},
+            spec = {"storage":{"driver":"duckdb", "path":"project.duckdb"},
                     "managed":True, "rest":{"one":{"schema":"hn"}}}
             (registry / "news.json").write_text(json.dumps(spec))
             root = Path(work) / "news"
             grants = root / "rest-connections"
-            roots = {"news":root,"other":Path(work) / "other"}
+            roots = {"@project":Path(work) / "shared","news":root,"other":Path(work) / "other"}
             with patch.object(manage, "resource_data_roots", return_value=roots):
                 services = json.loads(manage.configure_resource_storage(Path("."),state).read_text())["services"]
                 service = services["rest-setup"]
@@ -534,7 +534,7 @@ class DuckdbMountTest(unittest.TestCase):
             (project / "project.json").write_text(json.dumps({"resources":[{"path":"../external"}]}))
             registry = base / "state/compiled/duckdb"
             registry.mkdir(parents=True)
-            spec = {"storage":{"driver":"duckdb", "path":"news.duckdb"},
+            spec = {"storage":{"driver":"duckdb", "path":"project.duckdb"},
                     "managed":True, "rest":{"one":{"schema":"hn"}}}
             (registry / "news.json").write_text(json.dumps(spec))
             root = base / "external/data"
@@ -562,16 +562,16 @@ class DuckdbMountTest(unittest.TestCase):
             state = Path(work)
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
-            storage = {"driver":"duckdb","path":"news.duckdb"}
+            storage = {"driver":"duckdb","path":"project.duckdb"}
             (registry / "news.json").write_text(json.dumps({"storage":storage, "managed":True}))
-            with patch.object(manage, "resource_data_roots", return_value={"news":state / "data"}):
+            with patch.object(manage, "resource_data_roots", return_value={"@project":state / "data","news":state / "news"}):
                 doc = json.loads(manage.configure_resource_storage(Path("."), state).read_text())
                 services = doc["services"]
                 self.assertFalse(services["sqlite-connector"]["volumes"])
                 token, = services["form-api"]["volumes"]
                 writer, service_token = services["duckdb-connector"]["volumes"]
                 self.assertEqual(writer["source"], str(state / "data/duckdb"))
-                self.assertEqual(writer["target"], "/databases/news")
+                self.assertEqual(writer["target"], "/databases/project")
                 self.assertFalse(writer.get("read_only"))
                 self.assertEqual(token,service_token)
                 self.assertTrue(token["read_only"])
@@ -591,9 +591,9 @@ class DuckdbMountTest(unittest.TestCase):
                 path.write_text(key)
                 self.assertNotIn(key,json.dumps(doc))
                 self.assertIn("duckdb-connector",services["form-api"]["depends_on"])
-                self.assertEqual(manage.previous_storage_roots(state,{}), {"news":(state / "data").resolve()})
+                self.assertEqual(manage.previous_storage_roots(state,{}), {"@project":(state / "data").resolve()})
                 self.assertNotIn("/data:/data", (SCRIPTS.parent / "compose.yaml").read_text())
-                (state / "data/duckdb/news.duckdb").symlink_to(state / "other")
+                (state / "data/duckdb/project.duckdb").symlink_to(state / "other")
                 with self.assertRaises(ValueError):
                     manage.configure_resource_storage(Path("."), state)
 
@@ -602,9 +602,9 @@ class DuckdbMountTest(unittest.TestCase):
             state = Path(work)
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
-            storage = {"driver":"duckdb", "path":"news.duckdb"}
+            storage = {"driver":"duckdb", "path":"project.duckdb"}
             (registry / "news.json").write_text(json.dumps({"storage":storage, "managed":True}))
-            with patch.object(manage, "resource_data_roots", return_value={"news":state / "data", "other":state / "data"}):
+            with patch.object(manage, "resource_data_roots", return_value={"@project":state / "data", "news":state / "news", "other":state / "data"}):
                 with self.assertRaises(ValueError):
                     manage.configure_resource_storage(Path("."), state)
 
@@ -613,54 +613,65 @@ class DuckdbMountTest(unittest.TestCase):
             root = Path(work)
             registry = root / "compiled/duckdb"
             registry.mkdir(parents=True)
-            storage = {"driver":"duckdb", "path":"news.duckdb"}
+            storage = {"driver":"duckdb", "path":"project.duckdb"}
             (registry / "news.json").write_text(json.dumps({"storage":storage, "managed":True}))
-            db = root / "data/duckdb/news.duckdb"
+            db = root / "data/duckdb/project.duckdb"
             db.parent.mkdir(parents=True)
             db.write_bytes(b"snapshot")
-            databases = manage.storage_databases(registry.parent, {"news":root / "data"})
-            self.assertEqual(databases["news"], (Path("duckdb/news.duckdb"), db, "duckdb"))
-            manage.backup_database(db, root / "backup", databases["news"].driver)
+            databases = manage.storage_databases(registry.parent, {"@project":root / "data","news":root / "news"})
+            self.assertEqual(databases["@project"], (Path("duckdb/project.duckdb"), db, "duckdb"))
+            manage.backup_database(db, root / "backup", databases["@project"].driver)
             self.assertEqual((root / "backup").read_bytes(), b"snapshot")
             Path(str(db)+".wal").touch()
             with self.assertRaises(ValueError):
-                manage.backup_database(db, root / "unsafe", databases["news"].driver)
+                manage.backup_database(db, root / "unsafe", databases["@project"].driver)
             self.assertFalse((root / "unsafe").exists())
-            db.write_bytes(b"changed")
-            manage.restore_promotion_databases({db: ("duckdb", root / "backup")})
+            db.write_bytes(b"published")
+            snapshots = {db: ("duckdb", root / "backup")}
+            published = {db: manage.digest(db)}
+            with self.assertRaises(ValueError):
+                manage.restore_promotion_databases(snapshots, published)
+            self.assertTrue(Path(str(db)+".wal").exists())
+            Path(str(db)+".wal").unlink()
+            db.write_bytes(b"new commit")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                manage.restore_promotion_databases(snapshots, published)
+            self.assertEqual(db.read_bytes(), b"new commit")
+            db.write_bytes(b"published")
+            manage.restore_promotion_databases(snapshots, published)
             self.assertEqual(db.read_bytes(), b"snapshot")
-            self.assertFalse(Path(str(db)+".wal").exists())
 
     def test_managed_duckdb_without_rest(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work).resolve()
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
-            storage = {"driver": "duckdb", "path": "notes.duckdb"}
-            (registry / "notes.json").write_text(json.dumps({"storage": storage, "managed": True}))
+            storage = {"driver": "duckdb", "path": "project.duckdb"}
+            (registry / "notes.json").write_text(json.dumps({"storage": storage, "managed": True, "ownerSchema":"dp_notes","legacyPath":"notes.duckdb"}))
             (state / "compiled/duckdb-dbt/notes/dbt").mkdir(parents=True)
-            roots = {"notes":state / "data"}
+            roots = {"@project":state / "data","notes":state / "notes"}
             def build(args, environment):
                 self.assertNotIn("REST_MANIFEST", " ".join(args))
                 self.assertIn("none", args)
-                db = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / "notes.duckdb"
+                db = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / "project.duckdb"
+                (db.parent / ".validated").write_text("dp_notes")
                 db.write_bytes(b"ok")
             with patch.object(manage, "resource_data_roots", return_value=roots), patch.object(manage, "run", side_effect=build):
                 services = json.loads(manage.configure_resource_storage(Path("."), state).read_text())["services"]
                 self.assertFalse(services["duckdb-connector"]["volumes"][0].get("read_only"))
                 self.assertTrue(all(v["target"].startswith("/run/secrets/") for v in services["form-api"]["volumes"]))
                 manage.deploy_duckdb(Path("."), state, {}, {})
-                self.assertEqual(manage.storage_databases(registry.parent, roots)["notes"].path.read_bytes(), b"ok")
+                self.assertEqual(manage.storage_databases(registry.parent, roots)["@project"].path.read_bytes(), b"ok")
 
     def test_duckdb_deploy_publishes_only_a_successful_build(self):
         with tempfile.TemporaryDirectory() as work:
             state = Path(work)
             registry = state / "compiled/duckdb"
             registry.mkdir(parents=True)
-            storage = {"driver": "duckdb", "path": "news.duckdb"}
-            (registry / "news.json").write_text(json.dumps({"storage": storage, "managed":True, "rest":{"one":{}}}))
+            storage = {"driver": "duckdb", "path": "project.duckdb"}
+            (registry / "news.json").write_text(json.dumps({"storage": storage, "managed":True, "ownerSchema":"dp_news","legacyPath":"news.duckdb", "rest":{"one":{}}}))
             (state / "compiled/duckdb-dbt/news/dbt").mkdir(parents=True)
-            db = state / "data/duckdb/news.duckdb"
+            db = state / "data/duckdb/project.duckdb"
             db.parent.mkdir(parents=True)
             db.write_bytes(b"old")
 
@@ -671,12 +682,13 @@ class DuckdbMountTest(unittest.TestCase):
                 self.assertIn("REST_MOUNTS=/resource/mounts.json", args)
                 target = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / db.name
                 self.assertEqual(target.read_bytes(), b"old")
+                (target.parent / ".validated").write_text("dp_news")
                 target.write_bytes(b"changed")
                 self.assertEqual(db.read_bytes(), b"old")
                 if environment.get("fail"):
                     raise RuntimeError("model failed")
 
-            with patch.object(manage, "resource_data_roots", return_value={"news":state / "data"}), \
+            with patch.object(manage, "resource_data_roots", return_value={"@project":state / "data","news":state / "news"}), \
                     patch.object(manage, "run", side_effect=build):
                 with self.assertRaisesRegex(RuntimeError, "model failed"):
                     manage.deploy_duckdb(Path("."), state, {}, {"fail": True})

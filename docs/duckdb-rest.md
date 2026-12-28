@@ -23,23 +23,43 @@ Here is a resource fragment.
 }
 ```
 
-This deploys the dbt models into `duckdb/notes.duckdb` and registers the
-table with Form API. Add `"hasura": "hasura/subgraph.json"` only to publish
-GraphQL reads. When published, the reader opens the managed file under a shared lock.
-Neither deployment nor reads load the REST extension in this mode.
-Omitting `dataTypes` from a file-only declaration selects an existing
-read-only file directly under the resource data root. Changing between
-the two contracts requires an explicit data migration.
+### Project storage and ownership
 
-The [Hacker News resource](../examples/ui-vega/.datapath/resources/hacker_news/index.json)
-declares an exclusive [form type](../examples/ui-vega/.datapath/resources/hacker_news/schemas/read.json).
-The [dbt project](../examples/ui-vega/.datapath/resources/hacker_news/dbt) uses
+Every managed DuckDB resource shares one project file. Its physical schema
+is `dp_<resource_id>`, including for a resource named `main`. The compiler
+reserves these names, the catalog name `project`, system namespaces and
+each declared REST mount schema. Duplicate mount aliases fail compilation.
+The managed `storage.path` filename identifies the legacy input during
+migration. It no longer selects a separate writable file. A declaration
+without forms or REST continues to select an existing read-only file.
+
+The file is `<project-data>/.duckdb-<sha256(project-id)>/duckdb/project.duckdb`.
+The digest uses the UTF-8 project ID. The project data root is the project's
+resolved `data.path` or the system project data directory. A project instance
+is identified by that root and project ID. Changing CLI launch names preserves
+the binding. Use a distinct data root for each independent installation of the
+same project, including distinct roots for private connection settings.
+Per-resource overrides still locate legacy files, read-only files and grants.
+Keep the project directory separate from every resource data mount.
+
+Deploy producers before consumers in project manifest order. Trusted dbt
+models can join schema-qualified published relations in the same file.
+Use project-authorized bindings and public contracts. Do not hard-code
+private peers in reusable packages. This storage change supplies no new
+dependency resolver, Worker grant or GraphQL root. Read-only data packages
+can bind the same immutable versioned file in multiple projects through
+their existing read-only file declarations. They remain separate NDC sources.
+They are neither copied into the managed file nor attached for dbt joins.
+
+The [Hacker News resource](../examples/basic/.datapath/resources/hacker_news/index.json)
+declares an exclusive [form type](../examples/basic/.datapath/resources/hacker_news/schemas/read.json).
+The [dbt project](../examples/basic/.datapath/resources/hacker_news/dbt) uses
 `profile: datapath_duckdb` and the local `datapath_browse` package.
 Follow the [mandatory journal macro workflow](21-append-only-field-journals.md#required-approach-for-all-journaled-tables).
 `datapath_table` preserves the sequence and the event table. `to_journal`
 selects just the read flag. `wide` resolves that flag by event order.
 `live_stories` selects from `hn.front_page`, mounted from the
-[Algolia connector](../examples/ui-vega/.datapath/resources/hacker_news/rest/algolia.json).
+[Algolia connector](../examples/basic/.datapath/resources/hacker_news/rest/algolia.json).
 The instance suggests `hn.algolia.com`. It cannot contact this host until
 you allow a test. Live queries require a separate activation.
 `front_page` joins each current story with its latest user decision. Hasura
@@ -48,22 +68,71 @@ for inspecting the five underlying relations. GraphQL metadata is declared by th
 REST rows are never copied into the journal. Refresh and startup never write
 events. The startup GraphQL probe uses limit zero and skips the external API.
 
-When upgrading an existing Hacker News installation to the `hacker_news`
-resource ID, stop the runtime and back up the old resource data directory.
-With the database closed and checkpointed, copy `duckdb/news.duckdb` from
-that directory to the same relative path under `hacker_news` before startup.
-Keep the original file and never overwrite an existing destination.
-After startup, compare the `read_events` rows, update GraphQL clients to
-the `hacker_news__hackernews__` prefix and replace table browser bookmarks
-with `/tables/sources/hacker_news/front_page`. The feed stays at `/hacker-news`.
+### Offline migration and recovery
 
-Deployment runs the trusted dbt project through dbt-duckdb in a network-disabled
-container. Keep REST scans in views and perform field discovery only on local
-events. Under the exclusive lock, deployment builds a temporary copy of the
-checkpointed file and atomically replaces the original after all models succeed.
-Allow space for that copy. Failed builds leave the original intact.
+Upgrade the Form API and DuckDB connector images together. Build the new
+connector image before migration. A previous image cannot produce the
+required validation receipt. Keep the prior release and project manifest
+available for recovery. Never run two instances over the same files.
 
-### One service owns each managed file
+1. Inventory managed resources and their original
+   `<resource-data>/duckdb/<storage.path>` files. Resolve renamed resources
+   and unmatched files explicitly. Preserve original IDs, bindings, dbt
+   declarations, secrets and data. A file-only read-only database is excluded.
+2. Disable automatic promotion, stop the bound instance and confirm
+   `datapath status --instance "$INSTANCE" --json` reports `stopped`.
+   Confirm all other writers are stopped. Recover any WAL with the prior
+   engine before proceeding. Allow space for backups, staging and comparison
+   copies of the combined file.
+3. From the checkout, set `PROJECT` to the bound manifest directory,
+   `STATE` to the existing instance state directory and `INSTANCE` to its
+   CLI name. Use the same image namespace and version as for deployment.
+
+```sh
+python3 runtime/data/scripts/manage.py migrate-duckdb \
+  --project "$PROJECT" --state "$STATE" --instance "$INSTANCE"
+```
+
+The command takes exclusive locks and saves verified copies beside the
+managed directory under `migration/`. It stages the new file with the final
+catalog name. The existing dbt macros create journal tables and projections.
+The importer copies all event columns in insertion order, preserves the next
+sequence value including gaps and rebuilds projections. It compares column
+types, row contents, chronology and sequence positions, then binds derived
+views offline. Unmapped tables, incompatible layouts, nonstandard sequences,
+uncheckpointed files and changed inputs require manual reconciliation.
+The command records source and destination digests in `migration/cutover.json`
+before atomic replacement. An interrupted migration can be retried with the
+same arguments. The command never replaces an unrecognized project file.
+
+Before admitting writes, verify the expected journal counts, latest state
+and next sequence positions. Retain the originals and backups. To revert an
+unchanged cutover, keep the instance offline and run
+
+```sh
+python3 runtime/data/scripts/manage.py rollback-duckdb \
+  --project "$PROJECT" --state "$STATE" --instance "$INSTANCE"
+```
+
+Rollback archives the combined file and leaves the original databases in
+place for the prior release. A WAL, a changed source or a changed project
+file blocks automatic rollback. Even a redeploy can change the file digest.
+Preserve all versions, reconcile accepted events by UUID, timestamp, order
+and sequence position, then verify the merged history before reverting.
+Never discard the WAL or restore an older snapshot over new writes.
+
+### Normal deployment and locking
+
+The runtime runs each trusted dbt project in a network-disabled container.
+Keep REST scans in views and perform field discovery only on local events.
+The exclusive project lock covers the initial snapshot, all schema builds,
+validation and a single atomic replacement. Validation compares peer objects
+and protected rows after each build and binds active views again at the end.
+Failed builds leave the active file intact. This check is for trusted backend
+packages and does not sandbox arbitrary dbt code. Retained schema adoption
+requires explicit reconciliation. A build stops if retained tables or views
+would remain accessible without an active binding. Management uploads cannot automatically
+attach a new owner to an existing project database.
 
 The Rust `duckdb-connector` service runs for the lifetime of the runtime.
 It links the pinned DuckDB shared library. During normal operation it alone
@@ -74,12 +143,15 @@ operator's UID and GID. Allow that user to read the registry and credentials
 and write the managed database directory. Projects with only read-only
 DuckDB sources use the image default UID 65534.
 
-Overlapping requests share a DuckDB instance for each managed file. Each
+Overlapping requests share one DuckDB instance for the project. Each
 operation opens its own connection. NDC queries run in read-only transactions.
 The service serializes journal submissions for that file. A slow REST scan
 may see an earlier snapshot of the journal while an append commits. Read
 again after confirmation. A successful write advances the cache revision
-so an earlier scan cannot repopulate the current cache.
+across all schemas so an earlier scan cannot repopulate the current cache.
+Each NDC session receives only its owner's REST snapshot. A mount token
+contains the owner schema, alias and table. A foreign or missing binding
+cannot borrow credentials from another session.
 
 The last operation closes the file while holding a shared maintenance lock.
 Offline dbt deployment and backup take the exclusive lock. An operation
@@ -144,7 +216,7 @@ python3 -m venv target/dbt
 target/dbt/bin/pip install dbt-core==1.11.17 dbt-duckdb==1.12.0 duckdb==2.0.1
 export DATAPATH_DUCKDB_DBT="$PWD/target/dbt/bin/dbt"
 python3 -m unittest discover -s tests -v
-export REST_MANIFEST="$PWD/../../examples/duckdb-rest/posts.yaml"
+export REST_MANIFEST="$PWD/tests/fixtures/posts.yaml"
 "$DUCKDB" -init /dev/null -unsigned -c "
   LOAD '$PWD/target/rest.duckdb_extension';
   CREATE TEMP VIEW posts AS FROM rest_scan('posts');
@@ -165,17 +237,17 @@ Use the final endpoint directly. See the [OWASP SSRF Prevention Cheat Sheet](htt
 
 ## Standalone CLI examples
 
-Choose one [manifest](../examples/duckdb-rest) per process. Change the name passed
+Choose one [manifest](../runtime/duckdb-rest/tests/fixtures) per process. Change the name passed
 to `rest_scan` when switching examples. The tests use a local HTTP server with
 fixed records. Live sources can change independently.
 
 | Manifest | Table | Scope |
 | --- | --- | --- |
-| [posts.yaml](../examples/duckdb-rest/posts.yaml) | posts | [JSONPlaceholder](https://jsonplaceholder.typicode.com/guide/) posts, optional userId filter and point lookup |
-| [products.yaml](../examples/duckdb-rest/products.yaml) | products | [DummyJSON](https://dummyjson.com/docs/products) products returned with limit=0 |
-| [news.yaml](../examples/duckdb-rest/news.yaml) | stories | [HN Algolia](https://hn.algolia.com/api) front page, one response with up to 100 hits |
-| [pokemon.yaml](../examples/duckdb-rest/pokemon.yaml) | pokemon | [PokéAPI](https://pokeapi.co/docs/v2) first 20 results |
-| [objects.yaml](../examples/duckdb-rest/objects.yaml) | objects | [restful-api.dev](https://restful-api.dev/) public objects, including optional nested color |
+| [posts.yaml](../runtime/duckdb-rest/tests/fixtures/posts.yaml) | posts | [JSONPlaceholder](https://jsonplaceholder.typicode.com/guide/) posts, optional userId filter and point lookup |
+| [products.yaml](../runtime/duckdb-rest/tests/fixtures/products.yaml) | products | [DummyJSON](https://dummyjson.com/docs/products) products returned with limit=0 |
+| [news.yaml](../runtime/duckdb-rest/tests/fixtures/news.yaml) | stories | [HN Algolia](https://hn.algolia.com/api) front page, one response with up to 100 hits |
+| [pokemon.yaml](../runtime/duckdb-rest/tests/fixtures/pokemon.yaml) | pokemon | [PokéAPI](https://pokeapi.co/docs/v2) first 20 results |
+| [objects.yaml](../runtime/duckdb-rest/tests/fixtures/objects.yaml) | objects | [restful-api.dev](https://restful-api.dev/) public objects, including optional nested color |
 
 ## Standalone CLI manifest contract
 
@@ -458,8 +530,7 @@ service. Outbound REST domain approval remains mandatory.
 Host processes running as the operator can still read operator-owned files.
 
 Activation replaces one file per connection in the resource data root.
-For Hacker News the two paths are `duckdb/news.duckdb` and
-`rest-connections/algolia.json`. The latter stores the approved HTTPS origin,
+For Hacker News, `rest-connections/algolia.json` stores the approved HTTPS origin,
 connector revision, a random activation identifier and the optional credential.
 **Credentials are plaintext.** Keep the directory private (0700) and each
 file owner-readable and writable only (0600). The setup service owns writes.

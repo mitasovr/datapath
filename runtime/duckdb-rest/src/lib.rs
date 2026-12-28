@@ -178,8 +178,15 @@ impl Plan {
         let bytes = std::fs::read(&config.manifest)?;
         check_version(config.version.as_deref(), &bytes, "manifest")?;
         if config.mounted {
-            let (schema, table) = name.split_once('.').context("expected schema.table")?;
             let registry: Value = serde_json::from_slice(&bytes)?;
+            let name = if let Some(owner) = registry["ownerSchema"].as_str() {
+                let (prefix, token) = name.split_once('.').context("missing mount owner")?;
+                ensure!(prefix == owner, "foreign REST mount");
+                token
+            } else {
+                name
+            };
+            let (schema, table) = name.split_once('.').context("expected schema.table")?;
             let (connection, entry) = registry["rest"]
                 .as_object()
                 .context("missing REST mounts")?

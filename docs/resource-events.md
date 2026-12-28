@@ -484,8 +484,8 @@ outside this contract.
 
 ### Local Codex sessions
 
-The [Codex resource](../examples/ui-vega/.datapath/resources/codex/index.json) uses one
-`codex` connection to `source-codex`. Its [configured catalog](../examples/ui-vega/.datapath/resources/codex/catalogs/codex.json)
+The [Codex resource](../examples/basic/.datapath/resources/codex/index.json) uses one
+`codex` connection to `source-codex`. Its [configured catalog](../examples/basic/.datapath/resources/codex/catalogs/codex.json)
 combines full snapshots with incremental session history. **Refresh** saves
 conversations and activity in the local database. Opening a session reads
 the saved data through GraphQL. Review [configuration and privacy](source-codex.md)

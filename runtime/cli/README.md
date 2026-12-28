@@ -191,8 +191,8 @@ that does not already have Task Tracker. The bundled example already links it,
 so the create precondition will correctly fail there.
 
 ```sh
-datapath manage validate .datapath/resources/tasktracker
-datapath manage deploy .datapath/resources/tasktracker --create
+datapath manage validate examples/basic/.datapath/resources/tasktracker
+datapath manage deploy examples/basic/.datapath/resources/tasktracker --create
 ```
 
 The client includes the declared UI, routes, GraphQL documents, Hasura

@@ -17,7 +17,7 @@ fn fixture(resource: &std::path::Path) -> String {
 #[test]
 fn live_front_page_reads_current_records_on_every_scan() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let resource = root.join("../../examples/ui-vega/.datapath/resources/hacker_news");
+    let resource = root.join("../../examples/basic/.datapath/resources/hacker_news");
     let source = fixture(&resource);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let manifest = root.join(format!("target/news-{}.yaml", std::process::id()));
@@ -83,7 +83,7 @@ fn ndc_reads_projected_columns_and_honors_limits() {
     let binary = dir.ancestors().nth(2).unwrap().join("query");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let file = root.join("../../examples/ui-vega/.datapath/resources/hacker_news");
+    let file = root.join("../../examples/basic/.datapath/resources/hacker_news");
     let manifest = root.join(format!("target/ndc-{}.yaml", std::process::id()));
     fs::write(
         &manifest,

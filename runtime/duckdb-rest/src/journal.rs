@@ -36,10 +36,9 @@ enum Request {
 
 fn process(id: &str, request: Request) -> Result<Value> {
     let resource = Resource::open(id)?;
-    ensure!(
-        matches!(resource.source, Source::Database { .. }),
-        "not a managed database"
-    );
+    let Source::Database { owner, path, .. } = &resource.source else {
+        anyhow::bail!("not a managed database")
+    };
     let journals: BTreeMap<String, Journal> = serde_json::from_value(resource.journals.clone())?;
     let lookup = |name: &str| -> Result<&Journal> {
         let journal = journals.get(name).context("unknown journal")?;
@@ -51,14 +50,11 @@ fn process(id: &str, request: Request) -> Result<Value> {
     };
     let contract = |journal: &Journal| -> Result<String> {
         use sha2::{Digest, Sha256};
-        let Source::Database { path, .. } = &resource.source else {
-            anyhow::bail!("no managed path")
-        };
         let file = path
             .file_name()
             .and_then(|n| n.to_str())
             .context("invalid filename")?;
-        let bytes = serde_json::to_vec(&(file, &journal.table, &journal.columns))?;
+        let bytes = serde_json::to_vec(&(owner, file, &journal.table, &journal.columns))?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     };
     match request {
@@ -66,7 +62,7 @@ fn process(id: &str, request: Request) -> Result<Value> {
             let journal = lookup(&name)?;
             let (lease, _) = Lease::acquire(&resource, None)?;
             let bytes = lease.engine().connect()?.read(
-                &format!("DESCRIBE main.\"{}\"", journal.table),
+                &format!("DESCRIBE \"{owner}\".\"{}\"", journal.table),
                 &Default::default(),
             )?;
             Ok(
@@ -98,6 +94,7 @@ fn process(id: &str, request: Request) -> Result<Value> {
             let inserts: Vec<_> = rows
                 .iter()
                 .map(|(table, columns, values)| engine::Insert {
+                    schema: owner,
                     table,
                     columns,
                     values,

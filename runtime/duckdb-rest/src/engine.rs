@@ -45,11 +45,10 @@ unsafe impl Sync for Database {}
 
 pub struct Engine {
     database: Database,
-    pub config: Option<RestConfig>,
 }
 
 impl Engine {
-    pub fn open(path: Option<&Path>, read_only: bool, rest: Option<RestConfig>) -> Result<Self> {
+    pub fn open(path: Option<&Path>, read_only: bool, load_rest: bool) -> Result<Self> {
         let path = path
             .map(|p| CString::new(p.as_os_str().as_encoded_bytes()))
             .transpose()?;
@@ -71,7 +70,7 @@ impl Engine {
             if read_only {
                 set(c"access_mode", c"READ_ONLY")?;
             }
-            if rest.is_some() {
+            if load_rest {
                 set(c"allow_unsigned_extensions", c"true")?;
             }
             let mut error = null_mut();
@@ -86,21 +85,19 @@ impl Engine {
             }
             ensure!(rc == 0, "cannot open DuckDB database");
         }
-        let engine = Self {
-            database: db,
-            config: rest,
-        };
+        let engine = Self { database: db };
         let conn = engine.connect()?;
-        if let Some(config) = &engine.config {
+        if load_rest {
             let extension = std::env::current_exe()?
                 .ancestors()
                 .nth(2)
                 .context("missing extension directory")?
                 .join("rest.duckdb_extension");
             let path = extension.display().to_string().replace('\'', "''");
-            let options = serde_json::to_string(config)?.replace('\'', "''");
+            // An empty option falls back to CLI environment variables. A non-empty
+            // null denies scans until this connection receives its own snapshot.
             conn.exec(&format!(
-                "LOAD '{path}'; SET GLOBAL datapath_rest='{options}'"
+                "LOAD '{path}'; SET GLOBAL datapath_rest='null'; SET allowed_configs=['datapath_rest']"
             ))?;
         }
         conn.exec("SET enable_external_access=false; SET lock_configuration=true")?;
@@ -200,6 +197,11 @@ impl Prepared {
 }
 
 impl Session<'_> {
+    pub fn configure_rest(&self, config: &RestConfig) -> Result<()> {
+        let options = serde_json::to_string(config)?.replace('\'', "''");
+        self.exec(&format!("SET SESSION datapath_rest='{options}'"))
+    }
+
     pub fn exec(&self, sql: &str) -> Result<()> {
         let sql = CString::new(sql)?;
         let mut rows = Rows(unsafe { std::mem::zeroed() });
@@ -295,6 +297,7 @@ impl Session<'_> {
 }
 
 pub struct Insert<'a> {
+    pub schema: &'a str,
     pub table: &'a str,
     pub columns: &'a [String],
     pub values: &'a [serde_json::Value],
@@ -317,14 +320,16 @@ impl Session<'_> {
 
     fn insert(&self, row: &Insert<'_>) -> Result<()> {
         ensure!(
-            super::identifier(row.table)
+            super::identifier(row.schema)
+                && super::identifier(row.table)
                 && row.columns.iter().all(|c| super::identifier(c))
                 && !row.columns.is_empty()
                 && row.columns.len() == row.values.len(),
             "invalid journal columns"
         );
         let sql = CString::new(format!(
-            "INSERT INTO main.\"{}\" (\"{}\") VALUES ({})",
+            "INSERT INTO \"{}\".\"{}\" (\"{}\") VALUES ({})",
+            row.schema,
             row.table,
             row.columns.join("\",\""),
             vec!["?"; row.columns.len()].join(",")
@@ -353,7 +358,7 @@ mod tests {
 
     #[test]
     fn cancellation_before_read_is_sticky() -> Result<()> {
-        let engine = Engine::open(None, false, None)?;
+        let engine = Engine::open(None, false, false)?;
         let cancel = Cancel::default();
         cancel.interrupt();
         assert!(engine.connect()?.read("SELECT 1", &cancel).is_err());
@@ -362,7 +367,7 @@ mod tests {
 
     #[test]
     fn projection_named_like_row_alias() -> Result<()> {
-        let engine = Engine::open(None, false, None)?;
+        let engine = Engine::open(None, false, false)?;
         let bytes = engine
             .connect()?
             .read("SELECT 1 AS t, 2 AS x", &Cancel::default())?;
@@ -375,7 +380,7 @@ mod tests {
 
     #[test]
     fn concurrent_connections_and_atomic_append() -> Result<()> {
-        let engine = Engine::open(None, false, None)?;
+        let engine = Engine::open(None, false, false)?;
         let reader = engine.connect()?;
         reader.exec(
             "CREATE TABLE edits(id VARCHAR, flag INTEGER CHECK(flag>=0)); CREATE SEQUENCE rev;",
@@ -387,11 +392,13 @@ mod tests {
         let append = |flag| {
             engine.connect()?.append(&[
                 Insert {
+                    schema: "main",
                     table: "edits",
                     columns: &columns,
                     values: &values,
                 },
                 Insert {
+                    schema: "main",
                     table: "edits",
                     columns: &columns,
                     values: &inputs(flag),

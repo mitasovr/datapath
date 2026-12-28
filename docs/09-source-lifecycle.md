@@ -79,7 +79,7 @@ For project work and verification, reuse a healthy running instance bound to
 the target project by default. Check the project binding and endpoint with
 `datapath instances list --json` and `datapath status --instance <name> --json`.
 For this repository, keep only `local` running with the consolidated project
-in `examples/ui-vega`. Its source watcher is disabled. Restart that same
+in `examples/basic`. Its source watcher is disabled. Restart that same
 instance when needed to apply changes.
 An explicit selection takes precedence. If multiple suitable instances remain
 and the task context does not identify one, ask the user to choose. If none is

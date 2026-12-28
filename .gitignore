@@ -7,7 +7,7 @@ __pycache__/
 *.pyc
 runtime/data/.runtime/
 /.datapath-data/
-/examples/ui-vega/.datapath-data/
+/examples/basic/.datapath-data/
 /runtime/rust/target/
 .coverage
 test-results/
@@ -19,4 +19,4 @@ prototypes/
 /trans2.json
 /trasn1.json
 
-/examples/ui-vega/.datapath/resources/personal_budget.zip
+/examples/basic/.datapath/resources/personal_budget.zip

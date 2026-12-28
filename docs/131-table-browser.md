@@ -1,8 +1,8 @@
 # Physical table browser
 
-The [Table Browser](../examples/ui-vega/.datapath/resources/table_browser/ui/app.tsx)
+The [Table Browser](../examples/basic/.datapath/resources/table_browser/ui/app.tsx)
 runs in a React ResourceWorker. Rebuild both the browser and uploader with
-`node examples/ui-vega/build-resource-ui.mjs`.
+`node examples/basic/build-resource-ui.mjs`.
 
 The `/tables` page shows published relations in a tree. Expand a resource to load its root relations, then expand a relation to load its immediate children. The URL records expanded paths in repeated `browseOpen` parameters and restores them on reload. For example, `/tables/sources/tasktracker/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
 
@@ -24,7 +24,7 @@ Declared column types and actual cell types travel separately. Integers use deci
 
 ## Connect a table
 
-Use the [dbt package](../runtime/data/dbt_packages/datapath_browse/README.md) to list relations and keys in `dbt/models/browse_table.sql`. Publish the resulting model through Hasura. The task tracker lists its relations in [browse_table.sql](../.datapath/resources/tasktracker/dbt/models/browse_table.sql).
+Use the [dbt package](../runtime/data/dbt_packages/datapath_browse/README.md) to list relations and keys in `dbt/models/browse_table.sql`. Publish the resulting model through Hasura. The task tracker lists its relations in [browse_table.sql](../examples/basic/.datapath/resources/tasktracker/dbt/models/browse_table.sql).
 
 The project owner grants access through the browser entry in `project.json`.
 For example, to publish only task tracker tables, use
@@ -46,8 +46,8 @@ produces a query error. No grants means an empty catalog. All Workers may query 
 ## DuckDB providers
 
 Managed DuckDB resources can publish the same model through their existing
-DuckDB Service. Follow the [Hacker News dbt model](../examples/ui-vega/.datapath/resources/hacker_news/dbt/models/browse_table.sql)
-and [Hasura metadata](../examples/ui-vega/.datapath/resources/hacker_news/hasura/subgraph.json).
+DuckDB Service. Follow the [Hacker News dbt model](../examples/basic/.datapath/resources/hacker_news/dbt/models/browse_table.sql)
+and [Hasura metadata](../examples/basic/.datapath/resources/hacker_news/hasura/subgraph.json).
 Declare equality operators and the filter and order types for the browser.
 Grant the exact query root to the browser. The example grants
 `hacker_news__hackernews__browse_table`. It includes all columns and DDL of
@@ -97,4 +97,4 @@ a full scan.
 - Use the header buttons to hide or show columns. Use the controls above and below the table to set page size and navigate.
 - Copy the URL to share filters, ordering, and visible columns. For a row link, first select the arrow in its first visible cell. Repeat `column` in the URL to specify several visible columns.
 
-See the [browser declaration](../examples/ui-vega/.datapath/resources/table_browser/index.json) and the [runtime ownership boundary](05-resource-model.md#runtime-ownership).
+See the [browser declaration](../examples/basic/.datapath/resources/table_browser/index.json) and the [runtime ownership boundary](05-resource-model.md#runtime-ownership).

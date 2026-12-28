@@ -8,7 +8,7 @@ from runtime.data.scripts.dbt_storage import deploy_resource
 
 RESOURCE = (
     Path(__file__).resolve().parents[2]
-    / "examples/ui-vega/.datapath/resources/personal_budget"
+    / "examples/basic/.datapath/resources/personal_budget"
 )
 
 

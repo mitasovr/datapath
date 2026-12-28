@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
-HACKER_NEWS = ROOT / "examples/ui-vega/.datapath/resources/hacker_news"
+HACKER_NEWS = ROOT / "examples/basic/.datapath/resources/hacker_news"
 TARGET = ROOT / "runtime/duckdb-rest/target"
 sys.path.insert(0, str(ROOT / "runtime"))
 sys.path.insert(0, str(ROOT / "runtime/data/scripts"))
@@ -87,10 +87,13 @@ class JournalTest(unittest.TestCase):
     def test_managed_duckdb_without_rest(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            folder = root / "notes"
+            folder = root / "project"
             folder.mkdir()
             (folder / ".lock").touch()
-            db = folder / "notes.duckdb"
+            db = folder / "project.duckdb"
+            (root / "mounts.json").write_text(json.dumps({"ownerSchema":"dp_notes"}))
+            subprocess.run([os.environ["DUCKDB"], "-init", os.devnull, "-no-agent", str(db),
+                            "-c", "create schema dp_notes"], check=True)
             project = root / "dbt"
             models = project / "models"
             models.mkdir(parents=True)
@@ -99,17 +102,17 @@ class JournalTest(unittest.TestCase):
             for name in ("read_events", "read_journal", "read_state"):
                 shutil.copyfile(HACKER_NEWS / "dbt/models" / (name + ".sql"), models / (name + ".sql"))
             (models / "browse_table.sql").write_text("{{ datapath_browse.browse('read_events','uuid') }}")
-            deploy_resource(root, db, driver="duckdb")
+            deploy_resource(root, db, driver="duckdb", schema="dp_notes")
             empty = subprocess.check_output([os.environ["DUCKDB"], "-init", os.devnull, "-no-agent", "-json", str(db),
-                "-c", "select kind, count(*) n, max(row_count) total from browse_table group by kind order by kind"])
+                "-c", "select kind, count(*) n, max(row_count) total from dp_notes.browse_table group by kind order by kind"])
             self.assertEqual(json.loads(empty), [{"kind":"column","n":5,"total":None},{"kind":"table","n":1,"total":0}])
             subprocess.run([os.environ["DUCKDB"], "-init", "/dev/null", "-no-agent", str(db), "-c",
-                "insert into read_events(uuid,created_at,id,is_read) values ('a','t','7',1)"], check=True)
-            deploy_resource(root, db, driver="duckdb")
+                "insert into dp_notes.read_events(uuid,created_at,id,is_read) values ('a','t','7',1)"], check=True)
+            deploy_resource(root, db, driver="duckdb", schema="dp_notes")
             schema = {"schema": {"collections": [{"name": "read_state", "type": "state"}],
                       "object_types": {"state": {"fields": {"row_id": {}, "is_read": {}}}}}}
             (root / "notes.json").write_text(json.dumps({"storage": {"driver":"duckdb", "path":db.name},
-                                                         "schema":schema, "managed":True}))
+                                                         "schema":schema, "managed":True, "ownerSchema":"dp_notes"}))
             with subprocess.Popen([TARGET / "debug/query", "serve"], stdout=subprocess.PIPE,
                     env=dict(os.environ, DUCKDB_REGISTRY=work, DUCKDB_FILES=work, BIND="127.0.0.1:0")) as server:
                 try:

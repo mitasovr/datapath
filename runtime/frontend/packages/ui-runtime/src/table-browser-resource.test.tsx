@@ -2,8 +2,8 @@
 import React from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useTableRoute } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/browser";
-import { TableBrowserView } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/table-browser.js";
+import { useTableRoute } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/browser";
+import { TableBrowserView } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/table-browser.js";
 
 afterEach(() => {
   cleanup();

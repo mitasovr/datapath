@@ -198,16 +198,12 @@ def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
 
 
 def stage_project(workspace: Path) -> Path:
-    source = REPOSITORY / "examples/ui-vega"
-    project = workspace / "examples/ui-vega"
+    source = REPOSITORY / "examples/basic"
+    project = workspace / "examples/basic"
     manifest = source / ".datapath/project.json"
-    content, snapshots = snapshot_project(manifest)
+    content = snapshot_project(manifest)
     shutil.copytree(source, project, ignore=shutil.ignore_patterns(".datapath-data"))
     (project / manifest.relative_to(source)).write_bytes(content)
-    for destination, path in snapshots.items():
-        target = project / destination.relative_to(source)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
     return project
 
 

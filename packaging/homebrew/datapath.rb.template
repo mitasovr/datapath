@@ -18,6 +18,6 @@ class Datapath < Formula
 
   test do
     assert_match "datapath @VERSION@", shell_output("#{bin}/datapath --version")
-    system bin/"datapath", "validate", "--project", libexec/"examples/ui-vega/.datapath"
+    system bin/"datapath", "validate", "--project", libexec/"examples/basic/.datapath"
   end
 end

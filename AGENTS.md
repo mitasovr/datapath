@@ -102,7 +102,7 @@ declarative test capability as separate scope instead of embedding a script.
 ## Local runtime operations
 
 - Operate a single local Datapath instance by default. For this repository,
-  use `local` bound to the consolidated project in `examples/ui-vega`. Keep other
+  use `local` bound to the consolidated project in `examples/basic`. Keep other
   instances stopped. A second instance, including a test or watcher candidate,
   requires explicit user authorization. Keep automatic candidate promotion
   disabled on `local`; apply changes by restarting that same instance when needed.

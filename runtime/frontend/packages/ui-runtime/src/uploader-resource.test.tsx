@@ -2,7 +2,7 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { Uploader } from "../../../../../examples/ui-vega/.datapath/resources/uploader/ui/Uploader";
+import { Uploader } from "../../../../../examples/basic/.datapath/resources/uploader/ui/Uploader";
 
 afterEach(cleanup);
 

@@ -2,8 +2,8 @@
 import React from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { providersFor } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/providers";
-import { Browser } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/browser";
+import { providersFor } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/providers";
+import { Browser } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/browser";
 
 afterEach(() => {
   cleanup();

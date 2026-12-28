@@ -26,6 +26,7 @@ static SLOTS: LazyLock<Mutex<HashMap<PathBuf, Arc<Slot>>>> = LazyLock::new(Defau
 pub struct Lease {
     slot: Arc<Slot>,
     engine: Option<Arc<Engine>>,
+    rest: Option<RestConfig>,
     _lock: Option<fs::File>,
 }
 
@@ -44,6 +45,14 @@ impl Lease {
         self.engine.as_deref().unwrap()
     }
 
+    pub fn session(&self) -> Result<super::engine::Session<'_>> {
+        let session = self.engine().connect()?;
+        if let Some(config) = &self.rest {
+            session.configure_rest(config)?;
+        }
+        Ok(session)
+    }
+
     pub fn append(&self, rows: &[super::engine::Insert<'_>]) -> Result<()> {
         let _writer = self.slot.writer.lock().unwrap();
         self.engine().connect()?.append(rows)?;
@@ -60,7 +69,7 @@ impl Lease {
         let (path, manifest) = match &resource.source {
             Source::Rest(m) => (None, Some(m)),
             Source::File(p) => (Some(p), None),
-            Source::Database { path, manifest } => (Some(path), manifest.as_ref()),
+            Source::Database { path, manifest, .. } => (Some(path), manifest.as_ref()),
         };
         let managed = matches!(resource.source, Source::Database { .. });
         let mut guard = None;
@@ -121,16 +130,12 @@ impl Lease {
         let engine = {
             let mut active = slot.active.lock().unwrap();
             if let Some(db) = active.as_ref() {
-                ensure!(
-                    query_key.is_none() || db.config == rest,
-                    "resource changed during active reads"
-                );
                 db.clone()
             } else {
                 let db = Arc::new(Engine::open(
                     path.map(|p| p.as_path()),
                     path.is_some() && !managed,
-                    rest,
+                    managed || rest.is_some(),
                 )?);
                 *active = Some(db.clone());
                 db
@@ -140,6 +145,7 @@ impl Lease {
             Self {
                 slot,
                 engine: Some(engine),
+                rest,
                 _lock: guard,
             },
             pending,

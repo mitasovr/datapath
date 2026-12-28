@@ -57,7 +57,7 @@ any correction.
 
 ```sh
 python3 scripts/check_version.py 0.1.0
-python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
+python3 runtime/cli/datapath.py validate --project examples/basic/.datapath
 python3 -m pip install -r requirements-test.txt
 python3 scripts/test_python.py
 cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml

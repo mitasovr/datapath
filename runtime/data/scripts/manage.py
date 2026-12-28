@@ -3,6 +3,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import os
 import json
 import re
@@ -10,7 +11,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
-from contextlib import closing
+from contextlib import closing, ExitStack
 import subprocess
 import sys
 import time
@@ -118,7 +119,9 @@ def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
         default_root = resolve_data_path(project, project_data["path"])
     else:
         default_root = (state.parent.parent / "projects" / project_id / "data").resolve()
-    roots = {}
+    # A project binding survives runtime recreation and resource path overrides.
+    key = hashlib.sha256(project_id.encode()).hexdigest()
+    roots = {"@project": default_root / (".duckdb-" + key)}
     for entry in manifest.get("resources", []):
         declared = Path(entry["path"])
         resource = declared.resolve() if declared.is_absolute() else (project / declared).resolve()
@@ -150,48 +153,195 @@ def managed_duckdb(spec):
     return spec.get("managed", False)
 
 
+def project_database(roots):
+    root = roots["@project"]
+    if root.is_symlink():
+        raise ValueError("Invalid managed DuckDB root")
+    for name, other in roots.items():
+        if name != "@project" and (root.is_relative_to(other) or other.is_relative_to(root)):
+            raise ValueError(f"Managed DuckDB directory overlaps {name}")
+    return journal_directory(root, "project.duckdb") / "project.duckdb"
 
-def deploy_duckdb(project, state, overrides, environment):
-    """Build against a closed copy. Publish only after every dbt model succeeds."""
+
+def managed_models(state, roots):
+    # Project order allows a downstream dbt project to read an earlier schema.
+    result = {}
     registry = state / "compiled/duckdb"
-    for model in sorted(registry.glob("*.json")):
-        resource = model.stem
-        spec = json.loads(model.read_text())
-        storage = spec["storage"]
-        if not managed_duckdb(spec):
-            continue
-        roots = resource_data_roots(project, state)
-        roots.update(overrides or {})
-        directory = journal_directory(roots[resource], storage["path"])
-        database = directory / storage["path"]
-        image = f"{environment.get('DATAPATH_IMAGE_NAMESPACE') or 'datapathproject'}/datapath-duckdb-connector:{environment.get('DATAPATH_VERSION') or 'dev'}"
-        with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory(dir=directory) as staging, \
-                (directory / ".lock").open("a") as lock:
-            # Snapshot changed declarations even if Docker Desktop still has the old registry mounted.
-            rest_env = []
-            if spec.get("rest"):
-                (Path(work) / "mounts.json").write_text(json.dumps({"rest": spec["rest"]}))
-                rest_env = ["-e", "REST_MOUNTS=/resource/mounts.json"]
-            shutil.copytree(state / "compiled/duckdb-dbt" / resource / "dbt", Path(work) / "dbt")
-            staged = Path(staging) / database.name
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if Path(str(database) + ".wal").exists():
-                raise ValueError(f"Uncheckpointed DuckDB file: {database}")
-            if database.exists():
-                shutil.copyfile(database, staged)
+    for resource in roots:
+        model = registry / (resource + ".json")
+        if model.is_file():
+            spec = json.loads(model.read_text())
+            if managed_duckdb(spec):
+                if spec["storage"]["path"] != "project.duckdb" or spec.get("ownerSchema") != "dp_" + resource:
+                    raise ValueError("Recompile the DuckDB registry before deployment")
+                result[resource] = spec
+    return result
+
+
+def legacy_sources(roots, models):
+    sources = {}
+    for resource, spec in models.items():
+        name = spec["legacyPath"]
+        folder = journal_directory(roots[resource], name)
+        source = folder / name
+        if (any(path != source for path in folder.glob("*.duckdb"))
+                or any(folder.glob("*.duckdb.wal"))):
+            raise ValueError(f"Unmapped legacy database for {resource}. Reconcile before migration.")
+        if source.exists() or Path(str(source) + ".wal").exists():
+            if source in sources.values():
+                raise ValueError("Duplicate legacy database binding")
+            sources[resource] = source
+    return sources
+
+
+def checkpointed(path):
+    if path.is_symlink() or not path.is_file() or Path(str(path) + ".wal").exists():
+        raise ValueError(f"Expected a checkpointed DuckDB file: {path}")
+
+
+def build_project(state, models, environment, staged, sources):
+    image = f"{environment.get('DATAPATH_IMAGE_NAMESPACE') or 'datapathproject'}/datapath-duckdb-connector:{environment.get('DATAPATH_VERSION') or 'dev'}"
+    for resource, spec in models.items():
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            (folder / "mounts.json").write_text(json.dumps(spec))
+            if resource == next(reversed(models)):
+                # Check all active views once the last provider has been built.
+                # Only static bind metadata is needed. Grant files are never mounted.
+                checks = folder / "validation"
+                checks.mkdir()
+                for peer in models.values():
+                    binding = {key: peer[key] for key in ("ownerSchema", "rest") if key in peer}
+                    (checks / (peer["ownerSchema"] + ".json")).write_text(json.dumps(binding))
+            rest_env = ["-e", "REST_MOUNTS=/resource/mounts.json"] if spec.get("rest") else []
+            shutil.copytree(state / "compiled/duckdb-dbt" / resource / "dbt", folder / "dbt")
+            if resource in sources:
+                shutil.copyfile(sources[resource], folder / "legacy.duckdb")
+            if staged.exists():
+                # Read-only reference for post-dbt journal and peer validation.
+                shutil.copyfile(staged, folder / "before.duckdb")
             run(["docker", "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
                  "--user", f"{os.getuid()}:{os.getgid()}",
-                 "-v", f"{staging}:/db", "-v", f"{work}:/resource:ro",
-                 *rest_env, image,
-                 "python3", "/app/scripts/dbt_storage.py", "/db/" + database.name], environment=environment)
-            if staged.is_symlink() or not staged.is_file() or Path(str(staged) + ".wal").exists():
-                raise ValueError(f"Expected a checkpointed DuckDB file: {database}")
-            os.replace(staged, database)
+                 "-v", f"{staged.parent}:/db", "-v", f"{folder}:/resource:ro",
+                 *rest_env, image, "python3", "/app/scripts/dbt_storage.py", "/db/" + staged.name],
+                environment=environment)
+            checkpointed(staged)
+            proof = staged.parent / ".validated"
+            if proof.is_symlink() or not proof.is_file() or proof.read_text() != spec["ownerSchema"]:
+                raise ValueError(f"Missing DuckDB validation for {resource}. Rebuild the connector image.")
+            proof.unlink()
+
+
+def deploy_duckdb(project, state, overrides, environment, published=None):
+    """Keep the project locked from the first snapshot through atomic publication."""
+    if not duckdb_services(state):
+        return
+    roots = {**resource_data_roots(project, state), **(overrides or {})}
+    models = managed_models(state, roots)
+    if not models:
+        return
+    db = project_database(roots)
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with (db.parent / ".lock").open("a") as lock, tempfile.TemporaryDirectory(dir=db.parent) as temp:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        staged = Path(temp) / db.name
+        sources = legacy_sources(roots, models)
+        if db.exists() or Path(str(db) + ".wal").exists():
+            checkpointed(db)
+            receipt = db.parent.parent / "migration/cutover.json"
+            if sources:
+                migrated = json.loads(receipt.read_text())["sources"] if receipt.is_file() else {}
+                for key, path in sources.items():
+                    checkpointed(path)
+                    if migrated.get(key) != [str(path), digest(path)]:
+                        raise ValueError(f"Unreconciled migration input for {key}")
+            shutil.copyfile(db, staged)
+        elif sources or (db.parent.parent / "migration").exists():
+            raise ValueError("Existing DuckDB data requires explicit offline migration")
+        build_project(state, models, environment, staged, {})
+        if published is not None:
+            fingerprint = digest(staged)
+        os.replace(staged, db)
+        if published is not None:
+            published[db] = fingerprint
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def migrate_duckdb(project, state, environment, *, rollback=False):
+    """Offline only. Originals stay intact, and no changed database is overwritten."""
+    roots = resource_data_roots(project, state)
+    models = managed_models(state, roots)
+    db = project_database(roots)
+    sources = legacy_sources(roots, models)
+    if not sources:
+        raise ValueError("No legacy DuckDB files found")
+    db.parent.mkdir(parents=True, exist_ok=True)
+    backup = db.parent.parent / "migration"
+    receipt = backup / "cutover.json"
+    if backup.is_symlink() or receipt.is_symlink():
+        raise ValueError("Invalid migration backup path")
+    with ExitStack() as stack:
+        for directory in sorted({db.parent, *(p.parent for p in sources.values())}):
+            lock = stack.enter_context((directory / ".lock").open("a"))
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for path in sources.values():
+            checkpointed(path)
+        inventory = {key: [str(path), digest(path)] for key, path in sources.items()}
+        if receipt.exists():
+            record = json.loads(receipt.read_text())
+            if record["sources"] != inventory:
+                raise ValueError("Legacy source set changed. Reconcile before migration or rollback.")
+        else:
+            record = None
+        if db.exists() or Path(str(db) + ".wal").exists():
+            checkpointed(db)
+            if not record or digest(db) != record["sha256"]:
+                raise ValueError("Project database changed. Preserve and reconcile new writes before rollback.")
+            if rollback:
+                # The original inputs are still in place. Retain the combined file too.
+                os.replace(db, backup / ("rolled-back-" + secrets.token_hex(8) + ".duckdb"))
+            return db
+        if rollback:
+            if not record:
+                raise ValueError("No verified migration to roll back")
+            return db
+        backup.mkdir(mode=0o700, exist_ok=True)
+        snapshots = {}
+        for key, path in sources.items():
+            dest = backup / (key + "-" + inventory[key][1] + ".duckdb")
+            if not dest.exists():
+                with tempfile.NamedTemporaryFile(dir=backup, delete=False) as copy:
+                    with path.open("rb") as stream:
+                        shutil.copyfileobj(stream, copy)
+                os.replace(copy.name, dest)
+            if dest.is_symlink() or digest(dest) != inventory[key][1]:
+                raise ValueError("Invalid migration backup")
+            snapshots[key] = dest
+        with tempfile.TemporaryDirectory(dir=db.parent) as temp:
+            staged = Path(temp) / db.name
+            build_project(state, models, environment, staged, snapshots)
+            for key, path in sources.items():
+                checkpointed(path)
+                if digest(path) != inventory[key][1]:
+                    raise ValueError("Legacy database changed during migration")
+            with tempfile.NamedTemporaryFile(mode="w", dir=backup, delete=False) as out:
+                json.dump({"sources": inventory, "sha256": digest(staged)}, out)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(out.name, receipt)
+            os.replace(staged, db)
+    return db
 
 
 def private_connection_mounts(project, state, roots):
     mounts = []
     for resource_id, root in roots.items():
+        if resource_id == "@project":
+            continue
         registry = state / "compiled/duckdb" / (resource_id + ".json")
         directory = root / "rest-connections"
         if directory.is_symlink() or "rest-connections" in root.resolve().parts:
@@ -259,23 +409,25 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
     roots = resource_data_roots(project, state)
     roots.update(overrides or {})
     volumes = []
+    if "@project" in roots and roots["@project"].exists():
+        project_database(roots)
     grants = private_connection_mounts(project, state, roots)
     duckdb_volumes = [dict(mount, read_only=True) for mount in grants]
     managed = False
     for resource_id, root in sorted(roots.items()):
+        if resource_id == "@project":
+            continue
         registry = state / "compiled/duckdb" / (resource_id + ".json")
         if registry.is_file():
             spec = json.loads(registry.read_text())
             storage = spec["storage"]
             if managed_duckdb(spec):
-                directory = journal_directory(root, storage["path"])
-                for other, other_root in roots.items():
-                    if other != resource_id and (directory.is_relative_to(other_root) or other_root.is_relative_to(directory)):
-                        raise ValueError(f"Managed DuckDB directory overlaps {other}")
-                directory.mkdir(parents=True, exist_ok=True)
-                managed = True
-                duckdb_volumes.append({"type": "bind", "source": str(directory),
-                                       "target": f"/databases/{resource_id}"})
+                if not managed:
+                    directory = project_database(roots).parent
+                    directory.mkdir(parents=True, exist_ok=True)
+                    managed = True
+                    duckdb_volumes.append({"type": "bind", "source": str(directory),
+                                           "target": "/databases/project"})
             elif "path" in storage:
                 path = root / storage["path"]
                 if path.resolve().parent != root.resolve() or path.is_symlink() or not path.is_file():
@@ -707,7 +859,7 @@ def smoke_test(env_file, compiled):
                 )
 
 
-def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None):
+def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None, published=None):
     stop_resource_events(state)
     if compile:
         compile_resources(project, state / "compiled")
@@ -725,7 +877,7 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         run(compose + ["build", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
     elif prepare_images == "pull":
         run(compose + ["pull", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
-    deploy_duckdb(project, state, storage_overrides, environment)
+    deploy_duckdb(project, state, storage_overrides, environment, published)
     build_metadata(state)
     print("Starting Hasura GraphQL Engine and gateway...")
     run(
@@ -786,12 +938,11 @@ def storage_databases(compiled, roots, *, sqlite_only=False):
     if not sqlite_only:
         for model in sorted((compiled / "duckdb").glob("*.json")):
             spec = json.loads(model.read_text())
-            storage = spec["storage"]
             if not managed_duckdb(spec):
                 continue
-            name = storage["path"]
-            directory = journal_directory(roots[model.stem], name)
-            databases[model.stem] = StorageDatabase(Path("duckdb") / name, directory / name, "duckdb")
+            db = project_database(roots)
+            databases["@project"] = StorageDatabase(Path("duckdb") / db.name, db, "duckdb")
+            break
     for manifest in sorted((compiled / "dbt").glob("*/storage.json")):
         resource_id = manifest.parent.name
         root = roots[resource_id]
@@ -812,7 +963,8 @@ def previous_storage_roots(state, current_roots):
     roots = dict(current_roots)
     for mount in services.get("duckdb-connector", {}).get("volumes", []):
         if mount["target"].startswith("/databases/") and not mount.get("read_only"):
-            roots[Path(mount["target"]).name] = Path(mount["source"]).resolve().parent
+            key = "@project" if mount["target"] == "/databases/project" else Path(mount["target"]).name
+            roots[key] = Path(mount["source"]).resolve().parent
     for mount in services["form-api"]["volumes"]:
         if not mount["target"].startswith("/data/"):
             continue
@@ -821,15 +973,25 @@ def previous_storage_roots(state, current_roots):
     return roots
 
 
-def restore_promotion_databases(database_backups):
+def restore_promotion_databases(database_backups, published):
     for database, (driver, snapshot) in database_backups.items():
         if driver == "duckdb":
-            Path(str(database) + ".wal").unlink(missing_ok=True)
-            if snapshot is None:
-                database.unlink(missing_ok=True)
-            else:
-                database.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(snapshot, database)
+            # A failed build never published its staged file. After publication,
+            # refuse to discard any WAL or commit accepted before a failed probe.
+            if database not in published:
+                continue
+            with (database.parent / ".lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                checkpointed(database)
+                if digest(database) != published[database]:
+                    raise ValueError("DuckDB changed after deployment. Reconcile writes before restoration.")
+                if snapshot is None:
+                    database.unlink()
+                else:
+                    with tempfile.TemporaryDirectory(dir=database.parent) as temp:
+                        staged = Path(temp) / database.name
+                        shutil.copy2(snapshot, staged)
+                        os.replace(staged, database)
         elif snapshot is not None:
             backup_sqlite(snapshot, database)
         else:
@@ -861,7 +1023,9 @@ def promote_runtime(project, state, instance):
     old_roots = previous_storage_roots(state, active_roots)
     old_databases = storage_databases(state / "compiled", old_roots)
     candidate_databases = storage_databases(candidate / "compiled", active_roots)
-    candidate_storage = {}
+    candidate_storage = {
+        key: candidate / "storage" / key for key in managed_models(candidate, active_roots)
+    }
     isolated_roots = {}
     for resource_id, (path, database, driver) in candidate_databases.items():
         root = isolated_roots.setdefault(active_roots[resource_id], candidate / "storage" / resource_id)
@@ -888,6 +1052,7 @@ def promote_runtime(project, state, instance):
     stop_runtime(state, instance)
     swapped = []
     database_backups = {}
+    published = {}
     active_start_attempted = False
     try:
         # For a path already in use, snapshot the active format.
@@ -906,12 +1071,12 @@ def promote_runtime(project, state, instance):
             swapped.append(name)
             (candidate / name).replace(active_path)
         active_start_attempted = True
-        start_runtime(project, state, instance, compile=False, storage_overrides=active_roots)
+        start_runtime(project, state, instance, compile=False, storage_overrides=active_roots, published=published)
     except Exception as promotion_error:
         print("Active runtime failed after promotion; restoring the previous snapshot...", file=sys.stderr)
         if active_start_attempted:
             stop_runtime(state, instance)
-            restore_promotion_databases(database_backups)
+            restore_promotion_databases(database_backups, published)
         for name in swapped:
             remove_tree(state / name)
             previous = backup / name
@@ -930,7 +1095,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["compile", "start", "promote", "stop", "status", "logs", "config-port"],
+        choices=["compile", "migrate-duckdb", "rollback-duckdb", "start", "promote", "stop", "status", "logs", "config-port"],
     )
     parser.add_argument("--project", type=Path)
     parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
@@ -944,7 +1109,7 @@ def main():
     parser.add_argument("--port", type=int)
     parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
-    project = (args.project or REPOSITORY / "examples/ui-vega/.datapath").resolve()
+    project = (args.project or REPOSITORY / "examples/basic/.datapath").resolve()
     state = args.state.resolve()
 
     if args.action == "status":
@@ -965,6 +1130,22 @@ def main():
         report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint), duckdb_services(state) + setup_services_for_status(state))
         print_runtime_status(report, args.json_output)
         raise SystemExit(status_exit_code(report))
+
+    if args.action in {"migrate-duckdb", "rollback-duckdb"}:
+        binding = json.loads((state / "project-binding.json").read_text())
+        if state.name != args.instance or Path(binding["path"]).resolve() != project:
+            raise ValueError("Migration requires the bound project and instance")
+        env_file = state / "runtime.env"
+        environment = dict(os.environ, DATAPATH_STATE_DIR=str(state))
+        observed = observe_compose(compose_command(env_file, args.instance), environment)
+        endpoint = "http://127.0.0.1:" + environment_values(env_file)["DATAPATH_GRAPHQL_PORT"]
+        report = classify_runtime_status(args.instance, endpoint, observed, probe_gateway(endpoint))
+        if report["state"] != "stopped":
+            raise ValueError("Migration requires a confirmed stopped runtime")
+        with tempfile.TemporaryDirectory(dir=state.parent) as temp:
+            compile_resources(project, Path(temp) / "compiled")
+            print(migrate_duckdb(project, Path(temp), environment, rollback=args.action == "rollback-duckdb"))
+        return
 
     env_file, environment, compose = runtime_context(state, args.instance)
 

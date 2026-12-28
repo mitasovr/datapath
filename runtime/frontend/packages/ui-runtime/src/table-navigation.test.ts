@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readRoute, nextUrl } from "../../../../../examples/ui-vega/.datapath/resources/table_browser/ui/navigation";
+import { readRoute, nextUrl } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/navigation";
 
 test("restores table, repeated filters and nested catalog from deep links", () => {
   const url = new URL("https://local/x/tables/sources/acme/my%20table?browseFilters=a&browseFilters=b&browsePage=3&browseOpen=x");

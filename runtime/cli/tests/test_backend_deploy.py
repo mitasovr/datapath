@@ -15,7 +15,7 @@ from management_store import Store, compile_project, install_frontend
 from project_binding import ProjectBinding
 from resource_package import pack, unpack, Problem
 
-TRACKER = CLI.parents[1] / ".datapath/resources/tasktracker"
+TRACKER = CLI.parents[1] / "examples/basic/.datapath/resources/tasktracker"
 
 
 class BackendDeploy(unittest.TestCase):
@@ -123,3 +123,18 @@ class BackendDeploy(unittest.TestCase):
         with self.assertRaisesRegex(Problem, "unpublished local edits"):
             self.apply(match=tag)
         self.assertEqual(model.read_text(), "SELECT 1")
+
+    def test_project_file_does_not_authorize_reattaching_an_unknown_schema(self):
+        import manage
+        from management_backend import validate_backend
+        candidate = self.state / "candidate"
+        registry = candidate / "duckdb"
+        registry.mkdir(parents=True)
+        spec = {"managed":True, "ownerSchema":"dp_notes",
+                "storage":{"driver":"duckdb", "path":"project.duckdb"}}
+        (registry / "notes.json").write_text(json.dumps(spec))
+        db = manage.project_database(manage.resource_data_roots(self.project, self.state))
+        db.parent.mkdir(parents=True)
+        db.write_bytes(b"retained")
+        with self.assertRaisesRegex(Problem, "Retained database"):
+            validate_backend(self.store, candidate, self.project, "notes")

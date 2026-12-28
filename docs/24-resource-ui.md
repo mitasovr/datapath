@@ -67,11 +67,11 @@ outside this experiment. Use ordinary test text only.
 
 ## Wire up a resource
 
-The [React example](../examples/ui-vega/.datapath/resources/react_demo/) includes
+The [React example](../examples/basic/.datapath/resources/react_demo/) includes
 source files and compiled assets. Keep the build tool and tests outside the
 resource. Adapt the registration and names to the target project.
 
-1. Add this entry to the `resources` array in [project.json](../examples/ui-vega/.datapath/project.json).
+1. Add this entry to the `resources` array in [project.json](../examples/basic/.datapath/project.json).
    Choose a unique prefix. This example opens at `/react-demo`.
 
    ```json
@@ -109,7 +109,7 @@ resource. Adapt the registration and names to the target project.
 `.datapath/resources/main/ui`. Edit `app.tsx` and `app.css`, then rebuild
 `bundle.js` and `bundle.css` with the frontend toolchain. The CLI copies
 built assets and does not install Node dependencies. In this repository,
-`node examples/ui-vega/build-resource-ui.mjs` rebuilds the CLI template,
+`node examples/basic/build-resource-ui.mjs` rebuilds the CLI template,
 Personal Budget, Table Browser and Uploader. Rebuild a generated project
 separately after editing it.
 
@@ -117,9 +117,9 @@ separately after editing it.
 
 ### React and CSS Modules
 
-The [pricing component](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx)
+The [pricing component](../examples/basic/.datapath/resources/react_demo/ui/plan.jsx)
 uses React state, delegated `onClick` handlers and inline SVG. A minimal entry
-point using its [CSS module](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.module.css)
+point using its [CSS module](../examples/basic/.datapath/resources/react_demo/ui/plan.module.css)
 looks like this.
 
 ```jsx
@@ -150,14 +150,14 @@ chunks, module imports or a pre-existing `#root`. If evaluation fails, the
 runtime stops the resource without retrying outside SES.
 
 From the repository root, install the frontend dependencies once, then run
-the [example builder](../examples/ui-vega/build-react-demo.mjs) after each
+the [example builder](../examples/basic/build-react-demo.mjs) after each
 change to the JSX or CSS module.
 
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
 pnpm --dir runtime/frontend typecheck
-node examples/ui-vega/build-react-demo.mjs
-datapath validate --project examples/ui-vega/.datapath --json
+node examples/basic/build-react-demo.mjs
+datapath validate --project examples/basic/.datapath --json
 ```
 
 Ship both generated files, `bundle.js` and `bundle.css`, together. The
@@ -166,8 +166,8 @@ the previous bundle active.
 
 ### Read the resource’s GraphQL data
 
-The example includes a [dbt model](../examples/ui-vega/.datapath/resources/react_demo/dbt/models/plan_rates.sql)
-and [Hasura subgraph](../examples/ui-vega/.datapath/resources/react_demo/hasura/subgraph.json).
+The example includes a [dbt model](../examples/basic/.datapath/resources/react_demo/dbt/models/plan_rates.sql)
+and [Hasura subgraph](../examples/basic/.datapath/resources/react_demo/hasura/subgraph.json).
 The builder imports the GraphQL document as text. Use the same relative
 endpoint in the Worker as in the browser.
 
@@ -381,7 +381,7 @@ animations and fixed positioning. Content can extend outside the resource.
 
 Use JSX `<svg viewBox="0 0 360 148">` or create SVG nodes with
 `document.createElementNS("http://www.w3.org/2000/svg", "svg")`. The
-[seat chart](../examples/ui-vega/.datapath/resources/react_demo/ui/plan.jsx)
+[seat chart](../examples/basic/.datapath/resources/react_demo/ui/plan.jsx)
 computes bar geometry in JSX and handles selection on each `g`.
 
 | Feature | Supported values |

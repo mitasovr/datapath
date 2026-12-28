@@ -11,7 +11,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = ROOT / "examples/ui-vega/.datapath"
+PROJECT = ROOT / "examples/basic/.datapath"
 BROWSER = PROJECT / "resources/table_browser"
 COMPILER = ROOT / "runtime/data/scripts/compile_resources.py"
 

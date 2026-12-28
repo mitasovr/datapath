@@ -6,7 +6,7 @@ const { build } = createRequire(new URL("package.json", web))("esbuild");
 
 for (const resource of ["tasktracker", "main"]) {
   await build({
-    absWorkingDir: fileURLToPath(new URL(`../../.datapath/resources/${resource}/ui/`, import.meta.url)),
+    absWorkingDir: fileURLToPath(new URL(`./.datapath/resources/${resource}/ui/`, import.meta.url)),
     nodePaths: [fileURLToPath(new URL("node_modules/", web))],
     entryPoints: ["app.jsx"],
     outfile: "bundle.js",

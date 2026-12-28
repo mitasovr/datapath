@@ -6,9 +6,9 @@ use std::process::Command;
 #[ignore = "requires DUCKDB CLI from the REST SDK"]
 fn journal_appends_are_atomic_and_reopenable() {
     let dir = tempfile::tempdir().unwrap();
-    let folder = dir.path().join("notes");
+    let folder = dir.path().join("project");
     std::fs::create_dir(&folder).unwrap();
-    let db = folder.join("journal.duckdb");
+    let db = folder.join("project.duckdb");
     let sql = |statement: &str| {
         let out = Command::new(std::env::var("DUCKDB").unwrap())
             .args(["-init", "/dev/null", "-no-agent", "-json"])
@@ -23,16 +23,16 @@ fn journal_appends_are_atomic_and_reopenable() {
         );
         String::from_utf8(out.stdout).unwrap()
     };
-    sql("create sequence revision; create table edits(uuid varchar primary key, created_at varchar not null,
+    sql("create schema dp_notes; set schema=dp_notes; create sequence revision; create table edits(uuid varchar primary key, created_at varchar not null,
         event_order bigint default nextval('revision') not null, id varchar not null, value integer not null check(value>=0))");
     let spec = json!({"edit":{"type":"edit","resourceId":"notes","table":"edits",
-        "storage":{"driver":"duckdb","path":"journal.duckdb"},
+        "storage":{"driver":"duckdb","path":"project.duckdb"},
         "schema":{"type":"object","additionalProperties":false,"required":["id","value"],
         "properties":{"id":{"type":"string"},"value":{"type":"integer"}}}}});
     std::fs::File::create(folder.join(".lock")).unwrap();
     let token = dir.path().join("token");
     std::fs::write(&token, "a".repeat(64)).unwrap();
-    let service_spec = json!({"managed":true,"storage":spec["edit"]["storage"],"journals":{"edit":{"table":"edits","columns":["id","value"]}}});
+    let service_spec = json!({"managed":true,"ownerSchema":"dp_notes","storage":spec["edit"]["storage"],"journals":{"edit":{"table":"edits","columns":["id","value"]}}});
     std::fs::write(dir.path().join("notes.json"), service_spec.to_string()).unwrap();
     struct Stop(std::process::Child);
     impl Drop for Stop {
@@ -77,7 +77,7 @@ fn journal_appends_are_atomic_and_reopenable() {
         let writer = scope.spawn(|| api.submit(event(1)));
         std::thread::sleep(std::time::Duration::from_millis(150));
         assert!(!writer.is_finished());
-        assert_eq!(sql("select * from edits").trim(), "[]");
+        assert_eq!(sql("select * from dp_notes.edits").trim(), "[]");
         drop(lock);
         writer.join().unwrap().unwrap()
     });
@@ -88,8 +88,10 @@ fn journal_appends_are_atomic_and_reopenable() {
     assert_eq!(batch[0]["created_at"], batch[1]["created_at"]);
     drop(api);
     open(&spec).unwrap();
-    let rows: Value =
-        serde_json::from_str(&sql("select id,value from edits order by event_order")).unwrap();
+    let rows: Value = serde_json::from_str(&sql(
+        "select id,value from dp_notes.edits order by event_order",
+    ))
+    .unwrap();
     assert_eq!(
         rows,
         json!([{"id":id,"value":1},{"id":id,"value":3},{"id":id,"value":4}])

@@ -6,7 +6,7 @@ Build resource interfaces with [React in ResourceWorker](docs/24-resource-ui.md)
 Use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
 for new screens and interactions. Interface files point directly to the script and optional stylesheet.
 
-The example project includes a [Hacker News](examples/ui-vega/README.md), a file uploader, a project tracker, and a browser for published tables.
+The example project includes a [Hacker News](examples/basic/README.md), a file uploader, a project tracker, and a browser for published tables.
 
 ## Quick Start
 
@@ -16,8 +16,8 @@ From a checkout, with Python 3.12 and a running Docker Engine with Docker Compos
 python3.12 -m venv .venv.local
 . .venv.local/bin/activate
 python3 -m pip install dbt-core==1.11.17 dbt-sqlite==1.10.0
-python3 runtime/cli/datapath.py validate --project examples/ui-vega/.datapath
-python3 runtime/cli/datapath.py start --instance local --project examples/ui-vega/.datapath --build-images
+python3 runtime/cli/datapath.py validate --project examples/basic/.datapath
+python3 runtime/cli/datapath.py start --instance local --project examples/basic/.datapath --build-images
 ```
 
 Open the [resource catalog](http://127.0.0.1:3281/main), [project tracker](http://127.0.0.1:3281/tasktracker) or [Hacker News](http://127.0.0.1:3281/hacker-news). The first start builds local images and pulls upstream images. Run `python3 runtime/cli/datapath.py status --instance local` for the configured endpoint and service status.

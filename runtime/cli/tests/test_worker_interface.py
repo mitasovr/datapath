@@ -41,7 +41,7 @@ class WorkerInterfaceTest(unittest.TestCase):
             self.assertEqual(result.returncode == 0, valid, (result.stdout,result.stderr))
 
     def test_every_example_uses_direct_assets(self):
-        project = ROOT / "examples/ui-vega/.datapath"
+        project = ROOT / "examples/basic/.datapath"
         for binding in json.loads((project/"project.json").read_text())["resources"]:
             resource = project / binding["path"]
             index = json.loads((resource / "index.json").read_text())

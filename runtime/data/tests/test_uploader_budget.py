@@ -9,7 +9,7 @@ from runtime.data.scripts.dbt_storage import dbt_executable, deploy_resource
 from runtime.data.scripts.resource_events import poll
 
 
-RESOURCES = Path(__file__).resolve().parents[3] / "examples/ui-vega/.datapath/resources"
+RESOURCES = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources"
 
 
 @unittest.skipUnless(dbt_executable(), "requires dbt-sqlite")

@@ -17,7 +17,6 @@
   },
   "include": [
     "apps/web/node_modules/vite/client.d.ts",
-    "../../.datapath/resources/*/ui/**/*.ts*",
     "../../examples/*/.datapath/resources/*/ui/**/*.ts*",
     "../cli/starter/**/*.ts*"
   ]

@@ -1,7 +1,7 @@
 from pathlib import Path
 import test_rest
 
-EXAMPLES = Path(__file__).resolve().parents[3] / "examples/duckdb-rest"
+EXAMPLES = Path(__file__).resolve().parent / "fixtures"
 
 
 class Examples(test_rest.Fixture):
