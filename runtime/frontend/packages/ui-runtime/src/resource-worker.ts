@@ -1,14 +1,14 @@
 import {runtimePath} from "./runtime-path";
 import { resourceURL } from "./resource-location";
 import { notifyRouterLocationChange, ROUTER_LOCATION_CHANGE_EVENT } from "./router";
-import type { LocationBridge, LocationUpdate } from "./resource-worker-entry";
+import type { LocationBridge, LocationUpdate, PlacementUpdate } from "./resource-worker-entry";
 import { resourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
 import type { run, ResourceEvent } from "./resource-worker-entry";
 
 export function startResourceWorker(
   source: string,
-  update: (message: unknown) => void,
+  update: (message: unknown, output?: string) => void,
   onError: (message: string) => void,
   prefixes: readonly string[] = [],
   formTypes: readonly string[] = [],
@@ -16,6 +16,7 @@ export function startResourceWorker(
   queryFields: readonly string[] = [],
   file?: (key:string) => File | undefined,
   excluded: readonly string[] = [],
+  standalone = true,
 ) {
   const worker = new Worker(runtimePath("/assets/resource-worker-entry.js"));
   const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
@@ -77,16 +78,17 @@ export function startResourceWorker(
 
   worker.onerror = fail;
   worker.onmessageerror = fail;
-  const ready = thread.imports.run(source, async (records) => {
+  const ready = thread.imports.run(source, async (records, output) => {
     if (closed) return;
     try {
-      update(records);
+      if (output === undefined) update(records);
+      else update(records, output);
     } catch {
       fail();
     }
-  }, resourceRequest(prefixes, controller.signal, formTypes, queryFields, file), bridge, queryFields).catch(fail);
+  }, resourceRequest(prefixes, controller.signal, formTypes, queryFields, file), bridge, queryFields, standalone).catch(fail);
 
-  function dispatch(event: ResourceEvent | LocationUpdate) {
+  function dispatch(event: ResourceEvent | LocationUpdate | PlacementUpdate) {
     void ready.then((send) => {
       if (!closed && send) return send(event);
     }).catch(fail);

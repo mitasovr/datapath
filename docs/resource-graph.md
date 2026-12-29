@@ -84,8 +84,32 @@ sorted by ID. Each entry gives the ID, package version, directory relative
 to the catalog and direct dependency map. Without `--json`, the CLI prints
 the root and a list of resolved packages.
 
+When reachable UI packages declare slot names, the result also includes
+`slotRegistry`. The application compiler writes the same field to the host's
+versioned `frontend/index.json`. Each exact name maps to two lists of resource
+IDs. For example, a shop declaring `ui.slots.hosts` and a basket declaring
+`ui.slots.provides` for the same name produce this entry.
+
+```json
+{"product.actions": {"hosts": ["shop"], "providers": ["basket"]}}
+```
+
+Each role is an optional array of unique, nonblank strings. A resource can
+declare both roles. Shared dependencies appear once. Membership grants no
+data access and sets no rendering order. This index describes possible
+matches only. It does not start Workers or register placements.
+
+The CLI includes `warnings` when needed. `validate --resource` reports them
+in `diagnostics`. Both commands still succeed if there are no errors.
+
+- `DP108` lists provider paths once per name without a host. Suggested
+  spellings do not create matches. A host without providers is valid.
+- `DP109` shows a possible cycle through named slots. Conditional placements
+  may never form the cycle at runtime.
+
 A graph error exits with code 1. With `--json`, read the `error` string.
-Missing releases and cycles include the path from the root. Incompatible
+Invalid slot declarations are errors. Missing releases and dependency
+cycles include the path from the root. Incompatible
 requirements include both paths, even if the first pin is unavailable.
 
 ```text
@@ -101,7 +125,7 @@ Table names can repeat across schemas.
 
 ## Scope
 
-`resources resolve` checks declared dependencies and database namespaces offline.
+`resources resolve` checks dependencies, slot declarations and database namespaces offline.
 It checks REST mount references without opening connector files.
 It does not load UI assets, run SQL, infer dependencies, install releases,
 resolve ranges, contact a registry or start an instance.

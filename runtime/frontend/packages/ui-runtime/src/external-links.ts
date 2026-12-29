@@ -3,6 +3,13 @@ export function externalLinks(root: HTMLElement) {
   let dialog: HTMLDialogElement | undefined;
 
   function activate(event: Event) {
+    const path = event.composedPath();
+    if (path[0] !== event.target || (event.target as Node).getRootNode() !== root.getRootNode()) {
+      // A click in a nested placement must not activate an enclosing page link.
+      if ((event.type === "click" || event.type === "auxclick") &&
+          path.some(node => node instanceof HTMLAnchorElement && root.contains(node))) event.preventDefault();
+      return;
+    }
     if (event instanceof KeyboardEvent && (event.key !== "Enter" || event.repeat)) return;
     if (event.type === "auxclick" && (event as MouseEvent).button !== 1) return;
     const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[data-external]");

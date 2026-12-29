@@ -176,35 +176,219 @@ Providers map names to UI module functions. Consumers choose the name and
 placement. Authors coordinate name compatibility. Empty slots render nothing.
 Stack all matching contributions vertically. Repeated placements render
 independently, such as a cart total in both header and footer. The proposal
-for separate Slot and Slots primitives was dropped. Provider order remains
-unspecified. Consumers can hide decoration when no content applies.
+for separate Slot and Slots primitives was dropped. Use fill order within each placement. Consumers can hide decoration when no content applies.
 
 ## 7. How do slots inherit context and report content?
 
-**Partial.** Nested context overrides matching fields and inherits others.
+**Partial.** Context is JSON only. Merge objects shallowly. Nested context
+overrides matching fields and inherits others. A nested object replaces
+the entire previous value for that key. Reject unsupported values instead
+of silently stripping them.
 A local currency can change EUR to USD while retaining productId. JSX here
 illustrates the intended framework-independent contract.
 
+The outer Slot owns the placement even when its decoration is hidden.
+This supersedes separate named IfNotEmpty checks. The provider function
+stays inside its Worker. The host routes messages and DOM updates. Two
+products may give different answers for the same name. See question 17
+for cleanup.
+
+### First visual demonstration after root launch
+
+Prioritize slots and context ahead of database notifications and reactive
+queries. The agreed teaching example is a shop and basket. The following
+JSX illustrates the planned contract before host support ships.
+The [web host](../runtime/frontend/apps/web/src/main.tsx) selects one
+resource by URL. Its [Worker view](../runtime/frontend/packages/ui-runtime/src/resource-worker-view.tsx)
+creates a connection for that view and closes it on unmount. The current
+[location bridge](../runtime/frontend/packages/ui-runtime/src/resource-worker.ts)
+expects an active resource URL. A dependency contributing a button must be
+able to run without opening its page or inheriting the caller's authority.
+
+Compare the same shop UI with and without a basket dependency. Filter and
+reorder products. Clicking Add on one card updates the shared basket count
+in the header and footer. Use in-memory state for this demo. Add a second
+conditional provider to check individual wrapping and empty decoration.
+Test an alternative provider without changing the shop UI. A dependency-only
+wrapper still shows the no-UI placeholder.
+
+### Proposed provider model: one tree per resource
+
+Declare slot names in the manifest for discovery.
+Names do not require separate entry scripts. Start one UI bundle per provider
+Worker. In the React adapter, mount one application tree and let SlotProxy
+repeat its children for each matching placement under a common BasketProvider.
+**Agreed.** Use a dedicated standalone page container (illustrative React
+name: ResourcePage). Mount its children only when opened as a page. Slot
+providers share the same application tree without starting the page.
+
+The consumer supplies explicit context to a named slot. The host routes
+mount, update and unmount messages with a stable placement identity and
+serializable context. The provider adapter wraps each keyed child in its
+own SlotContext provider. A button can read both the shared basket and its
+own product ID. Never store a single current product in the shared basket.
+Keep React objects, DOM nodes and callbacks local to their Worker.
+
+**Agreed prototype direction.** First test keyed output branches under the
+provider's observed virtual body with host-side routing to isolated
+destinations. React portals could target
+local DOM containers only. They cannot directly target another Worker's DOM.
+The host must route filtered changes and events by provider and placement.
+Check that reordering two cards preserves their identity, clicking one adds
+the correct item, both header counters update, and removing one card preserves
+the other. Keep the shared provider tree alive after the last placement disappears.
+
+### Agreed consumer placement and teaching example
+
+A bare Slot renders all contributions. With children, display the decoration
+only when content exists. Slot.Content selects its destination. Slot.Each
+repeats a template once per nonempty provider, with Slot.Content scoped to
+that provider. Without Each, Content renders all contributions together.
+An optional fallback can replace empty output. The placement stays registered
+when empty so asynchronous content can appear without a second mount.
+
+Shop UI (consumer)
+
 ~~~jsx
-<Slot.ContextProvide context={{ productId: product.id }}>
-  <Slot.IfNotEmpty name="shop.product.actions">
-    <section>
-      <h3>Product actions</h3>
-      <Slot name="shop.product.actions" />
-    </section>
-  </Slot.IfNotEmpty>
-</Slot.ContextProvide>
+function Shop({ products }) {
+  return (
+    <ResourcePage>
+      <header><Slot name="header.right" /></header>
+      {products.map(product => (
+        <article key={product.id}>
+          <h2>{product.name}</h2>
+          <Slot name="product.actions" context={{ productId: product.id }}>
+            <footer>
+              <Slot.Each>
+                <div className="action"><Slot.Content /></div>
+              </Slot.Each>
+            </footer>
+          </Slot>
+        </article>
+      ))}
+      <footer><Slot name="header.right" /></footer>
+    </ResourcePage>
+  )
+}
 ~~~
 
-A React-like context could carry parameters and availability per placement.
-Two products may give different answers for the same name. The provider
-function stays inside its Worker. The host routes messages and DOM updates.
+Basket UI (provider, with application-specific basket helpers)
 
-If the conditional wrapper prevents mounting the child, who evaluates
-availability first? Consider resolving once per placement and sharing the
-result with the wrapper and renderer. Decide how to distinguish loading,
-empty and error states, merge nested objects, update context and avoid
-cycles and duplicate work. See question 17 for cleanup.
+~~~jsx
+function Basket() {
+  return (
+    <BasketProvider>
+      <ResourcePage><BasketPage /></ResourcePage>
+      <SlotProxy name="product.actions"><AddToBasket /></SlotProxy>
+      <SlotProxy name="header.right"><BasketCount /></SlotProxy>
+    </BasketProvider>
+  )
+}
+
+function AddToBasket() {
+  const { productId } = useSlotContext()
+  const { add } = useBasket()
+  return <button onClick={() => add(productId)}>Add to basket</button>
+}
+~~~
+
+Slot.ContextProvide can supply common inherited fields. A placement may
+override them locally. Test a provider that initially returns null, loads
+once, shows content and then becomes empty again.
+
+### Two-sided declarations and validation (agreed)
+
+Declare every used name by role in index.json. Resources without slots
+may omit ui.slots. Visibility spans the entire resolved application graph,
+including siblings and transitive resources. Index shared dependencies once. The shop declares places it hosts and
+the basket declares names it fills. A resource can do both. These fragments
+illustrate ui.slots only. They are not yet supported manifest syntax.
+
+~~~json
+{"hosts": ["product.actions", "header.right"]}
+~~~
+
+~~~json
+{"provides": ["product.actions", "header.right"]}
+~~~
+
+- Check declaration shape, nonempty names and duplicates within a role.
+  Multiple resources may host or fill the same name. One declaration covers
+  all repeated placements, including conditional placements.
+- During offline graph resolution, index declarations of reachable resources
+  only. Warn once per provided name with no matching host in this composition.
+  Show the provider path and suggest close spellings without binding them.
+  An unfilled host is a valid extension point. Avoid pairing warnings when
+  validating a package alone without a selected application.
+- At registration, check the actual name and role against the calling
+  resource's own declarations. Reject only the undeclared placement or proxy
+  with a diagnostic. Check before forwarding context. Dynamic selection among
+  declared names is allowed. No JS source analysis or new data grants.
+- A match only establishes potential compatibility. Never require every
+  declaration to mount, or every mounted provider to render content. A
+  conditional page, a missing product discount or no current placements is
+  valid. Context shape and rendered availability are separate concerns.
+
+### Cycles and ordering
+
+Check package dependency cycles as hard errors. Also check for potential
+slot cycles by following host-to-provider matches across declarations.
+Report the named paths as warnings. Matching roles alone cannot prove
+nesting because a hosted slot may occur only on a standalone page.
+During rendering guard the active ancestry of each placement. Stop a
+recursive branch with a diagnostic while allowing repeated sibling cards.
+Test a self-match, an indirect A → B → A loop and a nonrecursive pair.
+
+**Agreed.** Each placement orders providers by their first nonempty output
+after host filtering. Ordinary updates keep that order. A temporarily empty
+contribution recovers its original position when it returns. If the proxy
+unregisters, release its DOM and retain just its position until the consumer
+removes the slot. A new placement starts with an empty order.
+
+The host counts a permitted element or nonblank text as content. A nested
+slot contributes only when filled or showing fallback. This check uses the
+filtered tree, without measuring CSS visibility or mounting a second copy.
+The host tracks pending, empty and failed branches separately. While no
+branch has content, the consumer shows only its optional fallback.
+
+### Worker lifetime and cost
+
+Start one Worker per UI resource lazily on first demand. Keep it until the
+application session ends. Unmount individual placements and release their
+listeners independently. Do not start unused providers. Measure first
+placement latency, idle timers and memory before revisiting shared Workers.
+Sharing one Worker across SES compartments was considered and deferred.
+Compartments separate globals but would share an event loop and termination.
+The [current entry](../runtime/frontend/packages/ui-runtime/src/resource-worker-entry.ts)
+also exposes Worker timer handles and creates a DOM and evaluates a bundle
+per resource. A shared implementation would need scoped timer ownership,
+cleanup and failure handling. Compare these costs with the baseline.
+
+### Implementation sequence under DP-88718
+
+| Task | Deliverable | Acceptance milestone |
+| --- | --- | --- |
+| DP-31A8A | Manifest validation and application registry | Detect unmatched contributions and possible cycles offline |
+| DP-13825 | Isolated Remote DOM placement and lazy Worker | Click a basket button inside the shop without opening the basket page |
+| DP-274D5 | Context and repeated placements | Select the correct product after filtering and update both counters |
+| DP-B004E | Conditional content and multiple providers | Render only nonempty wrappers in fill order, including delayed results |
+| DP-C2163 | Runnable example and author guide | Compare the same shop with absent, alternate and multiple providers |
+
+Build the example incrementally from the second task. Keep runtime isolation
+and recursion guards in the first working placement. Database notifications
+and routing redesign are outside these tasks.
+
+Open decisions for this slice:
+
+- Define how the host matches declared names to live proxies and handles
+  missing proxies without mounting every dependency screen.
+- Define placement identity and update semantics. Do not copy credentials, grants or implicit page state.
+  Distinguish shared provider state from per-placement local state.
+- Specify failure containment and recursive slot detection per placement path.
+  A repeated placement on a different card is valid. Test a late response,
+  nested cleanup and an unavailable provider without losing the root screen.
+- Define which navigation operations embedded UI receives. For the demo,
+  ordinary buttons suffice. Leave the broader routing policy to question 21.
 
 ## 8. Where are the trust boundaries?
 
@@ -584,7 +768,6 @@ These are proposed slices, not new implementation commitments.
 | --- | --- | --- |
 | Removal preview | Return affected branches, reachable resources, namespace conflicts and unresolved references without writes | No detachment or cleanup |
 | Managed write notifications | One committed batch signals affected relations once, rollback stays silent | Internal test only, delivery and external freshness still open |
-| Slot lifecycle | A host test removes 90 of 100 placements, keeps ten active and ignores late replies | No final public slot API or input policy required |
 
 ## Acceptance scenarios for the future epic
 

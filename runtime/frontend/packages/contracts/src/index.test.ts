@@ -212,3 +212,16 @@ test("live REST mounts have no Airbyte sync destination or pre-authorized origin
     {storage:{driver:"sqlite",path:"db.sqlite"}},
   ]) expect(resourceManifestSchema.safeParse({...manifest, ...extra}).success).toBe(false);
 });
+
+test("slot names are unique within each declared role", () => {
+  const parse = (slots: unknown) => resourceManifestSchema.safeParse({
+    id: "app", manifestVersion: 1, version: "1.0.0", ui: {script: "app.js", slots},
+  });
+  for (const slots of [{hosts:["a.b"]}, {provides:["a.b"]}, {hosts:["a"], provides:["a"]}]) {
+    expect(parse(slots).data?.ui?.slots).toEqual(slots);
+  }
+  for (const slots of [null, [], {host:["a"]}, {hosts:"a"}, {hosts:[0]}, {provides:[" "]},
+    {hosts:["a","a"]}, {provides:["a","a"]}]) {
+    expect(parse(slots).success).toBe(false);
+  }
+});

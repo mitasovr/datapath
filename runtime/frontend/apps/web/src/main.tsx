@@ -67,7 +67,7 @@ function RuntimeApplication() {
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
     {location.entry.restConnections && <RestSetup key={location.entry.id} resource={location.entry.id}
       refresh={() => window.location.reload()} />}
-    <ResourceScopeContext.Provider value={{...location.entry, routes}}>
+    <ResourceScopeContext.Provider value={{...location.entry, routes, resources, slotRegistry:index.slotRegistry}}>
     <ResourceRenderer
       resource={resource}
       router={router}

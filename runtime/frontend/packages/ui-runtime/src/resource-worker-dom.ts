@@ -1,3 +1,4 @@
+import { MAX_MUTATION_SIZE } from "./resource-dom-updates";
 import { externalLinks } from "./external-links";
 import type { resourceLinkURL } from "./resource-location";
 import type { ResourceEvent } from "./resource-worker-entry";
@@ -37,9 +38,18 @@ const svgAttributes = [
   ...attributes, ...svgLengths, "viewBox", "points", "d", "fill", "stroke", "color",
   "stroke-linecap", "stroke-linejoin", "fill-rule", "transform", "text-anchor",
 ];
+// Keep the context off native elements and out of the attribute allowlist.
+const contexts = new WeakMap<object, unknown>();
+const markerKeys = ["data-dp-slot", "data-dp-proxy", "data-dp-content"];
+const extraAttributes = new Map([
+  ["span", [...markerKeys, "data-dp-layout"]],
+  ["button", ["type"]],
+  ["input", ["data-text", "type", "accept"]],
+  ["a", ["href", "data-external", "tabindex"]],
+]);
 const elements = Object.fromEntries([
-  ...Array.from(tags, (tag) => [
-    tag, { attributes: tag === "button" ? [...attributes, "type"] : tag === "input" ? [...attributes, "data-text", "type", "accept"] : tag === "a" ? [...attributes, "href", "data-external", "tabindex"] : attributes, events: {} },
+  ...Array.from(tags, tag => [
+    tag, {attributes: [...attributes, ...(extraAttributes.get(tag) ?? [])], events: {}},
   ]),
   ...Array.from(svgTags, (tag) => [tag, { attributes: svgAttributes, events: {} }]),
 ]);
@@ -93,8 +103,26 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFile
     return { type: NODE_TYPE_COMMENT, id: node.id, data: "" };
   }
 
-  const svg = svgTags.has(node.element);
   const allowed: Record<string, string> = {};
+  if (node.element === "span") {
+    const attrs = node.attributes as Record<string, unknown> | undefined;
+    for (const key of markerKeys) {
+      const name = attrs?.[key];
+      if (typeof name === "string") {
+        // Only a decorated slot has consumer-owned, filtered light DOM.
+        // Proxies, bare slots and content outlets are immutable leaves.
+        if (key === "data-dp-slot" && attrs?.["data-dp-layout"] === "") {
+          allowed[key] = name;
+          allowed["data-dp-layout"] = "";
+          break;
+        }
+        const marker: RemoteNodeSerialization = {type: NODE_TYPE_ELEMENT, id: node.id, element: "span", attributes: {[key]: name}, children: []};
+        if (key === "data-dp-slot") contexts.set(marker, attrs?.["data-dp-context"]);
+        return marker;
+      }
+    }
+  }
+  const svg = svgTags.has(node.element);
   for (const [name, value] of Object.entries(node.attributes ?? {})) {
     const key = svg && name === "viewbox" ? "viewBox" : name;
     if (node.element === "a" && key === "href" && typeof value === "string") {
@@ -123,9 +151,23 @@ function filterNode(value: unknown, seen: Set<string>, inSVG: boolean, allowFile
     if (!filtered) return;
     children.push(filtered);
   }
-  return { type: NODE_TYPE_ELEMENT, id: node.id, element: node.element,
+  const result: RemoteNodeSerialization = { type: NODE_TYPE_ELEMENT, id: node.id, element: node.element,
     ...(svg && { namespaceURI: "http://www.w3.org/2000/svg" }),
     attributes: allowed, children };
+  if ("data-dp-layout" in allowed) {
+    contexts.set(result, (node.attributes as Record<string, unknown>)["data-dp-context"]);
+  }
+  return result;
+}
+
+function isMarker(node: RemoteNodeSerialization | undefined) {
+  return node?.type === NODE_TYPE_ELEMENT && node.element === "span" &&
+    markerKeys.some(key => node.attributes?.[key] !== undefined);
+}
+
+interface Registration {
+  close(): void;
+  update?(context: unknown): void;
 }
 
 export function connectResourceDOM(
@@ -133,6 +175,7 @@ export function connectResourceDOM(
   dispatch: (event: ResourceEvent) => void,
   resolve?: (href: string) => ReturnType<typeof resourceLinkURL>,
   allowFiles = false,
+  register?: (marker: HTMLElement, id: string) => Registration | undefined,
 ) {
   const disconnectLinks = externalLinks(root);
   const receiver = new DOMRemoteReceiver({ root, elements });
@@ -140,6 +183,7 @@ export function connectResourceDOM(
   const rootChildren: RemoteNodeSerialization[] = [];
 
   const nodes = new Map<string, Node>([[ROOT_ID, root]]);
+  const markers = new Map<string, Registration>();
   const files = new Map<string,{key:string; file:File}>();
   const fields = new Map<string, { input: HTMLInputElement; revision: number }>();
 
@@ -158,6 +202,18 @@ export function connectResourceDOM(
     if (insert) attached.set(node.id, node);
     else attached.delete(node.id);
     if (node.type === NODE_TYPE_ELEMENT) {
+      if (isMarker(node)) {
+        if (insert && native instanceof HTMLElement) {
+          const registration = register?.(native, node.id);
+          if (registration) {
+            markers.set(node.id, registration);
+            registration.update?.(contexts.get(node));
+          }
+        } else {
+          markers.get(node.id)?.close();
+          markers.delete(node.id);
+        }
+      }
       if (native instanceof HTMLAnchorElement && native.dataset.external && !native.hasAttribute("role")) {
         native.setAttribute("role", "link");
       }
@@ -177,9 +233,26 @@ export function connectResourceDOM(
     if (!Array.isArray(record)) return;
     const [operation, target, key, value, kind] = record;
     const node = attached.get(target);
+    if (isMarker(node)) {
+      if (operation === MUTATION_TYPE_UPDATE_PROPERTY && key === "data-dp-context" &&
+          (kind === undefined || kind === UPDATE_PROPERTY_TYPE_ATTRIBUTE)) {
+        markers.get(target)?.update?.(value === null ? undefined : value);
+      }
+      if (node?.type !== NODE_TYPE_ELEMENT || node.attributes?.["data-dp-layout"] !== "" ||
+          operation === MUTATION_TYPE_UPDATE_PROPERTY) return;
+    }
     const children = target === ROOT_ID ? rootChildren :
       node?.type === NODE_TYPE_ELEMENT ? node.children as RemoteNodeSerialization[] : undefined;
-    if (operation === MUTATION_TYPE_INSERT_CHILD && children && index.safeParse(value).success) {
+    if (operation === "move" && children && index.safeParse(value).success) {
+      // Only reorder a known sibling towards the front. DOMRemoteReceiver
+      // consults the live childNodes list for subsequent mutations.
+      const parent = nodes.get(target);
+      const from = children.findIndex(child => child.id === key);
+      const native = nodes.get(key);
+      if (!parent || !native || from <= value || parent.childNodes[from] !== native) return;
+      parent.insertBefore(native, parent.childNodes[value]!);
+      children.splice(value, 0, children.splice(from, 1)[0]!);
+    } else if (operation === MUTATION_TYPE_INSERT_CHILD && children && index.safeParse(value).success) {
       const seen = new Set<string>();
       const child = filterNode(key, seen, node?.type === NODE_TYPE_ELEMENT && svgTags.has(node.element), allowFiles, resolve);
       if (!child || Array.from(seen).some((id) => attached.has(id))) return;
@@ -228,7 +301,7 @@ export function connectResourceDOM(
   }
 
   function update(message: unknown) {
-    if (!Array.isArray(message) || JSON.stringify(message).length > 100_000) {
+    if (!Array.isArray(message) || JSON.stringify(message).length > MAX_MUTATION_SIZE) {
       throw new Error("Invalid remote DOM batch");
     }
     for (const record of message) apply(record);
@@ -236,6 +309,8 @@ export function connectResourceDOM(
 
   // Resolve the target in the filtered tree before crossing the Worker boundary.
   function forward(event: Event) {
+    // A composed event is retargeted to the enclosing placement in capture.
+    if (event.composedPath()[0] !== event.target) return;
     let current = event.target as Node | null;
     const path: number[] = [];
     while (current && current !== root) {
@@ -281,6 +356,8 @@ export function connectResourceDOM(
   function close() {
     for (const type of events) root.removeEventListener(type, forward, true);
     disconnectLinks();
+    for (const registration of markers.values()) registration.close();
+    markers.clear();
     receiver.disconnect();
     root.replaceChildren();
     attached.clear();

@@ -119,3 +119,46 @@ test("file selection is scoped to the mounted input and only exposes a handle an
   expect(dom.file(selection.key)).toBeUndefined();
   dom.close();
 });
+
+test("composed placement clicks reach the inner receiver without activating an enclosing page link", () => {
+  const root = document.createElement("div");
+  document.body.append(root);
+  const outer = vi.fn(), inner = vi.fn();
+  const page = connectResourceDOM(root, outer, () => "/");
+  page.update([[0, ROOT_ID, {id:"link",type:1,element:"a",attributes:{href:"/"},children:[
+    {id:"slot",type:1,element:"span",attributes:{"data-dp-slot":"actions"},children:[]},
+  ]},0]]);
+  const host = root.querySelector("span")!;
+  const child = document.createElement("div");
+  host.attachShadow({mode:"open"}).append(child);
+  const output = connectResourceDOM(child, inner);
+  output.update([[0, ROOT_ID, {id:"text",type:1,element:"strong",children:[]},0]]);
+  try {
+    const click = new MouseEvent("click", {bubbles:true, cancelable:true, composed:true});
+    child.querySelector("strong")!.dispatchEvent(click);
+    expect(inner).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+    expect(click.defaultPrevented).toBe(true);
+    const tab = new KeyboardEvent("keydown", {key:"Tab", bubbles:true, cancelable:true, composed:true});
+    child.querySelector("strong")!.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(false);
+  } finally {
+    output.close();
+    page.close();
+    root.remove();
+  }
+});
+
+test("a move cannot import another parent's children or use a bad position", () => {
+  const root = document.createElement("section");
+  const {update,close} = connectResourceDOM(root,vi.fn());
+  update([[0,ROOT_ID,{type:1,id:"parent",element:"div",children:[
+    {type:3,id:"a",data:"A"}, {type:3,id:"b",data:"B"},
+  ]},0], [0,ROOT_ID,{type:3,id:"c",data:"C"},1]]);
+  update([["move","parent","c",0], ["move","parent","b",-1],
+    ["move","parent","a",9], ["move",ROOT_ID,"b",0]]);
+  expect(root.innerHTML).toBe("<div>AB</div>C");
+  update([["move","parent","b",0],[1,"parent",1]]);
+  expect(root.innerHTML).toBe("<div>B</div>C");
+  close();
+});

@@ -4,7 +4,10 @@
   "private": true,
   "license": "Elastic-2.0",
   "type": "module",
-  "exports": "./src/index.tsx",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./slots": "./src/slots.tsx"
+  },
   "dependencies": {
     "@datapath/contracts": "workspace:*",
     "@quilted/threads": "4.1.0",

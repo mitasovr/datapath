@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 1,
+  "id": "offers",
+  "version": "0.1.0",
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css",
+    "slots": {"provides": ["product.actions"]}
+  }
+}

@@ -6,6 +6,10 @@ even for a single button, static page, game, table or chart. JSON registers
 the interface and mounts the worker. Put layout, interaction and data access
 in the resource's React code.
 
+To embed another resource's React output, follow the
+[slot author guide](resource-slots.md). It includes a runnable shop with
+independent basket controls and conditional offers.
+
 Use React inside `ResourceWorker` for every screen. Declare a single `ui` object
 in the resource’s `index.json`. Its `script` and optional `styles` paths are relative
 to the resource directory. All routes share this Worker. Component trees,
@@ -264,10 +268,12 @@ seats when the journal is empty. Wait for **Saved** before leaving the page.
 
 ## What reaches the page
 
-Each mount gets its own Happy DOM window. Shopify Remote DOM observes the
-body, sends mutations through Threads and applies filtered updates to real
-nodes inside an open Shadow DOM. Replacing the script or stylesheet restarts
-the Worker and resets component state. Unmounting terminates it.
+Each active resource has one Worker and one Happy DOM window per page
+session. Shopify Remote DOM sends mutations through Threads and applies
+filtered updates to real nodes inside an open Shadow DOM. Repeated slots
+share the provider's React tree. Removing a placement releases its branch.
+Unmounting the page ends the session and terminates its Workers. Replacing
+the page script or stylesheet also restarts the session.
 
 ### HTML and filtering
 
@@ -283,14 +289,19 @@ An unsupported element drops its **whole subtree**. A comment preserves its
 position for later updates. For example, wrapping a supported button in a
 `form` hides the button too. Unsupported attributes are discarded individually.
 An anchor keeps its text when the filter drops `href`. Attributes such as
-`id`, `data-*`, `disabled`, `style` and inline `onclick` do not reach the page.
+`id`, arbitrary `data-*`, `disabled`, `style` and inline `onclick` do not reach
+the page. The slot adapter reserves `data-dp-*` for its internal markers.
 Use classes for styling and listeners for events. Implement disabled behavior
 in your handler. Images, canvas, iframes and custom elements are
 outside the current set.
 
 ### Resource location
 
-The host provides the current URL before the script runs. Use `window.location`,
+This section applies to the standalone page. Embedded providers receive
+neither the page's URL nor its history bridge. Their links lose `href`.
+Use buttons for embedded actions.
+
+The host provides the current URL before the page script runs. Use `window.location`,
 `location.assign`, `location.replace`, `history.pushState` and `history.replaceState`.
 Browser navigation updates the Worker via `popstate` and `hashchange`.
 The host validates URL writes and anchor destinations on insertion and update.

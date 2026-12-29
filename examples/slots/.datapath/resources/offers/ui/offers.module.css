@@ -1,0 +1,23 @@
+.page {padding: 36px; font: 16px/1.5 system-ui, sans-serif; color: #173a50}
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #285643;
+  background: #e2ebe5;
+  border-radius: 8px;
+  padding-left: 12px;
+  font: 600 14px/1.4 system-ui, sans-serif;
+}
+.offer button {
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  margin-left: auto;
+  width: 40px;
+  height: 40px;
+  font: 22px system-ui, sans-serif;
+  cursor: pointer;
+}
+.offer button:hover {background: #cfdfd5}

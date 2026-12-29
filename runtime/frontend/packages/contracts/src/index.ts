@@ -235,13 +235,20 @@ const dataTypeEntrySchema = z.object({
 }).strict();
 
 const exactVersion = z.string().regex(new RegExp(manifest.$defs.exactVersion.pattern));
+const slotNames = z.array(z.string().regex(/\S/)).refine(
+  names => new Set(names).size === names.length, "Duplicate slot name within a role",
+);
 
 export const resourceManifestSchema = z.object({
   manifestVersion: z.literal(1),
   id: storageIdentifierSchema,
   version: exactVersion,
   dependencies: z.record(storageIdentifierSchema, exactVersion).optional(),
-  ui: z.object({ script: z.string().min(1), styles: z.string().min(1).optional() }).strict().optional(),
+  ui: z.object({
+    script: z.string().min(1),
+    styles: z.string().min(1).optional(),
+    slots: z.object({hosts: slotNames.optional(), provides: slotNames.optional()}).strict().optional(),
+  }).strict().optional(),
   queries: z.array(queryEntrySchema).optional(),
   routing: z.object({
     file: z.string().min(1),

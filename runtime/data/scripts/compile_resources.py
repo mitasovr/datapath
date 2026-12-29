@@ -19,6 +19,7 @@ from contracts.worker_ui import load_ui
 from contracts.configured_catalog import unique
 from contracts.resource_graph import DuckDBNamespaces, application_packages, validate_dependencies
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
+from contracts.slots import ApplicationSlots
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 from resource_events import connector_job
@@ -619,8 +620,10 @@ def emit_compiled(
     resource_prefixes = (
         frontend_project["prefixes"] if frontend_project is not None else {}
     )
+    slot_registry = (frontend_project or {}).get("slotRegistry")
     (frontend_output / "index.json").write_text(json.dumps({
         "defaultResource": default_resource,
+        **({"slotRegistry": slot_registry} if slot_registry else {}),
         **({"applicationIds": sorted(resource_ids)} if resource_prefixes.get(default_resource) == "" else {}),
         "graphqlResources": {
             f"{subgraph['name']}__{subgraph['graphql']['scope']}__": {"id": contribution["resource"]["id"], "scope": subgraph["graphql"]["scope"]}
@@ -785,6 +788,7 @@ def compile_application(resource: Path, output_directory: Path, resource_id: str
             events[key] = item["dbtEvents"]
     emit_compiled(contributions, output_directory, frontend_project={
         "defaultResource": resource_id, "prefixes": prefixes,
+        "slotRegistry": ApplicationSlots(resource_id, {index["id"]: index for _, index in packages}).registry,
     })
     copy_storage_models(packages, output_directory, events, link=True)
 

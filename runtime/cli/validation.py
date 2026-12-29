@@ -15,6 +15,7 @@ from contracts.worker_ui import load_ui
 from contracts.configured_catalog import unique
 from contracts.resource_graph import application_packages, validate_dependencies
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
+from contracts.slots import ApplicationSlots
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
 
@@ -348,7 +349,8 @@ def validate_resource(resource: Path, report: Report, *, root_launch=False):
         return None
     reject_unknown(index, RESOURCE_FIELDS, index_file, report, "resource manifest")
     try:
-        validate_package(index)
+        # load_ui reports declaration and asset errors together under DP020.
+        validate_package(index, check_ui=False)
     except ValueError as exc:
         report.error("DP010", index_file, str(exc))
     resource_id = index.get("id")
@@ -665,7 +667,14 @@ def validate_application(resource: Path, store: Path):
         entries = application_packages(resource, store)
         for directory, index in entries:
             validate_resource(directory, report, root_launch=True)
-        return report, entries[-1][1]["id"]
+        root = entries[-1][1]["id"]
+        if not report.errors:
+            directories = {index["id"]: directory for directory, index in entries}
+            slots = ApplicationSlots(root, {index["id"]: index for _, index in entries})
+            for warning in slots.warnings():
+                file = directories[warning["resource"]] / "index.json"
+                report.add("warning", warning["code"], file, warning["message"])
+        return report, root
     except (OSError, ValueError, TypeError, RecursionError) as exc:
         report.error("DP107", resource / "index.json", str(exc))
         return report, None

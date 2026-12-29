@@ -1,8 +1,9 @@
 import "ses";
+import type { Placement, SlotReport } from "./slots";
 import type { createDOM } from "./resource-dom-environment";
 import { workerFetch, type ResourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
-import type { RemoteMutationRecord } from "@remote-dom/core";
+import type { ResourceMutation } from "./resource-dom-updates";
 
 // Bundled separately so Happy DOM captures the compartment global, never the Worker.
 declare const RESOURCE_DOM_SOURCE: string;
@@ -16,7 +17,10 @@ function schedule(timer: typeof setTimeout | typeof setInterval) {
   };
 }
 
+export type PlacementUpdate = { placement: Placement; mounted: boolean } | { slotReport: SlotReport };
+
 export interface ResourceEvent {
+  output?: string;
   id: string;
   path: number[];
   type: string;
@@ -36,8 +40,8 @@ export interface LocationBridge {
 }
 export type LocationUpdate = { href: string; version: number };
 
-export async function run(source: string, mutate: (records: readonly RemoteMutationRecord[]) => Promise<void>,
-  request: ResourceRequest, bridge?: LocationBridge, queryFields: readonly string[] = []) {
+export async function run(source: string, mutate: (records: readonly ResourceMutation[], output?: string) => Promise<void>,
+  request: ResourceRequest, bridge?: LocationBridge, queryFields: readonly string[] = [], standalone = true) {
   if (typeof source !== "string" || source.length > 800_000) throw new Error();
   const compartment = new Compartment({
     Float32Array, Float64Array, TextEncoder, TextDecoder, URL, URLSearchParams,
@@ -50,7 +54,7 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
   });
   const setup: typeof createDOM = compartment.evaluate(RESOURCE_DOM_SOURCE);
   const fetch = workerFetch(request);
-  const { observe, window, bind } = await setup(fetch);
+  const { observe, window, bind } = await setup(fetch, standalone);
   let sync: ((href: string) => void) | undefined;
   let version = -1;
   if (bridge) {
@@ -76,7 +80,7 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
   });
   compartment.evaluate(source);
   const dispatch = observe(mutate);
-  return (message: ResourceEvent | LocationUpdate) => {
+  return (message: ResourceEvent | LocationUpdate | PlacementUpdate) => {
     if ("href" in message) {
       if (message.version > version) {
         version = message.version;

@@ -1,3 +1,4 @@
+export type { SlotRegistry } from "./resource-session";
 export { runtimePrefix, runtimePath } from "./runtime-path";
 export { resourceURL } from "./resource-location";
 import React, { useSyncExternalStore } from "react";

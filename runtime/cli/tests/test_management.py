@@ -211,6 +211,14 @@ class ManagementTest(unittest.TestCase):
         self.assertIn(status, (400, 409, 422))
         self.assertEqual((outside / "evidence").read_text(), "safe")
 
+    def test_slot_warnings_allow_validation_but_bad_slot_declarations_fail(self):
+        for names, status in ((["unmatched"], 200), (["duplicate", "duplicate"], 422)):
+            body = package(fields={"ui": {"script": "ui/app.js", "slots": {"provides": names}}})
+            response = self.request("POST", "/api/resources/demo/validate", body)
+            self.assertEqual(response[0], status, response[1])
+        self.stop.assert_not_called()
+        self.start.assert_not_called()
+
     def test_release_still_rejects_bad_pins_and_self_grants(self):
         for fields in ({"dependencies": {"peer": "1.x"}}, {"dependencies": {"../peer": "1.0.0"}},
                        {"dependencies": []}, {"workerQueryFields": ["forbidden"]}):

@@ -4,16 +4,22 @@ import {
   NODE_TYPE_ELEMENT, ROOT_ID, type RemoteMutationRecord,
 } from "@remote-dom/core";
 
+export const MAX_MUTATION_SIZE = 100_000;
+
+// A move retains an already filtered sibling and its placement receivers.
+// It is atomic even when a large render is split into multiple batches.
+export type ResourceMutation = RemoteMutationRecord | ["move", string, string, number];
+
 type Elements = typeof import("@remote-dom/core/elements");
 
 // Keep the host's per-message limit. Split oversized subtree insertions at
 // element boundaries, preserving preorder so parents exist before children.
-function sendBatches(records: RemoteMutationRecord[], send: (batch: RemoteMutationRecord[]) => void) {
-  let batch: RemoteMutationRecord[] = [];
+function sendBatches(records: ResourceMutation[], send: (batch: ResourceMutation[]) => void) {
+  let batch: ResourceMutation[] = [];
   let size = 2;
-  function add(record: RemoteMutationRecord) {
+  function add(record: ResourceMutation): void {
     const length = JSON.stringify(record).length + 1;
-    if (length + 2 > 100_000 && record[0] === INSERT) {
+    if (length + 2 > MAX_MUTATION_SIZE && record[0] === INSERT) {
       const [,parent,node,position] = record;
       if (node.type === NODE_TYPE_ELEMENT && node.children.length) {
         add([INSERT,parent,{...node,children:[]},position]);
@@ -21,7 +27,18 @@ function sendBatches(records: RemoteMutationRecord[], send: (batch: RemoteMutati
         return;
       }
     }
-    if (batch.length && size + length > 100_000) {
+    // Never let one oversized context invalidate unrelated placements.
+    if (length + 2 > MAX_MUTATION_SIZE) {
+      if (record[0] === PROPERTY && record[2] === "data-dp-context" && record[3]) {
+        return add([PROPERTY, record[1], record[2], ""]);
+      }
+      if (record[0] === INSERT && record[2].type === NODE_TYPE_ELEMENT &&
+          record[2].attributes?.["data-dp-context"]) {
+        const node = record[2];
+        return add([INSERT, record[1], {...node, attributes:{...node.attributes,"data-dp-context":""}}, record[3]]);
+      }
+    }
+    if (batch.length && size + length > MAX_MUTATION_SIZE) {
       send(batch);
       batch = [];
       size = 2;
@@ -36,7 +53,7 @@ function sendBatches(records: RemoteMutationRecord[], send: (batch: RemoteMutati
 // Happy DOM omits previousSibling in childList records. Reconcile the final
 // order of affected parents against the last tree sent to the host.
 export function observeBody(body: Node, Observer: typeof MutationObserver,
-  {remoteId,setRemoteId,serializeRemoteNode}: Elements, send: (batch:RemoteMutationRecord[])=>void) {
+  {remoteId,setRemoteId,serializeRemoteNode}: Elements, send: (batch:ResourceMutation[])=>void) {
   const previous = new WeakMap<Node,Node[]>();
   setRemoteId(body,ROOT_ID);
   previous.set(body,[]);
@@ -48,10 +65,19 @@ export function observeBody(body: Node, Observer: typeof MutationObserver,
     children.forEach(remember);
   }
 
+  // Proxy output has its own receiver. Keep its mutations out of the
+  // enclosing page (or placement) while retaining the registration marker.
+  function visible(target: Node) {
+    if (!body.contains(target)) return false;
+    const element = target.nodeType === NODE_TYPE_ELEMENT ? target as Element : target.parentElement;
+    const proxy = element?.closest("span[data-dp-proxy]");
+    return !proxy || !body.contains(proxy);
+  }
+
   function flush(changes:MutationRecord[], parents = new Set<Node>()) {
-    const records:RemoteMutationRecord[] = [];
+    const records:ResourceMutation[] = [];
     for (const change of changes) {
-      if (change.type === "childList" && body.contains(change.target)) parents.add(change.target);
+      if (change.type === "childList" && visible(change.target)) parents.add(change.target);
     }
     // Remove before inserting, including when a node moves between parents.
     for (const parent of parents) {
@@ -71,8 +97,10 @@ export function observeBody(body: Node, Observer: typeof MutationObserver,
         if (old[i] === node) return;
         const from = old.indexOf(node,i);
         if (from !== -1) {
-          records.push([REMOVE,remoteId(parent),from]);
+          records.push(["move",remoteId(parent),remoteId(node),i]);
           old.splice(from,1);
+          old.splice(i,0,node);
+          return;
         }
         old.splice(i,0,node);
         remember(node);
@@ -80,7 +108,7 @@ export function observeBody(body: Node, Observer: typeof MutationObserver,
       });
     }
     for (const {target,type,attributeName} of changes) {
-      if (!body.contains(target)) continue;
+      if (!visible(target)) continue;
       if (type === "characterData") records.push([TEXT,remoteId(target),target.textContent ?? ""]);
       if (type === "attributes" && attributeName && target.nodeType === NODE_TYPE_ELEMENT) {
         records.push([PROPERTY,remoteId(target),attributeName,(target as Element).getAttribute(attributeName)]);
@@ -90,7 +118,9 @@ export function observeBody(body: Node, Observer: typeof MutationObserver,
   }
 
   flush([],new Set([body]));
-  new Observer(records => flush(records)).observe(body,{
+  const observer = new Observer(records => flush(records));
+  observer.observe(body,{
     subtree:true,childList:true,attributes:true,characterData:true,
   });
+  return () => observer.disconnect();
 }

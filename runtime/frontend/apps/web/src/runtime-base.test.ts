@@ -101,3 +101,19 @@ test("does not publish partial generations or accept a foreign package or query 
     expect(data).not.toHaveBeenCalled();
   }
 });
+
+test("publishes slot membership only for UI resources in the active generation", async () => {
+  const slotRegistry = {["__proto__"]:{hosts:["library"],providers:["library"]}};
+  const {data,error} = await load({...graph,slotRegistry});
+  expect(error).not.toHaveBeenCalled();
+  expect(data.mock.calls[0]![0].index.slotRegistry).toEqual(slotRegistry);
+  for (const invalid of [
+    null, [], {" ":{hosts:["library"],providers:[]}}, {x:{hosts:["library"],providers:"library"}},
+    {x:{hosts:["library","library"],providers:[]}}, {x:{hosts:["backend"],providers:[]}},
+    {x:{hosts:["library"],providers:["foreign"]}}, {x:{hosts:[],providers:["main"]}},
+  ]) {
+    const result = await load({...graph,slotRegistry:invalid});
+    expect(result.error, JSON.stringify(invalid)).toHaveBeenCalledOnce();
+    expect(result.data).not.toHaveBeenCalled();
+  }
+});

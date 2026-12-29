@@ -4,6 +4,7 @@ import {
   ROUTER_LOCATION_CHANGE_EVENT,
   type RouterAdapter,
   type RouterLocation,
+  type SlotRegistry,
 } from "@datapath/ui-runtime";
 
 export interface RuntimeResourceEntry {
@@ -17,6 +18,8 @@ export interface RuntimeResourceEntry {
 
 export interface RuntimeIndex {
   graphqlResources?: Record<string, { id: string; scope: string }>;
+  /** Exact names and UI resource IDs. Membership does not determine fill order. */
+  slotRegistry?: SlotRegistry;
   applicationIds?: string[];
   defaultResource: string;
   resources: RuntimeResourceEntry[];

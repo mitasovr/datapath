@@ -7,6 +7,18 @@ export interface RuntimeConfiguration {
   resources: Record<string, CompiledResource>;
 }
 
+function validateSlotRegistry(registry: RuntimeIndex["slotRegistry"], resources: Record<string, CompiledResource>) {
+  if (registry === undefined) return;
+  const validOwners = (owners: readonly string[]) => Array.isArray(owners) &&
+    new Set(owners).size === owners.length &&
+    owners.every(id => typeof id === "string" && Object.hasOwn(resources, id) && resources[id]?.ui);
+  if (!registry || typeof registry !== "object" || Array.isArray(registry) ||
+      Object.entries(registry).some(([name, slot]) => !name.trim() || !slot ||
+        !validOwners(slot.hosts) || !validOwners(slot.providers))) {
+    throw new Error("Invalid application slot registry");
+  }
+}
+
 /** Load a complete configuration generation, optionally checking for changes. */
 export function watchRuntimeConfiguration(
   onConfiguration: (configuration: RuntimeConfiguration) => void,
@@ -58,6 +70,7 @@ export function watchRuntimeConfiguration(
         }));
         if (!controller.signal.aborted) {
           const next = { index, resources: Object.fromEntries(entries) };
+          validateSlotRegistry(index.slotRegistry, next.resources);
           onConfiguration(next);
           current = next;
           currentRevision = revision;

@@ -9,6 +9,7 @@ from .configured_catalog import unique
 from .connections import NAME, duckdb_storage
 from .resource_manifest import RESOURCE_FIELDS, validate_package
 from .rest import rest_declarations
+from .slots import ApplicationSlots
 
 
 def read_catalog(directory: Path):
@@ -74,7 +75,13 @@ def resolve_graph(directory: Path, root: str):
 
     validate_dependencies(resources, path, available=available)
     validate_namespaces(available, path)
-    return {"root": root, "resources": [resources[name] for name in sorted(resources)]}
+    result = {"root": root, "resources": [resources[name] for name in sorted(resources)]}
+    slots = ApplicationSlots(root, available)
+    if slots.registry:
+        result["slotRegistry"] = slots.registry
+        if warnings := list(slots.warnings()):
+            result["warnings"] = warnings
+    return result
 
 
 def validate_dependencies(resources, path=str, *, available=None):
@@ -183,7 +190,10 @@ def application_packages(source, store):
         if expected and not file.is_file():
             raise ValueError(f"Missing dependency: {expected} {version} in {store}")
         index = json.loads(file.read_text(), object_pairs_hook=unique)
-        validate_package(index)
+        try:
+            validate_package(index)
+        except ValueError as exc:
+            raise ValueError(f"{file}: {exc}") from exc
         key = index["id"]
         if expected and (key, index["version"]) != (expected, version):
             raise ValueError(f"Expected {expected} {version}, found {key} {index['version']}")

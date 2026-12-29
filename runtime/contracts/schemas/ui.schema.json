@@ -1,11 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://datapath.local/schemas/ui.schema.json",
+  "$defs": {
+    "slotNames": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "\\S"}
+    }
+  },
   "type": "object",
   "additionalProperties": false,
   "required": ["script"],
   "properties": {
     "script": {"type": "string", "minLength": 1, "pattern": "^[^/]"},
-    "styles": {"type": "string", "minLength": 1, "pattern": "^[^/]"}
+    "styles": {"type": "string", "minLength": 1, "pattern": "^[^/]"},
+    "slots": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hosts": {"$ref": "#/$defs/slotNames"},
+        "provides": {"$ref": "#/$defs/slotNames"}
+      }
+    }
   }
 }

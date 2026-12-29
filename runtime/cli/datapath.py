@@ -467,6 +467,8 @@ def manage_resources(args):
             print(f"Root: {graph['root']}")
             for item in graph["resources"]:
                 print(f"{item['id']} {item['version']}\t{item['path']}")
+            for warning in graph.get("warnings", []):
+                print(f"WARNING {warning['code']}: {warning['message']}")
         return
 
     project = resolve_project(args.project or default_project())

@@ -130,3 +130,27 @@ test("mirrors a large grid without exceeding the host mutation limit", async () 
     expect(root.textContent).toBe(grid.textContent);
   } finally { close(); vi.unstubAllGlobals(); }
 });
+
+test("moving an existing sibling preserves the native node and simultaneous child changes", async () => {
+  const root = document.createElement("section");
+  const click = vi.fn();
+  const {update,close} = connectResourceDOM(root,click);
+  for (const name of ["MutationObserver","HTMLElement","Element","Node","Event","CustomEvent"] as const) {
+    vi.stubGlobal(name,globalThis[name]);
+  }
+  try {
+    const {createDOM} = await import("./resource-dom-environment");
+    const {observe,window:dom} = await createDOM(vi.fn());
+    const body = dom.document.body;
+    body.innerHTML = "<article>A</article><article>B</article>";
+    observe(async records => update(records));
+    const b = root.lastChild;
+    const original = body.lastChild!;
+    body.insertBefore(original,body.firstChild);
+    original.appendChild(dom.document.createElement("button")).textContent = "changed";
+    await vi.waitFor(() => expect(root.textContent).toBe("BchangedA"));
+    expect(root.firstChild === b).toBe(true);
+    root.querySelector("button")!.click();
+    expect(click.mock.lastCall?.[0].path).toEqual([0,1]);
+  } finally { close(); vi.unstubAllGlobals(); }
+});
