@@ -83,16 +83,19 @@ def test_counts(name, output):
     return {}
 
 
-def execute(name, commands, folder):
+def execute(name, commands, folder, *, state):
     print(f"Running {name} (log: {folder / (name + '.log')})", flush=True)
     started = time.monotonic()
     status = "pass"
     log = folder / f"{name}.log"
+    environment = {**os.environ, "PYTHONUNBUFFERED": "1"}
+    if name == "compose-config":
+        environment["DATAPATH_STATE_DIR"] = state
     with log.open("w") as stream:
         for command in commands:
             try:
                 result = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT,
-                                        env={**os.environ, "PYTHONUNBUFFERED": "1"})
+                                        env=environment)
             except OSError as error:
                 print(error, file=stream)
                 status = "unavailable"
@@ -210,7 +213,7 @@ def main():
                 commands = commands + [[PYTHON, "runtime/data/scripts/manage.py", "compile",
                                         "--project", "examples/basic/.datapath", "--state", state]]
             started = time.time()
-            item = execute(suite, commands, folder)
+            item = execute(suite, commands, folder, state=state)
             item["coverage"] = coverage(suite, started)
             if suite == "rust" and args.rust_coverage and item["status"] == "pass":
                 item["coverage"] = rust_coverage(rust_output)

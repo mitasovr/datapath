@@ -1274,7 +1274,7 @@ def main():
     parser.add_argument("--running", action="store_true")
     parser.add_argument("--base-path", default="/")
     parser.add_argument("--state", type=Path, required=True)
-    parser.add_argument("--instance", required=True)
+    parser.add_argument("--instance", help="Required for all actions except offline compilation")
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
@@ -1284,6 +1284,8 @@ def main():
     parser.add_argument("--port", type=int)
     parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
+    if args.action != "compile" and not args.instance:
+        parser.error(f"{args.action} requires --instance")
     state = args.state.resolve()
     if args.action == "start":
         if not args.resource or not args.resource_store or not args.port or args.project or args.state.absolute() != state:

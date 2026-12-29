@@ -1,7 +1,10 @@
 """Check delivery invariants that a local suite cannot exercise on GitHub."""
 
 from pathlib import Path
+import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -26,7 +29,6 @@ class DeliveryWorkflowTest(unittest.TestCase):
         self.assertNotIn("/usr/local/bin/duckdb", image)
 
     def test_duckdb_integration_runs_locally_and_in_ci(self):
-        import sys
         sys.path.insert(0, str(ROOT / "scripts"))
         from run_test_suite import FAST, RELEASE
         commands = FAST["duckdb"]
@@ -35,6 +37,19 @@ class DeliveryWorkflowTest(unittest.TestCase):
         ci = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
         steps = ci["jobs"]["duckdb-tests"]["steps"]
         self.assertTrue(any("scripts/test_duckdb.py" in step.get("run", "") for step in steps))
+
+    def test_compose_validation_uses_isolated_state(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from run_test_suite import RELEASE, execute
+
+        ci = yaml.safe_load((ROOT / ".github/workflows/ci.yaml").read_text())
+        steps = ci["jobs"]["contracts"]["steps"]
+        check = next(s for s in steps if "docker compose" in s.get("run", ""))
+        self.assertIn("runner.temp", check.get("env", {}).get("DATAPATH_STATE_DIR", ""))
+        with tempfile.TemporaryDirectory() as temporary, patch("run_test_suite.subprocess.run") as run:
+            run.return_value.returncode = 0
+            execute("compose-config", RELEASE["compose-config"], Path(temporary), state=temporary)
+            self.assertEqual(run.call_args.kwargs["env"]["DATAPATH_STATE_DIR"], temporary)
 
     def test_release_publishes_every_first_party_compose_image(self):
         compose = yaml.safe_load((ROOT / "runtime/data/compose.yaml").read_text())

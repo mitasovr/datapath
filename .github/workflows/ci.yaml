@@ -113,6 +113,8 @@ jobs:
           test -f "$temporary_state/compiled/frontend/index.json"
           test -f "$temporary_state/compiled/frontend/resources/hacker_news.json"
       - name: Validate Compose
+        env:
+          DATAPATH_STATE_DIR: ${{ runner.temp }}/datapath-compose
         run: docker compose -f runtime/data/compose.yaml config --quiet
 
   docker-acceptance:

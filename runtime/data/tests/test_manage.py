@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import sqlite3
+import subprocess
 from contextlib import closing
 import sys
 import tempfile
@@ -64,6 +65,43 @@ class ActivationTest(unittest.TestCase):
 
 
 class RuntimeConfigurationTest(unittest.TestCase):
+    def test_offline_compile_without_instance(self):
+        project = SCRIPTS.parents[2] / "examples/basic/.datapath"
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary)
+            result = subprocess.run(
+                [sys.executable, SCRIPTS / "manage.py", "compile", "--project", project, "--state", state],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            frontend = state / "compiled/frontend"
+            self.assertTrue((frontend / "index.json").is_file())
+            self.assertTrue((frontend / "resources/hacker_news.json").is_file())
+            self.assertFalse((state / "runtime.env").exists())
+
+    def test_offline_compile_cannot_replace_instance_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (Path(temporary) / "instance.json").write_text("{}")
+            with patch.object(sys, "argv", ["manage.py", "compile", "--project", ".", "--state", temporary]), \
+                    patch.object(manage, "compile_resources") as compile_project, \
+                    patch("argparse.ArgumentParser.error", side_effect=SystemExit(2)) as error:
+                with self.assertRaises(SystemExit):
+                    manage.main()
+                self.assertIn("Cannot overwrite a runtime instance", error.call_args.args[0])
+                compile_project.assert_not_called()
+
+    def test_runtime_commands_still_require_an_instance(self):
+        with tempfile.TemporaryDirectory() as temporary, \
+                patch.object(manage, "runtime_context", side_effect=AssertionError("Unexpected runtime access")), \
+                patch.object(manage, "probe_gateway", side_effect=AssertionError("Unexpected gateway request")):
+            for action in ("start", "stop", "status", "logs", "config-port", "migrate-duckdb", "rollback-duckdb"):
+                with self.subTest(action=action), patch.object(
+                    sys, "argv", ["manage.py", action, "--state", temporary]
+                ), patch("argparse.ArgumentParser.error", side_effect=SystemExit(2)) as error:
+                    with self.assertRaises(SystemExit):
+                        manage.main()
+                    self.assertIn("--instance", error.call_args.args[0])
+
     def write_resource(self, project: Path, resource_id: str):
         resource = project / "resources" / resource_id
         resource.mkdir(parents=True)
