@@ -170,22 +170,22 @@ DuckDB transaction boundary does not span resources or external payments.
 
 ## 6. Can adding a dependency change the application?
 
-**Decided.** Authors test the resolved composition. Validation can report
-changes to slot providers. No manual assignment of each slot is required.
-Providers map names to UI module functions. Consumers choose the name and
-placement. Authors coordinate name compatibility. Empty slots render nothing.
-Stack all matching contributions vertically. Repeated placements render
-independently, such as a cart total in both header and footer. The proposal
-for separate Slot and Slots primitives was dropped. Use fill order within each placement. Consumers can hide decoration when no content applies.
+**Decided and implemented.** Adding a reachable dependency can add content
+to existing placements. Authors test the resolved composition. The registry
+matches declared names across the graph. Providers register live proxies.
+Consumers control layout and optional fallback. A bare slot shows matching
+contributions in first-fill order. Repeated placements render independently,
+such as a basket total in both header and footer. One Slot handles both
+single and multiple contributions.
 
 ## 7. How do slots inherit context and report content?
 
-**Partial.** Context is JSON only. Merge objects shallowly. Nested context
+**Implemented for React.** Context is JSON only. Merge objects shallowly. Nested context
 overrides matching fields and inherits others. A nested object replaces
 the entire previous value for that key. Reject unsupported values instead
 of silently stripping them.
 A local currency can change EUR to USD while retaining productId. JSX here
-illustrates the intended framework-independent contract.
+uses the React adapter for the placement protocol.
 
 The outer Slot owns the placement even when its decoration is hidden.
 This supersedes separate named IfNotEmpty checks. The provider function
@@ -195,31 +195,20 @@ for cleanup.
 
 ### First visual demonstration after root launch
 
-Prioritize slots and context ahead of database notifications and reactive
-queries. The agreed teaching example is a shop and basket. The following
-JSX illustrates the planned contract before host support ships.
-The [web host](../runtime/frontend/apps/web/src/main.tsx) selects one
-resource by URL. Its [Worker view](../runtime/frontend/packages/ui-runtime/src/resource-worker-view.tsx)
-creates a connection for that view and closes it on unmount. The current
-[location bridge](../runtime/frontend/packages/ui-runtime/src/resource-worker.ts)
-expects an active resource URL. A dependency contributing a button must be
-able to run without opening its page or inheriting the caller's authority.
-
-Compare the same shop UI with and without a basket dependency. Filter and
-reorder products. Clicking Add on one card updates the shared basket count
-in the header and footer. Use in-memory state for this demo. Add a second
-conditional provider to check individual wrapping and empty decoration.
-Test an alternative provider without changing the shop UI. A dependency-only
+The [working example and author guide](resource-slots.md) compare the same
+shop with neither provider, basket only, offers only and both providers.
+Reordering preserves keyed quantities. Removing a card releases its local
+state while both counters share the basket. Opening a standalone page starts
+a fresh session and resets the in-memory demo totals. A dependency-only
 wrapper still shows the no-UI placeholder.
 
-### Proposed provider model: one tree per resource
+### One tree per resource
 
 Declare slot names in the manifest for discovery.
 Names do not require separate entry scripts. Start one UI bundle per provider
 Worker. In the React adapter, mount one application tree and let SlotProxy
 repeat its children for each matching placement under a common BasketProvider.
-**Agreed.** Use a dedicated standalone page container (illustrative React
-name: ResourcePage). Mount its children only when opened as a page. Slot
+Use ResourcePage for standalone page content. Mount its children only when opened as a page. Slot
 providers share the same application tree without starting the page.
 
 The consumer supplies explicit context to a named slot. The host routes
@@ -229,14 +218,10 @@ own SlotContext provider. A button can read both the shared basket and its
 own product ID. Never store a single current product in the shared basket.
 Keep React objects, DOM nodes and callbacks local to their Worker.
 
-**Agreed prototype direction.** First test keyed output branches under the
-provider's observed virtual body with host-side routing to isolated
-destinations. React portals could target
-local DOM containers only. They cannot directly target another Worker's DOM.
-The host must route filtered changes and events by provider and placement.
-Check that reordering two cards preserves their identity, clicking one adds
-the correct item, both header counters update, and removing one card preserves
-the other. Keep the shared provider tree alive after the last placement disappears.
+The [host session](../runtime/frontend/packages/ui-runtime/src/resource-session.ts)
+routes filtered Remote DOM output and events between isolated destinations.
+A proxy renders a keyed branch per placement inside its own Worker.
+The shared provider tree survives removal of the last placement.
 
 ### Agreed consumer placement and teaching example
 
@@ -302,7 +287,7 @@ Declare every used name by role in index.json. Resources without slots
 may omit ui.slots. Visibility spans the entire resolved application graph,
 including siblings and transitive resources. Index shared dependencies once. The shop declares places it hosts and
 the basket declares names it fills. A resource can do both. These fragments
-illustrate ui.slots only. They are not yet supported manifest syntax.
+are the values of `ui.slots` in the respective manifests.
 
 ~~~json
 {"hosts": ["product.actions", "header.right"]}
@@ -335,9 +320,16 @@ Check package dependency cycles as hard errors. Also check for potential
 slot cycles by following host-to-provider matches across declarations.
 Report the named paths as warnings. Matching roles alone cannot prove
 nesting because a hosted slot may occur only on a standalone page.
-During rendering guard the active ancestry of each placement. Stop a
-recursive branch with a diagnostic while allowing repeated sibling cards.
-Test a self-match, an indirect A → B → A loop and a nonrecursive pair.
+The resolved graph contains one resource per ID. Shared dependencies are
+indexed once and conflicting version pins fail validation. A second placement
+can refer to that same resource without introducing a second package.
+
+At render time, reject any provider whose ID already occurs on the active
+path, including the page resource. This blocks self-placement and A → B → A
+even when the second contribution of A uses another slot and would terminate.
+This conservative rule bounds nesting without inspecting provider code.
+Log the skipped match and continue with other providers and sibling cards.
+A provider may appear on any number of separate sibling paths.
 
 **Agreed.** Each placement orders providers by their first nonempty output
 after host filtering. Ordinary updates keep that order. A temporarily empty
@@ -374,21 +366,11 @@ cleanup and failure handling. Compare these costs with the baseline.
 | DP-B004E | Conditional content and multiple providers | Render only nonempty wrappers in fill order, including delayed results |
 | DP-C2163 | Runnable example and author guide | Compare the same shop with absent, alternate and multiple providers |
 
-Build the example incrementally from the second task. Keep runtime isolation
-and recursion guards in the first working placement. Database notifications
-and routing redesign are outside these tasks.
-
-Open decisions for this slice:
-
-- Define how the host matches declared names to live proxies and handles
-  missing proxies without mounting every dependency screen.
-- Define placement identity and update semantics. Do not copy credentials, grants or implicit page state.
-  Distinguish shared provider state from per-placement local state.
-- Specify failure containment and recursive slot detection per placement path.
-  A repeated placement on a different card is valid. Test a late response,
-  nested cleanup and an unavailable provider without losing the root screen.
-- Define which navigation operations embedded UI receives. For the demo,
-  ordinary buttons suffice. Leave the broader routing policy to question 21.
+All five stages are implemented. The registry identifies candidates.
+Only a live matching proxy can fill a placement. Missing or failed providers
+leave other contributions available. Context carries no grants or credentials.
+Embedded providers have no page location bridge. Broader navigation policy
+remains open in question 21. Database notifications remain separate.
 
 ## 8. Where are the trust boundaries?
 
@@ -599,12 +581,11 @@ reconstruction and owner-authorized erasure before introducing cleanup.
 
 ## 17. How can UI remain framework-independent?
 
-**Partial.** Design the minimum host API one task at a time, starting with
-slots. Framework adapters are optional in the target. Today's
+**Partial.** The host routes placements across Workers using messages. Framework adapters are optional in the target. Today's
 [React in ResourceWorker contract](24-resource-ui.md) still applies.
-Reuse filtered Remote DOM messages, [Shadow DOM and inheritance reset](../runtime/frontend/packages/ui-runtime/src/resource-worker-styles.ts)
+The implementation uses filtered Remote DOM messages, [Shadow DOM and inheritance reset](../runtime/frontend/packages/ui-runtime/src/resource-worker-styles.ts)
 and the [event bridge](../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts)
-for ordinary clicks and focus. Cross-Worker placement still requires host work.
+for ordinary clicks and focus. Other framework adapters remain open.
 
 **Decided lifecycle.** One Worker per resource serves all its slot placements.
 Use React-like mount, update and unmount semantics without requiring React
@@ -617,7 +598,7 @@ Unmounting does not automatically cancel every request. Late results must
 never update a removed or reassigned placement. Preserve shared requests
 still needed elsewhere. Test nested removal, errors and click routing.
 
-**Open.** See question 7 for availability and context. Experimental text input
+**Open.** Experimental text input
 currently sends values to the Worker. Evaluate host-owned entry or isolated
 host-controlled frames for inputs. Check event and value visibility, focus,
 keyboard input, accessibility, autofill and submission. Keep raw secrets out

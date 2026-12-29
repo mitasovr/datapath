@@ -28,6 +28,32 @@ or optimizations by peer name, ID, route or exact root. Check existing branches
 and the built bundle. Test a substitute peer and no binding. If a common
 contract is missing, discuss the gap with the user before changing it.
 
+## Compose independent UIs with slots
+
+Use slots when a separately installable resource owns an interaction or shared
+state and another resource decides where to show it. Keep ordinary local
+components in the same tree. Follow the [shop example](../../../docs/resource-slots.md)
+for JSX, builds and the four dependency combinations.
+
+- Declare exact names under `ui.slots.hosts` on the consumer and
+  `ui.slots.provides` on the provider in each `index.json`. Both are arrays.
+  All reachable resources can match. Slots grant no data access.
+- Import from `@datapath/ui-runtime/slots`. Mount one React tree per resource.
+  Put standalone content in `ResourcePage` and sibling `SlotProxy` elements
+  outside it. Lift shared state above proxies. Read `useSlotContext()` inside
+  the repeated child and return null for inapplicable context.
+- Place `Slot` with a declared name and stable list keys. Pass only public JSON
+  fields via `context`. Local fields shallowly override `Slot.ContextProvide`
+  values. Wrap `Slot.Content` for conditional decoration or use `Slot.Each`
+  for one wrapper per nonempty provider. Supply optional fallback on `Slot`.
+- Validate the selected root. Inspect DP108 for unmatched providers and DP109
+  for possible cycles. A provider ID cannot repeat along one placement path,
+  even under another name. Repeating it on sibling cards is valid.
+- Verify absent, substitute and simultaneous providers. Check empty and delayed
+  output, keyed reordering, independent cleanup and shared counters. Opening
+  another page starts a new session. Keep embedded controls independent of
+  page location and never rely on in-memory state surviving navigation.
+
 ## Check feasibility and tell the author
 
 Before implementation, map each requested interaction to the
