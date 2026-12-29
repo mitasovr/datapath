@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -42,7 +43,7 @@ class DatapathCliTest(unittest.TestCase):
     def invoke(self, *arguments, data_home: Path):
         output = io.StringIO()
         with patch.object(sys, "argv", ["datapath", *arguments]), \
-                patch.object(datapath, "data_home", return_value=data_home), \
+                patch.dict(os.environ, {"DATAPATH_DATA_HOME": str(data_home)}), \
                 contextlib.redirect_stdout(output):
             datapath.main()
         return output.getvalue()
@@ -112,9 +113,7 @@ class DatapathCliTest(unittest.TestCase):
                 "validate", "--project", str(project), "--json", data_home=root / "state"
             )
             self.assertTrue(json.loads(output)["valid"])
-            instance = root / "state/instances/test"
-            instance.mkdir(parents=True)
-            (instance / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=4328\n")
+            self.compose_state(root)
             output = self.invoke(
                 "config", "get", "port", "--instance", "test", data_home=root / "state"
             )
@@ -144,7 +143,7 @@ class DatapathCliTest(unittest.TestCase):
     def test_logs_and_config_set_dispatch_to_runtime_manager(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "instances" / "test").mkdir(parents=True)
+            self.compose_state(root)
             with patch.object(datapath, "run_checked") as run_checked:
                 self.invoke(
                     "logs", "gateway", "--tail", "25", "--instance", "test",
@@ -168,9 +167,8 @@ class DatapathCliTest(unittest.TestCase):
     def test_runtime_status_accepts_json_without_invoking_a_mutating_command(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with patch.object(
-                datapath, "discover_running_instances", return_value=["test"]
-            ), patch.object(datapath.subprocess, "run") as run:
+            self.compose_state(root, "test")
+            with patch.object(datapath.subprocess, "run") as run:
                 run.return_value.returncode = 0
                 self.invoke(
                     "status", "--json", "--instance", "test",
@@ -184,296 +182,197 @@ class DatapathCliTest(unittest.TestCase):
             self.assertNotIn("restart", command)
             self.assertNotIn("stop", command)
 
-    def test_runtime_status_discovers_the_only_running_instance(self):
-        compose = unittest.mock.MagicMock()
-        compose.returncode = 0
-        compose.stdout = json.dumps([
-            {
-                "Name": "datapath-datapath-planning",
-                "Status": "running(6)",
-            }
-        ])
+    def test_runtime_commands_require_a_unique_running_instance_or_explicit_selection(self):
+        for command in ["status", "stop", "logs", "config"]:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                inventory = self.compose_state(root, "alpha")
+                self.assertEqual(datapath.instance_state(None, command), root / ".runtime/alpha")
+                inventory["beta"] = "running(4)"
+                with self.assertRaisesRegex(SystemExit, "Multiple running Datapath instances"):
+                    datapath.instance_state(None, command)
+                self.assertEqual(datapath.instance_state("alpha", command), root / ".runtime/alpha")
+                inventory.clear()
+                with self.assertRaisesRegex(SystemExit, "No running Datapath instance"):
+                    datapath.instance_state(None, command)
+                with self.assertRaisesRegex(SystemExit, "Unknown Datapath instance"):
+                    datapath.instance_state("alpha", command)
 
-        with patch.object(datapath.subprocess, "run", return_value=compose):
-            instance = datapath.discover_running_instance()
+    def compose_state(self, work, name="test", status="running(4)", port=4328):
+        state = work / ".runtime" / name
+        self.write_json(state / "instance.json", {
+            "instance": name, "resource": "demo", "source": str(work / "source"),
+        })
+        (state / "runtime.env").write_text(f"DATAPATH_GRAPHQL_PORT={port}\n")
+        self.write_json(state / "storage.compose.json", {})
+        inventory = datapath.ComposeInstances()
+        inventory[name] = status
+        inventory.locations[name] = state
+        self.enterContext(patch.object(datapath, "discover_compose_instances", return_value=inventory))
+        return inventory
 
-        self.assertEqual(instance, "datapath-planning")
-
-    def test_runtime_status_does_not_guess_between_multiple_running_instances(self):
-        compose = unittest.mock.MagicMock()
-        compose.returncode = 0
-        compose.stdout = json.dumps([
-            {"Name": "datapath-alpha", "Status": "running(6)"},
-            {"Name": "datapath-beta", "Status": "running(6)"},
-        ])
-
-        with patch.object(datapath.subprocess, "run", return_value=compose):
-            instance = datapath.discover_running_instance()
-
-        self.assertIsNone(instance)
-
-    def test_runtime_instance_resolver_is_shared_by_every_runtime_command(self):
-        runtime_commands = ["status", "stop", "restart", "logs", "config", "dev"]
-        for command in runtime_commands:
-            with self.subTest(command=command), patch.object(
-                datapath, "discover_running_instances", return_value=["planning"]
-            ):
-                self.assertEqual(
-                    datapath.resolve_runtime_instance(None, command),
-                    "planning",
-                )
-
-        with patch.object(datapath, "discover_running_instances", return_value=[]):
-            self.assertEqual(datapath.resolve_runtime_instance(None, "start"), "local")
-            with self.assertRaisesRegex(SystemExit, "No running Datapath instance"):
-                datapath.resolve_runtime_instance(None, "logs")
-
-        with patch.object(
-            datapath, "discover_running_instances", return_value=["alpha", "beta"]
-        ):
-            with self.assertRaisesRegex(SystemExit, "Multiple running Datapath instances"):
-                datapath.resolve_runtime_instance(None, "config")
-            self.assertEqual(
-                datapath.resolve_runtime_instance("alpha", "config"),
-                "alpha",
-            )
-
-        with tempfile.TemporaryDirectory() as temporary, patch.object(
-            datapath, "data_home", return_value=Path(temporary)
-        ), patch.object(datapath, "discover_running_instances", return_value=[]):
-            with self.assertRaisesRegex(SystemExit, "Unknown Datapath instance"):
-                datapath.resolve_runtime_instance("missing", "stop")
-
-    def test_instances_list_reports_running_stopped_and_ports_without_mutation(self):
+    def test_inventory_lists_only_compose_projects_even_with_legacy_state(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            instances = root / "state/instances"
-            (instances / "stopped").mkdir(parents=True)
-            (instances / "stopped/runtime.env").write_text(
-                "DATAPATH_GRAPHQL_PORT=4100\n"
-            )
-            (instances / "running").mkdir()
-            (instances / "running/runtime.env").write_text(
-                "DATAPATH_GRAPHQL_PORT=4200\n"
-            )
-            (instances / ".candidate").mkdir()
-            (instances / ".candidate/runtime.env").write_text(
-                "DATAPATH_GRAPHQL_PORT=4300\n"
-            )
-            before = sorted(path.relative_to(root) for path in root.rglob("*"))
-            with patch.object(
-                datapath, "discover_compose_instances", return_value={"running": "running(6)"}
-            ):
-                output = self.invoke(
-                    "instances", "list", "--json", data_home=root / "state"
-                )
+            legacy = root / "instances"
+            (legacy / "orphan").mkdir(parents=True)
+            (legacy / "orphan/runtime.env").write_text("DATAPATH_GRAPHQL_PORT=4400\n")
+            inventory = self.compose_state(root / "first", "running")
+            stopped = self.compose_state(root / "second", "stopped", "exited(4)", 4444)
+            stopped.update(inventory)
+            stopped.locations.update(inventory.locations)
+            with patch.object(Path, "iterdir", side_effect=AssertionError("directory scan")):
+                payload = json.loads(self.invoke("instances", "list", "--json", data_home=root))
+            self.assertTrue(payload["dockerAvailable"])
+            self.assertEqual([(i["name"], i["state"], i["port"]) for i in payload["instances"]],
+                             [("running", "running", 4328), ("stopped", "stopped", 4444)])
 
-            payload = json.loads(output)
-            self.assertEqual(
-                [(item["name"], item["state"], item["port"]) for item in payload["instances"]],
-                [("running", "running", 4200), ("stopped", "stopped", 4100)],
-            )
-            self.assertEqual(before, sorted(path.relative_to(root) for path in root.rglob("*")))
+    def test_empty_or_unavailable_compose_never_uses_saved_instances(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            old = root / "instances/saved"
+            old.mkdir(parents=True)
+            (old / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=4400\n")
+            for inventory in [None, datapath.ComposeInstances()]:
+                with self.subTest(inventory=inventory), patch.object(
+                    datapath, "discover_compose_instances", return_value=inventory
+                ), patch.object(datapath, "run_checked") as dispatch:
+                    self.assertEqual(json.loads(self.invoke("instances", "list", "--json", data_home=root)),
+                                     {"dockerAvailable": inventory is not None, "instances": []})
+                    for args in [("stop",), ("logs",), ("status",), ("config", "get", "port"),
+                                 ("connectors", "list"), ("manage", "serve")]:
+                        with self.subTest(args=args), patch.dict(os.environ, {"DATAPATH_MANAGEMENT_TOKEN":"test"}), \
+                                self.assertRaisesRegex((RuntimeError, SystemExit), "Docker|Unknown Datapath instance"):
+                            self.invoke(*args, "--instance", "saved", data_home=root)
+                    dispatch.assert_not_called()
+            self.assertEqual(list(old.iterdir()), [old / "runtime.env"])
+
+    def test_missing_or_legacy_compose_config_never_supplies_a_port_or_state(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            old = root / "instances/saved"
+            old.mkdir(parents=True)
+            (old / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=4400\n")
+            missing = root / "work/.runtime/saved"
+            for config in ("", str(old / "storage.compose.json"), str(missing / "storage.compose.json")):
+                rows = [{"Name":"datapath-saved", "Status":"exited(1)", "ConfigFiles":config}]
+                with self.subTest(config=config), patch.object(datapath.subprocess, "run") as docker, \
+                        patch.object(datapath, "run_checked") as dispatch:
+                    docker.return_value.returncode = 0
+                    docker.return_value.stdout = json.dumps(rows)
+                    items = json.loads(self.invoke("instances", "list", "--json", data_home=root))["instances"]
+                    self.assertEqual([(i["name"], i["port"]) for i in items], [("saved", None)])
+                    with self.assertRaisesRegex(RuntimeError, "configuration"):
+                        self.invoke("logs", "--instance", "saved", data_home=root)
+                    dispatch.assert_not_called()
+                    self.assertFalse(missing.exists())
+
+    def test_connectors_use_the_compose_work_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.compose_state(root / "work")
+            with patch("connector_manager.run") as run:
+                self.invoke("connectors", "list", "--instance", "test", data_home=root)
+                self.assertEqual(run.call_args.args[1], root.resolve() / "work/.runtime-data/demo")
 
     def test_logs_without_instance_uses_the_only_running_instance(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            with patch.object(
-                datapath, "discover_running_instances", return_value=["planning"]
-            ), patch.object(datapath, "run_checked") as run_checked:
+            self.compose_state(root, "planning")
+            with patch.object(datapath, "run_checked") as run_checked:
                 self.invoke("logs", "gateway", data_home=root / "state")
 
             command = run_checked.call_args.args[0]
             self.assertEqual(command[command.index("--instance") + 1], "planning")
             self.assertEqual(
                 command[command.index("--state") + 1],
-                str(root / "state/instances/planning"),
+                str(root / ".runtime/planning"),
             )
 
-    def test_instances_list_reports_unknown_when_docker_is_unavailable(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            state = root / "state/instances/saved"
-            state.mkdir(parents=True)
-            (state / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=4400\n")
-            with patch.object(datapath, "discover_compose_instances", return_value=None):
-                output = self.invoke(
-                    "instances", "list", "--json", data_home=root / "state"
-                )
+    def assert_launch_rejected(self, home, *arguments):
+        before = {p.relative_to(home): p.read_bytes() if p.is_file() else None
+                  for p in home.rglob("*")}
+        with contextlib.redirect_stderr(io.StringIO()) as errors, \
+                patch.object(datapath, "run_checked") as dispatch, \
+                patch.object(datapath.subprocess, "run") as process, \
+                patch.object(datapath.subprocess, "Popen") as spawn, \
+                patch.object(datapath, "start_source_watcher", create=True) as start_watcher, \
+                patch.object(datapath, "stop_source_watcher", create=True) as stop_watcher, \
+                patch.object(datapath, "discover_compose_instances") as discover, \
+                self.assertRaises(SystemExit) as failure:
+            self.invoke(*arguments, data_home=home)
+        self.assertEqual(failure.exception.code, 2, errors.getvalue())
+        dispatch.assert_not_called()
+        process.assert_not_called()
+        spawn.assert_not_called()
+        start_watcher.assert_not_called()
+        stop_watcher.assert_not_called()
+        discover.assert_not_called()
+        self.assertEqual(before, {p.relative_to(home): p.read_bytes() if p.is_file() else None
+                                  for p in home.rglob("*")})
+        return errors.getvalue()
 
-            payload = json.loads(output)
-            self.assertFalse(payload["dockerAvailable"])
-            self.assertEqual(payload["instances"][0]["state"], "unknown")
-
-    def test_restart_discovers_and_reuses_the_only_running_instance(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = self.create_project(root)
-            with patch.object(
-                datapath,
-                "discover_running_instances",
-                return_value=["datapath-planning"],
-            ), patch.object(datapath, "run_checked") as run_checked, patch.object(
-                datapath, "stop_source_watcher"
-            ) as stop_watcher, patch.object(
-                datapath, "start_source_watcher"
-            ) as start_watcher, patch.object(
-                datapath, "development_checkout", return_value=False
-            ):
-                self.invoke(
-                    "restart", "--project", str(project), data_home=root / "state"
-                )
-
-            stop_watcher.assert_called_once_with(
-                root / "state/instances/datapath-planning", "datapath-planning"
-            )
-            start_watcher.assert_called_once()
-            command = run_checked.call_args.args[0]
-            self.assertEqual(command[command.index("--instance") + 1], "datapath-planning")
-            self.assertEqual(
-                command[command.index("--state") + 1],
-                str(root / "state/instances/datapath-planning"),
-            )
-
-    def test_restart_keeps_an_explicit_instance(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = self.create_project(root)
-            (root / "state/instances/chosen").mkdir(parents=True)
-            with patch.object(
-                datapath, "discover_running_instances"
-            ) as discover, patch.object(
-                datapath, "run_checked"
-            ) as run_checked, patch.object(
-                datapath, "stop_source_watcher"
-            ), patch.object(
-                datapath, "start_source_watcher"
-            ), patch.object(
-                datapath, "development_checkout", return_value=False
-            ):
-                self.invoke(
-                    "restart", "--project", str(project),
-                    "--instance", "chosen", data_home=root / "state",
-                )
-
-            discover.assert_not_called()
-            command = run_checked.call_args.args[0]
-            self.assertEqual(command[command.index("--instance") + 1], "chosen")
-
-    def test_restart_reuses_images_by_default_even_in_a_development_checkout(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = self.create_project(root)
-            (root / "state/instances/chosen").mkdir(parents=True)
-            with patch.object(datapath, "run_checked") as run_checked, \
-                    patch.object(datapath, "stop_source_watcher"), \
-                    patch.object(datapath, "start_source_watcher"), \
-                    patch.object(datapath, "development_checkout", return_value=True):
-                self.invoke(
-                    "restart", "--project", str(project), "--instance", "chosen",
-                    data_home=root / "state",
-                )
-
-            command = run_checked.call_args.args[0]
-            self.assertNotIn("--build-images", command)
-            self.assertNotIn("--pull-images", command)
-
-    def test_start_and_restart_forward_explicit_image_preparation(self):
-        for command_name, flag in (
-            ("start", "--build-images"),
-            ("restart", "--pull-images"),
-        ):
-            with self.subTest(command=command_name, flag=flag), \
-                    tempfile.TemporaryDirectory() as temporary:
+    def test_launch_rejects_project_and_catalog_selection(self):
+        for command in ("start", "restart", "dev"):
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 project = self.create_project(root)
-                (root / "state/instances/chosen").mkdir(parents=True)
-                with patch.object(datapath, "run_checked") as run_checked, \
-                        patch.object(datapath, "stop_source_watcher"), \
-                        patch.object(datapath, "start_source_watcher"):
-                    self.invoke(
-                        command_name, "--project", str(project),
-                        "--instance", "chosen", flag,
-                        data_home=root / "state",
-                    )
+                for selection in (("--project", str(project)),
+                                  ("--catalog", str(project / "resources"), "--root", "main")):
+                    with self.subTest(selection=selection[0]):
+                        home = root / selection[0]
+                        self.assert_launch_rejected(home, command, *selection)
+                        self.assert_launch_rejected(
+                            home, command, "--resource", str(project / "resources/main"),
+                            "--work-dir", str(root / "install"), *selection,
+                        )
+                self.assertFalse((root / "install").exists())
 
-                self.assertIn(flag, run_checked.call_args.args[0])
+    def test_launch_requires_both_directories_even_with_a_saved_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.create_project(root)
+            home = root / "state"
+            ProjectBinding(home / "instances/chosen").bind(project, watch=False)
+            install = root / "install"
+            for command in ("start", "restart"):
+                for options, missing in (
+                    ((), ("--resource", "--work-dir", "--resource-store")),
+                    (("--resource", str(project / "resources/main"), "--work-dir", str(install)), ("--resource-store",)),
+                    (("--resource", str(project / "resources/main")), ("--work-dir",)),
+                    (("--work-dir", str(install)), ("--resource",)),
+                ):
+                    with self.subTest(command=command, options=options):
+                        errors = self.assert_launch_rejected(
+                            home, command, "--instance", "chosen", *options,
+                        )
+                        for option in missing:
+                            self.assertIn(option, errors)
+                        self.assertFalse(install.exists())
+
+    def test_plain_launch_never_discovers_an_instance_or_project(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.create_project(root)
+            with patch.object(datapath, "default_project", return_value=project) as default:
+                for command in ("start", "restart", "dev"):
+                    with self.subTest(command=command):
+                        self.assert_launch_rejected(root / command, command)
+                default.assert_not_called()
 
     def test_image_preparation_flags_are_mutually_exclusive(self):
-        with tempfile.TemporaryDirectory() as temporary, self.assertRaises(SystemExit):
-            self.invoke(
-                "restart", "--instance", "chosen",
-                "--build-images", "--pull-images",
-                data_home=Path(temporary),
-            )
-
-    def test_restart_without_project_reuses_the_instance_binding(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             project = self.create_project(root)
-            state = root / "state/instances/chosen"
-            ProjectBinding(state).bind(project, watch=True)
-            with patch.object(
-                datapath, "default_project", side_effect=AssertionError("must not discover cwd")
-            ), patch.object(
-                datapath, "run_checked"
-            ) as run_checked, patch.object(
-                datapath, "stop_source_watcher"
-            ), patch.object(
-                datapath, "start_source_watcher"
-            ), patch.object(
-                datapath, "development_checkout", return_value=False
-            ):
-                self.invoke(
-                    "restart", "--instance", "chosen", data_home=root / "state"
-                )
-
-            command = run_checked.call_args.args[0]
-            self.assertEqual(
-                command[command.index("--project") + 1],
-                str(project.resolve()),
-            )
-
-    def test_start_does_not_bind_an_invalid_project(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = self.create_project(root)
-            (project / "project.json").write_text("{")
-            state = root / "state/instances/local"
-
-            with self.assertRaises(SystemExit), patch.object(
-                datapath, "run_checked"
-            ) as run_checked:
-                self.invoke(
-                    "start", "--project", str(project), data_home=root / "state"
-                )
-
-            run_checked.assert_not_called()
-            self.assertIsNone(ProjectBinding(state).read())
-
-    def test_restart_refuses_ambiguous_or_unavailable_instance_discovery(self):
-        cases = [
-            (["alpha", "beta"], "Multiple running Datapath instances"),
-            ([], "No running Datapath instance"),
-            (None, "Cannot discover running Datapath instances"),
-        ]
-        for discovered, message in cases:
-            with self.subTest(discovered=discovered), tempfile.TemporaryDirectory() as temporary:
-                root = Path(temporary)
-                project = self.create_project(root)
-                with patch.object(
-                    datapath, "discover_running_instances", return_value=discovered
-                ), patch.object(datapath, "run_checked") as run_checked, patch.object(
-                    datapath, "stop_source_watcher"
-                ) as stop_watcher:
-                    with self.assertRaisesRegex(SystemExit, message):
-                        self.invoke(
-                            "restart", "--project", str(project),
-                            data_home=root / "state",
-                        )
-
-                run_checked.assert_not_called()
-                stop_watcher.assert_not_called()
+            for command in ("start", "restart"):
+                with self.subTest(command=command):
+                    errors = self.assert_launch_rejected(
+                        root / "state", command, "--instance", "chosen",
+                        "--resource", str(project / "resources/main"), "--work-dir", str(root / "install"),
+                        "--build-images", "--pull-images",
+                    )
+                    self.assertIn("--build-images", errors)
+                    self.assertIn("--pull-images", errors)
 
     def test_init_creates_a_valid_project(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -551,7 +450,7 @@ class DatapathCliTest(unittest.TestCase):
             with patch.object(sys, "argv", [
                     "datapath", "agent", "install", "codex", "--scope", "project",
                     "--project", str(root),
-                ]), patch.object(datapath, "data_home", return_value=root / "state"), \
+                ]), \
                     patch.object(datapath.sys.stdin, "isatty", return_value=True), \
                     patch("builtins.input", return_value="n"), \
                     contextlib.redirect_stdout(output):

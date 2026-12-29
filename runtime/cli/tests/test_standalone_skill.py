@@ -33,7 +33,7 @@ class StandaloneSkillTest(unittest.TestCase):
             project = root / "target"
             release = project / "resources" / key
             unpack(body, release, key, trusted=True)
-            self.assertFalse((release / "ui/plan.jsx").exists())
+            self.assertEqual((release / "ui/plan.jsx").read_bytes(), (source / "ui/plan.jsx").read_bytes())
             (project / "project.json").write_text(json.dumps({
                 "id": "test", "version": 1, "defaultResource": key,
                 "resources": [{"path": "resources/" + key, "prefix": key}],

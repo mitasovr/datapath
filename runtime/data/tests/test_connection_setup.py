@@ -145,7 +145,7 @@ class SetupTest(unittest.TestCase):
         import time
 
         (self.root/"compiled/frontend").mkdir(parents=True)
-        (self.root/"runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281")
+        (self.root/"runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281\nDATAPATH_BASE_PATH=/org/news/")
         self.binding["emptyValid"] = False
         self.binding["connectionSchema"] = {"type":"object","required":["path"]}
         ready = Event()
@@ -153,7 +153,7 @@ class SetupTest(unittest.TestCase):
             port = int((self.root/"compiled/frontend/connection-port.json").read_text())
             def post(body):
                 with closing(HTTPConnection("127.0.0.1",port,timeout=2)) as conn:
-                    conn.request("POST","/setup",json.dumps(body),{
+                    conn.request("POST","/org/news/setup",json.dumps(body),{
                         "Origin":"http://127.0.0.1:3281","Content-Type":"application/json"})
                     response = conn.getresponse()
                     self.assertEqual(response.status,200)

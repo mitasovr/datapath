@@ -1,101 +1,105 @@
-# Project and resource lifecycle
+# Resource lifecycle
 
-Status: single-project instance binding, project watching, candidate validation,
-promotion, and rollback are implemented.
-
-## Ownership model
-
-A Datapath runtime instance uses exactly one project at a time. The project file
-is the root of runtime configuration and the only registry of resources:
-
-```json
-{
-  "version": 1,
-  "id": "analytics",
-  "defaultResource": "home",
-  "resources": [
-    {"path": "resources/home", "prefix": "home"},
-    {"path": "/other/repository/reports", "prefix": "reports"}
-  ]
-}
-```
-
-Paths may be relative to `.datapath` or absolute. This permits resources from
-different repositories without composing multiple projects in one runtime.
-The project owns prefixes and default selection. Resource files do not know the
-project path, prefix, default status, or other resources.
-
-Durable data is resolved per resource. `project.data.path` supplies a default
-root, while `resources[].data.path` overrides one resource. Without either, the
-runtime uses its system project-data directory. Runtime instance names affect
-execution state and ports, not the selected resource database.
+Each instance serves one root application. Every start resolves its recursive
+exact-version dependencies from the [resource store](resource-graph.md#launch-an-application).
+An unrelated directory has no effect on the application. Legacy project files
+remain available to offline tools. The launcher never imports their membership,
+prefixes, credentials or grants.
 
 ## CLI lifecycle
 
-`datapath resources` is an atomic editor for `project.json`:
+Run `datapath` in a terminal to start interactively. Flags supply answers.
+The CLI asks for missing values in this order.
+
+| Option | Meaning |
+| --- | --- |
+| `--resource` | Directory with the root package's `index.json` |
+| `--resource-store` | Existing directory of versioned packages, required even if empty |
+| `--work-dir` | Dedicated writable directory for this instance |
+| `--port` | Explicit gateway port from 1 through 65535 |
+| `--instance` | Optional name, defaults to the root resource ID |
+| `--base-path` | Optional mount, defaults to `/` |
+
+The first four inputs are required on every launch. In a terminal press Enter
+to accept an optional default. For unattended operation pass all six flags or
+use noninteractive stdin. With no terminal the CLI reports missing required
+inputs before dispatch. The same contract applies to `start`, `restart` and
+`dev`. Use a stable explicit name when switching roots in the same directory.
+For simultaneous applications use separate names, work directories and ports.
+
+From the repository root, the two established local installations use these
+commands. Check status before changing a running installation.
 
 ```sh
-datapath resources list --project /path/to/project/.datapath
-datapath resources add /path/to/resource --prefix reports --project /path/to/project/.datapath
-datapath resources prefix reports analytics --project /path/to/project/.datapath
-datapath resources default reports --project /path/to/project/.datapath
-datapath resources remove reports --project /path/to/project/.datapath
+resources=examples/basic/.datapath/resources
+store=.datapath-data/resource-store
+datapath start --instance local --resource "$resources/codex" \
+  --resource-store "$store" --work-dir .datapath-data/codex --port 3281 --base-path /
+datapath start --instance tracker --resource "$resources/tasktracker" \
+  --resource-store "$store" --work-dir .datapath-data/main --port 3283 --base-path /tasks
 ```
 
-Each edit validates a candidate manifest before replacement. `start`, `restart`,
-and `dev` accept `--project`; the instance persists the canonical path in
-`project-binding.json`. Rebinding an existing instance to another project is
-rejected rather than silently replacing its identity.
+Use `restart` with the same arguments after editing sources. To switch the
+application, change `--resource`. Root selection never starts a candidate or
+a source watcher. On a new machine prepare any required connectors first.
+For a Python wheel use `datapath connectors install NAME --work-dir DIR
+--resource-id ID --wheel FILE`. For an existing installation use
+`datapath connectors list --instance local`. See [resource events](resource-events.md).
 
-The old `datapath source` commands and `sources.json` registry are not part of
-the current contract. Migrate each instance by moving its resource paths into a
-single project manifest, assigning prefixes and a default resource, binding the
-instance to that project, and archiving the legacy registry only after runtime
-acceptance succeeds.
+## Ownership model
+
+A fresh installation stores data by root ID within its work directory.
+When the directory already holds a single SQLite file with the exact declared
+filename, the first launch registers that file in place. Keep the directory
+dedicated to that database. A different root receives separate storage even
+when it declares the same filename. Switching back reopens the existing data.
+Changing the storage driver or filename of a registered root requires an
+explicit migration.
+
+The work directory holds the compiled configuration and service settings in
+`.runtime/<instance>`. It holds private state, connector installations, event
+checkpoints and managed DuckDB under `.runtime-data/<root>`. Dependency data
+belongs to the root installation. SQLite mounts for a pre-existing file hide
+both internal directories while keeping the file and SQLite journals together.
+Only the [management data deletion operation](25-resource-management-api.md)
+discards registered inactive data. It requires the current revision.
 
 ## Compiled routing contract
 
-The compiler produces one resource catalog for both development and packaged
-runtimes. Each entry contains `id`, `label`, `prefix`, and `isDefault`; resource
-declarations never receive filesystem paths or prefixes through UI context.
+The root opens directly at the mount. A root without UI shows a placeholder.
+A dependency with UI can be opened at its ID under that mount. Application
+membership supplies no extra Worker query grants. SQLite attachment access
+requires an explicit attachment to a direct SQLite dependency.
 
-`/` is not part of any resource's route space. It redirects to the default
-resource prefix. Every resource, including the default, is mounted below its
-project prefix, so a resource's internal route cannot shadow another resource.
-The `resource` query parameter is reserved. The host chooses the resource
-by its registered prefix. A Worker can link to another registered root with
-a plain anchor. Programmatic URL changes stay within its own prefix.
-See [resource location](24-resource-ui.md#resource-location).
+For a nested mount such as `/org/news`, send the full path to the gateway.
+The canonical page is `/org/news/`. GraphQL, forms, health, assets and runtime
+snapshots use `/org/news/graphql`, `/org/news/api/forms`, `/org/news/health`,
+`/org/news/assets/` and `/org/news/runtime/`. The unprefixed endpoints are
+unavailable. The same application can use the root of a domain or subdomain.
+Use slash-separated letters, digits, underscores and hyphens for mount segments.
 
 ## Instance discovery and ports
 
-`datapath instances list [--json]` reports known names, state, port, project
-binding, and Compose status. If exactly one instance is running, instance-scoped
-commands select it automatically. If multiple instances run, `--instance` is
-required. New instances choose an available host port, and explicit collisions
-with ports reserved by another instance are rejected.
+```sh
+datapath instances list --json
+datapath status --instance local --json
+datapath status --instance tracker --json
+datapath logs gateway --instance local --tail 20
+```
 
-For project work and verification, reuse a healthy running instance bound to
-the target project by default. Check the project binding and endpoint with
-`datapath instances list --json` and `datapath status --instance <name> --json`.
-For this repository, keep only `local` running with the consolidated project
-in `examples/basic`. Its source watcher is disabled. Restart that same
-instance when needed to apply changes.
-An explicit selection takes precedence. If multiple suitable instances remain
-and the task context does not identify one, ask the user to choose. If none is
-suitable, report that before starting anything. Starting an additional instance,
-including an isolated acceptance-test instance, requires explicit user
-authorization. This also applies to a watcher candidate.
+The CLI lists only `datapath-*` projects returned by
+`docker compose ls --all --format json`. This includes stopped containers.
+Removing the containers removes the entry, even if the working directory
+still exists. If Docker is unavailable, the JSON result has
+`dockerAvailable: false` and an empty list. This does not establish that
+the instances have stopped.
 
-## Watch and promotion
+Compose records the path to `<work-dir>/.runtime/<instance>/storage.compose.json`.
+If a retired service still lists an earlier path, the gateway identifies
+the current configuration. The CLI reads resource and port details there.
+If the configuration is missing, the entry has a diagnostic and no port.
+The CLI never scans home directories or falls back to a saved project binding.
 
-When enabled, the watcher fingerprints `project.json` and every referenced resource root. A
-valid change is compiled and tested in an isolated candidate runtime before a
-rolling promotion. Invalid or unhealthy candidates preserve the active runtime.
-Promotion is a validated restart, not a zero-downtime network switch.
-
-## Remote deployment
-
-Remote deployment will use an immutable project bundle containing the project
-manifest, referenced resource declarations, revision, and checksums. A remote
-runtime will never depend on a local path from the CI worker that submitted it.
+Stop an instance with `datapath stop --instance NAME`. Its data stays in place.
+The next launch still requires all four inputs. To change port, supply the
+new value when restarting. Investigate degraded or unknown status first.

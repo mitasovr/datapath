@@ -1,3 +1,4 @@
+import {runtimePath} from "@datapath/ui-runtime";
 import React, { useEffect, useState } from "react";
 import { RestReview, type Connection } from "./rest-review";
 
@@ -10,7 +11,7 @@ function describeFailure(error: unknown) {
 }
 
 async function post(resource: string, action: string, values: object = {}, signal?: AbortSignal) {
-  const response = await fetch("/api/rest-connections", {
+  const response = await fetch(runtimePath("/api/rest-connections"), {
     method: "POST", cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error", signal,
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({resource, action, ...values}),

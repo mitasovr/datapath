@@ -1,3 +1,5 @@
+export { runtimePrefix, runtimePath } from "./runtime-path";
+export { resourceURL } from "./resource-location";
 import React, { useSyncExternalStore } from "react";
 import type { CompiledResource } from "@datapath/contracts";
 import { matchRouteTree, type RouterAdapter } from "./router";
@@ -12,6 +14,9 @@ export function ResourceRenderer({resource, router}: {
   router: RouterAdapter;
 }) {
   const {pathname} = useSyncExternalStore(router.subscribe, router.getLocation);
+  if (resource.ui === undefined) {
+    return <div className="dp-status">This resource has no UI</div>;
+  }
   if (resource.routes && !matchRouteTree(resource.routes, pathname)) {
     return <div className="dp-error" role="alert">Route not found: {pathname}</div>;
   }

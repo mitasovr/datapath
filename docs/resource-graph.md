@@ -1,4 +1,4 @@
-# Check a local resource graph
+# Check and launch a local resource graph
 
 Run this read-only check from the repository root.
 
@@ -12,9 +12,42 @@ UI-less packages. Both `cart` and `payments` require `auth` at `1.3.0`.
 The result contains `auth` once. Change `--root shop` to `--root cart` to
 resolve just `auth` and `cart`.
 
+## Launch an application
+
+Pass the root directory directly. Supply a separate store even when the
+root declares no dependencies. The runtime reads exactly
+`<store>/<id>/<version>/index.json` for each requirement. A version directory
+can be a symlink to a local checkout. Multiple versions can coexist in the
+store. An application must agree on one version per ID. The compiler does
+not install copies of the package directories. It generates runtime artifacts
+and references the original dbt sources. Keep those sources available and
+restart after editing them.
+
+For example, set up a fresh store and validate the budget with its uploader.
+
+```sh
+resources="$PWD/examples/basic/.datapath/resources"
+store="$PWD/.datapath-data/resource-store"
+mkdir -p "$store/uploader"
+ln -s "$resources/uploader" "$store/uploader/0.1.0"
+datapath validate --resource "$resources/personal_budget" --resource-store "$store" --json
+```
+
+Create the link only once. To launch a new, independent installation use
+a dedicated work directory and a free port.
+
+```sh
+datapath start --resource "$resources/personal_budget" --resource-store "$store" \
+  --work-dir "$PWD/.datapath-data/budget-app" --instance budget --port 8080 --base-path /budget
+```
+
+The budget opens at `/budget/` and its uploader at `/budget/uploader`.
+The remaining basic examples stay outside the instance. See
+[resource lifecycle](09-source-lifecycle.md) for interactive use and restarts.
+
 ## Author a package
 
-Put one `index.json` in each immediate child directory of the catalog.
+For the offline flat-catalog diagnostic, put one `index.json` in each immediate child directory.
 The root is a manifest ID. Directory names can differ from IDs.
 For example, [shop/index.json](../examples/resource-catalog/shop/index.json)
 declares its two direct requirements.
@@ -38,7 +71,7 @@ declares its two direct requirements.
   `{}` for a standalone resource. IDs match `[a-z][a-z0-9_]*`.
   A wrapper can declare only its identity, versions and dependencies.
 
-The local catalog supports one release per ID. Discovery needs readable
+The offline flat catalog supports one release per ID. Discovery needs readable
 JSON objects with unique keys and unique valid IDs throughout the catalog.
 The resolver checks versions, dependency declarations and namespace claims
 only for the selected root and its transitive dependencies. Removing one
@@ -68,19 +101,17 @@ Table names can repeat across schemas.
 
 ## Scope
 
-This command checks declared dependencies and database namespaces offline.
+`resources resolve` checks declared dependencies and database namespaces offline.
 It checks REST mount references without opening connector files.
 It does not load UI assets, run SQL, infer dependencies, install releases,
 resolve ranges, contact a registry or start an instance.
 
-Existing projects such as `examples/basic` keep their `project.json`
-membership, default resource, routes, grants and data paths. Each resource
-requires both `manifestVersion` and `version`. To update an older `index.json`,
-move the numeric format number to `manifestVersion` and put the package's
-SemVer in `version`. Remove the old `resourceVersion` key. The only supported
-format is `1`. Leave `project.json` and `routes.json` unchanged.
+## Validation before activation
 
-Project validation and compilation check the package fields. Use
-`resources resolve` explicitly to check the graph. A dependency grants
-no access. The project launcher still expects UI and queries. Management
-ZIP uploads also require UI and queries and exclude `dependencies`.
+`validate --resource`, `start`, `restart`, `dev`, the compiler and
+[Management API](25-resource-management-api.md) resolve the reachable graph.
+A missing or mismatched release, invalid package identity, conflicting exact
+pins, cycle or database namespace collision prevents activation. For example,
+uploader 0.2.0 cannot satisfy a pin to 0.1.0. A dependency declaration
+supplies no automatic Worker grants. The budget declares its SQLite attachment
+separately. Project membership and neighboring folders cannot satisfy a pin.

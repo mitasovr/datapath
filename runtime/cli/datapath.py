@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Datapath project CLI."""
+"""Datapath application CLI."""
 
 import argparse
 import json
@@ -11,10 +11,11 @@ import signal
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
-from validation import validate_project
-from project_binding import ProjectBinding, resolve_project
+from validation import validate_application, validate_project
+from project_binding import resolve_project
 from project_resources import ProjectResources
 
 
@@ -48,21 +49,6 @@ MANAGED_SKILL_MARKER = ".datapath-managed.json"
 
 def development_checkout():
     return (REPOSITORY / ".git").exists()
-
-
-def data_home():
-    override = os.environ.get("DATAPATH_DATA_HOME")
-    if override:
-        return Path(override).expanduser().resolve()
-    if platform.system() == "Darwin":
-        return Path.home() / "Library/Application Support/Datapath"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "datapath"
-
-
-def instance_state(name: str):
-    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
-        raise RuntimeError("Instance name must start with a letter and contain lowercase letters, digits, '_' or '-'.")
-    return data_home() / "instances" / name
 
 
 def default_project():
@@ -310,31 +296,6 @@ def watcher_pid(state: Path):
     return pid
 
 
-def start_source_watcher(state: Path, instance: str, manage: Path):
-    binding = ProjectBinding(state).read()
-    if binding is None or not binding["watch"] or watcher_pid(state):
-        return
-    state.mkdir(parents=True, exist_ok=True)
-    log = (state / "source-watcher.log").open("a")
-    subprocess.Popen(
-        [
-            sys.executable, str(Path(__file__).resolve().with_name("source_watcher.py")),
-            "--state", str(state), "--instance", instance, "--manage", str(manage),
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=log,
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
-    log.close()
-    for _ in range(20):
-        if watcher_pid(state):
-            print(f"Source watcher started for instance {instance}.")
-            return
-        time.sleep(0.05)
-    raise RuntimeError(f"Source watcher failed to start; see {state / 'source-watcher.log'}")
-
-
 def stop_source_watcher(state: Path, instance: str):
     pid = watcher_pid(state)
     if not pid:
@@ -349,19 +310,24 @@ def stop_source_watcher(state: Path, instance: str):
 
 
 def configured_port(state: Path):
-    env_file = state / "runtime.env"
-    if not env_file.exists():
-        return "3281"
-    for line in env_file.read_text().splitlines():
+    for line in (state / "runtime.env").read_text().splitlines():
         if line.startswith("DATAPATH_GRAPHQL_PORT="):
-            return line.split("=", 1)[1]
-    return "3281"
+            port = line.split("=", 1)[1]
+            if port.isdecimal() and 1 <= int(port) <= 65535:
+                return port
+    raise RuntimeError(f"Missing or invalid port in {state / 'runtime.env'}")
+
+
+class ComposeInstances(dict):
+    def __init__(self):
+        super().__init__()
+        self.locations = {}
 
 
 def discover_compose_instances():
     try:
         result = subprocess.run(
-            ["docker", "compose", "ls", "--format", "json"],
+            ["docker", "compose", "ls", "--all", "--format", "json"],
             text=True,
             capture_output=True,
             check=False,
@@ -372,93 +338,97 @@ def discover_compose_instances():
         return None
     try:
         payload = json.loads(result.stdout or "[]")
-    except json.JSONDecodeError:
+    except (TypeError, json.JSONDecodeError):
         return None
     if not isinstance(payload, list):
         return None
     prefix = "datapath-"
-    return {
-        item["Name"][len(prefix):]: str(item.get("Status", ""))
-        for item in payload
-        if isinstance(item, dict)
-        and isinstance(item.get("Name"), str)
-        and item["Name"].startswith(prefix)
-    }
+    instances = ComposeInstances()
+    for item in payload:
+        if not isinstance(item, dict) or not str(item.get("Name", "")).startswith(prefix):
+            continue
+        name = item["Name"][len(prefix):]
+        if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+            continue
+        instances[name] = str(item.get("Status", ""))
+        locations = set()
+        for path in (item.get("ConfigFiles") or "").split(","):
+            candidate = Path(path)
+            if candidate.name == "storage.compose.json" and candidate.parent.name == name and candidate.is_absolute():
+                locations.add(candidate.parent)
+        if len(locations) > 1:
+            # A stopped optional service may still reference an earlier binding.
+            gateway = subprocess.run([
+                "docker", "ps", "--all", "--filter", f"label=com.docker.compose.project={prefix}{name}",
+                "--filter", "label=com.docker.compose.service=gateway",
+                "--format", '{{.Label "com.docker.compose.project.config_files"}}',
+            ], capture_output=True, text=True, check=False)
+            configs = {Path(p) for line in gateway.stdout.splitlines() for p in line.split(",")}
+            locations = {folder for folder in locations if folder / "storage.compose.json" in configs}
+            if gateway.returncode or len(locations) != 1:
+                continue
+        if locations:
+            state = locations.pop()
+            if state.parent.name == ".runtime" and ".." not in state.parts:
+                instances.locations[name] = state
+    return instances
 
 
-def discover_running_instances():
-    instances = discover_compose_instances()
-    if instances is None:
-        return None
-    return sorted(
-        name for name, status in instances.items() if status.startswith("running")
-    )
+def instance_configuration(compose, name):
+    state = compose.locations.get(name)
+    if state is None or state.is_symlink() or state.parent.is_symlink():
+        raise RuntimeError(f"Cannot locate the runtime configuration for {name} in Docker Compose")
+    for filename in ("storage.compose.json", "runtime.env", "instance.json"):
+        path = state / filename
+        if path.is_symlink() or not path.is_file():
+            raise RuntimeError(f"Missing or unsafe runtime configuration for {name}: {filename}")
+    current = json.loads((state / "instance.json").read_text())
+    if not isinstance(current, dict) or current.get("instance") != name or not current.get("resource"):
+        raise RuntimeError(f"Invalid runtime configuration for {name}")
+    return state, current
 
 
-def discover_running_instance():
-    instances = discover_running_instances()
-    return instances[0] if instances is not None and len(instances) == 1 else None
-
-
-def resolve_runtime_instance(explicit_instance, command):
-    if explicit_instance is not None:
-        if command in {"start", "dev"}:
-            return explicit_instance
-        state_exists = (data_home() / "instances" / explicit_instance).is_dir()
-        if state_exists:
-            return explicit_instance
-        instances = discover_running_instances()
-        if instances is None or explicit_instance in instances:
-            return explicit_instance
-        raise SystemExit(f"Unknown Datapath instance: {explicit_instance}")
-    instances = discover_running_instances()
-    if instances is None:
-        raise SystemExit(
-            "Cannot discover running Datapath instances; pass --instance explicitly."
-        )
-    if not instances and command in {"start", "dev"}:
-        return "local"
-    if not instances:
-        raise SystemExit(
-            f"No running Datapath instance was found for {command}; "
-            "pass --instance explicitly or use datapath start."
-        )
-    if len(instances) > 1:
-        names = ", ".join(instances)
-        raise SystemExit(
-            f"Multiple running Datapath instances were found ({names}); "
-            "pass --instance explicitly."
-        )
-    return instances[0]
+def instance_state(name, command=None):
+    compose = discover_compose_instances()
+    if compose is None:
+        raise RuntimeError("Cannot discover Datapath instances through Docker Compose")
+    if name is None:
+        running = sorted(key for key, status in compose.items() if "running" in status)
+        if not running:
+            raise SystemExit(f"No running Datapath instance was found for {command}. "
+                             "Pass --instance explicitly or use datapath start.")
+        if len(running) > 1:
+            raise SystemExit(f"Multiple running Datapath instances were found ({', '.join(running)}). "
+                             "Pass --instance explicitly.")
+        name = running[0]
+    if name not in compose:
+        raise SystemExit(f"Unknown Datapath instance: {name}")
+    state, _ = instance_configuration(compose, name)
+    return state
 
 
 def instance_inventory(compose):
-    instances_root = data_home() / "instances"
-    names = set(compose or {})
-    if instances_root.is_dir():
-        names.update(
-            path.name for path in instances_root.iterdir()
-            if path.is_dir() and not path.name.startswith(".")
-        )
     values = []
-    for name in names:
-        state = instances_root / name
-        status = (compose or {}).get(name, "")
-        if compose is None:
-            runtime_state = "unknown"
-        elif status.startswith("running"):
-            runtime_state = "running"
-        else:
-            runtime_state = "stopped"
-        port = configured_port(state)
-        binding = ProjectBinding(state).read() if (state / "project-binding.json").exists() else None
-        values.append({
+    for name, status in (compose or {}).items():
+        value = {
             "name": name,
-            "state": runtime_state,
-            "port": int(port),
-            "project": binding["path"] if binding else None,
+            "state": "running" if "running" in status else "stopped",
+            "port": None,
+            "project": None,
             "composeStatus": status or None,
-        })
+        }
+        try:
+            state, current = instance_configuration(compose, name)
+            port = configured_port(state)
+            base = next((line.split("=", 1)[1] for line in (state / "runtime.env").read_text().splitlines()
+                         if line.startswith("DATAPATH_BASE_PATH=")), "")
+            value.update(resource=current["resource"], source=current.get("source"),
+                         resourceStore=current.get("store"), workDir=str(state.parent.parent),
+                         basePath=base or "/", port=int(port))
+        except (OSError, ValueError, RuntimeError) as error:
+            # Compose can retain a stopped project after its work directory disappears.
+            value["diagnostic"] = str(error)
+        values.append(value)
     return sorted(values, key=lambda item: (item["state"] != "running", item["name"]))
 
 
@@ -471,12 +441,14 @@ def manage_instances(args):
             "instances": values,
         }, indent=2))
         return
+    if compose is None:
+        raise RuntimeError("Cannot discover Datapath instances through Docker Compose")
     if not values:
         print("No Datapath instances found.")
         return
     for value in values:
-        project = value["project"] or "unbound"
-        print(f"{value['name']}\t{value['state']}\tport={value['port']}\t{project}")
+        resource = value.get("resource") or "configuration unavailable"
+        print(f"{value['name']}\t{value['state']}\tport={value['port'] or '?'}\t{resource}")
 
 
 def manage_resources(args):
@@ -548,8 +520,57 @@ def manage_resources(args):
         print(f"Default resource is now {resource['id']}")
 
 
+def launch(args, manager):
+    source = args.resource.expanduser().resolve()
+    work = args.work_dir.expanduser()
+    if work.is_symlink():
+        raise ValueError("Expected a working directory without symbolic links")
+    work = work.resolve()
+    store = args.resource_store.expanduser().resolve()
+    report, root = validate_application(source, store)
+    print_report(report)
+    if report.errors:
+        raise SystemExit(1)
+    name = args.instance or root
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+        raise ValueError("Invalid instance name")
+    state = work / ".runtime" / name
+    compose = discover_compose_instances()
+    if compose is None:
+        raise RuntimeError("Cannot verify the active instance with Docker")
+    running = "running" in compose.get(name, "")
+    if running:
+        registered, _ = instance_configuration(compose, name)
+        if registered != state:
+            raise RuntimeError("Stop the existing instance before changing its working directory")
+    command = [sys.executable, str(manager), "start", "--resource", str(source),
+               "--instance", name, "--state", str(state), "--base-path", args.base_path,
+               "--port", str(args.port), "--resource-store", str(store)]
+    if running:
+        command.append("--running")
+    if args.build_images or args.command == "dev":
+        command.append("--build-images")
+    elif args.pull_images:
+        command.append("--pull-images")
+    environment = os.environ.copy()
+    environment.setdefault("DATAPATH_VERSION", "dev" if development_checkout() else VERSION)
+    run_checked(command, env=environment)
+    if args.command == "dev":
+        environment["DATAPATH_GRAPHQL"] = "http://127.0.0.1:" + configured_port(state) + args.base_path.rstrip("/")
+        try:
+            run_checked(["pnpm", "--dir", str(RUNTIME / "frontend"), "--filter",
+                         "@datapath/web", "exec", "vite"], env=environment)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            run_checked([sys.executable, str(manager), "stop", "--state", str(state), "--instance", name])
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="datapath")
+    parser = argparse.ArgumentParser(prog="datapath", description=(
+        "Run without a command for interactive startup. Launch requires --resource, "
+        "--resource-store, --work-dir and --port."
+    ))
     parser.add_argument("--version", action="version", version=f"datapath {VERSION}")
     commands = parser.add_subparsers(dest="command", required=True)
     import management_client
@@ -558,12 +579,12 @@ def main():
     connector_manager.register(commands)
     init_parser = commands.add_parser("init", help="Create a minimal .datapath project")
     init_parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd())
-    validate_parser = commands.add_parser("validate", help="Validate an entire project")
-    validate_parser.add_argument("--project", type=Path)
+    validate_parser = commands.add_parser("validate", help="Check the application and exact dependency versions")
+    check = validate_parser.add_mutually_exclusive_group(required=True)
+    check.add_argument("--resource", type=Path)
+    validate_parser.add_argument("--resource-store", type=Path)
+    check.add_argument("--project", type=Path, help="Check an archived project offline")
     validate_parser.add_argument("--json", action="store_true", dest="json_output")
-    dev_parser = commands.add_parser("dev", help="Validate and run data plus frontend runtimes")
-    dev_parser.add_argument("--project", type=Path)
-    dev_parser.add_argument("--instance")
     instances_parser = commands.add_parser("instances", help="Inspect Datapath runtime instances")
     instances_commands = instances_parser.add_subparsers(dest="instances_command", required=True)
     instances_list = instances_commands.add_parser("list", help="List running and stopped instances")
@@ -612,11 +633,15 @@ def main():
     agent_uninstall.add_argument("--scope", choices=["user", "project"], default="user")
     agent_uninstall.add_argument("--project", type=Path)
     agent_uninstall.add_argument("--yes", action="store_true")
-    for command in ("start", "restart", "stop", "status"):
+    for command in ("start", "restart", "dev", "stop", "status"):
         runtime_parser = commands.add_parser(command, help=f"{command.title()} a Datapath runtime instance")
-        runtime_parser.add_argument("--project", type=Path)
         runtime_parser.add_argument("--instance")
-        if command in {"start", "restart"}:
+        if command in {"start", "restart", "dev"}:
+            runtime_parser.add_argument("--resource", type=Path, help="Required root resource directory")
+            runtime_parser.add_argument("--work-dir", type=Path, help="Required data and state directory")
+            runtime_parser.add_argument("--port", type=int, help="Required gateway port (1-65535)")
+            runtime_parser.add_argument("--resource-store", type=Path, help="Required store with ID/version directories")
+            runtime_parser.add_argument("--base-path", help="Gateway mount such as /apps/news")
             image_mode = runtime_parser.add_mutually_exclusive_group()
             image_mode.add_argument(
                 "--build-images", action="store_true",
@@ -642,12 +667,48 @@ def main():
     config_set.add_argument("key", choices=["port"])
     config_set.add_argument("value", type=int)
     config_set.add_argument("--instance")
-    args = parser.parse_args()
+    argv = sys.argv[1:]
+    if not argv or (argv[0].startswith("-") and argv[0] not in {"-h", "--help", "--version"}):
+        argv = ["start", *argv]
+    args = parser.parse_args(argv)
+    if args.command in {"start", "restart", "dev"}:
+        fields = {"resource": Path, "resource_store": Path, "work_dir": Path, "port": int}
+        missing = [key for key in fields if getattr(args, key) is None]
+        if sys.stdin.isatty():
+            try:
+                for key in missing:
+                    label = "--" + key.replace("_", "-")
+                    raw = input(label + " > ").strip()
+                    if not raw:
+                        parser.error(f"{label} is required")
+                    setattr(args, key, fields[key](raw))
+                if args.instance is None:
+                    args.instance = input("--instance [resource ID] > ").strip() or None
+                if args.base_path is None:
+                    args.base_path = input("--base-path [/] > ").strip() or "/"
+            except (EOFError, KeyboardInterrupt):
+                parser.error("Launch cancelled")
+        elif missing:
+            parser.error("Required launch arguments: " + ", ".join("--" + k.replace("_", "-") for k in missing))
+        if not 1 <= args.port <= 65535:
+            parser.error("--port must be between 1 and 65535")
+        args.base_path = args.base_path or "/"
     if args.command == "connectors":
-        return connector_manager.run(args, instance_state(args.instance))
+        if args.instance:
+            if args.work_dir or args.resource_id:
+                parser.error("Choose an existing --instance or supply --work-dir and --resource-id")
+            state = instance_state(args.instance)
+            args.resource_id = json.loads((state / "instance.json").read_text())["resource"]
+            args.work_dir = state.parent.parent
+        if not args.work_dir or not re.fullmatch(r"[a-z][a-z0-9_]*", args.resource_id or ""):
+            parser.error("Expected --work-dir and --resource-id")
+        folder = args.work_dir.expanduser().resolve() / ".runtime-data" / args.resource_id
+        if folder.is_symlink() or folder.parent.is_symlink():
+            parser.error("Invalid connector directory")
+        return connector_manager.run(args, folder)
 
     if args.command == "manage":
-        return management_client.run(args, instance_state, configured_port, stop_source_watcher, watcher_pid)
+        return management_client.run(args, instance_state, configured_port)
     if args.command == "init":
         init_project(args.directory)
         return
@@ -661,16 +722,22 @@ def main():
         manage_agent_skills(args)
         return
     if args.command == "validate":
-        project = resolve_project(args.project or default_project())
-        report = validate_project(project)
+        if args.resource is not None:
+            if args.resource_store is None:
+                parser.error("Resource validation requires --resource-store")
+            report, _ = validate_application(args.resource.expanduser(), args.resource_store.expanduser().resolve())
+        else:
+            report = validate_project(resolve_project(args.project))
         print_report(report, args.json_output)
         if report.errors:
             raise SystemExit(1)
         return
 
     manage = RUNTIME / "data/scripts/manage.py"
-    args.instance = resolve_runtime_instance(args.instance, args.command)
-    state = instance_state(args.instance)
+    if args.command in {"start", "restart", "dev"}:
+        return launch(args, manage)
+    state = instance_state(args.instance, args.command)
+    args.instance = state.name
     if args.command == "config":
         if args.config_command == "get":
             print(configured_port(state))
@@ -693,29 +760,12 @@ def main():
         run_checked(command)
         return
 
-    binding = ProjectBinding(state)
-    explicit_project = getattr(args, "project", None)
-    bind_project = False
-    if args.command in {"start", "restart"}:
-        if explicit_project is not None:
-            project = resolve_project(explicit_project)
-            current_binding = binding.read()
-            if current_binding is not None and Path(current_binding["path"]) != project:
-                binding.bind(project, watch=True)
-            bind_project = current_binding is None
-        elif binding.read() is not None:
-            project = binding.project()
-        else:
-            project = resolve_project(default_project())
-            bind_project = True
-    else:
-        project = (explicit_project or default_project()).resolve()
     if args.command in {"stop", "status"}:
         if args.command == "stop":
             stop_source_watcher(state, args.instance)
         command = [
             sys.executable, str(manage), args.command,
-            "--project", str(project), "--state", str(state),
+            "--state", str(state),
             "--instance", args.instance,
         ]
         if args.command == "status" and args.json_output:
@@ -730,62 +780,6 @@ def main():
             return
         run_checked(command)
         return
-    if args.command in {"start", "restart"}:
-        environment = os.environ.copy()
-        environment.setdefault("DATAPATH_VERSION", "dev" if development_checkout() else VERSION)
-        report = validate_project(project)
-        print_report(report)
-        if report.errors:
-            raise SystemExit(1)
-        if bind_project:
-            binding.bind(project, watch=True)
-        if args.command == "restart":
-            stop_source_watcher(state, args.instance)
-        command = [
-            sys.executable, str(manage), "start",
-            "--state", str(state),
-            "--instance", args.instance,
-        ]
-        if args.build_images:
-            command.append("--build-images")
-        elif args.pull_images:
-            command.append("--pull-images")
-        command.extend(["--project", str(project)])
-        try:
-            run_checked(command, env=environment)
-        except Exception:
-            if args.command == "restart":
-                start_source_watcher(state, args.instance, manage)
-            raise
-        start_source_watcher(state, args.instance, manage)
-        return
-
-    report = validate_project(project)
-    print_report(report, getattr(args, "json_output", False))
-    if report.errors:
-        raise SystemExit(1)
-    if args.command == "validate":
-        return
-
-    run_checked([
-        sys.executable, str(manage), "start", "--project", str(project),
-        "--state", str(state), "--instance", args.instance, "--build-images",
-    ])
-    environment = os.environ.copy()
-    environment["DATAPATH_PROJECT"] = str(project)
-    environment["DATAPATH_PYTHON"] = sys.executable
-    try:
-        run_checked(
-            ["pnpm", "--dir", str(RUNTIME / "frontend"), "--filter", "@datapath/web", "exec", "vite"],
-            env=environment,
-        )
-    except KeyboardInterrupt:
-        pass
-    finally:
-        subprocess.run([
-            sys.executable, str(manage), "stop", "--project", str(project),
-            "--state", str(state), "--instance", args.instance,
-        ], check=False)
 
 
 if __name__ == "__main__":

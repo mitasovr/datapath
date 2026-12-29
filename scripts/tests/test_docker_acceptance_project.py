@@ -23,6 +23,14 @@ class DockerAcceptanceProjectTest(unittest.TestCase):
         self.assertEqual([call.args for call in check.call_args_list],
                          [(3281, 0), (3281, 1), (3281, 1), (3281, 1)])
 
+    def test_acceptance_launches_have_all_explicit_inputs(self):
+        for name in ("test_docker_acceptance.py", "test_release_archive.py"):
+            script = (acceptance.REPOSITORY / "scripts" / name).read_text()
+            self.assertNotIn('["start", "--project"', script)
+            self.assertNotIn('["restart", "--instance"', script)
+            for flag in ("--resource", "--work-dir", "--resource-store", "--port"):
+                self.assertIn('"' + flag + '"', script)
+
     def test_staged_example_is_self_contained_and_valid(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory).resolve()

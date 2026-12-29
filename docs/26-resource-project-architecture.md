@@ -100,7 +100,8 @@ Resolve a selected root ID from a local
 directory of resource manifests. Start with exact version requirements and
 one available version per resource ID. Keep package versions separate from
 manifest format versions. Only reachable resources enter the graph. Preserve
-the current project.json launch path. Remote registries, multiple installed
+the existing project.json launch path for project bindings. DP-02CBF also
+uses this resolver at launch (question 20). Remote registries, multiple installed
 versions and range selection are later work.
 
 Reject an unsatisfiable graph before launch. Report both paths, for example
@@ -451,6 +452,16 @@ resources. Distinguish current CLI bindings, service credentials and the
 legacy event ledger from the [target boundary](17-cross-platform-runtime-boundary.md#project-selection-and-state-ownership).
 See the [current lifecycle](09-source-lifecycle.md).
 
+**CLI implementation (DP-6788C, DP-B582C, following DP-02CBF).** The CLI lists
+running and stopped instances exclusively through Docker Compose with
+`datapath instances list --json`. Supply the root directory, versioned
+store, dedicated work directory and port on each launch. The interactive CLI
+prompts for missing answers. The instance name and gateway mount are optional.
+Each additional application needs its own instance, work directory and port.
+The [Management API](25-resource-management-api.md) replaces the current root
+and reuses retained runtime data by ID.
+Platform selection UIs and migration between installations remain open.
+
 ## 19. How many managed databases does an application instance have?
 
 **Decided.** One application instance uses one physical DuckDB database in one
@@ -508,6 +519,26 @@ The manager does not silently append unrelated packages to the graph.
 Dropping a direct requirement does not remove a still-reachable dependency.
 See question 9.
 
+### Local launch implementation — DP-6788C
+
+[Launch an application](resource-graph.md#launch-an-application) with
+`--resource`, `--resource-store`, `--work-dir` and `--port`. The runtime
+uses the root's transitive closure. The flat catalog and project launch
+interfaces from DP-02CBF have been superseded. No project file, synthetic
+wrapper or watcher determines application membership. The store resolves
+each exact pin at `<id>/<version>/index.json`. Dependencies stay in place.
+Validation, CLI launch, restart, development mode and Management API check
+the graph before activation. Compilation processes providers before consumers.
+A missing UI produces the placeholder described above.
+
+The ten basic resources remain independent root choices. The budget declares
+the uploader and separately requests its SQLite attachment. Both remain on
+SQLite pending DP-6D874, which covers DuckDB journal checks, events and PDF
+processing. No Worker grant follows from membership. The local Codex and
+tracker instances use separate work directories with their existing SQLite
+files. The earlier consolidated installation in question 19 is historical.
+No managed DuckDB data was migrated in this cutover.
+
 ### Database namespace validation
 
 Resolve the complete graph, reject incompatible versions and visit each
@@ -538,10 +569,12 @@ the package ID. Questions 18 and 19 still apply to each running installation.
 
 ## 21. How should routes be resolved across dependencies?
 
-**Deferred.** Revisit route ownership and collisions across the resolved graph
-later. The root launch rule in question 20 stands independently. No route
-naming or conflict resolution policy has been selected. Consider how a cart
-widget links to checkout when embedded versus launched independently.
+**Deferred.** General collision and embedded navigation policy remains open.
+DP-6788C implements the launch boundary. A gateway at `/` or an optional
+mount such as `/org/news` serves the root directly. All gateway paths,
+including assets, GraphQL and forms, share that mount. An explicitly
+included UI dependency can be opened at its ID under the mount. Worker
+history stays within its own route. Only the root opens on initial launch.
 
 ## Work that can start before the lifecycle decision
 

@@ -319,8 +319,8 @@ implement Airbyte's hosted OAuth flow or all presentation hints.
 ### Private connection settings
 
 The instance owner can replace the entire default object for a connection in
-`connections.json` next to `resource-events.sqlite`. On macOS the default
-local path is `~/Library/Application Support/Datapath/instances/local/connections.json`.
+`<work-dir>/.runtime-data/<root-id>/connections.json` next to
+`resource-events.sqlite`. Use the selected instance's working directory.
 Keep it private (mode 0600) and outside the project. Keys are project ID,
 resource ID and connection name, respectively. Each leaf holds only `config`,
 a JSON object in the connector's own format.

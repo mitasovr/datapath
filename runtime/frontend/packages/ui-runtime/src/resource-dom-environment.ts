@@ -73,8 +73,8 @@ export async function createDOM(fetch: typeof globalThis.fetch) {
       target.dispatchEvent(event as unknown as Event);
     };
   };
-  function bind(href: string, prefix: string, send: Navigate) {
-    return installLocation(window as unknown as Window, href, prefix, send);
+  function bind(href: string, prefix: string, send: Navigate, excluded?: readonly string[]) {
+    return installLocation(window as unknown as Window, href, prefix, send, excluded);
   }
   return { observe, window, bind };
 }

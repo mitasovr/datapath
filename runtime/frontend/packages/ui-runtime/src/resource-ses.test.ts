@@ -41,6 +41,7 @@ test("hydrates location before user code and ignores queued snapshots older than
     location.search = "?changed";
     location.replace("#test");
     try { location.href = "/sibling"; } catch {}
+    try { history.pushState(null, "", "/main/library/private"); } catch {}
     if (location.href !== "https://example.test/main?changed#test") throw Error("scope mismatch");
   `;
   const script = `
@@ -50,6 +51,7 @@ test("hydrates location before user code and ignores queued snapshots older than
     const writes = [], mutations = [];
     const bridge = {
       prefix: "main",
+      excluded: ["library"],
       catalog: JSON.stringify([{id:"main", label:"Main", prefix:"main"}]),
       async read() { return { href: "https://example.test/main?initial", version: 3 }; },
       async write(...args) { writes.push(args); }
@@ -67,4 +69,5 @@ test("hydrates location before user code and ignores queued snapshots older than
   expect(output).toContain('"push",3');
   expect(output).toContain('"replace",3');
   expect(output).not.toContain("/sibling");
+  expect(output).not.toContain("/main/library/private");
 });

@@ -14,178 +14,53 @@ sys.path.insert(0, str(SCRIPTS))
 import manage
 
 
-class PromoteRuntimeTest(unittest.TestCase):
-    def create_active_state(self, root: Path) -> Path:
-        state = root / "instance"
-        for name in ("compiled", "engine"):
-            directory = state / name
-            directory.mkdir(parents=True)
-            (directory / "value.txt").write_text("previous")
-        return state
+class ActivationTest(unittest.TestCase):
+    def test_project_start_and_candidate_are_retired(self):
+        self.assertFalse(hasattr(manage, "promote_runtime"))
+        with patch.object(manage, "compile_resources") as compile_old, patch.object(manage, "stop_resource_events") as stop:
+            with self.assertRaises(ValueError):
+                manage.start_runtime(Path("project"), Path("state"), "test")
+            compile_old.assert_not_called()
+            stop.assert_not_called()
 
-    def candidate_side_effect(self, state: Path):
-        for name in ("compiled", "engine"):
-            directory = state / name
-            directory.mkdir(parents=True, exist_ok=True)
-            (directory / "value.txt").write_text("candidate")
+    def test_failed_activation_restores_wal_and_removes_new_database(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work).resolve()
+            original = folder / "first.sqlite"
+            created = folder / "second.sqlite"
+            state = folder / ".runtime/test"
+            (state / "compiled").mkdir(parents=True)
+            (state / "instance.json").write_text(json.dumps({"source": str(folder / "old")}))
+            candidate = state / "next"
+            roots = {}
+            for name in ("first", "second"):
+                dbt = candidate / "dbt" / name
+                dbt.mkdir(parents=True)
+                (dbt / "storage.json").write_text(json.dumps({"path": name + ".sqlite"}))
+                roots[name] = folder
 
-    def test_promotes_a_validated_candidate(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            state = self.create_active_state(Path(temporary))
-            (state / "compiled/.compile-cache.json").write_text('{"version": 1}')
-            cache_was_seeded = False
+            def start(source, destination, name, **options):
+                self.assertEqual(destination, state)
+                if source == folder / "new":
+                    with closing(sqlite3.connect(original)) as db, db:
+                        db.execute("DELETE FROM evidence")
+                    created.touch()
+                    Path(str(created) + "-journal").touch()
+                    raise RuntimeError("failed startup")
 
-            def start_runtime(_project, target, _instance, **_kwargs):
-                nonlocal cache_was_seeded
-                if target != state:
-                    cache_was_seeded = (
-                        target / "compiled/.compile-cache.json"
-                    ).read_text() == '{"version": 1}'
-                    self.candidate_side_effect(target)
-
-            with patch.object(manage, "compile_resources"), \
-                    patch.object(manage, "resource_data_roots", return_value={}), \
-                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
-                    patch.object(manage, "stop_runtime"), \
-                    patch.object(manage, "available_port", return_value=43281):
-                manage.promote_runtime(Path("project"), state, "test")
-
-            for name in ("compiled", "engine"):
-                self.assertEqual((state / name / "value.txt").read_text(), "candidate")
-            self.assertTrue(cache_was_seeded)
-            self.assertFalse((state / ".promotion-backup").exists())
-
-    def test_restores_previous_runtime_when_active_start_fails(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            state = self.create_active_state(Path(temporary))
-            active_starts = 0
-
-            def start_runtime(_project, target, _instance, **_kwargs):
-                nonlocal active_starts
-                if target != state:
-                    self.candidate_side_effect(target)
-                    return
-                active_starts += 1
-                if active_starts == 1:
-                    raise RuntimeError("new runtime failed")
-
-            with patch.object(manage, "compile_resources"), \
-                    patch.object(manage, "resource_data_roots", return_value={}), \
-                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
-                    patch.object(manage, "stop_runtime"), \
-                    patch.object(manage, "available_port", return_value=43281):
-                with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
-                    manage.promote_runtime(Path("project"), state, "test")
-
-            for name in ("compiled", "engine"):
-                self.assertEqual((state / name / "value.txt").read_text(), "previous")
-            self.assertEqual(active_starts, 2)
-
-
-    def test_candidate_isolates_all_storage_and_failed_promotion_restores_databases(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            state = self.create_active_state(root)
-            project = root / "project"
-            project.mkdir()
-            (project / "project.json").write_text(json.dumps({
-                "id": "test",
-                "resources": [
-                    {"path": "resources/" + resource_id, "data": {"path": str(root / resource_id)}}
-                    for resource_id in ("banking", "tasks", "new_resource")
-                ],
-            }))
-            paths = {
-                "banking": "banking.sqlite",
-                "tasks": "duckdb/tasks.duckdb",
-                "new_resource": "new.sqlite",
-            }
-
-            def write_storage_snapshots(compiled, resource_ids):
-                for resource_id in resource_ids:
-                    path = paths[resource_id]
-                    storage = {"driver": "sqlite", "path": path}
-                    snapshot = compiled / "dbt" / resource_id / "storage.json"
-                    snapshot.parent.mkdir(parents=True)
-                    snapshot.write_text(json.dumps(storage))
-                    resource = project / "resources" / resource_id
-                    resource.mkdir(parents=True, exist_ok=True)
-                    (resource / "index.json").write_text(json.dumps({
-                        "id": resource_id, "storage": storage,
-                    }))
-
-            existing = ("banking", "tasks")
-            write_storage_snapshots(state / "compiled", existing)
-            databases = {name: root / name / path for name, path in paths.items()}
-
-            def write(path, value):
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with closing(sqlite3.connect(path)) as db:
-                    db.executescript("CREATE TABLE IF NOT EXISTS marker(value); DELETE FROM marker;")
-                    db.execute("INSERT INTO marker VALUES (?)", (value,))
-                    db.commit()
-
-            def read(path):
-                with closing(sqlite3.connect(path)) as db:
-                    return db.execute("SELECT value FROM marker").fetchone()[0]
-
-            for name in existing:
-                write(databases[name], f"original {name}")
-
-            def compile_resources(_project, compiled):
-                write_storage_snapshots(compiled, paths)
-
-            # A SQLite filename may look exactly like a managed DuckDB path.
-            # Keep committed data in the WAL through the backup and rollback.
-            wal = sqlite3.connect(databases["tasks"])
-            self.addCleanup(wal.close)
-            self.assertEqual(wal.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal")
-            wal.execute("UPDATE marker SET value = 'in WAL'")
-            wal.commit()
-            expected = {"tasks": "in WAL", "banking": "original banking"}
-            checked_candidate = False
-            checked_rollback = False
-
-            def start_runtime(_project, target, _instance, **kwargs):
-                nonlocal checked_candidate, checked_rollback
-                if target != state:
-                    self.candidate_side_effect(target)
-                    overrides = kwargs["storage_overrides"]
-                    self.assertEqual(overrides.keys(), paths.keys())
-                    for name, path in paths.items():
-                        isolated = overrides[name] / path
-                        if name in existing:
-                            self.assertEqual(read(isolated), expected[name])
-                        else:
-                            self.assertFalse(isolated.exists())
-                        write(isolated, "candidate")
-                    for name in existing:
-                        self.assertEqual(read(databases[name]), expected[name])
-                    self.assertFalse(databases["new_resource"].exists())
-                    checked_candidate = True
-                elif (state / "compiled/value.txt").read_text() == "candidate":
-                    for database in databases.values():
-                        write(database, "failed active start")
-                    new_db_journal.touch()
-                    raise RuntimeError("candidate failed after migration")
-                else:
-                    for name in existing:
-                        self.assertEqual(read(databases[name]), expected[name])
-                    self.assertFalse(databases["new_resource"].exists())
-                    self.assertFalse(new_db_journal.exists())
-                    checked_rollback = True
-
-            new_db = databases["new_resource"]
-            new_db_journal = new_db.with_name(new_db.name + "-journal")
-            with patch.object(manage, "compile_resources", side_effect=compile_resources), \
-                    patch.object(manage, "start_runtime", side_effect=start_runtime), \
-                    patch.object(manage, "stop_runtime"), \
-                    patch.object(manage, "available_port", return_value=43281):
-                with self.assertRaisesRegex(RuntimeError, "previous runtime was restored"):
-                    manage.promote_runtime(project, state, "test")
-
-            self.assertTrue(checked_candidate)
-            self.assertTrue(checked_rollback)
+            with closing(sqlite3.connect(original)) as wal:
+                wal.execute("pragma journal_mode=WAL")
+                wal.execute("CREATE TABLE evidence (id INTEGER)")
+                wal.execute("INSERT INTO evidence VALUES (7)")
+                wal.commit()
+                with patch.object(manage, "start_runtime", side_effect=start) as launch, \
+                        patch.object(manage, "stop_runtime"), self.assertRaisesRegex(RuntimeError, "failed startup"):
+                    with manage.activate_application(state, folder / "new", candidate, roots):
+                        pass
+                self.assertEqual([call.args[0] for call in launch.call_args_list], [folder / "new", folder / "old"])
+                self.assertEqual(wal.execute("SELECT id FROM evidence").fetchall(), [(7,)])
+                self.assertFalse(created.exists())
+                self.assertFalse(Path(str(created) + "-journal").exists())
 
 
 class RuntimeConfigurationTest(unittest.TestCase):
@@ -333,6 +208,13 @@ class RuntimeConfigurationTest(unittest.TestCase):
 
 
 class RuntimeImageTest(unittest.TestCase):
+    def state(self, directory):
+        state = Path(directory) / ".runtime/test"
+        state.mkdir(parents=True)
+        (state / "instance.json").write_text(json.dumps({"instance":"test"}))
+        (state / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=43281\n")
+        return state
+
     def test_default_start_does_not_build_or_pull_images(self):
         calls = []
 
@@ -346,8 +228,7 @@ class RuntimeImageTest(unittest.TestCase):
                 patch.object(manage, "smoke_test"), \
                 patch.object(manage, "available_port", return_value=43281):
             manage.start_runtime(
-                Path("project"), Path(temporary) / "state", "test",
-                compile=False,
+                Path("resource"), self.state(temporary), "test",
             )
 
         self.assertFalse(any("build" in call for call in calls), calls)
@@ -370,9 +251,9 @@ class RuntimeImageTest(unittest.TestCase):
                         patch.object(manage, "build_metadata"), \
                         patch.object(manage, "smoke_test"), \
                         patch.object(manage, "available_port", return_value=43281):
-                    state = Path(temporary) / "state"
+                    state = self.state(temporary)
                     manage.start_runtime(
-                        Path("project"), state, "test", compile=False,
+                        Path("resource"), state, "test",
                         prepare_images=action,
                     )
 
@@ -384,6 +265,31 @@ class RuntimeImageTest(unittest.TestCase):
 
 
 class RuntimeSmokeTest(unittest.TestCase):
+    def test_gateway_path_used_for_probes_and_compose(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            env_file = root / "runtime.env"
+            env_file.write_text("DATAPATH_GRAPHQL_PORT=43281\nDATAPATH_BASE_PATH=/org/app\n")
+            frontend = root / "compiled/frontend"
+            frontend.mkdir(parents=True)
+            (frontend / "index.json").write_text('{"resources":[]}')
+            with patch.object(manage, "urlopen") as request:
+                request.return_value.__enter__.return_value.read.return_value = b'{"data":{"__typename":"Query"}}'
+                manage.smoke_test(env_file, root / "compiled")
+                self.assertEqual(request.call_args.args[0].full_url, "http://127.0.0.1:43281/org/app/graphql")
+            with patch.dict(manage.os.environ, DATAPATH_BASE_PATH="/other", DATAPATH_GRAPHQL_PORT="9999"):
+                _, environment, _ = manage.runtime_context(root, "example")
+                self.assertEqual(environment["DATAPATH_BASE_PATH"], "/org/app")
+                self.assertEqual(environment["DATAPATH_GRAPHQL_PORT"], "43281")
+
+    def test_unsafe_mounts_never_reach_gateway_configuration(self):
+        for path in ("//", "/../root", "/a//b", "/a/.", "/x%2fy", "/a?b", "a", "/x;return 200", "/a\n"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                manage.normalize_base_path(path)
+        self.assertEqual(manage.normalize_base_path("/a/b/"), "/a/b")
+        self.assertEqual(manage.normalize_base_path("/"), "")
+
+
     def test_executes_every_compiled_graphql_operation(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

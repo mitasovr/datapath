@@ -6,51 +6,32 @@ import {
   resolveProjectLocation,
 } from "./resource-selection.js";
 
-const index = {
-  defaultResource: "dashboard",
-  resources: [
-    { id: "dashboard", label: "dashboard", file: "resources/dashboard.json", prefix: "home", isDefault: true },
-    { id: "todos", label: "todos", file: "resources/todos.json", prefix: "todos", isDefault: false },
-  ],
-};
+const entry = { id: "news", label: "news", file: "resources/news.json", prefix: "", isDefault: true };
+const index = {defaultResource: "news", resources: [entry]};
 
-describe("resolveProjectLocation", () => {
-  test("redirects root to the default resource prefix", () => {
-    expect(resolveProjectLocation(new URL("https://example.test/?view=all#top"), index)).toEqual({
-      canonicalUrl: "/home?view=all#top",
-      entry: index.resources[0],
-      internalPath: "/",
-    });
+describe("single resource routing", () => {
+  test("opens at the domain root without a resource redirect", () => {
+    expect(resolveProjectLocation(new URL("https://news.example.test/?a=b#c"), index))
+      .toEqual({entry, internalPath: "/"});
+    expect(resolveProjectLocation(new URL("https://example.test/task%201"), index).internalPath).toBe("/task%201");
+    expect(() => resolveProjectLocation(new URL("https://example.test/?resource=other"), index)).toThrow();
   });
 
-  test("selects a resource by prefix and preserves its internal path", () => {
-    expect(resolveProjectLocation(
-      new URL("https://example.test/todos/task%201?view=full#form"),
-      index,
-    )).toEqual({
-      entry: index.resources[1],
-      internalPath: "/task%201",
-    });
+  test("rejects a project catalog, even with a matching prefix", () => {
+    expect(() => resolveProjectLocation(new URL("https://example.test/"), {
+      ...index, resources: [entry, {...entry,id:"peer",prefix:"peer"}],
+    })).toThrow();
   });
 
-  test("does not allow a query parameter to select another resource", () => {
-    for (const path of ["/", "/home"]) {
-      expect(() => resolveProjectLocation(
-        new URL("https://example.test" + path + "?resource=todos"), index,
-      )).toThrow("Reserved query parameter");
-    }
-  });
-
-  test("rejects an unknown top-level prefix", () => {
-    expect(() => resolveProjectLocation(
-      new URL("https://example.test/missing"),
-      index,
-    )).toThrow("Unknown resource prefix");
+  test("uses a nested base as a segment boundary", () => {
+    const nested = {...index, resources: [{...entry, prefix:"org/news"}]};
+    expect(resolveProjectLocation(new URL("https://example.test/org/news/"), nested).internalPath).toBe("/");
+    expect(() => resolveProjectLocation(new URL("https://example.test/org/newsroom"), nested)).toThrow();
   });
 
   test("publishes the internal path, search, and hash through one stable snapshot", () => {
-    window.history.replaceState(null, "", "/todos/task-1?view=compact#summary");
-    const router = createProjectRouterAdapter(window, index, index.resources[1]!);
+    window.history.replaceState(null, "", "/task-1?view=compact#summary");
+    const router = createProjectRouterAdapter(window, index, index.resources[0]!);
 
     expect(router.getLocation()).toEqual({
       pathname: "/task-1",
@@ -72,12 +53,12 @@ describe("resolveProjectLocation", () => {
   });
 
   test("publishes an externally produced project location change", () => {
-    window.history.replaceState(null, "", "/todos/task-1?view=compact");
-    const router = createProjectRouterAdapter(window, index, index.resources[1]!);
+    window.history.replaceState(null, "", "/task-1?view=compact");
+    const router = createProjectRouterAdapter(window, index, index.resources[0]!);
     const listener = vi.fn();
     router.subscribe(listener);
 
-    window.history.replaceState(null, "", "/todos/task-1?view=full#details");
+    window.history.replaceState(null, "", "/task-1?view=full#details");
     router.notifyLocationChange();
 
     expect(listener).toHaveBeenCalledOnce();
@@ -86,5 +67,35 @@ describe("resolveProjectLocation", () => {
       search: "?view=full",
       hash: "#details",
     });
+  });
+});
+
+describe("application routes", () => {
+  const root = {...entry, prefix:"org/app"};
+  const peer = {...entry, id:"library", prefix:"org/app/library", isDefault:false};
+  const graph = {defaultResource:root.id, applicationIds:["data","library","news"], resources:[peer,root]};
+
+  test("selects visible dependencies at exact segment boundaries with or without a mount", () => {
+    const resolve = (path: string) => resolveProjectLocation(new URL(path, "https://example.test"), graph);
+    expect(resolve("/org/app/")).toEqual({entry:root, internalPath:"/"});
+    expect(resolve("/org/app/library?q=1#x")).toEqual({entry:peer, internalPath:"/"});
+    expect(resolve("/org/app/library/book/1")).toEqual({entry:peer, internalPath:"/book/1"});
+    expect(resolve("/org/app/library_extra")).toEqual({entry:root, internalPath:"/library_extra"});
+    expect(resolve("/org/app/data")).toEqual({entry:root, internalPath:"/data"});
+    expect(() => resolve("/org/application/library")).toThrow();
+    expect(() => resolve("/org/app/library?resource=news")).toThrow();
+    const standalone = {...graph, resources:[entry, {...peer, prefix:"library"}]};
+    expect(resolveProjectLocation(new URL("https://example.test/library"), standalone).entry.id).toBe(peer.id);
+  });
+
+  test("does not allow the root router to write inside another resource", () => {
+    window.history.replaceState(null, "", "/org/app/");
+    const router = createProjectRouterAdapter(window, graph, root);
+    for (const path of ["/library", "/library/nested", "/%6cibrary", "/a/../library"]) {
+      expect(() => router.navigate(path, "push")).toThrow();
+      expect(window.location.pathname).toBe("/org/app/");
+    }
+    router.navigate("/library_extra", "replace");
+    expect(window.location.pathname).toBe("/org/app/library_extra");
   });
 });

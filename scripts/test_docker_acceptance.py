@@ -13,8 +13,8 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 from urllib.error import HTTPError
+from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
@@ -75,7 +75,7 @@ def navigation_smoke_test(port):
     base = f"http://127.0.0.1:{port}"
     issues = []
     entrypoints = None
-    for route in ("/main", "/tables", "/tables/sources/example/orders"):
+    for route in ("/", "/files", "/files/selected/details"):
         with urlopen(base + route, timeout=15) as page:
             if page.geturl() != base + route or page.headers.get_content_type() != "text/html":
                 raise RuntimeError(f"Expected application HTML at {route}")
@@ -87,6 +87,7 @@ def navigation_smoke_test(port):
             raise RuntimeError(f"Missing or inconsistent application modules at {route}")
         entrypoints = scripts.sources
         for src in entrypoints:
+            src = urljoin("/", src)
             if not src.startswith("/assets/") or not src.endswith(".js"):
                 raise RuntimeError(f"Unexpected application module URL at {route}")
             with urlopen(base + src, timeout=15) as script:
@@ -182,21 +183,6 @@ def upload_smoke_test(port):
     require_upload_count(port, 1)
 
 
-def wait_for_watcher(state: Path, previous_success, previous_attempt=None):
-    status = state / "diagnostics/source-watcher.json"
-    deadline = time.monotonic() + 300
-    while time.monotonic() < deadline:
-        if status.exists():
-            value = json.loads(status.read_text())
-            if previous_attempt is None or value.get("lastAttemptAt") != previous_attempt:
-                if value.get("status") in ("failed", "invalid"):
-                    raise RuntimeError(f"Watcher update failed: {value}")
-                if value.get("status") == "ready" and value.get("lastSuccessAt") != previous_success:
-                    return value
-        time.sleep(1)
-    raise RuntimeError("Timed out waiting for watcher promotion")
-
-
 def stage_project(workspace: Path) -> Path:
     source = REPOSITORY / "examples/basic"
     project = workspace / "examples/basic"
@@ -215,20 +201,21 @@ def main():
     project = stage_project(temporary)
     data_home = temporary / "data"
     instance = "acceptance-" + uuid4().hex[:12]
-    state = data_home / "instances" / instance
+    state = data_home / ".runtime" / instance
     port = free_port()
     environment = os.environ.copy()
-    environment["DATAPATH_DATA_HOME"] = str(data_home)
     environment["DATAPATH_VERSION"] = "dev"
     namespace = f"datapath-{instance}"
     environment["DATAPATH_IMAGE_NAMESPACE"] = namespace
 
     cli = [sys.executable, str(CLI)]
-    state.mkdir(parents=True)
+    store = temporary / "store"
+    store.mkdir()
+    resource_directory = project / ".datapath/resources/uploader"
+    launch = ["--resource", str(resource_directory), "--instance", instance, "--work-dir", str(data_home),
+              "--resource-store", str(store), "--port", str(port), "--base-path", "/"]
     try:
-        run(cli + ["config", "set", "port", str(port), "--instance", instance], environment=environment)
-        require_stopped(cli, instance, environment)
-        run(cli + ["start", "--project", str(project), "--instance", instance, "--build-images"], environment=environment)
+        run(cli + ["start", *launch, "--build-images"], environment=environment)
         graphql_smoke_test(port)
         navigation_smoke_test(port)
         upload_smoke_test(port)
@@ -236,32 +223,20 @@ def main():
         run(cli + ["status", "--instance", instance], environment=environment)
         run(cli + ["logs", "gateway", "--tail", "20", "--instance", instance], environment=environment)
 
-        resource_directory = project / ".datapath/resources/hacker_news"
         resource_index = json.loads((resource_directory / "index.json").read_text())
-        previous_success = None
-        status = state / "diagnostics/source-watcher.json"
-        if status.exists():
-            previous_success = json.loads(status.read_text()).get("lastSuccessAt")
-            status.unlink()
         old_pointer = runtime_config(port, "revision.json")
-        title = "Delivery acceptance Hacker News"
+        title = "Delivery acceptance upload"
         sheet = resource_directory / resource_index["ui"]["styles"]
         sheet.write_text(sheet.read_text() + f"\n/* {title} */\n")
-        watcher = wait_for_watcher(state, previous_success)
-        if watcher.get("mode") != "frontend-only":
-            raise RuntimeError("An interface-only change rebuilt the backend")
+        run(cli + ["restart", *launch], environment=environment)
         new_pointer = runtime_config(port, "revision.json")
         if new_pointer["revision"] == old_pointer["revision"]:
             raise RuntimeError("The gateway still serves the old UI revision")
-        for pointer, should_contain_title in ((old_pointer, False), (new_pointer, True)):
-            index = runtime_config(port, pointer["index"])
-            hacker_news = next(entry for entry in index["resources"] if entry["id"] == "hacker_news")
-            if (title in json.dumps(runtime_config(port, hacker_news["file"]))) != should_contain_title:
-                raise RuntimeError("The runtime pointer did not resolve to the expected immutable UI")
-        graphql_smoke_test(port)
-
+        index = runtime_config(port, new_pointer["index"])
+        root, = index["resources"]
+        if root["id"] != "uploader" or root["prefix"] or title not in json.dumps(runtime_config(port, root["file"])):
+            raise RuntimeError("Unexpected root UI after restart")
         print("PASS ui-revision")
-        run(cli + ["restart", "--instance", instance], environment=environment)
         graphql_smoke_test(port)
         require_upload_count(port, 1)
         print("PASS restart-persistence")

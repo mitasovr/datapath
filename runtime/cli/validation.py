@@ -12,6 +12,8 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
+from contracts.configured_catalog import unique
+from contracts.resource_graph import application_packages, validate_dependencies
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
@@ -73,19 +75,22 @@ class Report:
         }
 
 
-def read_json(path: Path, report: Report):
+def read_json(path: Path, report: Report, *, unique_keys=False):
     report.checked_files.add(path)
     if not path.is_file():
         report.error("DP001", path, "Referenced file does not exist.")
         return None
     try:
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(), object_pairs_hook=unique if unique_keys else None)
     except json.JSONDecodeError as error:
         report.error(
             "DP002", path,
             f"Invalid JSON at line {error.lineno}, column {error.colno}: {error.msg}",
             "Fix the JSON syntax and run validate again.",
         )
+        return None
+    except ValueError as error:
+        report.error("DP002", path, str(error))
         return None
 
 
@@ -333,10 +338,10 @@ def validate_route_tree(value, path, report):
     visit(root)
 
 
-def validate_resource(resource: Path, report: Report):
+def validate_resource(resource: Path, report: Report, *, root_launch=False):
     index_file = resource / "index.json"
     previous = len(report.diagnostics)
-    index = read_json(index_file, report)
+    index = read_json(index_file, report, unique_keys=True)
     if not isinstance(index, dict):
         if len(report.diagnostics) == previous:
             report.error("DP010", index_file, "Resource manifest must be an object.")
@@ -349,8 +354,9 @@ def validate_resource(resource: Path, report: Report):
     resource_id = index.get("id")
     require_identifier(resource_id, "Resource id", index_file, report)
 
-    queries = validate_file_entries(index.get("queries"), "queries", resource, index_file, report)
-    for position, entry in enumerate(index.get("queries", [])):
+    entries = index.get("queries", [] if root_launch else None)
+    queries = validate_file_entries(entries, "queries", resource, index_file, report)
+    for position, entry in enumerate(entries if isinstance(entries, list) else []):
         if not isinstance(entry, dict):
             continue
         reject_unknown(
@@ -474,10 +480,11 @@ def validate_resource(resource: Path, report: Report):
             schema = read_json(schema_path, report)
             if not isinstance(schema, dict):
                 report.error("DP060", schema_path, "Data type schema must be an object.")
-    try:
-        load_ui(resource, index.get("ui"), report.checked_files)
-    except (ValueError, OSError) as exc:
-        report.error("DP020", index_file, str(exc))
+    if "ui" in index or not root_launch:
+        try:
+            load_ui(resource, index.get("ui"), report.checked_files)
+        except (ValueError, OSError) as exc:
+            report.error("DP020", index_file, str(exc))
 
     for query_id, path in queries.items():
         text = path.read_text() if path and path.is_file() else ""
@@ -497,13 +504,15 @@ def validate_resource(resource: Path, report: Report):
                 report.error("DP052", path, "Hasura subgraph objects must be an array.")
     return {
         "id": resource_id,
+        "version": index.get("version"),
+        "dependencies": index.get("dependencies", {}),
         "routes": routes,
         "file": index_file,
         "storage": storage if isinstance(storage, dict) else {},
     }
 
 
-def validate_project(project: Path):
+def validate_project(project: Path, *, root_launch=False):
     project = project.resolve()
     report = Report(project)
     manifest = read_json(project / "project.json", report)
@@ -580,7 +589,8 @@ def validate_project(project: Path):
                 "DP104", project / "project.json",
                 f"Invalid resource prefix at position {position}: {prefix!r}",
             )
-        elif prefix.split("/", 1)[0] in RESERVED_RESOURCE_PREFIXES:
+        elif (prefix.split("/", 1)[0] in RESERVED_RESOURCE_PREFIXES
+              or (root_launch and prefix in {"health", "assets"})):
             report.error(
                 "DP104", project / "project.json",
                 f"Reserved resource prefix: {prefix}",
@@ -606,14 +616,22 @@ def validate_project(project: Path):
             report.error("DP003", project / "project.json", "File reference must be a non-empty string.")
             continue
         resource = (project / reference).resolve()
-        declaration = validate_resource(resource, report)
+        declaration = validate_resource(resource, report, root_launch=root_launch)
         if not declaration:
             continue
         resource_id = declaration["id"]
+        if not isinstance(resource_id, str):
+            continue
         if resource_id in resource_ids:
             report.error("DP102", resource / "index.json", f"Duplicate resource id: {resource_id}")
         resource_ids.add(resource_id)
         resource_declarations.append(declaration)
+
+    if not report.errors:
+        try:
+            validate_dependencies({item["id"]: item for item in resource_declarations})
+        except ValueError as error:
+            report.error("DP107", project / "project.json", str(error))
 
     sqlite_resources = {item["id"] for item in resource_declarations
                         if isinstance(item["id"], str) and item["storage"].get("driver") == "sqlite"}
@@ -637,3 +655,17 @@ def validate_project(project: Path):
         )
 
     return report
+
+
+def validate_application(resource: Path, store: Path):
+    """Validate all packages selected by the root and its recursive exact pins."""
+    resource = resource.resolve()
+    report = Report(resource)
+    try:
+        entries = application_packages(resource, store)
+        for directory, index in entries:
+            validate_resource(directory, report, root_launch=True)
+        return report, entries[-1][1]["id"]
+    except (OSError, ValueError, TypeError, RecursionError) as exc:
+        report.error("DP107", resource / "index.json", str(exc))
+        return report, None

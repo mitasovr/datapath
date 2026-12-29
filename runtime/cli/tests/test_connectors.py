@@ -33,12 +33,12 @@ class ConnectorRegistryTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="connector test ")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        self.state = self.root / "instances/local"
+        self.state = self.root / ".runtime-data/demo"
         self.registry = self.state / "connectors.json"
 
     def cli(self, *args, ok=True):
-        result = subprocess.run([sys.executable, CLI, "connectors", *args, "--instance", "local"],
-                                env={**os.environ, "DATAPATH_DATA_HOME":str(self.root),
+        result = subprocess.run([sys.executable, CLI, "connectors", *args, "--work-dir", str(self.root), "--resource-id", "demo"],
+                                env={**os.environ,
                                      "PIP_NO_INDEX":"1", "PIP_FIND_LINKS":self.root.as_uri()}, text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, ok, result.stderr[-700:])
         return result.stdout

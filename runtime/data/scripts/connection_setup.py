@@ -175,7 +175,7 @@ def serve(state, setup):
             pass
 
         def allowed(self):
-            return (self.path == "/setup" and self.headers.get("Origin") in origins
+            return (self.path == env.get("DATAPATH_BASE_PATH", "").rstrip("/") + "/setup" and self.headers.get("Origin") in origins
                     and self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}")
 
         def reply(self, status, data=None):

@@ -16,7 +16,8 @@ if str(RUNTIME) not in sys.path:
     sys.path.insert(0, str(RUNTIME))
 
 from contracts.worker_ui import load_ui
-from contracts.resource_graph import DuckDBNamespaces
+from contracts.configured_catalog import unique
+from contracts.resource_graph import DuckDBNamespaces, application_packages, validate_dependencies
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.rest import rest_bindings
 from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
@@ -36,10 +37,10 @@ RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
 CACHE_VERSION = 26
 
 
-def read_json(path: Path):
+def read_json(path: Path, *, unique_keys=False):
     try:
-        return json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as error:
+        return json.loads(path.read_text(), object_pairs_hook=unique if unique_keys else None)
+    except (OSError, ValueError) as error:
         raise ValueError(f"Cannot read JSON file {path}: {error}") from error
 
 
@@ -245,7 +246,9 @@ def validate_route_tree(routes, resource_id):
 def compile_frontend_resource(resource_directory: Path, index):
     resource_id = index["id"]
     queries = index.get("queries", [])
-    ui = load_ui(resource_directory, index.get("ui"))
+    compiled = {"id": resource_id}
+    if "ui" in index:
+        compiled["ui"] = load_ui(resource_directory, index["ui"])
     compiled_routes = None
     routing = index.get("routing")
     if routing is not None:
@@ -273,18 +276,15 @@ def compile_frontend_resource(resource_directory: Path, index):
                 )
             compiled_queries[query_id]["smokeVariables"] = entry["smokeVariables"]
 
-    compiled = {
-        "id": resource_id,
-        "ui": ui,
-        "queries": compiled_queries,
-    }
+    compiled["queries"] = compiled_queries
     if compiled_routes is not None:
         compiled["routes"] = compiled_routes
     return compiled
 
 
-def compile_resource(resource_directory: Path, resource_path: str, project_id: str):
-    index = read_json(resource_directory / "index.json")
+def compile_resource(resource_directory: Path, resource_path: str, project_id: str, *, default_resource=None, index=None):
+    if index is None:
+        index = read_json(resource_directory / "index.json", unique_keys=True)
     validate_package(index)
     unsupported = sorted(set(index) - RESOURCE_FIELDS)
     if unsupported:
@@ -294,13 +294,15 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
     resource_id = index.get("id")
     require_identifier(resource_id, "Resource id")
     contribution = {
-        "resource": {"id": resource_id, "path": resource_path, "projectId": project_id},
+        "resource": {"id": resource_id, "path": resource_path, "projectId": project_id,
+                     "version": index["version"], "dependencies": dict(sorted(index.get("dependencies", {}).items()))},
         "frontend": None,
         "schemas": [],
         "dataTypes": [],
         "subgraph": None,
     }
-    if "ui" in index:
+    # Keep a routable default even when the root only declares dependencies.
+    if "ui" in index or resource_id == default_resource:
         contribution["frontend"] = compile_frontend_resource(resource_directory, index)
 
     for entry in index.get("schemas", []):
@@ -619,6 +621,7 @@ def emit_compiled(
     )
     (frontend_output / "index.json").write_text(json.dumps({
         "defaultResource": default_resource,
+        **({"applicationIds": sorted(resource_ids)} if resource_prefixes.get(default_resource) == "" else {}),
         "graphqlResources": {
             f"{subgraph['name']}__{subgraph['graphql']['scope']}__": {"id": contribution["resource"]["id"], "scope": subgraph["graphql"]["scope"]}
             for contribution in contributions if (subgraph := contribution["subgraph"])
@@ -637,7 +640,7 @@ def emit_compiled(
             for resource in sorted_frontend
         ],
     }, indent=2) + "\n")
-    if frontend_project is not None:
+    if resource_prefixes.get(default_resource):
         default_prefix = resource_prefixes[default_resource]
         (frontend_output / "root-redirect.conf").write_text(
             f"location = / {{ return 307 /{default_prefix}; }}\n"
@@ -698,7 +701,7 @@ def compile_project(project_directory: Path, output_directory: Path):
             else (project_directory / declared_path).resolve()
         )
         contribution = compile_resource(
-            resource_directory, resource_ref["path"], project_id
+            resource_directory, resource_ref["path"], project_id, default_resource=default_resource
         )
         resource_id = contribution["resource"]["id"]
         if resource_id in prefixes:
@@ -712,6 +715,7 @@ def compile_project(project_directory: Path, output_directory: Path):
             contribution["frontend"]["workerQueryFields"] = fields
         prefixes[resource_id] = prefix
         contributions.append(contribution)
+    validate_dependencies({item["resource"]["id"]: item["resource"] for item in contributions})
     sqlite_resources = {item["resource"]["id"] for item in contributions if "sqliteCollections" in item}
     event_registry = {}
     for item in contributions:
@@ -756,18 +760,67 @@ def compile_project(project_directory: Path, output_directory: Path):
         },
     )
 
+    sources = [(project_directory / entry["path"]).resolve() for entry in manifest["resources"]]
+    copy_storage_models(((path, read_json(path / "index.json", unique_keys=True)) for path in sources),
+                        output_directory, event_registry)
+
+
+def compile_application(resource: Path, output_directory: Path, resource_id: str, instance: str, store=None):
+    """Compile the root and its dependencies in deployment order without project grants."""
+    packages = application_packages(resource, store)
+    if packages[-1][1]["id"] != resource_id:
+        raise ValueError("Resource identity changed")
+    target = output_directory.resolve()
+    contributions = []
+    events = {}
+    prefixes = {}
+    for directory, index in packages:
+        if target.is_relative_to(directory) or directory.is_relative_to(target):
+            raise ValueError("Resource and compiled output must be separate")
+        key = index["id"]
+        item = application_contribution(directory, index, instance, resource_id)
+        contributions.append(item)
+        prefixes[key] = "" if key == resource_id else key
+        if "dbtEvents" in item:
+            events[key] = item["dbtEvents"]
+    emit_compiled(contributions, output_directory, frontend_project={
+        "defaultResource": resource_id, "prefixes": prefixes,
+    })
+    copy_storage_models(packages, output_directory, events, link=True)
+
+
+def application_contribution(resource, index, instance, root):
+    resource_id = index["id"]
+    models = resource / "dbt"
+    if models.is_symlink() or any(item.is_symlink() for item in models.rglob("*")):
+        raise ValueError("Resource dbt files cannot be symbolic links")
+    item = compile_resource(resource, str(resource), instance, default_resource=root, index=index)
+    if item["resource"]["id"] != resource_id:
+        raise ValueError("Resource changed during compilation")
+    for obj in (item["subgraph"] or {}).get("objects", []):
+        if obj.get("kind") == "DataConnectorLink":
+            driver = index.get("storage", {}).get("driver")
+            endpoint = f"http://{driver}-connector:3000/ndc/{resource_id}"
+            if driver not in {"sqlite", "duckdb"} or obj["definition"].get("url") != {"singleUrl": {"value": endpoint}}:
+                raise ValueError("Data connector must belong to this resource")
+    return item
+
+
+def copy_storage_models(entries, output_directory, event_registry, *, link=False):
     snapshot = output_directory / "dbt"
     duckdb_snapshot = output_directory / "duckdb-dbt"
     for directory in (snapshot, duckdb_snapshot):
         if directory.exists():
             shutil.rmtree(directory)
-    for entry in manifest["resources"]:
-        resource = (project_directory / entry["path"]).resolve()
-        index = json.loads((resource / "index.json").read_text())
+    for resource, index in entries:
         storage = index.get("storage")
         if storage and (storage["driver"] == "sqlite" or "dataTypes" in index or "restConnections" in index):
             target = (snapshot if storage["driver"] == "sqlite" else duckdb_snapshot) / index["id"]
-            shutil.copytree(resource / "dbt", target / "dbt",
+            if link:
+                target.mkdir(parents=True, exist_ok=True)
+                (target / "dbt").symlink_to(resource / "dbt", target_is_directory=True)
+            else:
+                shutil.copytree(resource / "dbt", target / "dbt",
                             ignore=shutil.ignore_patterns("target", "logs", "dbt_packages", "rest-connections"))
             (target / "storage.json").write_text(json.dumps(storage))
     if event_registry:

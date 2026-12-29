@@ -3,12 +3,11 @@
 Read this reference when validation or a local runtime operation fails.
 
 For a standalone resource, follow [management diagnostics](publishing.md#errors).
-The commands below are for an operator with access to the project.
+The commands below are for an operator with access to the installation.
 
 ```sh
 datapath --version
-datapath validate --project <path> --json
-datapath resources list --project <path> --json
+datapath validate --resource PATH --resource-store STORE --json
 datapath instances list --json
 datapath status --instance <name>
 datapath logs --instance <name> --tail 200
@@ -16,26 +15,17 @@ datapath logs --instance <name> --tail 200
 
 Narrow logs to `form-api`, `sqlite-connector`, `engine`, or `gateway` when the failing
 boundary is known. Preserve the last-known-good runtime while investigating a
-failed watcher candidate. Do not delete compiled state, volumes, or instance
-directories as a first response.
+failed activation. Keep recovery snapshots and inspect diagnostics before
+further changes. Check the selected resource, work directory and base URL.
 
-Interpret boundaries as follows:
+Run `datapath` interactively or supply the missing answers with flags.
+For an authorized restart use the original launch settings.
 
-- validation diagnostics: fix source declarations;
-- SQLite connector failure: check the resource database, dbt views and declared collections;
-- engine failure: check composed Hasura metadata and GraphQL name conflicts;
-- gateway failure: check compiled frontend resource loading and routing;
-- watcher failure: inspect the durable watcher diagnostic and retain the active
-  snapshot until a new candidate passes.
+```sh
+datapath restart --instance NAME --resource PATH --resource-store STORE \
+  --work-dir DIR --port PORT --base-path MOUNT
+```
 
-For UI-only edits, expect watcher `status: ready` and `mode: frontend-only`.
-The browser polls `/runtime/revision.json` every second and applies the complete
-immutable generation without document reload, preserving URL search state. Check
-the commit pointer and its referenced snapshot when an open page appears stale.
-GraphQL document, backend, or root-redirect changes still use full promotion.
-Do not restart containers merely to apply a UI declaration. After changing the
-frontend application code itself, deploy the updated frontend bundle and load it
-once before expecting the new auto-refresh behavior.
-
-After a fix, rerun validation, restart only when needed, and verify the actual
-GraphQL operation or UI state requested by the user.
+Check the actual GraphQL operation or UI state requested by the user.
+Resolve endpoint paths relative to the mount. The frontend revision lives
+under `runtime/revision.json`. Reload after changing a packaged application.

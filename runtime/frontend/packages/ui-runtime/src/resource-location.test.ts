@@ -66,7 +66,7 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
   });
   port1.start();
   port2.start();
-  const worker = startResourceWorker("", () => {}, () => {}, [], [], "main");
+  const worker = startResourceWorker("", () => {}, () => {}, [], [], "main", [], undefined, ["library"]);
   try {
     await vi.waitFor(() => expect(bridge).toBeDefined());
     const snapshot = await bridge.read();
@@ -75,11 +75,14 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
     expect(window.location.href).toBe(snapshot.href);
     await vi.waitFor(() => expect(updates.length).toBe(1));
     const next = await bridge.read();
-    await bridge.write(next.href, "?x=1", "replace", next.version);
+    await bridge.write(next.href, "/main/library/book", "push", next.version);
+    expect(window.location.href).toBe(snapshot.href);
+    const active = await bridge.read();
+    await bridge.write(active.href, "?x=1", "replace", active.version);
     expect(window.location.search).toBe("?x=1");
     window.history.replaceState(null, "", "/main?x=2");
     window.dispatchEvent(new Event("popstate"));
-    await bridge.write(next.href, "?x=3", "push", next.version);
+    await bridge.write(active.href, "?x=3", "push", active.version);
     expect(window.location.search).toBe("?x=2");
     window.history.replaceState(null, "", "/other");
     await bridge.write(window.location.href, "/main", "replace", next.version);
@@ -92,27 +95,20 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
   }
 });
 
-test("only anchors can cross to registered roots with query and fragment", () => {
-  const links = (href: string) => resourceLinkURL(href, base, "main", ["main", "tables"]);
-  const root = document.createElement("section");
-  const dom = connectResourceDOM(root, () => {}, links);
-  const href = "/tables?x=1&x=2#row";
-  dom.update([[0, ROOT_ID, { id: "a", type: 1, element: "a", attributes: {href}, children: [] }, 0]]);
-  expect(root.querySelector("a")?.href).toBe("https://example.test" + href);
-  expect(safe(href)).toBeUndefined();
-  expect(links("/main/child")).toBe(safe("/main/child"));
-  for (const bad of ["/tables2", "/unknown", "/tables/child", "/graphql", "/tables?resource=other"]) {
-    expect(links(bad)).toBeUndefined();
+test("root and nested mounts protect service endpoints and disallow sibling roots", () => {
+  for (const prefix of ["", "org/news"]) {
+    const root = "https://example.test/" + (prefix ? prefix + "/" : "");
+    expect(resourceURL("?a=1", root, prefix)).toBe(root + "?a=1");
+    expect(resourceURL("story/42", root, prefix)).toBe(root + "story/42");
+    for (const path of ["graphql","%67raphql","api/forms","health","runtime/index.json","assets/x.js"]) {
+      expect(resourceURL(path, root, prefix)).toBeUndefined();
+    }
   }
-  dom.update([[3, "a", "href", "/other"]]);
-  expect(root.querySelector("a")?.hasAttribute("href")).toBe(false);
-  dom.update([[3, "a", "href", "/tables/#ok"]]);
-  expect(root.querySelector("a")?.hash).toBe("#ok");
-  dom.close();
+  expect(resourceLinkURL("/tables", base, "main")).toBeUndefined();
 });
 
 test("external web links require a host dialog on insertion and updates", () => {
-  const links = (href: string) => resourceLinkURL(href, base, "main", ["main"]);
+  const links = (href: string) => resourceLinkURL(href, base, "main");
   const root = document.createElement("section");
   document.body.append(root);
   const dom = connectResourceDOM(root, () => {}, links);
@@ -162,9 +158,9 @@ test("external web links require a host dialog on insertion and updates", () => 
 });
 
 test("relative routes stay scoped while explicit destinations require confirmation", () => {
-  const links = (href: string) => resourceLinkURL(href, base, "main", ["main", "tables"]);
+  const links = (href: string) => resourceLinkURL(href, base, "main");
   for (const href of ["#two", "?query=1", "/main/child", "./main"]) expect(links(href)).toBe(safe(href));
-  for (const href of ["https://example.test/main", "https://example.test/tables", "//example.test/main",
+  for (const href of ["https://example.test/main", "//example.test/main",
     "//outside.test/path", "mailto:a@example.test", "tel:+123", "sample+app:open?x=1", "file:///tmp/project/",
     "vscode://file/Users/roman/My Project/", "  VSCode://file/tmp/x  "]) {
     expect(links(href), href).toEqual({external: new URL(href, base).href});
@@ -180,7 +176,7 @@ test("relative routes stay scoped while explicit destinations require confirmati
 test("app link dialog shows the exact URI and keeps it pinned until dismissed", () => {
   const root = document.createElement("section");
   document.body.append(root);
-  const dom = connectResourceDOM(root, () => {}, href => resourceLinkURL(href, base, "main", ["main"]));
+  const dom = connectResourceDOM(root, () => {}, href => resourceLinkURL(href, base, "main"));
   const href = "vscode://file/Users/roman/My%20Project/";
   try {
     dom.update([[0, ROOT_ID, { id: "app", type: 1, element: "a", attributes: {href}, children: [] }, 0]]);
@@ -198,5 +194,56 @@ test("app link dialog shows the exact URI and keeps it pinned until dismissed", 
   } finally {
     dom.close();
     root.remove();
+  }
+});
+
+test("only plain links to registered roots cross application resource boundaries", () => {
+  for (const mount of ["","org/app"]) {
+    const root = mount ? "/" + mount : "";
+    const origin = "https://example.test";
+    const app = {base:mount, dependencies:["library","notes"]};
+    const link = (href:string, from = mount) => resourceLinkURL(href, origin + root + "/library", from, app);
+    expect(link("/library?q=1#x")).toBe(origin + root + "/library?q=1#x");
+    expect(link(root + "/library/")).toBe(origin + root + "/library/");
+    expect(link("/library/book/1")).toBeUndefined();
+    expect(link(root + "/library/book/1")).toBeUndefined();
+    expect(link("/library?resource=other")).toBeUndefined();
+    const library = mount ? mount + "/library" : "library";
+    expect(link("/notes", library)).toBe(origin + root + "/notes");
+    expect(link("/", library)).toBe(origin + root + "/");
+    expect(link(root + "/notes/private", library)).toBeUndefined();
+    expect(link(root + "/library/book/1", library)).toBe(origin + root + "/library/book/1");
+    expect(link(root + "/unrelated", library)).toBeUndefined();
+  }
+});
+
+test("renders a registered sibling anchor even if the mount has the same name", () => {
+  const root = document.createElement("section");
+  const app = {base:"library", dependencies:["library"]};
+  const dom = connectResourceDOM(root, () => {}, href =>
+    resourceLinkURL(href, "https://example.test/library/", app.base, app));
+  try {
+    dom.update([[0, ROOT_ID, { id:"a", type:1, element:"a", attributes:{href:"/library"}, children:[] }, 0]]);
+    const link = root.querySelector("a")!;
+    expect(link.href).toBe("https://example.test/library/library");
+    dom.update([[3, "a", "href", "/library/library/private"]]);
+    expect(link.hasAttribute("href")).toBe(false);
+  } finally { dom.close(); }
+});
+
+test("root history rejects dependency routes synchronously even when mounted", () => {
+  for (const mount of ["","org/app"]) {
+    const root = mount ? "/" + mount : "";
+    const initial = "https://example.test" + root + "/";
+    const target = new EventTarget() as Window;
+    const calls: string[] = [];
+    installLocation(target, initial, mount, (_from, href) => calls.push(href), ["library"]);
+    for (const path of ["/library","/library/nested","/%6cibrary","//library","/a/../library"]) {
+      expect(() => target.history.pushState(null, "", root + path)).toThrow();
+      expect(() => target.location.replace(root + path)).toThrow();
+    }
+    expect(target.location.href).toBe(initial);
+    target.history.replaceState(null, "", root + "/library2");
+    expect(calls).toEqual([initial + "library2"]);
   }
 });

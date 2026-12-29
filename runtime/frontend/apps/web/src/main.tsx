@@ -8,6 +8,7 @@ import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
 import { watchRuntimeConfiguration } from "./runtime-config.js";
 import {
+  applicationRoutes,
   createProjectRouterAdapter,
   resolveProjectLocation,
   type ProjectLocation,
@@ -25,10 +26,7 @@ function RuntimeApplication() {
     window.addEventListener("popstate", locationChanged);
     window.addEventListener("hashchange", locationChanged);
     const stop = watchRuntimeConfiguration(({ index: loadedIndex, resources: loadedResources }) => {
-      const location = resolveProjectLocation(new URL(window.location.href), loadedIndex);
-      if (location.canonicalUrl) {
-        window.history.replaceState(null, "", location.canonicalUrl);
-      }
+      resolveProjectLocation(new URL(window.location.href), loadedIndex);
       setIndex(loadedIndex);
       setResources(loadedResources);
       setError(undefined);
@@ -55,8 +53,8 @@ function RuntimeApplication() {
     if (!index || !location) return undefined;
     return createProjectRouterAdapter(window, index, location.entry);
   }, [index, location?.entry.id, locationVersion]);
+  const routes = useMemo(() => index && applicationRoutes(index), [index]);
 
-  const linkPrefixes = useMemo(() => index?.resources.map(entry => entry.prefix) ?? [], [index]);
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (locationError) return <div className="dp-error" role="alert">{locationError}</div>;
   if (!index || !resources || !location || !router) {
@@ -69,7 +67,7 @@ function RuntimeApplication() {
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
     {location.entry.restConnections && <RestSetup key={location.entry.id} resource={location.entry.id}
       refresh={() => window.location.reload()} />}
-    <ResourceScopeContext.Provider value={{...location.entry, linkPrefixes}}>
+    <ResourceScopeContext.Provider value={{...location.entry, routes}}>
     <ResourceRenderer
       resource={resource}
       router={router}

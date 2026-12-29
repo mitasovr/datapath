@@ -9,36 +9,32 @@ from resource_package import pack, Problem
 
 
 def register(commands):
-    group = commands.add_parser("manage", help="Manage published UI resources over local HTTP")
+    group = commands.add_parser("manage", help="Replace the current application or delete inactive data over local HTTP")
     group.add_argument("--port", type=int, default=os.getenv("DATAPATH_MANAGEMENT_PORT", "3282"))
+    group.add_argument("--base-path", default="/")
     actions = group.add_subparsers(dest="action", required=True)
     serve = actions.add_parser("serve")
     serve.add_argument("--instance", default="local")
     serve.add_argument("--trusted-backend", action="store_true",
                        help="Allow trusted local dbt packages and same-instance restarts")
-    serve.add_argument("--disable-watch", action="store_true",
-                       help="Persistently disable automatic promotion for this binding")
     actions.add_parser("list")
-    for action in ("info", "delete", "validate", "deploy", "operation"):
+    for action in ("info", "delete-data", "validate", "deploy", "operation"):
         parser = actions.add_parser(action)
         if action in ("validate", "deploy"):
             parser.add_argument("directory", type=Path)
         else:
             parser.add_argument("id")
-        if action in ("deploy", "delete"):
-            conditions = parser.add_mutually_exclusive_group(required=True)
-            conditions.add_argument("--if-match", help="Expected resource revision")
-            if action == "deploy":
-                conditions.add_argument("--create", action="store_true")
+        if action in ("deploy", "delete-data"):
+            parser.add_argument("--if-match", required=True, help="Current root revision")
             parser.add_argument("--idempotency-key")
             parser.add_argument("--no-wait", action="store_true")
 
 
-def gateway_probe(port, pointer, prefix):
-    for path in ["/runtime/revision.json"] + (["/" + prefix] if prefix else []):
+def gateway_probe(port, base, pointer):
+    for path in ["/runtime/revision.json", "/"]:
         connection = http.client.HTTPConnection("127.0.0.1", int(port), timeout=5)
         try:
-            connection.request("GET", path)
+            connection.request("GET", base + path)
             response = connection.getresponse()
             if response.status != 200:
                 raise RuntimeError(f"Gateway refused {path}")
@@ -48,7 +44,7 @@ def gateway_probe(port, pointer, prefix):
             connection.close()
 
 
-def run(args, instance_state, configured_port, stop_watcher, watcher_pid):
+def run(args, instance_state, configured_port):
     token = os.environ.get("DATAPATH_MANAGEMENT_TOKEN")
     if not token:
         raise RuntimeError("Set DATAPATH_MANAGEMENT_TOKEN")
@@ -56,24 +52,20 @@ def run(args, instance_state, configured_port, stop_watcher, watcher_pid):
         from functools import partial
         from management import make_server, project_lock
         from management_store import read
-        from project_binding import ProjectBinding
+        from manage import runtime_endpoint
+        from urllib.parse import urlsplit
         state = instance_state(args.instance)
         port = configured_port(state)
-        url = "http://127.0.0.1:" + port
-        binding = ProjectBinding(state)
-        with project_lock(binding.project()):
-            gateway_probe(port, read(state / "compiled/frontend/revision.json"), None)
-            if args.disable_watch:
-                stop_watcher(state, args.instance)
-                binding.bind(binding.project(), watch=False)
-            if watcher_pid(state):
-                raise RuntimeError("Source watcher running. Use serve --disable-watch.")
+        url = runtime_endpoint(state / "runtime.env")
+        base = urlsplit(url).path
+        with project_lock(state):
+            gateway_probe(port, base, read(state / "compiled/frontend/revision.json"))
             with make_server(state, token, args.port, url) as server:
                 server.store.instance = args.instance
                 os.environ.pop("DATAPATH_MANAGEMENT_TOKEN", None)
                 server.store.trusted_backend = args.trusted_backend
-                server.store.probe = partial(gateway_probe, port)
-                print(f"Management listening on http://127.0.0.1:{server.server_port}", flush=True)
+                server.store.probe = partial(gateway_probe, port, base)
+                print(f"Management listening on http://127.0.0.1:{server.server_port}{base}", flush=True)
                 try:
                     server.serve_forever()
                 except KeyboardInterrupt:
@@ -83,7 +75,7 @@ def run(args, instance_state, configured_port, stop_watcher, watcher_pid):
     def request(method, path, body=None, **headers):
         conn = http.client.HTTPConnection("127.0.0.1", args.port, timeout=60)
         try:
-            conn.request(method, path, body, {"Authorization": "Bearer " + token, **headers})
+            conn.request(method, args.base_path.rstrip("/") + path, body, {"Authorization": "Bearer " + token, **headers})
             response = conn.getresponse()
             result = json.loads(response.read())
             if response.status >= 400 or result.get("status") == "failed":
@@ -100,7 +92,7 @@ def run(args, instance_state, configured_port, stop_watcher, watcher_pid):
     else:
         body = None
         headers = {}
-        if args.action == "delete":
+        if args.action == "delete-data":
             key = args.id
         else:
             try:
@@ -112,13 +104,12 @@ def run(args, instance_state, configured_port, stop_watcher, watcher_pid):
         if args.action == "validate":
             data = request("POST", path + "/validate", body, **headers)
         else:
-            if args.if_match:
-                headers["If-Match"] = '"' + args.if_match.strip('"') + '"'
-            else:
-                headers["If-None-Match"] = "*"
+            headers["If-Match"] = '"' + args.if_match.strip('"') + '"'
+            if args.action == "delete-data":
+                path += "/data"
             if args.idempotency_key:
                 headers["Idempotency-Key"] = args.idempotency_key
-            data = request("DELETE" if args.action == "delete" else "PUT", path, body, **headers)
+            data = request("DELETE" if args.action == "delete-data" else "PUT", path, body, **headers)
             deadline = time.monotonic() + 600
             while not args.no_wait and data["status"] == "queued":
                 if time.monotonic() > deadline:

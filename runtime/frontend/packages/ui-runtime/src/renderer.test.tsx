@@ -27,3 +27,15 @@ test("mounts the resource script on nested routes and reports unknown routes", (
   expect(missing.getByRole("alert").textContent).toContain("Route not found");
   missing.unmount();
 });
+
+test("shows the no-UI placeholder only for an absent interface", () => {
+  window.history.replaceState(null, "", "/");
+  const router = createBrowserRouterAdapter(window);
+  const root = {id: "wrapper", queries: {}};
+  const view = render(<ResourceRenderer resource={root} router={router}/>);
+  expect(view.container.textContent).toBe("This resource has no UI");
+  expect(view.queryByRole("main")).toBeNull();
+  view.rerender(<ResourceRenderer resource={{...root, ui: {source: 42 as unknown as string}}} router={router}/>);
+  expect(view.getByRole("alert").textContent).toContain("Invalid resource interface");
+  view.unmount();
+});

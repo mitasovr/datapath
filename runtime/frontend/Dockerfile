@@ -12,7 +12,8 @@ RUN pnpm --filter @datapath/web build
 
 FROM nginx:1.28.3-alpine@sha256:a8b39bd9cf0f83869a2162827a0caf6137ddf759d50a171451b335cecc87d236
 LABEL org.opencontainers.image.licenses="Elastic-2.0"
-COPY runtime/frontend/apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+ENV NGINX_ENVSUBST_FILTER=^DATAPATH_BASE_PATH$
+COPY runtime/frontend/apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /source/apps/web/dist /usr/share/nginx/html
 COPY LICENSE /usr/share/licenses/datapath/ELASTIC-LICENSE-2.0.txt
 COPY THIRD_PARTY_NOTICES.md /usr/share/licenses/datapath/THIRD_PARTY_NOTICES.md

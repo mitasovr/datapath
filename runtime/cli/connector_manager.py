@@ -17,7 +17,9 @@ def register(commands):
     actions = group.add_subparsers(dest="action", required=True)
     for action in ("list", "install", "apply"):
         cmd = actions.add_parser(action)
-        cmd.add_argument("--instance", required=True)
+        cmd.add_argument("--instance")
+        cmd.add_argument("--work-dir", type=Path)
+        cmd.add_argument("--resource-id")
         cmd.add_argument("--json", action="store_true", dest="json_output")
         if action == "install":
             cmd.add_argument("name")

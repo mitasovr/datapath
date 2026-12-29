@@ -19,7 +19,7 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
 }) {
   const scope = useContext(ResourceScopeContext);
   const prefix = scope && scope.id === resourceId ? scope.prefix : undefined;
-  const linkPrefixes = scope?.linkPrefixes;
+  const routes = scope?.routes;
   const owners = useContext(GraphqlResourceIdsContext);
   const container = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
@@ -30,7 +30,7 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
     try {
       const root = mountResourceRoot(host, props.styles);
       const dom = connectResourceDOM(root, (event) => connection.dispatch(event),
-        href => prefix && linkPrefixes ? resourceLinkURL(href, window.location.href, prefix, linkPrefixes) : undefined,
+        href => prefix !== undefined ? resourceLinkURL(href, window.location.href, prefix, routes) : undefined,
         Boolean(formTypes?.length));
       const entries = Object.entries(owners ?? {});
       const prefixes = entries.filter(([prefix, owner]) =>
@@ -41,7 +41,8 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
       const connection = startResourceWorker(props.source, dom.update, (message) => {
         dom.close();
         setError(message);
-      }, prefixes, formTypes, prefix, queryFields, dom.file);
+      }, prefixes, formTypes, prefix, queryFields, dom.file,
+        routes && prefix === routes.base ? routes.dependencies : []);
       return () => {
         connection.close();
         dom.close();
@@ -50,7 +51,7 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
       setError("Resource worker could not start");
       return undefined;
     }
-  }, [props.source, props.styles, owners, resourceId, formTypes, queryFields, prefix, linkPrefixes]);
+  }, [props.source, props.styles, owners, resourceId, formTypes, queryFields, prefix, routes]);
 
   return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }

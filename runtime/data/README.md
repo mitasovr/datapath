@@ -2,33 +2,26 @@
 
 The runtime combines resource-owned Hasura subgraphs, serves SQLite and DuckDB collections and accepts typed form submissions. See [live REST tables](../../docs/duckdb-rest.md) for the Hacker News read path.
 
-## Compile configuration only
+## Validate and start
+
+Use the [application CLI](../cli/README.md) to supply the root, store,
+working directory and port. The internal manager has no default state path.
 
 ```sh
-python3 runtime/data/scripts/manage.py compile
+mkdir -p .datapath-data/resource-store
+datapath validate --resource examples/basic/.datapath/resources/uploader --resource-store .datapath-data/resource-store
+datapath start --resource examples/basic/.datapath/resources/uploader --resource-store .datapath-data/resource-store \
+  --work-dir .datapath-data/upload-example --instance uploads --port 8080 --base-path /
 ```
 
-The low-level command defaults to `runtime/data/.runtime`. The public CLI passes
-an instance directory outside the source project with `--state`.
-
-## Start
-
-```sh
-python3 runtime/data/scripts/manage.py start
-```
-
-The command compiles all declared resources, deploys dbt models, combines
+The command compiles the reachable packages, deploys dbt models, combines
 resource subgraphs into one OpenDD document and starts the SQLite connector,
-Form API, Hasura GraphQL Engine and frontend gateway. Projects declaring DuckDB
-storage also start the DuckDB connector. It owns the managed project file,
-serves read-only NDC queries and accepts authenticated journal appends.
-Existing installations require [offline migration](../../docs/duckdb-rest.md#offline-migration-and-recovery). Existing
-images are reused by default, and Docker Compose fetches only missing images.
+Form API, Hasura GraphQL Engine and frontend gateway. Applications declaring
+DuckDB storage also start the DuckDB connector. It owns the managed application
+file, serves read-only NDC queries and accepts authenticated journal appends.
 Pass `--build-images` to rebuild local images or `--pull-images` to refresh
-versioned images explicitly.
-
-The application is available at `http://127.0.0.1:3281/` and GraphQL at
-`http://127.0.0.1:3281/graphql`.
+versioned images explicitly. Find the application and GraphQL under the
+chosen mount at the requested port.
 
 Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/basic/.datapath/resources/hacker_news/graphql/front-page.graphql)
 returns individual rows with `id`, `title`, `author`, `points`, `created_at`, `url`
@@ -38,11 +31,9 @@ the page issues a query without submitting a form.
 ## Stop or inspect
 
 ```sh
-python3 runtime/data/scripts/manage.py status
-python3 runtime/data/scripts/manage.py stop
+datapath status --instance uploads --json
+datapath stop --instance uploads
 ```
-
-Pass another project explicitly with `--project /absolute/path/to/.datapath`.
 
 ## SQLite resource deployment
 
@@ -53,4 +44,4 @@ For example, create a Python virtual environment, then run
 Expose its `dbt` on PATH or set `DATAPATH_DBT` to the absolute executable.
 User commands installed under `~/.local/bin` are also detected.
 At startup the CLI runs dbt against each resource database before starting services.
-The deployed dbt projects are part of the compiled snapshot.
+The compiled configuration links to dbt sources in the selected packages.

@@ -1,3 +1,4 @@
+import {runtimePath} from "./runtime-path";
 import { Kind, parse, type SelectionSetNode } from "graphql";
 
 type Message = { url: string; method: string; body: string; upload?: {key:string; field:string} };
@@ -110,7 +111,7 @@ export function resourceRequest(
       return error(400, "Invalid request");
     }
     try {
-      const response = await fetch(url, {
+      const response = await fetch(runtimePath(url), {
         method: "POST", ...(typeof body === "string" && {headers: { "Content-Type": "application/json" }}),
         mode: "same-origin", credentials: "same-origin", redirect: "error", body, signal,
       });

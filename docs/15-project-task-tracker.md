@@ -4,9 +4,12 @@ The repository owns a file-defined Datapath task-tracking resource in
 `examples/basic/.datapath/resources/tasktracker`. It stores an append-only SQLite event journal and
 renders the current or historical project state as a Gantt chart.
 
-Open `/tasktracker` for the timeline. The basic project points the
-tracker to the existing journal directory `.datapath-data/main`. The catalog
-at `/main` has no access to the tracker’s database.
+The dedicated `tracker` instance uses the existing SQLite file at
+`.datapath-data/main/project-tasks.sqlite`. Discover its endpoint with
+`datapath status --instance tracker --json`. In the current setup, open
+[the timeline](http://127.0.0.1:3283/tasks/), query `/tasks/graphql` and
+append events through `/tasks/api/forms`. The separate `local` instance runs
+Codex. See [resource lifecycle](09-source-lifecycle.md) for the launch commands.
 
 ## Task relationship graph
 
@@ -91,7 +94,7 @@ Allowed states are `not_started`, `in_progress`, `blocked`, `verified`, and
 
 ## Supported write path
 
-Start or locate the Datapath instance and use its `/api/forms` endpoint. Never
+Append `/api/forms` to the tracker endpoint including its mount. Never
 edit the SQLite database directly. Each write uses the
 `project_task_event` discriminator:
 

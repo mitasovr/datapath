@@ -134,10 +134,10 @@ cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 ## Docker acceptance environment
 
 The acceptance test creates an isolated temporary user data directory and
-project copy, chooses an unused port, and builds and starts a named runtime.
+resource copy, chooses an unused port, and launches the uploader root.
 It uploads a synthetic CSV through the gateway, checks the file count via
 GraphQL, verifies rejection of duplicate and oversized files, and checks
-persistence after a watched update and restart. It removes its containers, volumes, and files:
+persistence after an explicit restart with updated UI. It removes its containers, volumes and files.
 
 ```sh
 python3 scripts/test_docker_acceptance.py

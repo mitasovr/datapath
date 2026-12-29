@@ -53,6 +53,22 @@ class SourceWatcherTest(unittest.TestCase):
             self.assertEqual(invalid["status"], "invalid")
             self.assertEqual(json.loads((frontend / "revision.json").read_text()), new)
 
+    def test_missing_dependency_blocks_frontend_publication_and_promotion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = self.compiled_project(root)
+            pointer = root / "state/compiled/frontend/revision.json"
+            before = pointer.read_bytes()
+            path = project / "resources/main/index.json"
+            self.write_json(path, {**json.loads(path.read_text()), "dependencies": {"peer": "1.0.0"}})
+            (path.parent / "ui/app.js").write_text("changed()")
+            with patch("source_watcher.git_revision", return_value=None), patch("source_watcher.subprocess.run") as run:
+                status = compile_snapshot(root / "state", "test", project, root / "manage.py")
+            self.assertEqual(status["status"], "invalid")
+            self.assertIn("main -> peer 1.0.0", status["project"]["diagnostics"][0]["message"])
+            self.assertEqual(pointer.read_bytes(), before)
+            run.assert_not_called()
+
     def test_backend_change_still_requires_promotion(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

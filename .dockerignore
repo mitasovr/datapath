@@ -11,3 +11,6 @@
 .DS_Store
 
 **/rest-connections
+
+**/.datapath-data
+**/.runtime-data

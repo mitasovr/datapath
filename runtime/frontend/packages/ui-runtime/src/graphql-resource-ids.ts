@@ -1,6 +1,11 @@
 import { createContext } from "react";
+import type { ApplicationRoutes } from "./resource-location";
 
-export const ResourceScopeContext = createContext<{id: string; prefix: string; linkPrefixes: readonly string[]} | undefined>(undefined);
+export const ResourceScopeContext = createContext<{
+  id: string;
+  prefix: string;
+  routes?: ApplicationRoutes;
+} | undefined>(undefined);
 
 /** Maps composed GraphQL field prefixes to the owning project resource IDs. */
 export const GraphqlResourceIdsContext = createContext<Readonly<Record<string, { id: string; scope: string }>> | undefined>(undefined);

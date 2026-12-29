@@ -40,7 +40,7 @@ class WorkerInterfaceTest(unittest.TestCase):
             result = subprocess.run([sys.executable,*command], capture_output=True, text=True)
             self.assertEqual(result.returncode == 0, valid, (result.stdout,result.stderr))
 
-    def test_package_metadata_does_not_change_project_membership(self):
+    def test_project_validator_and_compiler_require_registered_exact_dependencies(self):
         with tempfile.TemporaryDirectory() as work:
             subprocess.run([sys.executable, CLI, "init", work], check=True)
             project = Path(work) / ".datapath"
@@ -48,7 +48,27 @@ class WorkerInterfaceTest(unittest.TestCase):
             original = json.loads(path.read_text())
             versioned = {**original, "version": "1.2.3", "dependencies": {"peer": "2.0.0"}}
             path.write_text(json.dumps(versioned))
+            peer = Path(work) / "external"
+            peer.mkdir()
+            (peer / "app.js").write_text("run()")
+            provider = {**original, "id": "peer", "version": "2.0.0", "ui": {"script": "app.js"}}
+            index = peer / "index.json"
+            index.write_text(json.dumps(provider))
+            self.check_project(project, work, False)
+            manifest = project / "project.json"
+            bindings = json.loads(manifest.read_text())
+            bindings["resources"].insert(0, {"path": str(peer), "prefix": "custom"})
+            manifest.write_text(json.dumps(bindings))
             self.check_project(project, work, True)
+            previous = (Path(work) / "out/resources.json").read_bytes()
+            for changes in ({"version": "2.0.0+build"}, {"dependencies": {"missing": "1.0.0"}},
+                            {"dependencies": {"main": "1.2.3"}}):
+                index.write_text(json.dumps({**provider, **changes}))
+                self.check_project(project, work, False)
+                self.assertEqual((Path(work) / "out/resources.json").read_bytes(), previous)
+            index.write_text(json.dumps(provider))
+            path.write_text(json.dumps(versioned).replace('"peer":', '"peer":"3.0.0","peer":'))
+            self.check_project(project, work, False)
             for changes in ({"version": None}, {"dependencies": {"peer": "2.x"}}):
                 path.write_text(json.dumps({**versioned, **changes}))
                 self.check_project(project, work, False)

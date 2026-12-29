@@ -1,4 +1,4 @@
-"""Loopback-only resource management. One serialized writer per project."""
+"""Loopback-only resource management. One serialized writer per instance."""
 from concurrent.futures import ThreadPoolExecutor
 from socketserver import TCPServer
 import hashlib
@@ -10,7 +10,8 @@ import threading
 import uuid
 
 from project_resources import project_lock
-from management_store import Store, install_frontend, read
+from management_store import Store, read
+from urllib.parse import urlsplit
 from resource_package import MAX_UPLOAD, Problem
 from source_watcher import write_json_atomic
 
@@ -26,6 +27,7 @@ class Server(ThreadingHTTPServer):
             raise RuntimeError("Set DATAPATH_MANAGEMENT_TOKEN to a random secret (at least 32 ASCII characters)")
         self.token = token
         self.store = Store(state, url)
+        self.base = urlsplit(url).path.rstrip("/")
         self.lock = threading.Lock()
         self.pending = threading.BoundedSemaphore(8)
         self.writer = ThreadPoolExecutor(max_workers=1)
@@ -46,7 +48,7 @@ class Server(ThreadingHTTPServer):
         try:
             with self.lock:
                 try:
-                    code, data = self.store.apply(*args, False, install_frontend)
+                    code, data = self.store.apply(*args, False)
                 except Problem as exc:
                     code, data = exc.status, exc.details
                 except Exception:
@@ -84,7 +86,7 @@ class Server(ThreadingHTTPServer):
                 except Exception:
                     self.pending.release()
                     raise
-        return 202, job, {"Location": "/api/operations/" + op}
+        return 202, job, {"Location": self.base + "/api/operations/" + op}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -97,6 +99,9 @@ class Handler(BaseHTTPRequestHandler):
         if not auth.isascii() or not hmac.compare_digest(auth, "Bearer " + self.server.token):
             raise Problem(401, "Unauthorized")
         store = self.server.store
+        if not self.path.startswith(self.server.base + "/"):
+            raise Problem(404, "Unknown endpoint")
+        self.path = self.path[len(self.server.base):]
         op = re.fullmatch(r"/api/operations/([0-9a-f]{64})", self.path)
         if op and self.command == "GET":
             path = self.server.jobs / (op[1] + ".json")
@@ -105,11 +110,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/resources" and self.command == "GET":
             with self.server.lock:
                 return 200, {"resources": list(store.catalog().values())}, {}
-        route = re.fullmatch(r"/api/resources/([a-z][a-z0-9_]{0,127})(/validate)?", self.path)
+        route = re.fullmatch(r"/api/resources/([a-z][a-z0-9_]{0,127})(/validate|/data)?", self.path)
         if not route:
             raise Problem(404, "Unknown endpoint")
         key = route[1]
-        validate = bool(route[2])
+        if (route[2] == "/data") != (self.command == "DELETE"):
+            raise Problem(405, "Unsupported method")
+        validate = route[2] == "/validate"
         if self.command == "GET" and not validate:
             with self.server.lock:
                 info = store.catalog().get(key)
@@ -134,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
         args = (key, body, self.headers.get("If-Match"), self.headers.get("If-None-Match"), delete)
         if validate:
             with self.server.lock:
-                code, data = store.apply(*args, True, install_frontend)
+                code, data = store.apply(*args, True)
             return code, data, {}
         return self.server.submit(args, self.headers.get("Idempotency-Key"))
 

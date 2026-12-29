@@ -37,11 +37,9 @@ def resolve_graph(directory: Path, root: str):
 
     # Breadth-first discovery gives one deterministic shortest path per ID.
     parents = {root: None}
-    pins = {}
     resources = {}
-    pending = deque([root])
-    edges = TopologicalSorter()
-    unavailable = []
+    available = {}
+    pending = deque([(root, None)])
 
     def path(name):
         parts = []
@@ -51,10 +49,7 @@ def resolve_graph(directory: Path, root: str):
         return " -> ".join(reversed(parts))
 
     while pending:
-        name = pending.popleft()
-        if name not in catalog:
-            unavailable.append(f"Missing dependency: {path(name)} {pins[name]}")
-            continue
+        name, required = pending.popleft()
         file, index = catalog[name]
         try:
             validate_package(index)
@@ -63,37 +58,58 @@ def resolve_graph(directory: Path, root: str):
                 raise ValueError(f"Unknown resource fields: {', '.join(unknown)}")
         except ValueError as exc:
             raise ValueError(f"{path(name)} ({file}): {exc}") from exc
-        version = index["version"]
-        if name in pins and pins[name] != version:
-            # Keep looking for a conflicting pin in another reachable branch.
-            unavailable.append(f"Unavailable dependency: {path(name)} {pins[name]}, installed {version}")
+        available[name] = index
+        if required is not None and index["version"] != required:
+            # Report the mismatch after checking for conflicting pins on other paths.
             continue
         dependencies = dict(sorted(index.get("dependencies", {}).items()))
-        resources[name] = {"id": name, "version": version,
+        resources[name] = {"id": name, "version": index["version"],
                            "path": file.parent.name, "dependencies": dependencies}
         for target, pin in dependencies.items():
             if target == root:
                 raise ValueError(f"Dependency cycle: {path(name)} -> {root}")
-            edges.add(target, name)
-            if target in pins and pins[target] != pin:
-                raise ValueError(
-                    f"Conflicting versions: {path(target)} {pins[target]} and {path(name)} -> {target} {pin}"
-                )
-            pins[target] = pin
-            if target not in parents:
+            if target not in parents and target in catalog:
                 parents[target] = name
-                pending.append(target)
+                pending.append((target, pin))
 
+    validate_dependencies(resources, path, available=available)
+    validate_namespaces(available, path)
+    return {"root": root, "resources": [resources[name] for name in sorted(resources)]}
+
+
+def validate_dependencies(resources, path=str, *, available=None):
+    """Check all direct edges in the selected application, independent of binding order."""
+    if available is None:
+        available = resources
+    pins = {}
+    edges = TopologicalSorter()
+    unavailable = []
+    for name, resource in resources.items():
+        for target, pin in sorted(resource.get("dependencies", {}).items()):
+            edges.add(target, name)
+            if target in pins:
+                owner, previous = pins[target]
+                if previous != pin:
+                    raise ValueError(
+                        f"Conflicting versions: {path(owner)} -> {target} {previous} "
+                        f"and {path(name)} -> {target} {pin}"
+                    )
+                continue
+            pins[target] = (name, pin)
+            if target not in available:
+                unavailable.append(f"Missing dependency: {path(name)} -> {target} {pin}")
+            elif available[target]["version"] != pin:
+                unavailable.append(
+                    f"Unavailable dependency: {path(name)} -> {target} {pin}, "
+                    f"installed {available[target]['version']}"
+                )
     if unavailable:
-        raise ValueError(unavailable[0])
+        raise ValueError("\n".join(unavailable))
     try:
         edges.prepare()
     except CycleError as exc:
         cycle = exc.args[1]
         raise ValueError(f"Dependency cycle: {path(cycle[0])} -> {' -> '.join(cycle[1:])}") from exc
-
-    validate_namespaces({name: catalog[name][1] for name in resources}, path)
-    return {"root": root, "resources": [resources[name] for name in sorted(resources)]}
 
 
 def validate_namespaces(manifests, path):
@@ -149,3 +165,43 @@ class DuckDBNamespaces:
                 f"and {self.path(owner)} ({origin})"
             )
         self.claims[key] = (owner, origin)
+
+
+def application_packages(source, store):
+    """Read only reachable manifests. The version directory can link to a local checkout."""
+    if store is not None and not store.is_dir():
+        raise ValueError(f"Expected a resource store directory: {store}")
+    packages = {}
+    pending = deque([(source.resolve(), None, None)])
+    while pending:
+        directory, expected, version = pending.popleft()
+        if expected in packages:
+            continue
+        file = directory / "index.json"
+        if file.is_symlink():
+            raise ValueError(f"Resource manifest cannot be a symbolic link: {file}")
+        if expected and not file.is_file():
+            raise ValueError(f"Missing dependency: {expected} {version} in {store}")
+        index = json.loads(file.read_text(), object_pairs_hook=unique)
+        validate_package(index)
+        key = index["id"]
+        if expected and (key, index["version"]) != (expected, version):
+            raise ValueError(f"Expected {expected} {version}, found {key} {index['version']}")
+        if expected and "ui" in index and key in {"api", "assets", "graphql", "health", "runtime"}:
+            raise ValueError(f"Reserved dependency path: {key}")
+        packages[key] = (directory, index)
+        for name, pin in sorted(index.get("dependencies", {}).items()):
+            if store is None:
+                raise ValueError(f"Missing dependency: {name} {pin}")
+            pending.append(((store / name / pin).resolve(), name, pin))
+    manifests = {key: data for key, (_, data) in packages.items()}
+    validate_dependencies(manifests)
+    validate_namespaces(manifests, str)
+    order = TopologicalSorter()
+    for name, index in manifests.items():
+        edges = index.get("dependencies", {})
+        order.add(name, *edges)
+        for target in index.get("storage", {}).get("attachments", []):
+            if target not in edges or manifests[target].get("storage", {}).get("driver") != "sqlite":
+                raise ValueError(f"{name} must declare a direct SQLite dependency on {target}")
+    return [packages[key] for key in order.static_order()]

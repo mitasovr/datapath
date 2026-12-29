@@ -1,7 +1,7 @@
 # Standalone CLI publishing
 
 Use the author's workspace and installed CLI. The author can work offline
-until server validation. The operator owns the running instance, its project,
+until server validation. The operator owns the running instance, its work directory,
 credentials and data. A local CLI on a different machine cannot reach this
 loopback-only service. Never copy the operator's project into the workspace.
 
@@ -13,7 +13,7 @@ loopback-only service. Never copy the operator's project into the workspace.
 2. With an existing listener use its supplied environment. Check whether
    `DATAPATH_MANAGEMENT_TOKEN` is set without displaying it. The CLI uses
    `DATAPATH_MANAGEMENT_PORT` (default 3282) or `datapath manage --port PORT list`.
-   Use the same port for all calls. Only serve accepts --instance.
+   Use the same port for all calls. For a nested gateway also pass the mount, for example `datapath manage --base-path /tasks list`. Only serve accepts --instance.
 3. Run `datapath manage list`. Check the application URLs against the requested
    target. For a local operator also check `datapath instances list --json` and
    `datapath status --instance NAME --json`. A healthy application and a
@@ -97,14 +97,14 @@ npx --no-install esbuild resource/ui/app.tsx --bundle --platform=browser \
 An imported stylesheet emits ui/bundle.css. Omit styles if none is emitted.
 Check the [Worker limits](react-resource-ui.md) and run the author's tests
 for normal, empty and error states. Keep secrets and test data out of all
-release files. Each must be UTF-8 and at most 800,000 bytes. The release
+release files. Each file can be at most 800,000 bytes. The release
 limit is 256 files and 2,500,000 bytes compressed and expanded.
 
-The CLI selects index.json, declared ui/*.js and ui/*.css, routes.json,
-graphql/*.graphql, schemas/*.json, hasura/subgraph.json, dbt/dbt_project.yml,
-declared connector YAML under connectors/, each connection’s required configuredCatalog under catalogs/, optional dbt/packages.yml and SQL/YAML under dbt/models. It skips author JSX,
-source CSS outside the declared bundle and tests. Do not send symlinks,
-arbitrary build scripts, or Git URLs.
+The CLI packages regular files recursively, including author JSX, SQL
+macros, extraction definitions and binary assets. Review the entire directory
+before uploading. Keep secrets, scripts, test data, runtime state and links
+out of the release directory. Dependencies resolve on the server from its
+resource store. The server requires the exact pinned versions.
 
 ## Validate and publish
 
@@ -115,15 +115,12 @@ No hand-written ZIP, project.json, runtime checkout or manual restart is needed.
 datapath manage validate ./resource
 ```
 
-Expect valid=true and the intended id. Validation checks project composition.
+Expect valid=true and the intended id. Validation checks the proposed root and its recursive dependencies.
 It does not execute dbt, exercise GraphQL or render the UI. Stop here for
 validation-only requests. For an authorized publication run **one** command.
 
 ```sh
-# First installation only
-datapath manage deploy ./resource --create
-
-# Existing installation only, with the reviewed base saved before editing
+# Replace the current root using its reviewed revision, even if the new ID differs.
 datapath manage deploy ./resource --if-match "$BASE_REVISION"
 ```
 
@@ -136,8 +133,9 @@ Read the returned url and revision. Verify `datapath manage info my_app` agrees,
 open that URL and exercise the requested behavior, including reload and actual
 data reads where relevant. Report untested behavior. Save the new revision
 with the target in author-side deployment notes outside resource/. Report the
-URL, revision, tests and any limitations. Delete only on explicit request with
-`datapath manage delete my_app --if-match "$BASE_REVISION"`. Data is retained.
+URL, revision, tests and any limitations. Replacement preserves data by ID. Only on an explicit request to permanently
+delete inactive data, use `datapath manage delete-data INACTIVE_ID --if-match "$BASE_REVISION"`
+with the current root revision.
 
 ## Operator setup
 
@@ -155,9 +153,8 @@ Wait for the listening message. Run clients in the same environment. A new
 shell needs the same token via a secure environment. Never share it in chat.
 If already running, reuse the operator's service. For backend packages the
 operator must explicitly enable --trusted-backend on serve. This runs dbt with
-host privileges and restarts the same instance, temporarily interrupting other
-apps. Use only reviewed packages. Automatic watching conflicts with management.
-The --disable-watch option persists a setting change. Use only when authorized.
+host privileges and restarts the same instance. Check both the current and
+proposed graph. Only use reviewed packages and dependencies.
 If access is unavailable, state which prerequisite is missing. Do not work
 around it by editing instance files or starting another runtime.
 
@@ -168,7 +165,7 @@ around it by editing instance files or starting another runtime.
   retained storage. Resolve the cause before repeating.
 - 412 — stop. Compare current info and author changes, reconcile with the owner,
   validate again and use the reconciled base. Never silently refresh and retry.
-- 428 — choose --create or supply the reviewed revision with --if-match.
+- 428 — supply the reviewed revision with --if-match.
 - 413 or 422 — check sizes, referenced paths, build outputs, diagnostics and
   whether the package requires trusted backend mode.
 - Timeout, 500 or 503 — inspect operation status and current info. Confirm

@@ -35,7 +35,7 @@ See [the exact DOM and event lists](#what-reaches-the-page).
 | Graphics and charts | Inline SVG shapes and text, JSX geometry and handlers on groups | Canvas, image elements, embedded frames and SVG external references are unavailable. |
 | Layout and styling | CSS Modules, classes, media queries and CSS animations | Inline style, head injection, live DOM measurements and host imperative methods are unavailable. |
 | Navigation and sharing | Local React views and resource entry routes | Relative resource links stay local. Absolute URLs and application links require confirmation. Programmatic navigation stays within the current prefix. |
-| Remote data | Mediated GraphQL queries, role-visible introspection and exclusively owned Form API types | Cross-resource data reads require explicit project grants. No arbitrary targets or shared form types. |
+| Remote data | Mediated GraphQL queries, role-visible introspection and exclusively owned Form API types | Dependency membership grants no cross-resource data reads. No arbitrary targets or shared form types. |
 | Third-party components | Bundled dependencies using supported elements and events | Libraries relying on browser layout, portals outside the observed body, injected styles, dynamic chunks or unsupported APIs need adaptation. |
 
 ## Report a limitation
@@ -69,14 +69,11 @@ outside this experiment. Use ordinary test text only.
 
 The [React example](../examples/basic/.datapath/resources/react_demo/) includes
 source files and compiled assets. Keep the build tool and tests outside the
-resource. Adapt the registration and names to the target project.
+resource.
 
-1. Add this entry to the `resources` array in [project.json](../examples/basic/.datapath/project.json).
-   Choose a unique prefix. This example opens at `/react-demo`.
-
-   ```json
-   { "path": "resources/react_demo", "prefix": "react-demo" }
-   ```
+1. Choose the root package directory. The example uses
+   `examples/basic/.datapath/resources/react_demo`. Its UI opens at the
+   [runtime mount](09-source-lifecycle.md#compiled-routing-contract).
 
 2. Declare the UI in `resources/react_demo/index.json`.
 
@@ -104,7 +101,7 @@ resource. Adapt the registration and names to the target project.
    interface. The author builds JSX, TypeScript, CSS Modules and dependencies
    before compilation.
 
-### Start a project
+### Create a starter resource
 
 `datapath init <directory>` creates a ready-built React screen in
 `.datapath/resources/main/ui`. Edit `app.tsx` and `app.css`, then rebuild
@@ -158,7 +155,8 @@ change to the JSX or CSS module.
 pnpm --dir runtime/frontend install --frozen-lockfile
 pnpm --dir runtime/frontend typecheck
 node examples/basic/build-react-demo.mjs
-datapath validate --project examples/basic/.datapath --json
+mkdir -p .datapath-data/resource-store
+datapath validate --resource examples/basic/.datapath/resources/react_demo --resource-store .datapath-data/resource-store --json
 ```
 
 Ship both generated files, `bundle.js` and `bundle.css`, together. The
@@ -185,14 +183,14 @@ const { data, errors } = await response.json();
 The Worker sends the URL, method and body to the host via Threads. The host
 checks every operation in the document, even when an operation name is supplied.
 Only queries are allowed. Every data root field must match the rendering resource’s
-compiled subgraph prefix or an exact project grant, including fields reached
+compiled subgraph prefix, including fields reached
 through fragments or aliased in the response.
 
 Hasura validates nested selections, filters, sorting and other arguments against
 the schema and role permissions. The compiler rejects relationships to models
 or commands in another subgraph. Relationships within the same subgraph work.
 
-Only the literal paths `/graphql` and `/api/forms` are supported. The host ignores custom headers,
+Use the literal paths `/graphql` and `/api/forms`. The host adds the runtime mount after checking access. The host ignores custom headers,
 uses browser-managed credentials only for same-origin requests after policy checks, and refuses redirects. Invalid JSON or syntax returns 400,
 policy violations 403, other methods 405, bodies over 65,536 UTF-16 code units
 413 and network failures 502. The parser accepts up to 4,096 tokens. Check both
@@ -207,7 +205,7 @@ fields expose the schema visible to the active Hasura role. This includes
 names, descriptions and defaults from other resources. Keep secrets out of
 schema metadata. Visibility does not authorize data reads. The host checks
 every other root in the same request independently, including aliases,
-fragments and other operations. Do not list these two fields in project grants.
+fragments and other operations.
 
 For example, to inspect a known type, pass its GraphQL name as `name`.
 
@@ -222,11 +220,9 @@ query Inspect($name: String!) {
 Check the HTTP response, GraphQL errors and the returned type before using
 the fields. A null type or incomplete response cannot confirm field absence.
 
-The project owner may grant additional exact GraphQL query roots via
-`resources[].workerQueryFields` in `project.json`. Read the list from
-`window.workerQueryFields`. The host checks aliases and fragments against
-the original grants. A resource cannot grant itself access. Never add a
-cross-resource grant without authorization.
+The root launcher does not import historical project grants. Declaring a
+dependency or a link never expands the rendering Worker's query permissions.
+A resource cannot grant itself access.
 
 Resources with exclusively owned form types can render `<input type="file">`.
 Read `event.currentTarget.files[0]` in React `onChange`. It contains only
@@ -300,21 +296,19 @@ Browser navigation updates the Worker via `popstate` and `hashchange`.
 The host validates URL writes and anchor destinations on insertion and update.
 Programmatic navigation stays within the current prefix.
 
-For links between resources, look up the destination prefix in the active
-project configuration (`resources[].prefix`). Use the public prefix, which
-can differ from the resource ID. Only the host sees the registered prefix list
-at runtime. For example, from `/main` with `tasktracker` registered, render
+The root opens at the runtime mount. For user navigation to an included
+dependency with a UI, use a plain link to its ID. The host adds the mount.
 
 ```jsx
-<a href="/tasktracker?detail=DP-0FCDB&interval=7d#notes">Open task</a>
+<a href="/uploader">Open uploads</a>
 ```
 
-The user can follow this same-origin link with or without a trailing slash
-on the root. Query parameters and fragments are preserved. Keep secrets out
-of URLs. The host strips `href` but keeps the text for unknown roots, nested
-destinations such as `/tasktracker/details`, and same-origin URLs with
-the reserved `resource` query parameter. Paths below the current prefix are
-allowed. A link grants no additional data access.
+For example, the budget at `/finance/` opens uploads at `/finance/uploader`.
+A plain link to `/` returns to the application root. Query parameters and
+fragments are preserved. Keep secrets out of URLs. Cross-resource links are
+limited to registered roots. Worker history cannot cross that boundary.
+A link grants no additional data access. Paths inside the current resource
+remain available to its router. The `resource` query parameter is reserved.
 
 Use an explicit scheme to open a website or an application through the host dialog.
 
@@ -401,10 +395,9 @@ rules above.
 
 1. Validate paths and declarations with the CLI. Validation does not execute
    the JavaScript or report every filtered element.
-2. Apply the compiled resource to your instance. For an existing healthy
-   `local` bound to this example, check `datapath status --instance local --json`
-   before running `datapath restart --instance local`. Use the reported endpoint.
-3. On `/react-demo`, select five seats and check for **$60** monthly, then
+2. Check `datapath status --instance NAME --json` before restarting the selected
+   instance with its [explicit launch arguments](09-source-lifecycle.md).
+3. At the React demo root, select five seats and check for **$60** monthly, then
    **$600** yearly. Wait for **Saved**, reload and verify that the yearly
    five-seat selection is restored.
 4. For missing content, inspect the host's shadow root and check the first

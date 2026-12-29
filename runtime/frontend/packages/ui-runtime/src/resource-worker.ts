@@ -1,3 +1,4 @@
+import {runtimePath} from "./runtime-path";
 import { resourceURL } from "./resource-location";
 import { notifyRouterLocationChange, ROUTER_LOCATION_CHANGE_EVENT } from "./router";
 import type { LocationBridge, LocationUpdate } from "./resource-worker-entry";
@@ -14,8 +15,9 @@ export function startResourceWorker(
   prefix?: string,
   queryFields: readonly string[] = [],
   file?: (key:string) => File | undefined,
+  excluded: readonly string[] = [],
 ) {
-  const worker = new Worker("/assets/resource-worker-entry.js");
+  const worker = new Worker(runtimePath("/assets/resource-worker-entry.js"));
   const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
   const controller = new AbortController();
   let closed = false;
@@ -25,7 +27,7 @@ export function startResourceWorker(
   const events = ["popstate", "hashchange", ROUTER_LOCATION_CHANGE_EVENT];
   function snapshot() {
     const href = window.location.href;
-    if (!prefix || !resourceURL(href, href, prefix)) return;
+    if (prefix === undefined || !resourceURL(href, href, prefix, excluded)) return;
     return {href, version};
   }
   function changed() {
@@ -34,8 +36,8 @@ export function startResourceWorker(
     const next = snapshot();
     if (next) dispatch(next);
   }
-  const bridge: LocationBridge | undefined = prefix ? {
-    prefix,
+  const bridge: LocationBridge | undefined = prefix !== undefined ? {
+    prefix, excluded,
     async read() {
       const initial = !closed && snapshot();
       if (!initial) throw new Error("Inactive resource");
@@ -43,7 +45,7 @@ export function startResourceWorker(
     },
     async write(from, href, mode, expected) {
       if (closed || !snapshot()) return;
-      const safe = resourceURL(href, window.location.href, prefix);
+      const safe = resourceURL(href, window.location.href, prefix, excluded);
       if (!safe || from !== window.location.href || expected !== version ||
           (mode !== "push" && mode !== "replace")) return changed();
       writing = true;

@@ -234,10 +234,10 @@ authoritative behavior implementation at the end of its cutover.
 
 ## Selecting the runtime for source setup
 
-For agent-assisted setup, the target project is bound to the selected running instance. Use `datapath instances list --json` to identify instance names, states, and projects. Confirm the selected instance and endpoint with `datapath status --instance <name> --json`. Keep the instance, project, and endpoint together throughout the import.
+For agent-assisted setup, use `datapath instances list --json` to identify Compose instances, states, root resources and working directories. Confirm the selected instance and endpoint with `datapath status --instance <name> --json`. Keep the instance, root resource, working directory and endpoint together throughout the import.
 
-Honor an explicit selection or an unambiguous upload or queue context. Otherwise select the only running instance, or ask which one to use when several are running. Instances have independent queues and data even when they share a project. With no running instance, establish the target project and instance before proceeding. Docker or endpoint access failures alone are inconclusive. Explicit offline declaration work can use a user-specified project path.
+Honor an explicit selection or an unambiguous upload or queue context. Otherwise select the only running instance, or ask which one to use when several are running. Instances have independent queues and data even when they use the same resource. With no running instance, establish the target resource and instance before proceeding. Docker or endpoint access failures alone are inconclusive. Explicit offline declaration work can use a user-specified project path.
 
-Limit format and contract discovery to the compiled registries of resources registered in the selected project's manifest, including explicitly mounted external resources.
+Limit format and contract discovery to the compiled registries of resources in the selected root's dependency graph.
 
-Background file discovery can read safe queue summaries across available instances. Suggestions and handoffs retain each item's instance, project, and endpoint. Processing requires a single selected target.
+Background file discovery can read safe queue summaries across available instances. Suggestions and handoffs retain each item's instance, root resource and endpoint. Processing requires a single selected target.

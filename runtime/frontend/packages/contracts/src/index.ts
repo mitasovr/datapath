@@ -310,7 +310,7 @@ export interface CompiledResource {
   workerQueryFields?: readonly string[];
   workerFormTypes?: readonly string[];
   id: string;
-  ui: CompiledInterface;
+  ui?: CompiledInterface;
   routes?: RouteTree;
   queries: Record<string, CompiledQuery>;
 }

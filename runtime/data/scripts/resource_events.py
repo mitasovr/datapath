@@ -446,7 +446,7 @@ def main(state, generation):
     configuration = state / "resource-events.json"
     with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=4) as executor:
         from connection_setup import Setup, serve
-        setup = Setup(state, connector_job)
+        setup = Setup(Path(json.loads(configuration.read_text())["private"]), connector_job)
         worker = SyncWorker(executor, setup=setup)
         fcntl.flock(lock, fcntl.LOCK_EX)
         with serve(state, setup):
@@ -463,7 +463,7 @@ def run_loop(state, generation, configuration, worker):
             return
         worker.setup.wake.clear()
         worker.setup.expire(time.monotonic())
-        poll(state / "compiled/dbt", state / "resource-events.sqlite",
+        poll(state / "compiled/dbt", Path(config.get("private", state)) / "resource-events.sqlite",
              config["resources"], config.get("extractor"), worker)
         worker.setup.wake.wait(timeout=2)
 

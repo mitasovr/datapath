@@ -1,5 +1,6 @@
 import {
   notifyRouterLocationChange,
+  resourceURL,
   ROUTER_LOCATION_CHANGE_EVENT,
   type RouterAdapter,
   type RouterLocation,
@@ -16,41 +17,64 @@ export interface RuntimeResourceEntry {
 
 export interface RuntimeIndex {
   graphqlResources?: Record<string, { id: string; scope: string }>;
+  applicationIds?: string[];
   defaultResource: string;
   resources: RuntimeResourceEntry[];
+}
+
+/** Only UI entries get a route. Backend-only owners still belong to the application. */
+export function mountApplication(index: RuntimeIndex, base: string): RuntimeIndex {
+  const legacy = index.applicationIds === undefined;
+  const ids = legacy ? [index.defaultResource] : index.applicationIds;
+  const visible = new Set(index.resources.map(entry => entry.id));
+  if (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !/^[a-z][a-z0-9_]*$/.test(id)) ||
+      new Set(ids).size !== ids.length || (legacy && index.resources.length !== 1) ||
+      !visible.has(index.defaultResource) || visible.size !== index.resources.length ||
+      Object.entries(index.graphqlResources ?? {}).some(([prefix, owner]) =>
+        !ids.includes(owner.id) || !/^[A-Za-z][_0-9A-Za-z]*$/.test(owner.scope) ||
+        !prefix.endsWith(`__${owner.scope}__`) || !/^[a-z][a-z0-9_]*$/.test(prefix.slice(0, -owner.scope.length - 4)))) {
+    throw new Error("Invalid application membership");
+  }
+  const resources = index.resources.map(entry => {
+    const root = entry.id === index.defaultResource;
+    const prefix = root ? "" : entry.id;
+    if (!ids.includes(entry.id) || /^(api|assets|graphql|health|runtime)$/.test(prefix) ||
+        (entry.prefix !== prefix && !(legacy && entry.prefix === undefined)) ||
+        (entry.isDefault !== root && !(legacy && entry.isDefault === undefined))) {
+      throw new Error("Invalid application route");
+    }
+    return {...entry, isDefault: root, prefix: [base, prefix].filter(Boolean).join("/")};
+  });
+  return {...index, resources};
+}
+
+export function applicationRoutes(index: RuntimeIndex) {
+  const root = index.resources.find(entry => entry.id === index.defaultResource);
+  if (!root || (!index.applicationIds && index.resources.length !== 1)) {
+    throw new Error("Invalid application root");
+  }
+  return {base: root.prefix, dependencies: index.resources.filter(entry => entry !== root).map(entry => entry.id)};
 }
 
 export interface ProjectLocation {
   entry: RuntimeResourceEntry;
   internalPath: string;
-  canonicalUrl?: string;
 }
 
 function prefixedPath(prefix: string, internalPath = "/"): string {
-  const suffix = internalPath === "/" ? "" : internalPath;
-  return `/${prefix}${suffix}`;
+  return (prefix ? "/" + prefix : "") + internalPath;
 }
 
 export function resolveProjectLocation(url: URL, index: RuntimeIndex): ProjectLocation {
   if (url.searchParams.has("resource")) throw new Error("Reserved query parameter: resource");
-
-  if (url.pathname === "/") {
-    const entry = index.resources.find((candidate) => candidate.id === index.defaultResource);
-    if (!entry) throw new Error(`Unknown default runtime resource: ${index.defaultResource}`);
-    return {
-      entry,
-      internalPath: "/",
-      canonicalUrl: `${prefixedPath(entry.prefix)}${url.search}${url.hash}`,
-    };
+  const routes = applicationRoutes(index);
+  const segment = url.pathname.slice(prefixedPath(routes.base).length).split("/")[0]!;
+  const id = routes.dependencies.includes(segment) ? segment : index.defaultResource;
+  const entry = index.resources.find(item => item.id === id)!;
+  if (!resourceURL(url.href, url.href, entry.prefix, entry.isDefault ? routes.dependencies : [])) {
+    throw new Error("Outside the resource route");
   }
-
-  const entry = index.resources.find((candidate) => (
-    url.pathname === `/${candidate.prefix}`
-    || url.pathname.startsWith(`/${candidate.prefix}/`)
-  ));
-  if (!entry) throw new Error(`Unknown resource prefix: ${url.pathname}`);
-  const internalPath = url.pathname.slice(entry.prefix.length + 1) || "/";
-  return { entry, internalPath };
+  return { entry, internalPath: url.pathname.slice(prefixedPath(entry.prefix, "").length) || "/" };
 }
 
 export function projectUrl(
@@ -97,7 +121,11 @@ export function createProjectRouterAdapter(
     },
     navigate(internalUrl, history) {
       const method = history === "replace" ? "replaceState" : "pushState";
-      target.history[method](null, "", projectUrl(currentEntry, internalUrl));
+      const path = projectUrl(currentEntry, internalUrl);
+      if (resolveProjectLocation(new URL(path, target.location.href), index).entry.id !== currentEntry.id) {
+        throw new Error("Navigation outside resource");
+      }
+      target.history[method](null, "", path);
       notifyRouterLocationChange(target);
     },
   };

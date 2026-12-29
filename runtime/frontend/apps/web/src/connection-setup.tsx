@@ -1,3 +1,4 @@
+import {runtimePath} from "@datapath/ui-runtime";
 import { useState, useEffect } from "react";
 import type { Prompt } from "./connection";
 
@@ -22,9 +23,9 @@ export function ConnectionSetup() {
     }
     async function subscribe() {
       try {
-        const port = await (await fetch("/runtime/connection-port.json", {cache:"no-store", signal})).json();
+        const port = await (await fetch(runtimePath("/runtime/connection-port.json"), {cache:"no-store", signal})).json();
         if (!Number.isInteger(port) || port < 1 || port > 65535) return;
-        const url = "http://127.0.0.1:" + port + "/setup";
+        const url = "http://127.0.0.1:" + port + runtimePath("/setup");
         endpoint = url;
         if (wakePending) {
           wakePending = false;

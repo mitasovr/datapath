@@ -2,6 +2,9 @@
   "manifestVersion": 1,
   "version": "0.1.0",
   "id": "personal_budget",
+  "dependencies": {
+    "uploader": "0.1.0"
+  },
   "ui": {
     "script": "ui/bundle.js",
     "styles": "ui/bundle.css"

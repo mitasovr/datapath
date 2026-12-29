@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 from urllib.request import Request, urlopen
 from uuid import uuid4
-from test_docker_acceptance import upload_smoke_test, require_stopped
+from test_docker_acceptance import upload_smoke_test
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -83,7 +83,6 @@ def main():
     images = {f"{namespace}/{name}:{version_number}": path for name, path in dockerfiles.items()}
     environment = os.environ.copy()
     environment.update({
-        "DATAPATH_DATA_HOME": str(data_home),
         "DATAPATH_IMAGE_NAMESPACE": namespace,
         "DATAPATH_VERSION": version_number,
     })
@@ -124,10 +123,11 @@ def main():
             "agent", "uninstall", "codex", "--scope", "project",
             "--project", str(agent_project), "--yes",
         ], environment=environment)
-        (data_home / "instances" / instance).mkdir(parents=True)
-        run(cli + ["config", "set", "port", str(port), "--instance", instance], environment=environment)
-        require_stopped(cli, instance, environment)
-        run(cli + ["start", "--project", str(project), "--instance", instance], environment=environment)
+        store = temporary / "store"
+        store.mkdir()
+        run(cli + ["start", "--resource", str(project / ".datapath/resources/uploader"),
+                   "--resource-store", str(store), "--work-dir", str(data_home), "--port", str(port),
+                   "--base-path", "/", "--instance", instance], environment=environment)
         graphql_smoke_test(port)
         print("PASS archive-install")
         upload_smoke_test(port)
@@ -143,7 +143,7 @@ def main():
                 environment=environment,
                 check=False,
             )
-        state = data_home / "instances" / instance
+        state = data_home / ".runtime" / instance
         env_file = state / "runtime.env"
         compose = install_root / "runtime/data/compose.yaml"
         if env_file.exists() and compose.exists():

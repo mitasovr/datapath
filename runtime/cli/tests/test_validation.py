@@ -73,6 +73,28 @@ class ValidationTest(unittest.TestCase):
                     report = validate_project(project)
                     self.assertEqual([item.code for item in report.diagnostics], ["DP010"])
 
+    def test_reports_all_missing_dependencies_and_rejects_cycles_outside_the_default(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = self.create_project(Path(temporary))
+            manifest = json.loads((project / "project.json").read_text())
+            main = json.loads((project / "resources/main/index.json").read_text())
+            for name in ("left", "right"):
+                folder = project / "resources" / name
+                copytree(project / "resources/main", folder)
+                self.write_json(folder / "index.json", {
+                    **main, "id": name, "dependencies": {"other_" + name: "2.0.0"},
+                })
+                manifest["resources"].append({"path": "resources/" + name, "prefix": name})
+            self.write_json(project / "project.json", manifest)
+            messages = " ".join(d.message for d in validate_project(project).diagnostics)
+            self.assertIn("left -> other_left 2.0.0", messages)
+            self.assertIn("right -> other_right 2.0.0", messages)
+            for name, peer in (("left", "right"), ("right", "left")):
+                self.write_json(project / "resources" / name / "index.json", {
+                    **main, "id": name, "dependencies": {peer: main["version"]},
+                })
+            self.assertIn("Dependency cycle", validate_project(project).diagnostics[0].message)
+
     def test_accepts_minimal_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             report = validate_project(self.create_project(Path(temporary)))
@@ -286,12 +308,12 @@ class ValidationTest(unittest.TestCase):
 
     def test_setup_backend_does_not_receive_browser_credentials(self):
         nginx = (CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf").read_text()
-        setup = nginx.split("location = /api/rest-connections {", 1)[1].split("}", 1)[0]
+        setup = nginx.split("location = ${DATAPATH_BASE_PATH}/api/rest-connections {", 1)[1].split("}", 1)[0]
         self.assertIn("proxy_set_header Host $http_host;", setup)
         for header in ("Authorization", "Cookie", "Proxy-Authorization"):
             self.assertIn(f'proxy_set_header {header} "";', setup)
 
-    def test_gateway_keeps_project_redirects_on_the_public_origin(self):
+    def test_gateway_keeps_mount_redirects_on_the_public_origin(self):
         nginx = (
             CLI.parents[1] / "runtime/frontend/apps/web/nginx.conf"
         ).read_text()

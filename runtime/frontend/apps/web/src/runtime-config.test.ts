@@ -42,7 +42,7 @@ test("supports the legacy index until a revision manifest becomes available", as
   vi.useFakeTimers();
   vi.stubGlobal("fetch", vi.fn(async (url: string) => url.endsWith("revision.json")
     ? { ok: false, status: 404 }
-    : { ok: true, json: async () => ({ defaultResource: "main", resources: [] }) }));
+    : { ok: true, json: async () => ({ defaultResource: "main", resources: [{id:"main",file:"resources/main.json"}], id:"main" }) }));
   const onConfig = vi.fn();
   const stop = watchRuntimeConfiguration(onConfig, vi.fn());
   await vi.advanceTimersByTimeAsync(0);
@@ -56,7 +56,7 @@ test("loads one configuration without polling by default", async () => {
     ok: true,
     json: async () => url.endsWith("revision.json")
       ? { revision: "one", index: "snapshots/one/index.json" }
-      : { defaultResource: "main", resources: [] },
+      : { defaultResource: "main", resources: [{id:"main",file:"resources/main.json"}], id:"main" },
   }));
   vi.stubGlobal("fetch", fetcher);
   const onConfig = vi.fn();
@@ -68,6 +68,7 @@ test("loads one configuration without polling by default", async () => {
   expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
     "/runtime/revision.json",
     "/runtime/snapshots/one/index.json",
+    "/runtime/resources/main.json",
   ]);
   stop();
 });

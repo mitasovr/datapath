@@ -7,7 +7,7 @@ services:
       METADATA_PATH: /config/open_dd.json
       AUTHN_CONFIG_PATH: /config/auth_config.json
     volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/engine/open_dd.json:/config/open_dd.json:ro
+      - ${DATAPATH_STATE_DIR:?Missing instance runtime directory}/engine/open_dd.json:/config/open_dd.json:ro
       - ./engine/auth_config.json:/config/auth_config.json:ro
     networks: [isolated]
     depends_on:
@@ -23,7 +23,7 @@ services:
       DATA_TYPE_REGISTRY_PATH: /runtime/data-types.json
       STORAGE_ROOT: /data
     volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
+      - ${DATAPATH_STATE_DIR:?Missing instance runtime directory}/compiled/form-api:/runtime:ro
     networks: [isolated]
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/healthz]
@@ -40,7 +40,7 @@ services:
       SQLITE_COLLECTION_REGISTRY_PATH: /runtime/sqlite-collections.json
       STORAGE_ROOT: /data
     volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/form-api:/runtime:ro
+      - ${DATAPATH_STATE_DIR:?Missing instance runtime directory}/compiled/form-api:/runtime:ro
     networks: [isolated]
     depends_on:
       form-api:
@@ -59,7 +59,7 @@ services:
       context: ../..
       dockerfile: runtime/duckdb-rest/Dockerfile
     volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/duckdb:/registry:ro
+      - ${DATAPATH_STATE_DIR:?Missing instance runtime directory}/compiled/duckdb:/registry:ro
     networks: [isolated, duckdb-egress]
     read_only: true
     tmpfs: [/tmp]
@@ -70,12 +70,14 @@ services:
       retries: 30
 
   gateway:
+    environment:
+      DATAPATH_BASE_PATH: "${DATAPATH_BASE_PATH:-}"
     image: ${DATAPATH_IMAGE_NAMESPACE:-datapathproject}/datapath-frontend:${DATAPATH_VERSION:-dev}
     build:
       context: ../..
       dockerfile: runtime/frontend/Dockerfile
     volumes:
-      - ${DATAPATH_STATE_DIR:-./.runtime}/compiled/frontend:/usr/share/nginx/html/runtime:ro
+      - ${DATAPATH_STATE_DIR:?Missing instance runtime directory}/compiled/frontend:/usr/share/nginx/html/runtime:ro
     ports:
       - "127.0.0.1:${DATAPATH_GRAPHQL_PORT:-3281}:8080"
     networks: [ingress, isolated]
@@ -87,7 +89,7 @@ services:
       sqlite-connector:
         condition: service_healthy
     healthcheck:
-      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080/health"]
+      test: [CMD-SHELL, "wget -q -O /dev/null http://127.0.0.1:8080$${DATAPATH_BASE_PATH}/health"]
       interval: 2s
       timeout: 2s
       retries: 30

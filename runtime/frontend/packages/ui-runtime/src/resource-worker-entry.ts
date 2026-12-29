@@ -30,6 +30,7 @@ export interface ResourceEvent {
 
 export interface LocationBridge {
   prefix: string;
+  excluded?: readonly string[];
   read: () => Promise<{href: string; version: number}>;
   write: (from: string, href: string, mode: "push" | "replace", version: number) => Promise<void>;
 }
@@ -58,7 +59,7 @@ export async function run(source: string, mutate: (records: readonly RemoteMutat
     version = snapshot.version;
     sync = bind(snapshot.href, bridge.prefix, (from, href, mode) => {
       void bridge.write(from, href, mode, version);
-    });
+    }, bridge.excluded);
     Object.defineProperties(compartment.globalThis, {
       location: {get: () => window.location, set: (href: string) => window.location.assign(href)},
       history: {value: window.history},

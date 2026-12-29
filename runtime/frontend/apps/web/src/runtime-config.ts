@@ -1,5 +1,6 @@
+import {runtimePath, runtimePrefix} from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
-import type { RuntimeIndex } from "./resource-selection.js";
+import { mountApplication, type RuntimeIndex } from "./resource-selection.js";
 
 export interface RuntimeConfiguration {
   index: RuntimeIndex;
@@ -21,7 +22,7 @@ export function watchRuntimeConfiguration(
     if (!/^[A-Za-z0-9._/-]+$/.test(path) || path.startsWith("/") || path.split("/").includes("..")) {
       throw new Error("Invalid runtime configuration path");
     }
-    return `/runtime/${path}`;
+    return runtimePath(`/runtime/${path}`);
   }
 
   async function read(path: string) {
@@ -32,7 +33,7 @@ export function watchRuntimeConfiguration(
 
   async function poll() {
     try {
-      const response = await fetch("/runtime/revision.json", { cache: "no-store", signal: controller.signal });
+      const response = await fetch(runtimePath("/runtime/revision.json"), { cache: "no-store", signal: controller.signal });
       let indexPath = "index.json";
       let revision = "legacy";
       if (response.ok) {
@@ -44,12 +45,16 @@ export function watchRuntimeConfiguration(
         throw new Error(`Runtime revision returned ${response.status}`);
       }
       if (revision !== currentRevision) {
-        const index = await read(indexPath) as RuntimeIndex;
-        const entries = await Promise.all(index.resources.map(async (entry) => {
+        const index = mountApplication(await read(indexPath), runtimePrefix());
+        const entries = await Promise.all(index.resources.map(async entry => {
           const resource = await read(entry.file) as CompiledResource;
-          if (resource.id !== entry.id) throw new Error(`Resource identity mismatch: ${entry.id}`);
+          if (resource.id !== entry.id || resource.workerQueryFields !== undefined ||
+              (!entry.isDefault && !resource.ui)) {
+            throw new Error("Invalid application resource");
+          }
           const previous = current?.resources[entry.id];
-          return [entry.id, previous && JSON.stringify(previous) === JSON.stringify(resource) ? previous : resource] as const;
+          const active = previous && JSON.stringify(previous) === JSON.stringify(resource) ? previous : resource;
+          return [entry.id, active] as const;
         }));
         if (!controller.signal.aborted) {
           const next = { index, resources: Object.fromEntries(entries) };

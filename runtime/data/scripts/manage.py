@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile resources and manage the shared local data runtime."""
+"""Compile and activate one resource application per runtime instance."""
 
 import argparse
 import fcntl
@@ -11,7 +11,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
-from contextlib import closing, ExitStack
+from contextlib import closing, contextmanager, ExitStack
 import subprocess
 import sys
 import time
@@ -108,8 +108,100 @@ def resolve_data_path(project: Path, value: str) -> Path:
     return declared.resolve() if declared.is_absolute() else (project / declared).resolve()
 
 
+def data_path(directory, resource_id):
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", resource_id):
+        raise ValueError("Invalid resource ID")
+    owner = directory / ".runtime" / "existing-database.json"
+    if owner.is_symlink():
+        raise ValueError("Invalid database owner")
+    if owner.is_file():
+        if json.loads(owner.read_text())["id"] == resource_id:
+            return directory
+        return directory / ".runtime" / ".retained" / resource_id
+    return directory / resource_id
+
+
+def check_instance_directory(resource, directory, instance, resource_id):
+    """Check all write boundaries before touching active services."""
+    if not directory.is_absolute() or directory != directory.resolve():
+        raise ValueError("Expected an absolute working directory without symbolic links")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", instance) or not re.fullmatch(r"[a-z][a-z0-9_]*", resource_id):
+        raise ValueError("Invalid instance or resource name")
+    state = directory / ".runtime" / instance
+    resource = resource.resolve()
+    if not resource.is_relative_to(state / "packages") and (
+            directory.is_relative_to(resource) or resource.is_relative_to(directory)):
+        raise ValueError("Working directory overlaps the resource package")
+    if any((parent / ".runtime").is_dir() for parent in directory.parents):
+        raise ValueError("Nested working directories are not allowed")
+    if any((directory / name).exists() for name in ("runtime.env", "project-binding.json", "project.json")):
+        raise ValueError("Cannot reuse a legacy runtime or project as working directory")
+    if any(p.parent != state for p in state.parent.glob("*/instance.json")):
+        raise ValueError("Working directory belongs to another instance")
+    existing = []
+    if not (state.parent / "existing-database.json").exists():
+        existing = list(directory.glob("*.sqlite"))
+        if existing:
+            storage = json.loads((resource / "index.json").read_text()).get("storage", {})
+            if (storage.get("driver") != "sqlite" or len(existing) != 1
+                    or existing[0].name != storage.get("path") or existing[0].is_symlink()
+                    or existing[0].stat().st_nlink != 1):
+                raise ValueError("Unclaimed working directory contains an unrelated database")
+    private = directory / ".runtime-data" / resource_id
+    for folder in (state.parent, state, private.parent, private):
+        if folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            raise ValueError("Invalid instance directory")
+    data = directory if existing else data_path(directory, resource_id)
+    if data != directory and data.is_dir() and any(data.iterdir()) and not (private / "storage.json").is_file():
+        raise ValueError("Refusing to claim unmanaged resource data")
+    for folder in (data, private, state):
+        if folder.resolve() != folder or folder.is_symlink() or (folder.exists() and not folder.is_dir()):
+            raise ValueError("Invalid data or state path")
+        if folder != directory and any(folder.rglob(".runtime")):
+            raise ValueError("Refusing to claim a nested installation")
+        paths = folder.glob("*") if folder in (state, directory) else folder.rglob("*")
+        if folder == directory:
+            owner = ({"path": existing[0].name} if existing else json.loads((state.parent / "existing-database.json").read_text()))
+            allowed = {owner["path"] + ext for ext in ("", "-journal", "-wal", "-shm")}
+            if any(p.name not in allowed | {".runtime", ".runtime-data", ".DS_Store"} for p in folder.iterdir()):
+                raise ValueError("Unexpected files alongside the existing database")
+        # Owner-installed Python environments contain interpreter symlinks.
+        if folder == private:
+            paths = (p for child in folder.iterdir() for p in
+                     ([child] if child.name == "connectors" else [child, *child.rglob("*")])) if folder.is_dir() else ()
+        if any(p.is_symlink() or (p.is_file() and p.stat().st_nlink > 1) for p in paths):
+            raise ValueError("Instance data cannot contain linked files or directories")
+    marker = state / "instance.json"
+    if marker.is_file() and json.loads(marker.read_text())["instance"] != instance:
+        raise ValueError("Instance identity mismatch")
+    return state
+
+
+def bind_instance(resource, directory, instance, resource_id, store=None):
+    state = check_instance_directory(resource, directory, instance, resource_id)
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    metadata = {"instance": instance, "resource": resource_id, "source": str(resource.resolve()),
+                "revision": secrets.token_hex(16), "store": str(store) if store else None}
+    with tempfile.NamedTemporaryFile(mode="w", dir=state, delete=False) as out:
+        json.dump(metadata, out)
+    os.replace(out.name, state / "instance.json")
+    return state
+
+
 def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
     project = project.resolve()
+    if state.parent.name == ".runtime":
+        directory = state.parent.parent
+        owner = json.loads((state / "instance.json").read_text())
+        resource_id = owner["resource"]
+        check_instance_directory(project, directory, state.name, resource_id)
+        source = project / "index.json"
+        if not source.is_file() or source.is_symlink() or json.loads(source.read_text())["id"] != resource_id:
+            raise ValueError("Resource source changed after compilation")
+        records = json.loads((state / "compiled/resources.json").read_text())
+        if not records or records[-1]["path"] != str(project) or records[-1]["id"] != resource_id:
+            raise ValueError("Unexpected resource in the active build")
+        return application_storage(project, state, state / "compiled", resource_id)
     manifest = json.loads((project / "project.json").read_text())
     project_id = manifest.get("id")
     if not isinstance(project_id, str) or not project_id:
@@ -232,11 +324,17 @@ def build_project(state, models, environment, staged, sources):
             proof.unlink()
 
 
+def deployment_roots(project, state, overrides):
+    if overrides and (state / "instance.json").exists():
+        raise ValueError("Isolated resource storage cannot be overridden")
+    return {**resource_data_roots(project, state), **(overrides or {})}
+
+
 def deploy_duckdb(project, state, overrides, environment, published=None):
     """Keep the project locked from the first snapshot through atomic publication."""
     if not duckdb_services(state):
         return
-    roots = {**resource_data_roots(project, state), **(overrides or {})}
+    roots = deployment_roots(project, state, overrides)
     models = managed_models(state, roots)
     if not models:
         return
@@ -359,7 +457,7 @@ def private_connection_mounts(project, state, roots):
         if private.is_relative_to(state.resolve()) or private.is_relative_to(project.resolve()):
             raise ValueError("REST connection data must be outside runtime and resource definitions")
         manifest = project / "project.json"
-        if manifest.is_file():
+        if not (state / "instance.json").exists() and manifest.is_file():
             for item in json.loads(manifest.read_text())["resources"]:
                 source = (project / item["path"]).resolve()
                 if private.is_relative_to(source) or source.is_relative_to(private):
@@ -406,10 +504,9 @@ def setup_services(state, mounts):
 
 
 def configure_resource_storage(project: Path, state: Path, overrides=None) -> Path:
-    roots = resource_data_roots(project, state)
-    roots.update(overrides or {})
+    roots = deployment_roots(project, state, overrides)
     volumes = []
-    if "@project" in roots and roots["@project"].exists():
+    if duckdb_services(state) and "@project" in roots and roots["@project"].exists():
         project_database(roots)
     grants = private_connection_mounts(project, state, roots)
     duckdb_volumes = [dict(mount, read_only=True) for mount in grants]
@@ -436,11 +533,18 @@ def configure_resource_storage(project: Path, state: Path, overrides=None) -> Pa
                                        "target":f"/databases/{resource_id}.duckdb", "read_only":True})
             continue
         root.mkdir(parents=True, exist_ok=True)
+        if state.parent.name == ".runtime" and not (state / "compiled/dbt" / resource_id / "storage.json").exists():
+            continue
         volumes.append({
             "type": "bind",
             "source": str(root),
             "target": f"/data/{resource_id}",
         })
+        if state.parent.name == ".runtime" and root == state.parent.parent:
+            # SQLite sidecars must share the directory with the original file.
+            # Mask all instance metadata and other retained databases in both readers.
+            for hidden in (".runtime", ".runtime-data"):
+                volumes.append({"type": "tmpfs", "target": f"/data/{resource_id}/{hidden}"})
     override = state / "storage.compose.json"
     override.parent.mkdir(parents=True, exist_ok=True)
     form = {"volumes": list(volumes)}
@@ -518,6 +622,8 @@ def port_available(port):
 
 
 def configure_port(state, port):
+    if (state / "instance.json").exists():
+        raise ValueError("Change the gateway port with restart --port and the explicit application paths")
     if not 1 <= port <= 65535:
         raise ValueError("Port must be between 1 and 65535")
     env_file = state / "runtime.env"
@@ -531,11 +637,27 @@ def configure_port(state, port):
     return env_file
 
 
+def normalize_base_path(value):
+    if not isinstance(value, str) or not re.fullmatch(r"(/[A-Za-z0-9_-]+)*/?", value):
+        raise ValueError("Expected a base path such as / or /apps/news")
+    return value.rstrip("/")
+
+
+def runtime_endpoint(env_file):
+    settings = environment_values(env_file)
+    return "http://127.0.0.1:" + settings["DATAPATH_GRAPHQL_PORT"] + normalize_base_path(
+        settings.get("DATAPATH_BASE_PATH", "")
+    )
+
+
 def runtime_context(state, instance):
     env_file = state / "runtime.env"
     ensure_environment(state, env_file)
     environment = os.environ.copy()
     environment["DATAPATH_STATE_DIR"] = str(state)
+    settings = environment_values(env_file)
+    environment["DATAPATH_GRAPHQL_PORT"] = settings["DATAPATH_GRAPHQL_PORT"]
+    environment["DATAPATH_BASE_PATH"] = normalize_base_path(settings.get("DATAPATH_BASE_PATH", ""))
     return env_file, environment, compose_command(env_file, instance)
 
 
@@ -729,8 +851,7 @@ def compile_resources(project: Path, compiled: Path):
 def deploy_storage(project, state, overrides):
     compiled = state / "compiled"
     if (compiled / "dbt").is_dir():
-        roots = resource_data_roots(project, state)
-        roots.update(overrides or {})
+        roots = deployment_roots(project, state, overrides)
         databases = storage_databases(compiled, roots, sqlite_only=True)
         registry_path = compiled / "dbt/events.json"
         registry = json.loads(registry_path.read_text()) if registry_path.is_file() else {}
@@ -768,7 +889,9 @@ def start_resource_events(state, resources, compose, environment):
         return
     generation = secrets.token_hex(16)
     configuration = state / "resource-events.json"
+    owner = json.loads((state / "instance.json").read_text())["resource"]
     configuration.write_text(json.dumps({
+        "private": str(state.parent.parent / ".runtime-data" / owner),
         "generation": generation, "resources": resources,
         "extractor": [*compose, "exec", "-T", "form-api", "datapath-extract"],
     }))
@@ -793,12 +916,12 @@ def build_metadata(state):
     )
 
 
-def graphql_request(port, query, variables=None):
+def graphql_request(endpoint, query, variables=None):
     payload = {"query": query}
     if variables is not None:
         payload["variables"] = variables
     request = Request(
-        f"http://127.0.0.1:{port}/graphql",
+        endpoint + "/graphql",
         data=json.dumps(payload).encode(),
         headers={"Content-Type": "application/json"},
     )
@@ -807,11 +930,11 @@ def graphql_request(port, query, variables=None):
 
 
 def smoke_test(env_file, compiled):
-    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
+    endpoint = runtime_endpoint(env_file)
     last_result = None
     for _ in range(12):
         try:
-            last_result = graphql_request(port, "query { __typename }")
+            last_result = graphql_request(endpoint, "query { __typename }")
             if not last_result.get("errors") and last_result.get("data", {}).get("__typename"):
                 break
         except OSError as error:
@@ -830,10 +953,10 @@ def smoke_test(env_file, compiled):
                 try:
                     if "smokeVariables" in query:
                         last_result = graphql_request(
-                            port, query["document"], query["smokeVariables"]
+                            endpoint, query["document"], query["smokeVariables"]
                         )
                     else:
-                        last_result = graphql_request(port, query["document"])
+                        last_result = graphql_request(endpoint, query["document"])
                 except OSError as error:
                     last_result = str(error)
                 else:
@@ -859,10 +982,11 @@ def smoke_test(env_file, compiled):
                 )
 
 
-def start_runtime(project, state, instance, *, compile=True, prepare_images=None, storage_overrides=None, published=None):
+def start_runtime(project, state, instance, *, prepare_images=None, published=None):
+    if (state.parent.name != ".runtime" or state.name != instance
+            or not (state / "instance.json").is_file() or not (state / "runtime.env").is_file()):
+        raise ValueError("Start requires a validated resource instance and explicit launch settings")
     stop_resource_events(state)
-    if compile:
-        compile_resources(project, state / "compiled")
     # Retire an optional reader when the last DuckDB resource is removed.
     previous = state / "storage.compose.json"
     if not duckdb_services(state) and previous.is_file():
@@ -870,14 +994,14 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         if storage.get("x-datapath-duckdb") or "duckdb-connector" in storage["services"]:
             _, environment, compose = runtime_context(state, instance)
             run(compose + ["--profile", "duckdb", "stop", "duckdb-connector"], environment=environment)
-    configure_resource_storage(project, state, storage_overrides)
-    resources = deploy_storage(project, state, storage_overrides)
+    configure_resource_storage(project, state)
+    resources = deploy_storage(project, state, None)
     env_file, environment, compose = runtime_context(state, instance)
     if prepare_images == "build":
         run(compose + ["build", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
     elif prepare_images == "pull":
         run(compose + ["pull", *LOCAL_IMAGE_SERVICES, *duckdb_services(state)], environment=environment)
-    deploy_duckdb(project, state, storage_overrides, environment, published)
+    deploy_duckdb(project, state, None, environment, published)
     build_metadata(state)
     print("Starting Hasura GraphQL Engine and gateway...")
     run(
@@ -888,10 +1012,8 @@ def start_runtime(project, state, instance, *, compile=True, prepare_images=None
         environment=environment,
     )
     smoke_test(env_file, state / "compiled")
-    if not instance.endswith("-candidate"):
-        start_resource_events(state, resources, compose, environment)
-    port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
-    print(f"Datapath data runtime is ready at http://127.0.0.1:{port}/graphql")
+    start_resource_events(state, resources, compose, environment)
+    print(f"Datapath data runtime is ready at {runtime_endpoint(env_file)}/graphql")
 
 
 def stop_runtime(state, instance, action="stop"):
@@ -999,107 +1121,160 @@ def restore_promotion_databases(database_backups, published):
                 database.with_name(database.name + suffix).unlink(missing_ok=True)
 
 
-def promote_runtime(project, state, instance):
-    candidate = state.parent / f".{state.name}-candidate"
-    candidate_instance = f"{instance}-candidate"
-    if (candidate / "runtime.env").exists():
-        try:
-            stop_runtime(candidate, candidate_instance, "down")
-        except RuntimeError:
-            pass
-    remove_tree(candidate)
-    active_cache = state / "compiled/.compile-cache.json"
-    if active_cache.exists():
-        candidate_cache = candidate / "compiled/.compile-cache.json"
-        candidate_cache.parent.mkdir(parents=True)
-        shutil.copy2(active_cache, candidate_cache)
-    candidate_env, _candidate_environment, _candidate_compose = runtime_context(
-        candidate, candidate_instance
-    )
-    set_environment_value(candidate_env, "DATAPATH_GRAPHQL_PORT", available_port())
+class RecoveryError(RuntimeError):
+    pass
 
-    compile_resources(project, candidate / "compiled")
-    active_roots = resource_data_roots(project, state)
-    old_roots = previous_storage_roots(state, active_roots)
-    old_databases = storage_databases(state / "compiled", old_roots)
-    candidate_databases = storage_databases(candidate / "compiled", active_roots)
-    candidate_storage = {
-        key: candidate / "storage" / key for key in managed_models(candidate, active_roots)
-    }
-    isolated_roots = {}
-    for resource_id, (path, database, driver) in candidate_databases.items():
-        root = isolated_roots.setdefault(active_roots[resource_id], candidate / "storage" / resource_id)
-        candidate_storage[resource_id] = root
-        if database.is_file() and not (root / path).exists():
-            backup_database(database, root / path, driver)
 
-    try:
-        print("Starting isolated candidate runtime...")
-        start_runtime(project, candidate, candidate_instance, compile=False, storage_overrides=candidate_storage)
-        stop_runtime(candidate, candidate_instance, "down")
-    except Exception:
-        try:
-            stop_runtime(candidate, candidate_instance, "down")
-        except RuntimeError:
-            pass
-        raise
-
-    backup = state / ".promotion-backup"
-    remove_tree(backup)
-    backup.mkdir(parents=True)
-    promoted_names = ("compiled", "engine")
-    print("Candidate passed health checks; promoting it to the active runtime...")
-    stop_runtime(state, instance)
-    swapped = []
-    database_backups = {}
+@contextmanager
+def activate_application(state, source, candidate, roots, *, prepare_images=None, probe=None, running=True):
+    """Retain the previous build and a consistent snapshot until the new gateway passes."""
+    instance = state.name
+    active = state / "compiled"
+    backup = state / "management-recovery"
+    binding = state / "instance.json"
+    previous = json.loads(binding.read_text()) if binding.exists() else None
+    paths = storage_databases(candidate, roots)
+    backup.mkdir(mode=0o700)
+    snapshots = {}
     published = {}
-    active_start_attempted = False
+    attempted = False
+    saved = ("instance.json", "runtime.env", "storage.compose.json", "engine/open_dd.json")
+    for name in saved:
+        if (state / name).is_file():
+            (backup / name).parent.mkdir(exist_ok=True)
+            shutil.copy2(state / name, backup / name)
     try:
-        # For a path already in use, snapshot the active format.
-        databases = {db.path: db.driver for entries in (candidate_databases, old_databases)
-                     for db in entries.values()}
-        for index, (database, driver) in enumerate(sorted(databases.items())):
-            snapshot = None
-            if database.is_file():
-                snapshot = backup / "databases" / f"{index}.sqlite"
-                backup_database(database, snapshot, driver)
-            database_backups[database] = (driver, snapshot)
-        for name in promoted_names:
-            active_path = state / name
-            if active_path.exists():
-                active_path.replace(backup / name)
-            swapped.append(name)
-            (candidate / name).replace(active_path)
-        active_start_attempted = True
-        start_runtime(project, state, instance, compile=False, storage_overrides=active_roots, published=published)
-    except Exception as promotion_error:
-        print("Active runtime failed after promotion; restoring the previous snapshot...", file=sys.stderr)
-        if active_start_attempted:
+        if previous and running:
             stop_runtime(state, instance)
-            restore_promotion_databases(database_backups, published)
-        for name in swapped:
-            remove_tree(state / name)
-            previous = backup / name
-            if previous.exists():
-                previous.replace(state / name)
-        start_runtime(project, state, instance, compile=False, storage_overrides=old_roots)
-        remove_tree(backup)
-        remove_tree(candidate)
-        raise RuntimeError("Candidate promotion failed; previous runtime was restored") from promotion_error
-    remove_tree(backup)
-    remove_tree(candidate)
-    print("Candidate runtime promoted successfully.")
+        for i, entry in enumerate(paths.values()):
+            snapshot = None
+            if entry.path.exists():
+                snapshot = backup / f"{i}.snapshot"
+                backup_database(entry.path, snapshot, entry.driver)
+            snapshots[entry.path] = (entry.driver, snapshot)
+        (backup / "databases.json").write_text(json.dumps({
+            str(db): file.name if file else None for db, (_, file) in snapshots.items()
+        }))
+        if active.exists():
+            active.rename(backup / "previous")
+        candidate.rename(active)
+        yield
+        attempted = True
+        start_runtime(source, state, instance, prepare_images=prepare_images, published=published)
+        if probe:
+            probe(json.loads((active / "frontend/revision.json").read_text()))
+    except BaseException as error:
+        try:
+            if attempted:
+                stop_runtime(state, instance)
+                restore_promotion_databases(snapshots, published)
+            if (backup / "previous").exists():
+                remove_tree(active)
+                (backup / "previous").rename(active)
+            elif not previous and not candidate.exists():
+                remove_tree(active)
+            for name in saved:
+                if (backup / name).exists():
+                    shutil.copy2(backup / name, state / name)
+                else:
+                    (state / name).unlink(missing_ok=True)
+            if previous and running:
+                start_runtime(Path(previous["source"]), state, instance)
+        except Exception as recovery_error:
+            raise RecoveryError("Recovery incomplete. Inspect management-recovery before further writes") from recovery_error
+        shutil.rmtree(backup)
+        raise RuntimeError(f"Application activation failed: {error}") from error
+    shutil.rmtree(backup)
+
+
+def application_storage(source, state, compiled, key, *, register=False):
+    """Pin retained storage to a package identity and its declared format."""
+    directory = state.parent.parent
+    check_instance_directory(source, directory, state.name, key)
+    private = directory / ".runtime-data" / key
+    definition = json.loads((source / "index.json").read_text())
+    storage = definition.get("storage", {})
+    owner = state.parent / "existing-database.json"
+    if not owner.exists() and any(directory.glob("*.sqlite")):
+        if register:
+            with owner.open("x") as out:
+                json.dump({"id": key, "path": storage["path"]}, out)
+        data = directory
+    else:
+        data = data_path(directory, key)
+    expected = {"id": key, "directory": str(data.relative_to(directory)), "driver": storage.get("driver"), "path": storage.get("path")}
+    marker = private / "storage.json"
+    if marker.is_file() and json.loads(marker.read_text()) != expected:
+        raise ValueError("Retained database configuration requires migration")
+    records = json.loads((compiled / "resources.json").read_text())
+    roots = {}
+    for item in records:
+        name = item["id"]
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            raise ValueError("Invalid dependency ID")
+        location = Path(item["path"])
+        if name != key and (directory.is_relative_to(location) or location.is_relative_to(directory)):
+            raise ValueError("Dependency and work directory overlap")
+        folder = data if name == key else state.parent / ".dependencies" / key / name
+        if folder.resolve() != folder:
+            raise ValueError("Linked resource data is not allowed")
+        roots[name] = folder
+    if register and not marker.exists():
+        private.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with marker.open("x") as out:
+            json.dump(expected, out)
+    return {**roots, "@project": private}
+
+
+def launch_application(source, state, instance, base_path, store, port, prepare_images, running):
+    sys.path.insert(0, str(RUNTIME.parent / "cli"))
+    from validation import validate_application
+    from compile_resources import compile_application
+    base = normalize_base_path(base_path)
+    if state.parent.name != ".runtime" or state.name != instance:
+        raise ValueError("Expected the selected instance working directory")
+    if not 1 <= port <= 65535:
+        raise ValueError("Expected a valid port")
+    if store.is_relative_to(state.parent.parent) or state.parent.parent.is_relative_to(store):
+        raise ValueError("Resource store and working directory must be separate")
+    report, key = validate_application(source, store)
+    if report.errors:
+        raise ValueError(next(d.message for d in report.diagnostics if d.severity == "error"))
+    directory = state.parent.parent
+    check_instance_directory(source, directory, instance, key)
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (state.parent / ".activation.lock").open("a") as lock, tempfile.TemporaryDirectory(dir=state) as temp:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (state / "management-recovery").exists():
+            raise ValueError("Pending recovery. Inspect management-recovery before starting")
+        staged = Path(temp) / "compiled"
+        compile_application(source, staged, key, instance, store)
+        roots = application_storage(source, state, staged, key)
+        env_file = state / "runtime.env"
+        current = environment_values(env_file) if env_file.exists() else {}
+        if not (running and str(port) == current.get("DATAPATH_GRAPHQL_PORT")) and not port_available(port):
+            raise ValueError(f"Port {port} is already in use")
+        with activate_application(state, source, staged, roots, prepare_images=prepare_images, running=running):
+            env_file.touch(mode=0o600)
+            set_environment_value(env_file, "DATAPATH_GRAPHQL_PORT", port)
+            set_environment_value(env_file, "DATAPATH_BASE_PATH", base)
+            application_storage(source, state, state / "compiled", key, register=True)
+            bind_instance(source, directory, instance, key, store)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["compile", "migrate-duckdb", "rollback-duckdb", "start", "promote", "stop", "status", "logs", "config-port"],
+        choices=["compile", "migrate-duckdb", "rollback-duckdb", "start", "stop", "status", "logs", "config-port"],
     )
     parser.add_argument("--project", type=Path)
-    parser.add_argument("--state", type=Path, default=RUNTIME / ".runtime")
-    parser.add_argument("--instance", default="local")
+    parser.add_argument("--resource", type=Path)
+    parser.add_argument("--resource-store", type=Path)
+    parser.add_argument("--running", action="store_true")
+    parser.add_argument("--base-path", default="/")
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--instance", required=True)
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
@@ -1109,31 +1284,44 @@ def main():
     parser.add_argument("--port", type=int)
     parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
-    project = (args.project or REPOSITORY / "examples/basic/.datapath").resolve()
     state = args.state.resolve()
+    if args.action == "start":
+        if not args.resource or not args.resource_store or not args.port or args.project or args.state.absolute() != state:
+            parser.error("Start requires --resource and a dedicated instance state")
+        return launch_application(args.resource.resolve(), state, args.instance, args.base_path, args.resource_store.resolve(), args.port,
+                                  "build" if args.build_images else "pull" if args.pull_images else None, args.running)
+    if args.action in {"compile", "migrate-duckdb", "rollback-duckdb"}:
+        if not args.project:
+            parser.error("Offline project command requires --project")
+        project = args.project.resolve()
+        if args.action == "compile":
+            if (state / "instance.json").exists():
+                parser.error("Cannot overwrite a runtime instance")
+            return compile_resources(project, state / "compiled")
 
     if args.action == "status":
         env_file = state / "runtime.env"
         if env_file.exists():
-            environment = os.environ.copy()
-            environment["DATAPATH_STATE_DIR"] = str(state)
-            compose = observe_compose(compose_command(env_file, args.instance), environment)
-            port = environment_values(env_file).get("DATAPATH_GRAPHQL_PORT", "3281")
+            _, environment, command = runtime_context(state, args.instance)
+            compose = observe_compose(command, environment)
+            endpoint = runtime_endpoint(env_file)
         else:
             compose = {
                 "available": True,
                 "services": [],
                 "diagnostic": "Instance has no runtime environment",
             }
-            port = "3281"
-        endpoint = f"http://127.0.0.1:{port}"
+            endpoint = "http://127.0.0.1:3281"
         report = classify_runtime_status(args.instance, endpoint, compose, probe_gateway(endpoint), duckdb_services(state) + setup_services_for_status(state))
+        if (state / "instance.json").is_file():
+            owner = json.loads((state / "instance.json").read_text())
+            report.update(workDir=str(state.parent.parent), resource=owner["resource"], resourceStore=owner["store"])
         print_runtime_status(report, args.json_output)
         raise SystemExit(status_exit_code(report))
 
     if args.action in {"migrate-duckdb", "rollback-duckdb"}:
         binding = json.loads((state / "project-binding.json").read_text())
-        if state.name != args.instance or Path(binding["path"]).resolve() != project:
+        if "root" in binding or state.name != args.instance or Path(binding["path"]).resolve() != project:
             raise ValueError("Migration requires the bound project and instance")
         env_file = state / "runtime.env"
         environment = dict(os.environ, DATAPATH_STATE_DIR=str(state))
@@ -1170,26 +1358,6 @@ def main():
             command.append(args.service)
         run(command, environment=environment)
         return
-
-    if args.action == "promote":
-        promote_runtime(project, state, args.instance)
-        return
-
-    compile_resources(project, state / "compiled")
-    if args.action == "compile":
-        return
-    start_runtime(
-        project,
-        state,
-        args.instance,
-        compile=False,
-        prepare_images=(
-            "build" if args.build_images
-            else "pull" if args.pull_images
-            else None
-        ),
-    )
-
 
 if __name__ == "__main__":
     try:

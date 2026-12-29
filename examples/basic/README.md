@@ -1,20 +1,19 @@
-# Basic project
+# Basic resource examples
 
-The project contains the catalog, task tracker, Hacker News, file uploader,
+The examples include the catalog, task tracker, Hacker News, file uploader,
 Personal Budget, Table Browser, Codex sessions, React demo, tic-tac-toe and
-to-do list. All ten resources live under `.datapath/resources`. The project
-ID remains stable to preserve storage and connector state.
+to-do list. All ten resources live under `.datapath/resources`. Select one root per instance. Each root brings its declared dependencies.
 
 ## Hacker News
 
 The Hacker News resource uses a live DuckDB REST scan of the Algolia front page.
-Open `/hacker-news`, select **Connect algolia** and verify the suggested
+Open the gateway root, select **Connect algolia** and verify the suggested
 domain. **Preview request** stays local. **Allow one request** sends a real
 test. Review the response and tick the permission checkbox before choosing
 **Activate**. Use **Revoke algolia** to disable future requests.
 The host stores the permission separately from the DuckDB file.
 
-Hacker News owns the `dp_hacker_news` schema in the shared project DuckDB file. **Mark as read** and **✓ Read**
+Hacker News owns the `dp_hacker_news` schema in the application DuckDB file. **Mark as read** and **✓ Read**
 append a read or unread event through the Form API. The SQL view joins the
 current feed with the latest decision for each story ID. All readers of the
 resource share these marks, including after reload. Only the marks persist.
@@ -33,34 +32,15 @@ show only hours and minutes.
 Run `node examples/basic/build-hacker-news.mjs` from
 the checkout root after editing the JSX, CSS or query documents.
 
-The default resource at `/main` uses a static list in
-`.datapath/resources/main/ui/app.jsx` inside this example. Update it when paths change.
-The host permits links to registered resource roots. Open
-`/tasktracker` directly for the project journal or `/hacker-news` for Hacker News.
-Run `node examples/basic/build-tracker.mjs` from the checkout root to rebuild
-the catalog and tracker.
+## Launch
 
-Start the data runtime from the repository root:
+See the [CLI guide](../../runtime/cli/README.md) for a Hacker News example.
+The [lifecycle guide](../../docs/09-source-lifecycle.md) lists the separate
+Codex and tracker commands. The [graph guide](../../docs/resource-graph.md)
+shows how to launch the budget and its uploader from a versioned store.
 
-```sh
-datapath start --instance local --project examples/basic/.datapath
-```
-
-Then run the frontend workspace:
-
-```sh
-cd runtime/frontend
-pnpm install
-pnpm dev
-```
-
-Run another resource with `DATAPATH_RESOURCE=/absolute/path/to/resource pnpm dev`.
-
-To compile the data declarations without starting containers:
-
-```sh
-python3 runtime/data/scripts/manage.py compile
-```
+The static links in `main` do not register applications or grant access.
+Run `node examples/basic/build-tracker.mjs` to rebuild the catalog and tracker.
 
 ## React interfaces
 
