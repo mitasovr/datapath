@@ -1,6 +1,7 @@
 """Read-only checks for an explicitly selected, already running Datapath gateway."""
 
 import argparse
+import hashlib
 from html.parser import HTMLParser
 from http.client import HTTPConnection, HTTPSConnection
 import json
@@ -74,15 +75,23 @@ class GatewayPaths(unittest.TestCase):
             if modules is not None:
                 self.assertEqual(shell.assets, modules, route)
             modules = shell.assets
+        scripts = []
         for src in modules:
             self.assertTrue(src.startswith(self.base + "assets/"), src)
             headers, body = self.request("/" + src[len(self.base):])
+            if src.endswith(".js"):
+                scripts.append(body)
             expected = {"text/css"} if src.endswith(".css") else {"application/javascript", "text/javascript"}
             self.assertIn(headers.get_content_type(), expected, src)
             self.assertTrue(body.strip() and not body.lstrip().startswith(b"<"), src)
         headers, body = self.request("/assets/resource-worker-entry.js")
         self.assertIn(headers.get_content_type(), ("application/javascript", "text/javascript"))
         self.assertTrue(body.strip() and not body.lstrip().startswith(b"<"))
+        worker = "/assets/resource-worker-entry.js?v=" + hashlib.sha256(body).hexdigest()
+        self.assertTrue(any(worker.encode() in script for script in scripts), worker)
+        versioned_headers, versioned = self.request(worker)
+        self.assertEqual(versioned, body)
+        self.assertEqual(versioned_headers.get("Content-Security-Policy"), headers.get("Content-Security-Policy"))
         directives = {part.strip() for part in headers.get("Content-Security-Policy", "").split(";")}
         for name in ("default-src", "connect-src", "worker-src"):
             self.assertIn(f"{name} 'none'", directives)

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { bundleWorker } from "./bundle-worker";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
@@ -6,8 +7,16 @@ const resourceWorkerPath = "assets/resource-worker-entry.js";
 const resourceWorkerPolicy = "default-src 'none'; script-src 'unsafe-eval'; connect-src 'none'; worker-src 'none'";
 
 function resourceWorkerPlugin(base: string): Plugin {
+  let source: string;
   return {
     name: "datapath-resource-worker-entry",
+    async config(_, {command}) {
+      if (command !== "build") return;
+      // A cached Worker can lack the location API required by the new application.
+      source = await bundleWorker();
+      const version = createHash("sha256").update(source).digest("hex");
+      return {define: {RESOURCE_WORKER_URL: JSON.stringify("/" + resourceWorkerPath + "?v=" + version)}};
+    },
     async configureServer(server) {
       const source = await bundleWorker();
       server.middlewares.use((request, response, next) => {
@@ -19,14 +28,14 @@ function resourceWorkerPlugin(base: string): Plugin {
     },
     configurePreviewServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (request.url === base + resourceWorkerPath) {
+        if (request.url?.split("?")[0] === base + resourceWorkerPath) {
           response.setHeader("Content-Security-Policy", resourceWorkerPolicy);
         }
         next();
       });
     },
-    async generateBundle() {
-      this.emitFile({ type: "asset", fileName: resourceWorkerPath, source: await bundleWorker() });
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: resourceWorkerPath, source });
     },
   };
 }

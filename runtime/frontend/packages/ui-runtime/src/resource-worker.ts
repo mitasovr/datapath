@@ -5,6 +5,8 @@ import { resourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
 import type { run, ResourceEvent } from "./resource-worker-entry";
 
+declare const RESOURCE_WORKER_URL: string;
+const workerPath = typeof RESOURCE_WORKER_URL === "undefined" ? "/assets/resource-worker-entry.js" : RESOURCE_WORKER_URL;
 const LOCATION_CHANGE = "datapath:locationchange";
 
 export function startResourceWorker(
@@ -18,7 +20,7 @@ export function startResourceWorker(
   file?: (key:string) => File | undefined,
   standalone = true,
 ) {
-  const worker = new Worker(runtimePath("/assets/resource-worker-entry.js"));
+  const worker = new Worker(runtimePath(workerPath));
   const thread = ThreadWebWorker.from<{ run: typeof run }>(worker);
   const controller = new AbortController();
   let closed = false;
