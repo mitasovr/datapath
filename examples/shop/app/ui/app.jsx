@@ -46,31 +46,64 @@ function Piece({product}) {
   </svg>;
 }
 
-function Shop() {
+function productPath(id) {
+  return "product/" + encodeURIComponent(id);
+}
+
+function ShopActions({basketHref}) {
+  return <div className={styles.nav}>
+    <Slot name="header.right"/>
+    <Slot name="basket.count" context={{href:basketHref}}/>
+  </div>;
+}
+
+function BasketPage({home}) {
+  const productLinks = Object.fromEntries(products.map(({id}) => [id, home + productPath(id)]));
+  return <main className={styles.shop}>
+    <header>
+      <strong>Clay &amp; Coast</strong>
+      <a className={styles.back} href={home}>← Continue shopping</a>
+    </header>
+    <section className={styles.basket}>
+      <h1>Your basket</h1>
+      <Slot name="basket.items" context={{productLinks}} fallback={<p>Basket unavailable.</p>}/>
+    </section>
+  </main>;
+}
+
+function ProductSummary({product, detail}) {
+  const summary = <>
+    <Piece product={product}/>
+    <small>{product.striped ? "Hand-striped" : "Solid glaze"}</small>
+    <div className={styles.price}><h2>{product.name}</h2><strong>${product.price}</strong></div>
+  </>;
+  return detail ? summary : <a className={styles.product} href={productPath(product.id)}
+    aria-label={product.name + (product.striped ? ", hand-striped" : ", solid glaze")}>{summary}</a>;
+}
+
+function Shop({productId, home}) {
   const [visible, show] = useState(true);
   const [featured, filter] = useState(false);
   const [reversed, reverse] = useState(false);
-  const pieces = products.filter(product => !featured || product.featured);
+  const pieces = products.filter(product => productId ? product.id === productId : !featured || product.featured);
   if (reversed) pieces.reverse();
   return <main className={styles.shop}>
-    <header><strong>Clay &amp; Coast</strong><Slot name="header.right"/></header>
+    <header><strong>Clay &amp; Coast</strong><ShopActions basketHref={home + "basket"}/></header>
     <section className={styles.tools}>
       <div>
-        <small>Studio shop / {pieces.length} pieces</small>
-        <h1>Stoneware</h1>
+        <small>Studio shop / {pieces.length} {pieces.length === 1 ? "piece" : "pieces"}</small>
+        <h1>{pieces.length ? "Stoneware" : "Product unavailable"}</h1>
       </div>
-      <div>
+      {productId ? <a href={home} className={styles.back}>← All pieces</a> : <div>
         <button type="button" onClick={() => filter(!featured)}>{featured ? "All pieces" : "Featured only"}</button>
         <button type="button" onClick={() => reverse(!reversed)}>Reverse order</button>
         <button type="button" onClick={() => show(!visible)}>{visible ? "Hide actions" : "Show actions"}</button>
-      </div>
+      </div>}
     </section>
-    <section className={styles.grid}>
+    <section className={productId ? styles.detail : styles.grid}>
       {pieces.map(product =>
         <article key={product.id}>
-          <Piece product={product}/>
-          <small>{product.striped ? "Hand-striped" : "Solid glaze"}</small>
-          <div><h2>{product.name}</h2><strong>${product.price}</strong></div>
+          <ProductSummary product={product} detail={Boolean(productId)}/>
           {visible && <Slot.ContextProvide value={{productId:product.id}}>
             <Slot name="product.actions" context={{productName:product.name, featured:product.featured}}>
               <aside className={styles.actions} aria-label={product.name + " actions"}>
@@ -82,8 +115,21 @@ function Shop() {
           </Slot.ContextProvide>}
         </article>)}
     </section>
-    <footer><strong>Clay &amp; Coast</strong><Slot name="header.right"/></footer>
+    <footer><strong>Clay &amp; Coast</strong><ShopActions basketHref={home + "basket"}/></footer>
   </main>;
 }
 
-createRoot(document.body).render(<ResourcePage><Shop/></ResourcePage>);
+function ShopPage() {
+  const path = decodeURIComponent(window.resourcePath);
+  const detail = path.match(/^\/product\/([^/]+)\/?$/);
+  if (detail) return <Shop productId={detail[1]} home={path.endsWith("/") ? "../../" : "../"}/>;
+  if (path === "/basket" || path === "/basket/") {
+    return <BasketPage home={path.endsWith("/") ? "../" : "./"}/>;
+  }
+  if (path !== "/") return <p role="alert">Route not found: {path}</p>;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("view") === "basket") return <BasketPage home="./"/>;
+  return <Shop productId={params.get("product")} home="./"/>;
+}
+
+createRoot(document.body).render(<ResourcePage><ShopPage/></ResourcePage>);

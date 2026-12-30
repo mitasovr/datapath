@@ -9,7 +9,7 @@ import { MessageChannel, Worker as NodeWorker } from "node:worker_threads";
 import { render, cleanup } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { bundleWorker } from "../../../apps/web/bundle-worker";
-import { ResourceRenderer, ResourceScopeContext } from "./index";
+import { GraphqlResourceIdsContext, ResourceRenderer, ResourceScopeContext } from "./index";
 import type { CompiledResource } from "@datapath/contracts";
 
 // Exercise the production SES entry and Threads transport in separate isolates.
@@ -25,6 +25,7 @@ beforeEach(() => {
   }
   vi.stubGlobal("React", React);
   started.mockClear();
+  store = mockStore();
   vi.stubGlobal("Worker", class {
     constructor() {
       const {port1, port2} = new MessageChannel();
@@ -53,24 +54,63 @@ afterEach(() => {
 });
 
 const example = (id: string): CompiledResource => {
-  const dir = new URL("../../../../../examples/slots/.datapath/resources/" + id + "/", import.meta.url);
+  const shop = new URL("../../../../../examples/shop/app/", import.meta.url);
+  const {dependencies} = JSON.parse(readFileSync(new URL("index.json", shop), "utf8"));
+  const dir = id === "shop" ? shop : new URL(`../${id}/${dependencies[id]}/`, shop);
   const manifest = JSON.parse(readFileSync(new URL("index.json", dir), "utf8"));
   const file = (path: string) => readFileSync(new URL(path, dir), "utf8");
-  return {id, queries:{}, ui:{source:file(manifest.ui.script), styles:file(manifest.ui.styles)}};
+  return {
+    id, queries:{},
+    workerFormTypes:manifest.dataTypes?.map((t:{type:string})=>t.type),
+    ui:{source:file(manifest.ui.script), styles:file(manifest.ui.styles)},
+  };
 };
+
+let store: ReturnType<typeof mockStore>;
+function mockStore() {
+  const items = new Map<string,{product_id:string;product_name:string;quantity:number}>();
+  const writes = vi.fn();
+  const state = {items, writes, reject:false, readError:false};
+  vi.stubGlobal("fetch", async (url:string, init:RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (url === "/api/forms") {
+      writes(body);
+      if (state.reject || body.type !== "basket_change") return Response.json({}, {status:400});
+      const {product_id, product_name, quantity} = body;
+      const current = items.get(product_id);
+      if (body.operation === "add") {
+        items.set(product_id, {product_id,product_name,quantity:(current?.quantity ?? 0)+quantity});
+      } else if (body.operation === "remove" || body.operation === "decrease") {
+        if (body.operation === "remove" || !current || current.quantity <= 1) items.delete(product_id);
+        else current.quantity--;
+      } else return Response.json({}, {status:400});
+      return Response.json({}, {status:201});
+    }
+    if (body.query.includes("basket__current__items") && !state.readError) {
+      return Response.json({data:{basket__current__items:[...items.values()]}});
+    }
+    return Response.json({errors:[{message:"Read failed"}]});
+  });
+  return state;
+}
 const action = "product.actions";
 const registry = {
   [action]:{hosts:["shop"],providers:["basket"]},
   "header.right":{hosts:["shop"],providers:["basket"]},
+  "basket.count":{hosts:["shop"],providers:["basket"]},
+  "basket.items":{hosts:["shop"],providers:["basket"]},
 };
 const script = (id:string, source:string): CompiledResource => ({id, queries:{}, ui:{source}});
 
-function open(page: CompiledResource, peers: CompiledResource[], slotRegistry: Record<string, {hosts:string[];providers:string[]}> = registry) {
+function open(page: CompiledResource, peers: CompiledResource[], slotRegistry: Record<string, {hosts:string[];providers:string[]}> = registry, prefix = "") {
   const resources = Object.fromEntries([page,...peers].map(r => [r.id,r]));
-  const view = render(<ResourceScopeContext.Provider value={{id:page.id, prefix:"", slotRegistry, resources}}>
-    <ResourceRenderer resource={page}/>
-  </ResourceScopeContext.Provider>);
-  const root = view.container.querySelector("section")!.shadowRoot!;
+  const owners = resources.basket ? {"basket__current__":{id:"basket",scope:"current"}} : undefined;
+  const view = render(<GraphqlResourceIdsContext.Provider value={owners}>
+    <ResourceScopeContext.Provider value={{id:page.id, prefix, slotRegistry, resources}}>
+      <ResourceRenderer resource={page}/>
+    </ResourceScopeContext.Provider>
+  </GraphqlResourceIdsContext.Provider>);
+  const root = view.container.querySelector("section")?.shadowRoot!;
   return {root, view};
 }
 const eventually = (verify: () => void) => vi.waitFor(verify, {timeout:3000, interval:15});
@@ -85,6 +125,18 @@ const simplePage = () => script("shop", `
   document.querySelector("span").setAttribute("data-dp-context", JSON.stringify({productId:"a"}));
   document.querySelector("button").onclick = () => document.querySelector("span").remove();
 `);
+
+test.each(["tasktracker", "personal_budget", "hacker_news", "table_browser"])(
+  "%s owns unknown paths under its mount", async id => {
+    window.history.replaceState(null, "", "/team/app/missing");
+    const file = new URL("../../../../../examples/basic/" + id + "/ui/bundle.js", import.meta.url);
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const {root} = open(script(id, readFileSync(file, "utf8")), [], {}, "team/app");
+    await eventually(() => expect(root.querySelector('[role="alert"]')?.textContent).toContain("Route not found: /missing"));
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
 
 test("shop clicks reach one lazy basket tree, retained across placement removal", async () => {
   const shop = example("shop"), basket = example("basket");
@@ -114,16 +166,302 @@ test("shop clicks reach one lazy basket tree, retained across placement removal"
 
 test("opens only the standalone basket page when there is no placement", async () => {
   const {root} = open(example("basket"), []);
-  await eventually(() => expect(root.textContent).toContain("Your basket"));
+  await eventually(() => expect(root.textContent).toContain("Your basket is empty"));
+  expect(store.writes).not.toHaveBeenCalled();
   expect(root.querySelector("button")).toBeNull();
   expect(started).toHaveBeenCalledOnce();
 });
 
+test("the basket keeps confirmed units and retries reads without replaying additions", async () => {
+  const page = open(simplePage(),[example("basket")]);
+  const branch = () => output(page.root)!;
+  await eventually(()=>expect(branch()?.textContent).toContain("In basket: 0"));
+  expect(store.writes).not.toHaveBeenCalled();
+  store.reject = true;
+  control(branch(),"Add to basket").click();
+  await eventually(()=>expect(branch().textContent).toContain("Could not update"));
+  expect(branch().textContent).toContain("In basket: 0");
+  store.reject = false;
+  store.readError = true;
+  control(branch(),"Add to basket").click();
+  await eventually(()=>expect(control(branch(),"Reload basket")).toBeTruthy());
+  expect(branch().textContent).toContain("In basket: 0");
+  store.readError = false;
+  control(branch(),"Reload basket").click();
+  await eventually(()=>expect(branch().textContent).toContain("In basket: 1"));
+  expect(store.writes).toHaveBeenCalledTimes(2);
+  page.view.unmount();
+  const direct = open(example("basket"),[]);
+  await eventually(()=>expect(direct.root.querySelector("li")?.textContent).toContain("a"));
+  expect(direct.root.textContent).toContain("In basket: 1");
+  expect(direct.root.querySelector("li a")).toBeNull();
+  direct.view.unmount();
+  window.history.replaceState(null,"","/basket");
+  const missing = open(example("shop"), [example("basket")]);
+  await eventually(()=>expect(output(missing.root,"basket.items")?.querySelector("li")?.textContent).toContain("Qty 1"));
+  expect(output(missing.root,"basket.items")?.querySelector("a")).toBeNull();
+  expect(store.writes).toHaveBeenCalledTimes(2);
+});
+
+test("a queued addition stays visible after the first click fails and the card disappears", async () => {
+  const request = fetch;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let posts = 0;
+  vi.stubGlobal("fetch", async (url:string, init:RequestInit) => {
+    if (url === "/api/forms") {
+      if (++posts === 1) return Response.json({}, {status:400});
+      await waiting;
+    }
+    return request(url, init);
+  });
+  const {root} = open(example("shop"), [example("basket")]);
+  await eventually(()=>expect(output(root)?.textContent).toContain("In basket: 0"));
+  const button = control(output(root)!, "Add to basket");
+  button.click();
+  button.click();
+  await eventually(()=>expect(posts).toBe(2));
+  control(root,"Hide actions").click();
+  await eventually(()=>expect(output(root)).toBeFalsy());
+  const status = () => output(root, "header.right")?.textContent;
+  try {
+    await eventually(()=>expect(status()).toContain("Updating…"));
+    expect(status()).toContain("Could not update");
+    expect(output(root,"basket.count")?.querySelector("a")).toBeFalsy();
+  } finally {
+    release();
+  }
+  await eventually(()=>expect(output(root,"basket.count")?.textContent).toContain("Basket: 1"));
+  expect(status()).not.toContain("Updating…");
+  expect(status()).toContain("Could not update");
+  expect(store.writes).toHaveBeenCalledOnce();
+});
+
+function shopRegistry(providers:string[]) {
+  return Object.fromEntries(Object.keys(registry).map(name=>[name, {hosts:["shop"], providers}]));
+}
+
+test.each(["", "shop", "team/store", "org/product"])("catalog, both counters and basket link to shop pages under /%s", async prefix => {
+  const base = prefix ? "/" + prefix + "/" : "/";
+  window.history.replaceState(null,"",base);
+  const shop = () => open(example("shop"), [example("basket")], registry, prefix);
+  const page = shop();
+  const links = () => ["header", "footer"].map(tag =>
+    output(page.root.querySelector(tag)!, "basket.count")?.querySelector("a"));
+  const checkLinks = (n:number) => eventually(() => {
+    expect(links()).toHaveLength(2);
+    for (const link of links()) {
+      expect(link?.href).toBe(window.location.origin + base + "basket");
+      expect(link?.getAttribute("aria-label")).toBe("Basket: "+n);
+      expect(link?.querySelector("strong")?.textContent).toBe("Basket: "+n);
+      expect(link?.querySelector("button")).toBeNull();
+    }
+  });
+  await checkLinks(0);
+  const card = page.root.querySelector("article")!;
+  const target = window.location.origin + base + "product/Tide-mug-stripe";
+  expect(card.querySelector("svg")?.closest("a")?.href).toBe(target);
+  expect(card.querySelector("h2")?.closest("a")?.href).toBe(target);
+  expect(card.querySelector("[data-dp-slot]")?.closest("a")).toBeNull();
+  await eventually(()=>expect(output(page.root)?.querySelector("button")).toBeTruthy());
+  output(page.root)!.querySelector("button")!.click();
+  await checkLinks(1);
+  const destination = links()[1]!.href;
+  page.view.unmount();
+  window.history.replaceState(null,"",destination);
+  const {root,view} = shop();
+  await eventually(()=>expect(root.querySelector("h1")?.textContent).toBe("Your basket"));
+  expect(root.querySelector("article")).toBeNull();
+  expect(root.querySelector("a")?.href).toBe(window.location.origin + base);
+  await eventually(()=>expect(output(root,"basket.items")?.textContent).toContain("In basket: 1"));
+  const product = output(root,"basket.items")!.querySelector("li a");
+  expect(product?.textContent).toBe("Tide mug");
+  expect(product?.href).toBe(target);
+  view.unmount();
+  window.history.replaceState(null,"",product!.href);
+  const detail = shop();
+  await eventually(()=>expect(detail.root.querySelector("article h2")?.textContent).toBe("Tide mug"));
+  expect(detail.root.querySelectorAll("article")).toHaveLength(1);
+  expect(detail.root.querySelector("article small")?.textContent).toBe("Hand-striped");
+  expect(detail.root.querySelector("a")?.href).toBe(window.location.origin + base);
+  for (const tag of ["header","footer"]) {
+    await eventually(()=>expect(output(detail.root.querySelector(tag)!, "basket.count")?.querySelector("a")?.href).toBe(destination));
+  }
+  await eventually(()=>expect(output(detail.root)?.textContent).toContain("In basket: 1"));
+  expect(store.writes).toHaveBeenCalledOnce();
+},15000);
+
+test("direct product paths work without providers and unknown IDs keep a way back", async () => {
+  for (const id of ["Fern-vase-stripe","missing"]) {
+    window.history.replaceState(null,"","/org/shop/product/"+id+"?from=catalog#details");
+    const {root,view} = open(example("shop"), [], shopRegistry([]), "org/shop");
+    await eventually(()=>expect(root.querySelector("h1")).toBeTruthy());
+    expect(root.querySelector("a")?.href).toBe("https://example.test/org/shop/");
+    expect(root.querySelectorAll("article")).toHaveLength(id === "missing" ? 0 : 1);
+    if (id === "missing") expect(root.textContent).toContain("Product unavailable");
+    else expect(root.querySelector("h2")?.textContent).toBe("Fern vase");
+    view.unmount();
+  }
+});
+
+test("pending list edits suspend product links until the projection is confirmed", async () => {
+  window.history.replaceState(null,"","/basket");
+  store.items.set("Fern-vase-stripe",{product_id:"Fern-vase-stripe",product_name:"Fern vase",quantity:1});
+  const request = fetch;
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (url:string, init:RequestInit) => {
+    if (url === "/api/forms") await waiting;
+    return request(url, init);
+  });
+  const {root} = open(example("shop"), [example("basket")]);
+  const list = () => output(root,"basket.items")!;
+  await eventually(()=>expect(list()?.querySelector("li a")).toBeTruthy());
+  control(list(),"+").click();
+  try {
+    await eventually(()=>expect(list().textContent).toContain("Updating…"));
+    expect(list().querySelector("li a")).toBeNull();
+  } finally { release(); }
+  await eventually(()=>expect(list().querySelector("li a")).toBeTruthy());
+  expect(list().textContent).toContain("Qty 2");
+});
+
+test("list edits change only the selected variant and persist through standalone and empty states", async () => {
+  window.history.replaceState(null,"","/basket");
+  for (const id of ["Tide-mug-stripe","Tide-mug-plain"]) {
+    store.items.set(id,{product_id:id,product_name:"Tide mug",quantity:2});
+  }
+  const page = open(example("shop"), [example("basket")]);
+  const list = () => output(page.root,"basket.items")!;
+  const line = () => list().querySelector("li")!;
+  await eventually(()=>expect(list()?.querySelectorAll("li")).toHaveLength(2));
+  for (const button of line().querySelectorAll("button")) {
+    expect(button.getAttribute("aria-label")).toContain("Tide-mug-stripe");
+  }
+  expect(store.writes).not.toHaveBeenCalled();
+  control(line(),"+").click();
+  await eventually(()=>expect(line().querySelector("strong")?.textContent).toBe("Qty 3"));
+  expect(list().textContent).toContain("In basket: 5");
+  control(line(),"−").click();
+  await eventually(()=>expect(line().querySelector("strong")?.textContent).toBe("Qty 2"));
+  expect(store.writes).toHaveBeenLastCalledWith({type:"basket_change",product_id:"Tide-mug-stripe",operation:"decrease"});
+  store.reject = true;
+  control(line(),"Remove").click();
+  await eventually(()=>expect(list().querySelector('[role="alert"]')?.textContent).toContain("Could not"));
+  expect(list().querySelectorAll("li")).toHaveLength(2);
+  store.reject = false;
+  store.readError = true;
+  control(line(),"Remove").click();
+  await eventually(()=>expect(control(list(),"Reload basket")).toBeTruthy());
+  expect(list().querySelectorAll("li")).toHaveLength(2);
+  store.readError = false;
+  control(list(),"Reload basket").click();
+  await eventually(()=>expect(list().querySelectorAll("li")).toHaveLength(1));
+  expect(line().textContent).toContain("Tide-mug-plain");
+  expect(list().textContent).toContain("In basket: 2");
+  expect(store.writes).toHaveBeenCalledTimes(4);
+  page.view.unmount();
+  const standalone = open(example("basket"),[]);
+  await eventually(()=>expect(standalone.root.querySelector("li")?.textContent).toContain("Qty 2"));
+  control(standalone.root,"Remove").click();
+  await eventually(()=>expect(standalone.root.textContent).toContain("Your basket is empty"));
+  standalone.view.unmount();
+  const reload = open(example("shop"),[example("basket")]);
+  await eventually(()=>expect(output(reload.root,"basket.items")?.textContent).toContain("Your basket is empty"));
+  expect(output(reload.root,"basket.items")?.querySelector("li")).toBeNull();
+  expect(store.writes).toHaveBeenCalledTimes(5);
+},15000);
+
+test("empty, failed and missing basket lists stay distinct and never write on mount", async () => {
+  window.history.replaceState(null,"","/basket");
+  const absent = open(example("shop"),[],shopRegistry([]));
+  await eventually(()=>expect(absent.root.textContent).toContain("Basket unavailable"));
+  absent.view.unmount();
+  store.readError = true;
+  const {root} = open(example("shop"),[example("basket")]);
+  const list = () => output(root, "basket.items");
+  await eventually(()=>expect(list()?.textContent).toContain("Basket unavailable"));
+  expect(list()?.textContent).not.toContain("Your basket is empty");
+  store.readError = false;
+  control(list()!,"Reload basket").click();
+  await eventually(()=>expect(list()?.textContent).toContain("Your basket is empty"));
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
+test("a substitute provider can fill the basket page without hijacking other actions", async () => {
+  const peer = reactResource("other", `
+    function Count(){return <a href={useSlotContext().href}>Bag (2)</a>}
+    function App() {return <>
+      <SlotProxy name="header.right"><button>Help</button></SlotProxy>
+      <SlotProxy name="basket.count"><Count/></SlotProxy>
+      <SlotProxy name="basket.items"><p>Two books</p></SlotProxy>
+    </>}
+  `);
+  const show = () => open(example("shop"),[peer],shopRegistry(["other"]));
+  const page = show();
+  await eventually(()=>expect(output(page.root,"header.right")?.textContent).toContain("Help"));
+  await eventually(()=>expect(output(page.root,"basket.count")?.textContent).toContain("Bag (2)"));
+  const link = output(page.root,"basket.count")!.querySelector("a")!;
+  expect(link.href).toBe(window.location.origin + "/basket");
+  expect(page.root.querySelector('[data-dp-slot="header.right"]')?.closest("a")).toBeNull();
+  window.history.replaceState(null,"",link.href);
+  page.view.unmount();
+  const list = show();
+  await eventually(()=>expect(output(list.root,"basket.items")?.textContent).toContain("Two books"));
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
+test("slot anchors resolve at the page and lose unsafe destinations on update", async () => {
+  window.history.replaceState(null,"","/demo/?private=shop");
+  const peer = reactResource("peer", `
+    function App() {
+      const [unsafe, set] = useState(false);
+      return <SlotProxy name="product.actions">
+        <a href={unsafe ? "https://outside.test" : "product/12"}>Item</a>
+        <a href="peer">Dependency</a>
+        <a href="//outside.test">Other</a>
+        <button onClick={()=>set(true)}>Change</button>
+      </SlotProxy>
+    }
+  `);
+  const {root} = open(simplePage(),[peer],shopRegistry(["peer"]),"demo");
+  const links = () => [...output(root)!.querySelectorAll("a")];
+  await eventually(()=>expect(links()[0]?.href).toBe("https://example.test/demo/product/12"));
+  expect(links()[1]?.href).toBe("https://example.test/demo/peer");
+  expect(links()[2]?.hasAttribute("href")).toBe(false);
+  control(output(root)!,"Change").click();
+  await eventually(()=>expect(links()[0]?.hasAttribute("href")).toBe(false));
+  expect(output(root)!.querySelector("[data-external]")).toBeNull();
+});
+
+test("the shop handles encoded paths and trailing slashes within its mount", async () => {
+  for (const [path, title] of [["%62asket", "Your basket"], ["%70roduct/%46ern-vase-stripe", "Fern vase"],
+    ["basket/", "Your basket"], ["product/Fern-vase-stripe/", "Fern vase"]] as const) {
+    window.history.replaceState(null,"","/demo/"+path);
+    const {root,view} = open(example("shop"), [], shopRegistry([]), "demo");
+    await eventually(()=>expect(root.querySelector("h1, h2")).toBeTruthy());
+    expect(root.querySelector("article h2")?.textContent ?? root.querySelector("h1")?.textContent).toBe(title);
+    expect(root.querySelector("a")?.href).toBe("https://example.test/demo/");
+    view.unmount();
+  }
+});
+
+test("only the shop renders its not-found page for a path named after a dependency", async () => {
+  window.history.replaceState(null,"","/shop/offers?view=basket");
+  const {root} = open(example("shop"), [example("offers")], shopRegistry(["offers"]), "shop");
+  await eventually(()=>expect(root.textContent).toContain("Route not found: /offers"));
+  expect(started).toHaveBeenCalledOnce();
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
 test("an empty extension point works without a binding or a provider", async () => {
-  const {root} = open(example("shop"), [], {[action]:{hosts:["shop"],providers:[]}, "header.right":{hosts:["shop"],providers:[]}});
+  const {root} = open(example("shop"), [], shopRegistry([]));
   await eventually(() => expect(root.querySelector("[data-dp-slot]")).toBeTruthy());
   expect(output(root)).toBeFalsy();
   expect(root.querySelector("article aside")).toBeNull();
+  for (const tag of ["header","footer"]) {
+    expect(output(root.querySelector(tag)!, "basket.count")).toBeFalsy();
+  }
   expect(started).toHaveBeenCalledOnce();
 });
 
@@ -182,7 +520,12 @@ test("a failed provider is local to the slot and cannot use the page grants", as
   `);
   const warn = vi.spyOn(console,"warn").mockImplementation(() => {});
   const broken = script("broken", 'throw Error("broken")');
-  const working = {...example("basket"), id:"alternative"};
+  const working = reactResource("alternative", `
+    function App() {
+      const [n,set] = useState(0);
+      return <SlotProxy name="product.actions"><button onClick={()=>set(n+1)}>In basket: {n}</button></SlotProxy>
+    }
+  `);
   const {root} = open(shop,[basket,broken,working],{[action]:{hosts:["shop"],providers:["basket","broken","alternative"]}});
   await eventually(() => expect(warn.mock.calls.flat().join(" ")).toContain("denied"));
   expect(network).not.toHaveBeenCalled();
@@ -350,14 +693,16 @@ test("bad context from the adapter or a raw marker disables only its placement",
 });
 
 test("100 cards reverse and filter to 10 without recycling placement state or listeners", async () => {
-  const {root} = open(example("shop"), [example("basket")]);
+  const {root,view} = open(example("shop"), [example("basket")]);
   const cards = () => [...root.querySelectorAll("article")];
   const add = (card:Element) => output(card)?.querySelector("button");
   const quantity = (card:Element) => output(card)?.querySelector('[aria-label="Quantity"]')?.textContent;
   const counters = () => ["header","footer"].map(tag =>
-    output(root.querySelector(tag)!, "header.right")?.querySelector("strong")?.textContent);
+    output(root.querySelector(tag)!, "basket.count")?.querySelector("strong")?.textContent);
   const total = (n:number) => eventually(() => expect(counters()).toEqual(["Basket: "+n,"Basket: "+n]));
   await eventually(() => expect(cards().filter(add)).toHaveLength(100));
+  await total(0);
+  expect(store.writes).not.toHaveBeenCalled();
   const original = cards();
   const first = original[0]!, removed = original[1]!;
   const old = add(removed)!;
@@ -395,6 +740,25 @@ test("100 cards reverse and filter to 10 without recycling placement state or li
   expect(output(first)!.textContent).toContain("In basket: 2");
   await total(4);
   expect(started).toHaveBeenCalledTimes(2);
+  add(first)!.click();
+  await total(6);
+  expect(store.writes).toHaveBeenLastCalledWith({
+    type:"basket_change", operation:"add", product_id:"Tide-mug-stripe", product_name:"Tide mug", quantity:2,
+  });
+  view.unmount();
+  const reload = open(example("shop"), [example("basket")]);
+  await eventually(()=>expect(output(reload.root)?.textContent).toContain("In basket: 4"));
+  for (const tag of ["header","footer"]) {
+    await eventually(()=>expect(output(reload.root.querySelector(tag)!, "basket.count")?.textContent).toContain("Basket: 6"));
+  }
+  reload.view.unmount();
+  const direct = open(example("basket"),[]);
+  await eventually(()=>expect(direct.root.querySelectorAll("li")).toHaveLength(2));
+  expect(direct.root.textContent).toContain("In basket: 6");
+  const lines = [...direct.root.querySelectorAll("li")].map(li=>li.textContent);
+  expect(lines).toEqual(expect.arrayContaining([expect.stringMatching(/Tide mug.*Tide-mug-stripe.*4/),
+    expect.stringMatching(/Ember bowl.*Ember-bowl-stripe.*2/)]));
+  expect(store.writes).toHaveBeenCalledTimes(3);
 }, 15000);
 
 test("invalid updates release a placement and delayed replies cannot touch its replacement", async () => {
@@ -635,8 +999,8 @@ test("bare slots follow fill order even when the first declared provider finishe
 
 test("the conditional example alone hides empty decoration and keeps the slot registered", async () => {
   const {root} = open(example("shop"), [{...example("offers"),id:"other"}],{
+    ...shopRegistry([]),
     [action]:{hosts:["shop"],providers:["other"]},
-    "header.right":{hosts:["shop"],providers:[]},
   });
   const actions = () => root.querySelectorAll("article aside");
   await eventually(()=>expect(actions()).toHaveLength(10));

@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "id": "basket",
+  "version": "0.4.0",
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css",
+    "slots": {
+      "provides": [
+        "product.actions",
+        "header.right",
+        "basket.count",
+        "basket.items"
+      ]
+    }
+  },
+  "storage": {
+    "driver": "duckdb",
+    "path": "basket.duckdb"
+  },
+  "dataTypes": [
+    {
+      "type": "basket_change",
+      "table": "changes",
+      "schema": "schemas/basket_change.json"
+    }
+  ],
+  "hasura": "hasura/subgraph.json",
+  "queries": [
+    {
+      "id": "items",
+      "file": "graphql/items.graphql"
+    }
+  ]
+}

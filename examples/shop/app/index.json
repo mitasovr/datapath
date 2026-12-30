@@ -1,0 +1,11 @@
+{
+  "manifestVersion": 1,
+  "id": "shop",
+  "version": "0.5.0",
+  "dependencies": {"basket": "0.4.0", "offers": "0.1.0"},
+  "ui": {
+    "script": "ui/bundle.js",
+    "styles": "ui/bundle.css",
+    "slots": {"hosts": ["product.actions", "header.right", "basket.count", "basket.items"]}
+  }
+}

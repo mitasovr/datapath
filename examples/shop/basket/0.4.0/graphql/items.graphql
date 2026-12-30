@@ -1,0 +1,7 @@
+query Items {
+  basket__current__items {
+    product_id
+    product_name
+    quantity
+  }
+}

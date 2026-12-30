@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "product_id", "operation"],
+  "if": {"properties": {"operation": {"const": "add"}}},
+  "then": {"required": ["product_name", "quantity"]},
+  "else": {"properties": {"product_name": false, "quantity": false}},
+  "properties": {
+    "type": {
+      "type": "string",
+      "const": "basket_change"
+    },
+    "operation": {
+      "type": "string",
+      "enum": ["add", "decrease", "remove"]
+    },
+    "product_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "product_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quantity": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 999
+    }
+  }
+}

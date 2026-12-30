@@ -1,9 +1,8 @@
-"""Compile the four shop variants prepared by the resource author guide."""
+"""Compile the checked-in shop and three optional provider combinations."""
 
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,8 +11,8 @@ RUNTIME = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RUNTIME / "data/scripts"))
 from compile_resources import compile_application
 
-EXAMPLE = RUNTIME.parent / "examples/slots"
-RESOURCES = EXAMPLE / ".datapath/resources"
+EXAMPLE = RUNTIME.parent / "examples/shop"
+SHOP = EXAMPLE / "app"
 
 
 def read(path):
@@ -25,31 +24,40 @@ class SlotExampleTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name).resolve()
-        self.packages = self.directory / "packages"
-        self.prepare = [sys.executable, str(EXAMPLE / "prepare.py"), str(self.packages)]
 
     def test_only_the_requested_providers_are_reachable_with_the_same_shop_ui(self):
-        subprocess.run(self.prepare, check=True)
-        shop = RESOURCES / "shop"
-        original = read(shop / "index.json")
+        original = read(SHOP / "index.json")
+        pins = original["dependencies"]
+        self.assertCountEqual(pins, ["basket", "offers"])
         for variant, peers in (("none", []), ("basket", ["basket"]), ("offers", ["offers"]),
                                ("both", ["basket", "offers"])):
             with self.subTest(variant=variant):
-                root = self.packages / variant
-                manifest = read(root / "index.json")
-                self.assertEqual(manifest, {**original, "dependencies": {
-                    name: original["dependencies"][name] for name in peers
-                }})
+                root = SHOP
+                if variant != "both":
+                    root = shutil.copytree(SHOP, self.directory / variant)
+                    manifest = {**original, "dependencies": {name: pins[name] for name in peers}}
+                    (root / "index.json").write_text(json.dumps(manifest))
                 out = self.directory / "compiled" / variant
-                compile_application(root, out, "shop", "slot_example", self.packages / "store")
+                compile_application(root, out, "shop", "slot_example", EXAMPLE)
                 front = out / "frontend"
                 index = read(front / "index.json")
                 self.assertEqual(index["defaultResource"], "shop")
                 self.assertCountEqual(index["applicationIds"], ["shop", *peers])
-                self.assertFalse(index.get("graphqlResources"))
+                owners = {}
+                if "basket" in peers:
+                    owners["basket__current__"] = {"id": "basket", "scope": "current"}
+                    registry = read(out / "duckdb/basket.json")
+                    self.assertEqual(registry["ownerSchema"], "dp_basket")
+                    self.assertEqual(registry["journals"], {"basket_change": {
+                        "table": "changes", "columns": ["operation", "product_id", "product_name", "quantity"]}})
+                else:
+                    self.assertFalse((out / "duckdb/basket.json").exists())
+                self.assertEqual(index["graphqlResources"], owners)
                 self.assertCountEqual(index["slotRegistry"]["product.actions"]["providers"], peers)
-                self.assertEqual(index["slotRegistry"]["header.right"]["providers"],
-                                 ["basket"] if "basket" in peers else [])
+                for slot in ("header.right", "basket.count", "basket.items"):
+                    self.assertEqual(index["slotRegistry"][slot], {
+                        "hosts": ["shop"], "providers": ["basket"] if "basket" in peers else [],
+                    })
                 self.assertCountEqual([row["id"] for row in index["resources"]], ["shop", *peers])
                 for row in index["resources"]:
                     if row["id"] == "shop":
@@ -59,38 +67,33 @@ class SlotExampleTest(unittest.TestCase):
                     self.assertEqual(row["isDefault"], row["id"] == "shop")
                     package = read(front / row["file"])
                     self.assertFalse(package.get("workerQueryFields"))
-                    self.assertFalse(package.get("workerFormTypes"))
-                    source = RESOURCES / row["id"]
+                    forms = {"basket": ["basket_change"]}
+                    self.assertEqual(package.get("workerFormTypes", []), forms.get(row["id"], []))
+                    name = row["id"]
+                    source = SHOP if name == "shop" else EXAMPLE / name / pins[name]
                     ui = read(source / "index.json")["ui"]
                     for key, field in (("script", "source"), ("styles", "styles")):
                         self.assertEqual(package["ui"][field].encode(), (source / ui[key]).read_bytes())
 
-    def test_preparing_again_does_not_overwrite_author_edits(self):
-        subprocess.run(self.prepare, check=True)
-        edited = self.packages / "none/index.json"
-        edited.write_text("local edits")
-        result = subprocess.run(self.prepare, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("already exists", result.stderr)
-        self.assertEqual(edited.read_text(), "local edits")
+                snapshot = read(front / read(front / "revision.json")["index"])
+                self.assertEqual([r["id"] for r in snapshot["resources"] if "prefix" in r], ["shop"])
 
-    def test_refuses_unsafe_pins_and_destinations_before_copying(self):
-        fixture = self.directory / "examples/slots"
-        shutil.copytree(EXAMPLE, fixture)
-        (self.directory / "runtime").symlink_to(RUNTIME, target_is_directory=True)
-        resources = fixture / ".datapath/resources"
-        manifest = resources / "shop/index.json"
-        config = read(manifest)
-        for invalid in ("nested", "pin"):
-            with self.subTest(invalid=invalid):
-                destination = resources / "generated" if invalid == "nested" else self.packages
-                if invalid == "pin":
-                    config["dependencies"]["basket"] = "../../../escaped"
-                    manifest.write_text(json.dumps(config))
-                result = subprocess.run([sys.executable, str(fixture / "prepare.py"), destination],
-                                        capture_output=True, text=True)
-                self.assertNotEqual(result.returncode, 0)
-                diagnostic = "outside the resource directory" if invalid == "nested" else "exact SemVer"
-                self.assertIn(diagnostic, result.stderr)
-                self.assertFalse(destination.exists())
-                self.assertFalse((self.directory / "escaped").exists())
+    def test_service_names_are_not_routes_for_ui_dependencies(self):
+        for name in ("api", "assets", "graphql", "health", "runtime"):
+            with self.subTest(name=name):
+                root = self.directory / name
+                peer = root / "store" / name / "1.0.0"
+                peer.mkdir(parents=True)
+                manifest = {"manifestVersion": 1, "version": "1.0.0"}
+                (root / "index.json").write_text(json.dumps({
+                    **manifest, "id": "shell", "dependencies": {name: "1.0.0"}}))
+                (peer / "index.json").write_text(json.dumps({
+                    **manifest, "id": name, "ui": {"script": "app.js"}}))
+                (peer / "app.js").write_text("document.body.textContent = 'Private'")
+                out = self.directory / ("out-" + name)
+                compile_application(root, out, "shell", "slot_example", root / "store")
+                front = out / "frontend"
+                by_id = {r["id"]: r for r in read(front / "index.json")["resources"]}
+                self.assertNotIn("prefix", by_id[name])
+                self.assertNotIn("ui", read(front / by_id["shell"]["file"]))
+                self.assertIn("ui", read(front / by_id[name]["file"]))

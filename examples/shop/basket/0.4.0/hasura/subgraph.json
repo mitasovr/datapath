@@ -1,0 +1,213 @@
+{
+  "name": "basket",
+  "graphql": {
+    "scope": "current"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "basket_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://duckdb-connector:3000/ndc/basket"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "number": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "items": {
+                "fields": {
+                  "product_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "product_name": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "quantity": {
+                    "type": {
+                      "type": "named",
+                      "name": "number"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "items",
+                "arguments": {},
+                "type": "items",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "basket_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "basket_db",
+        "dataConnectorScalarType": "number",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "items",
+        "fields": [
+          {
+            "name": "product_id",
+            "type": "String!"
+          },
+          {
+            "name": "product_name",
+            "type": "String!"
+          },
+          {
+            "name": "quantity",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "Items"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "basket_db",
+            "dataConnectorObjectType": "items",
+            "fieldMapping": {
+              "product_id": {
+                "column": {
+                  "name": "product_id"
+                }
+              },
+              "product_name": {
+                "column": {
+                  "name": "product_name"
+                }
+              },
+              "quantity": {
+                "column": {
+                  "name": "quantity"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "items",
+        "objectType": "items",
+        "source": {
+          "dataConnectorName": "basket_db",
+          "collection": "items"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "items"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "items",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "product_id",
+                "product_name",
+                "quantity"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "items",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
