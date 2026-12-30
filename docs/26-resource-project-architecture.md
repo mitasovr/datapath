@@ -28,7 +28,7 @@ Offline dbt deployment builds a checkpointed copy under an exclusive lock
 and replaces the original only on success. A live REST scan belongs in a view.
 The source is external and can change without a database commit.
 
-[Hacker News](../examples/basic/.datapath/resources/hacker_news/index.json)
+[Hacker News](../examples/basic/hacker_news/index.json)
 is a working reference. A managed connection mounts the Algolia feed as
 hn.front_page. The front_page dbt view combines live stories and read_state
 from read_events via read_journal. Hasura v3 publishes the result through
@@ -99,10 +99,9 @@ numeric `manifestVersion` and a SemVer `version`. Run
 Resolve a selected root ID from a local
 directory of resource manifests. Start with exact version requirements and
 one available version per resource ID. Keep package versions separate from
-manifest format versions. Only reachable resources enter the graph. Preserve
-the existing project.json launch path for project bindings. DP-02CBF also
-uses this resolver at launch (question 20). Remote registries, multiple installed
-versions and range selection are later work.
+manifest format versions. Only reachable resources enter the graph.
+For application launch, the CLI now resolves exact pins from
+a versioned store (question 20). Remote registries and range selection are later work.
 
 Reject an unsatisfiable graph before launch. Report both paths, for example
 shop → cart → auth 1.3.0 and shop → payments → auth 1.3.1 with exact pins.
@@ -198,8 +197,10 @@ for cleanup.
 The [working example and author guide](resource-slots.md) compare the same
 shop with neither provider, basket only, offers only and both providers.
 Reordering preserves keyed quantities. Removing a card releases its local
-state while both counters share the basket. Opening a standalone page starts
-a fresh session and resets the in-memory demo totals. A dependency-only
+state while both counters share the basket. The shop supplies its own
+`basket` route to both counters and a map of relative product links to
+`basket.items`. The provider renders the saved list with those links in the
+shop and with plain labels when launched as a root itself. A dependency-only
 wrapper still shows the no-UI placeholder.
 
 ### One tree per resource
@@ -235,10 +236,17 @@ when empty so asynchronous content can appear without a second mount.
 Shop UI (consumer)
 
 ~~~jsx
+function ShopActions() {
+  return <>
+    <Slot name="header.right" />
+    <Slot name="basket.count" context={{href: "./basket"}} />
+  </>
+}
+
 function Shop({ products }) {
   return (
     <ResourcePage>
-      <header><Slot name="header.right" /></header>
+      <header><ShopActions /></header>
       {products.map(product => (
         <article key={product.id}>
           <h2>{product.name}</h2>
@@ -251,7 +259,7 @@ function Shop({ products }) {
           </Slot>
         </article>
       ))}
-      <footer><Slot name="header.right" /></footer>
+      <footer><ShopActions /></footer>
     </ResourcePage>
   )
 }
@@ -265,7 +273,9 @@ function Basket() {
     <BasketProvider>
       <ResourcePage><BasketPage /></ResourcePage>
       <SlotProxy name="product.actions"><AddToBasket /></SlotProxy>
-      <SlotProxy name="header.right"><BasketCount /></SlotProxy>
+      <SlotProxy name="header.right"><BasketStatus /></SlotProxy>
+      <SlotProxy name="basket.count"><BasketCount /></SlotProxy>
+      <SlotProxy name="basket.items"><ShoppingList /></SlotProxy>
     </BasketProvider>
   )
 }
@@ -290,11 +300,11 @@ the basket declares names it fills. A resource can do both. These fragments
 are the values of `ui.slots` in the respective manifests.
 
 ~~~json
-{"hosts": ["product.actions", "header.right"]}
+{"hosts": ["product.actions", "header.right", "basket.count", "basket.items"]}
 ~~~
 
 ~~~json
-{"provides": ["product.actions", "header.right"]}
+{"provides": ["product.actions", "header.right", "basket.count", "basket.items"]}
 ~~~
 
 - Check declaration shape, nonempty names and duplicates within a role.
@@ -369,8 +379,9 @@ cleanup and failure handling. Compare these costs with the baseline.
 All five stages are implemented. The registry identifies candidates.
 Only a live matching proxy can fill a placement. Missing or failed providers
 leave other contributions available. Context carries no grants or credentials.
-Embedded providers have no page location bridge. Broader navigation policy
-remains open in question 21. Database notifications remain separate.
+Embedded providers can render [relative links](24-resource-ui.md#resource-location)
+within the page resource and have no page location bridge. The root owns
+all page routes as described in question 21. Database notifications remain separate.
 
 ## 8. Where are the trust boundaries?
 
@@ -399,10 +410,10 @@ provides advisory checks. Isolation guarantees for untrusted packages remain ope
 
 ## 9. What happens when a resource leaves the graph?
 
-**Open.** The [current CLI](../runtime/cli/project_resources.py) refuses to
-remove the default resource and edits the manifest. The [management API
-proposal](25-resource-management-api.md) also separates detachment from data
-deletion. Neither establishes recovery semantics for the shared project file.
+**Open.** The [launcher](09-source-lifecycle.md) resolves the selected root's
+reachable dependencies at startup. The [management API proposal](25-resource-management-api.md)
+separates detachment from data deletion. Recovery semantics for a removed
+dependency in the shared database remain open.
 
 ### Proposed minimum lifecycle for discussion
 
@@ -447,7 +458,7 @@ deletion. Neither establishes recovery semantics for the shared project file.
 **Deferred.** General upgrades are postponed. The specific storage transition
 in question 19 remains planned. Candidate design for reproducibility: immutable packages identified
 by ID, version and hash, constraints in each resource and an exact graph
-with hashes in a possible lockfile. The former project.json proposal is superseded. A reusable build could record runtime compatibility,
+with hashes in a possible lockfile. A reusable build could record runtime compatibility,
 SQL and migration plans, GraphQL metadata, UI and slot registry and required
 settings. Instances could select builds. Formats remain provisional.
 
@@ -518,7 +529,7 @@ REST remains open. Client transport and upstream REST connectors are separate.
 ### Evidence from the current stack
 
 - [Worker fetch](../runtime/frontend/packages/ui-runtime/src/resource-fetch.ts)
-  validates query operations and forwards HTTP requests. The [feed](../examples/basic/.datapath/resources/hacker_news/ui/app.jsx)
+  validates query operations and forwards HTTP requests. The [feed](../examples/basic/hacker_news/ui/app.jsx)
   uses fetch, increments local revision after successful saves and refetches
   via a React effect. This path has no Apollo Client or RTK Query dependency.
   A second Worker receives no general invalidation from that local counter.
@@ -722,11 +733,12 @@ or the reserved name when applicable.
 - Two different schemas may each contain a table named items.
 - A UI-less wrapper still resolves and validates the whole graph.
 
-The [basic manifest](../examples/basic/.datapath/project.json) currently
-combines membership and entry selection with route prefixes, data locations
-and Worker grants. Separate portable requirements from local choices. A
-dependency cannot grant itself access. A compatible catalog version does
-not identify the user's data connection. Two installations of the same root
+The former manifest for the [basic examples](../examples/basic/)
+combined membership and entry selection with route prefixes, data locations
+and Worker grants. The launcher ignores those settings. Separate portable
+requirements from local choices. A dependency cannot grant itself access.
+A compatible catalog version does not identify the user's data connection.
+Two installations of the same root
 must keep independent database identities, credentials and grants. Preserve
 that identity when wrapping the root or changing its version. The current
 project ID participates in managed storage paths. Do not silently substitute
@@ -734,12 +746,13 @@ the package ID. Questions 18 and 19 still apply to each running installation.
 
 ## 21. How should routes be resolved across dependencies?
 
-**Deferred.** General collision and embedded navigation policy remains open.
-DP-6788C implements the launch boundary. A gateway at `/` or an optional
-mount such as `/org/news` serves the root directly. All gateway paths,
-including assets, GraphQL and forms, share that mount. An explicitly
-included UI dependency can be opened at its ID under the mount. Worker
-history stays within its own route. Only the root opens on initial launch.
+**Implemented.** The gateway serves the root at `/` or a mount such as
+`/org/news`. Assets, GraphQL and forms share that mount. Only the root
+handles page paths, including paths that happen to match dependency IDs.
+Adding a provider cannot change which page opens at an existing URL.
+The root decides where to expose contributions through slots. Embedded
+providers can render relative links within the page resource. They have
+no access to page history.
 
 ## Work that can start before the lifecycle decision
 

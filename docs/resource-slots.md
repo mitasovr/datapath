@@ -1,86 +1,95 @@
 # Compose resource UIs with slots
 
 A slot lets one resource place another resource's React output inside its page.
-The [shop](../examples/slots/.datapath/resources/shop/ui/app.jsx) provides
-product context and layout. The [basket](../examples/slots/.datapath/resources/basket/ui/app.jsx)
-owns quantities and totals. [Offers](../examples/slots/.datapath/resources/offers/ui/app.jsx)
+The [shop](../examples/shop/app/ui/app.jsx) provides
+product context and layout. The [basket](../examples/shop/basket/0.4.0/ui/app.jsx)
+owns quantities and totals. [Offers](../examples/shop/offers/0.1.0/ui/app.jsx)
 shows a dismissible gift-wrap notice on featured products after one simulated
-lookup. All three use local memory. The example needs no credentials, data
-grants, external API or database subscriptions.
+lookup. The basket persists across sessions in DuckDB. The example needs no
+credentials, cross-resource grants, external API or database subscriptions.
 
-## Run the four compositions
+## Run the shop
 
-Use a source checkout with Python, Docker Compose and the
-[frontend toolchain](10-testing.md#frontend). Run these commands from the
-repository root in the same shell. The built JS and CSS are checked in.
-To rebuild after editing JSX or CSS, run these first.
+The [shop example](../examples/shop/) doubles as the versioned resource
+store. Its [app directory](../examples/shop/app/) is the root package with
+ID `shop`. The CLI reads each dependency from `<store>/<id>/<version>`
+using the exact versions in [app/index.json](../examples/shop/app/index.json).
+The build helper stays outside all three packages. No preparation or
+package copies are required.
+
+From a source checkout, run these commands at the repository root.
+The JS and CSS are checked in. Rebuild only after editing JSX, GraphQL
+or CSS using the [frontend toolchain](10-testing.md#frontend).
 
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
-node examples/slots/build.mjs
+node examples/shop/build.mjs
 ```
 
-[Prepare the example](../examples/slots/prepare.py) in a new directory.
-The helper copies the same shop four times and changes only its dependency
-pins. All variants use the same [versioned store](resource-graph.md#launch-an-application).
-The store can contain unused packages. Removing a dependency from a manifest
-makes it unreachable here. Deleting a required package from the store would
-make validation fail.
+Validate the application without starting any services.
 
 ```sh
-demo=$(mktemp -d)
-python3 examples/slots/prepare.py "$demo/packages"
-for variant in none basket offers both; do
-  python3 runtime/cli/datapath.py validate --resource "$demo/packages/$variant" \
-    --resource-store "$demo/packages/store" --json
-done
+python3 runtime/cli/datapath.py validate --resource examples/shop/app \
+  --resource-store examples/shop --json
 ```
 
-Choose an unused instance name and port. Use a directory shared with Docker.
-The working directory must be separate from both the packages and the store.
-Check [local instance rules](../AGENTS.md#local-runtime-operations) before
-starting another instance. The first launch builds the gateway and Worker
-from the checkout in a dedicated local image namespace.
+Check the [local instance rules](../AGENTS.md#local-runtime-operations)
+and reuse an existing installation when available. For a new installation,
+choose a free port, an unused name and a work directory outside the example
+that Docker can access. Everyone on one installation shares the same basket.
 
 ```sh
-instance=slots-demo
-port=3297
+instance=shop
+port=3298
 python3 runtime/cli/datapath.py instances list --json
 python3 runtime/cli/datapath.py status --instance "$instance" --json
 ```
 
-For an unused name, status exits nonzero and prints an unknown instance
-diagnostic even with `--json`. If the name is already in use,
-choose another before proceeding. Use the same shell function for each run.
+Status reports an unknown instance for an unused name. For a first
+launch with Docker Compose, build the images from the checkout.
 
 ```sh
-run_slots() {
-  local operation="$1" variant="$2"
-  shift 2
-  DATAPATH_IMAGE_NAMESPACE="datapath-$instance" DATAPATH_VERSION=dev \
-    python3 runtime/cli/datapath.py "$operation" --instance "$instance" \
-    --resource "$demo/packages/$variant" --resource-store "$demo/packages/store" \
-    --work-dir "$demo/work" --port "$port" --base-path /demo "$@"
-}
-run_slots start none --build-images
+DATAPATH_IMAGE_NAMESPACE="datapath-$instance" DATAPATH_VERSION=dev \
+  python3 runtime/cli/datapath.py start --instance "$instance" \
+  --resource examples/shop/app --resource-store examples/shop \
+  --work-dir "$PWD/.datapath-data/$instance" --port "$port" --base-path /shop --build-images
 python3 runtime/cli/datapath.py status --instance "$instance" --json
 ```
 
-Open [the shop](http://127.0.0.1:3297/demo/) using your selected port.
-Run one command at a time in the table. Check status before each restart,
-wait for a healthy endpoint and reload the page after switching variants.
+Open [the shop](http://127.0.0.1:3298/shop/) using your selected port.
+The gateway mount comes from `--base-path`. The shop uses relative links.
 
-| Composition | Command | Expected result on 100 cards |
-| --- | --- | --- |
-| Neither provider | First launch above | No action wrappers, counters or empty panels |
-| Basket alone | `run_slots restart basket` | 100 quantity controls and two shared counters |
-| Offers alone | `run_slots restart offers` | 10 offers after the delay, no actions on the other 90 cards |
-| Both | `run_slots restart both` | 110 individual wrappers with two contributions on each featured card |
+## Compare optional providers
+
+The [compiler test](../runtime/data/tests/test_slot_example.py) runs the
+checked-in shop with both providers and uses temporary copies of the root
+for the other three compositions. It changes only the dependency pins.
+Run the test without changing your installation.
+
+```sh
+python3 -m unittest discover -s runtime/data/tests -p test_slot_example.py
+```
+
+To try a variant manually, copy only `app/` outside the store and remove
+unwanted dependencies from the copy's `index.json`. Use that copy as
+`--resource`, keep the same store and use a separate work directory for
+each composition. Check status and stop the example before switching.
+The runtime rejects retained DuckDB schemas with missing owners.
+
+| Dependencies | Expected result on 100 cards |
+| --- | --- |
+| Neither provider | No action wrappers, counters or empty panels |
+| Basket alone | 100 quantity controls and two shared counters |
+| Offers alone | 10 offers after the delay, no actions on the other 90 cards |
+| Both | 110 individual wrappers with two contributions on each featured card |
 
 With both providers, try these checks.
 
-1. Increase the quantity on the hand-striped Tide mug to two. Reverse the
-   order and select **Featured only**. The same mug retains its quantity.
+1. On a fresh installation both counters show zero. Click a product image or
+   name to open its variant at `product/<id>` under the current mount. For example,
+   [Fern vase](http://127.0.0.1:3298/shop/product/Fern-vase-stripe)
+   opens the hand-striped vase. Reload and select **All pieces**. Increase the quantity
+   on the hand-striped Tide mug to two. Reverse the order and select **Featured only**. The same mug retains its quantity.
    Add it once. Its count and both basket totals become two. Other cards
    still show zero.
 2. Dismiss its gift-wrap offer. Other offers and the mug's basket controls
@@ -88,14 +97,26 @@ With both providers, try these checks.
    action area for that card.
 3. Choose **Hide actions** and then **Show actions**. The quantity resets to
    one and the offer returns. The shared basket total stays at two.
-4. Open [the basket page](http://127.0.0.1:3297/demo/basket) directly.
-   It shows **Your basket** with a fresh total of zero. A new page starts a
-   new session. The embedded buttons never navigate to this page.
-   [The offers page](http://127.0.0.1:3297/demo/offers) is also available
-   when its dependency is reachable.
+4. Add the same mug once more, then select **All pieces** and add one
+   hand-striped Ember bowl. Wait for both counters to show four. Reload.
+   The mug shows three units and the bowl shows one.
+5. Click the header counter. The [shop basket](http://127.0.0.1:3298/shop/basket)
+   shows the same two lines and four units. Reload and select **Tide mug**.
+   The shop shows only the hand-striped mug and its three saved units.
+   Click the footer counter to return to the same basket. Choose
+   **Continue shopping** to see all 100 products.
+6. Open the shop basket directly in a new tab.
+   It reads the same saved items in a new session. Increase the bowl count
+   with **+** and decrease it with **−**. Wait for each update to finish.
+   Remove the mug. Reload the shop basket and verify that only the bowl
+   remains. Removing the last piece shows the empty state. Return to the
+   catalog and check both zero counters.
+7. Visit [the unknown offers path](http://127.0.0.1:3298/shop/offers).
+   The shop reports **Route not found** even with the offers provider
+   installed. Offers appear only in the slots the shop exposes.
 
-Stop the example when finished. Keep the directory while using the instance.
-After changing a resource, rebuild and prepare a fresh set of copies.
+Check status and stop the example before switching variants or finishing.
+After changing UI sources, rebuild and restart with the same work directory.
 See [resource lifecycle](09-source-lifecycle.md) for restart and storage details.
 
 ```sh
@@ -103,22 +124,53 @@ python3 runtime/cli/datapath.py status --instance "$instance" --json
 python3 runtime/cli/datapath.py stop --instance "$instance"
 ```
 
+## Persist a shared basket
+
+Version 0.4.0 uses a single event table. When switching from the earlier
+additions-only example, stop the instance and use a fresh working directory.
+Keep the previous directory to preserve the original database. The new
+example starts empty and does not migrate earlier events.
+
+The basket owns its [form schema](../examples/shop/basket/0.4.0/schemas/basket_change.json)
+and [dbt models](../examples/shop/basket/0.4.0/dbt/models/).
+Each click posts a `basket_change` to `/api/forms`. The product ID identifies
+the variant. An `add` event carries a positive quantity (1–999) and a label
+from the slot, falling back to the ID. A `decrease` subtracts one unit down to
+zero. A `remove` clears the entire line regardless of quantity.
+The list shows the name and ID because variants can share a name.
+A product stays in the basket even if the host stops displaying it.
+
+The `datapath_table` materialization retains all three operations in `changes`.
+SQL computes a running quantity per product since the last removal, using
+sequence order even for identical timestamps. Extra decreases at zero have
+no effect on future additions. `to_journal` and `wide` select the latest name
+and quantity. The projection omits lines with zero units.
+Only [current items](../examples/shop/basket/0.4.0/graphql/items.graphql)
+are published to the reader. Both counters sum units across all lines.
+
+Opening the page only reads. The provider queues clicks and reads the projection
+after each submission. Wait for **Updating…** to finish before leaving the
+page. If a refresh fails, the last confirmed counts remain
+visible. **Reload basket** only repeats the read. Check the saved quantity
+before repeating an uncertain submission. Other sessions see changes on their
+next read. No payment, per-user identity or background refresh is involved.
+
 ## Declare the public contract
 
 Agree on the exact names and the meanings of context fields. The
-[shop manifest](../examples/slots/.datapath/resources/shop/index.json) declares
+[shop manifest](../examples/shop/app/index.json) declares
 the slots once, including those repeated on every card.
 
 ```json
 {
   "script": "ui/bundle.js",
   "styles": "ui/bundle.css",
-  "slots": {"hosts": ["product.actions", "header.right"]}
+  "slots": {"hosts": ["product.actions", "header.right", "basket.count", "basket.items"]}
 }
 ```
 
 Put this object in `ui` in `index.json`. In the basket's UI object use
-`"slots": {"provides": ["product.actions", "header.right"]}`.
+`"slots": {"provides": ["product.actions", "header.right", "basket.count", "basket.items"]}`.
 Offers declares only `product.actions` under `provides`. A resource can
 declare both roles. The root manifest selects packages with exact
 `dependencies` pins. The host matches all reachable providers by name,
@@ -128,20 +180,48 @@ private schemas out of UI logic. A slot supplies no data permissions.
 | Slot | Fields supplied by this shop | Output |
 | --- | --- | --- |
 | `product.actions` | Stable string `productId`, string `productName`, boolean `featured` | One action area per product |
-| `header.right` | Empty object | Two placements of the same total |
+| `header.right` | Empty object | Notices and controls outside the link, such as retry |
+| `basket.count` | Optional relative `href` | Total in the header and footer, linked when supplied |
+| `basket.items` | Optional `productLinks` object mapping product IDs to relative URLs | Shopping list, including loading, empty and error states |
+
+The [shop UI](../examples/shop/app/ui/app.jsx) reads `window.resourcePath`
+to select the catalog, product or basket page. Even when mounted under
+`/org/product`, the shop sees `/basket` at `/org/product/basket`.
+It passes `./basket` from the catalog or `../basket` from a product page to
+both counters. The shop owns the return link and places `basket.items`
+on the destination page. Product and basket pages also accept a trailing
+slash and adjust links for the extra directory level. The catalog opens
+at the mount with a trailing slash.
+The provider renders [relative anchors](24-resource-ui.md#resource-location)
+inside its own placements. The shop supplies relative `product/<id>` links for
+its small public catalog on each basket visit. Previously saved items get
+links too. Missing products keep their saved names as plain text.
+The provider owns the query. Its standalone view is available only when
+the provider itself is launched as a root. It withdraws the linked count
+while additions are pending and reports
+progress through `header.right`. Without a provider, the links disappear and
+a direct visit to the shop basket shows an unavailable message. Embedded
+providers have no access to the page location or history.
 
 ## Place and decorate contributions
 
 Bundle the adapter from `@datapath/ui-runtime/slots` with React and ReactDOM.
-The [example builder](../examples/slots/build.mjs) uses the frontend workspace.
+The [example builder](../examples/shop/build.mjs) uses the frontend workspace.
 Mount one React root per resource. Put the page inside `ResourcePage`.
 
 ```jsx
 import {ResourcePage, Slot} from "@datapath/ui-runtime/slots"
 
+function ShopActions() {
+  return <>
+    <Slot name="header.right"/>
+    <Slot name="basket.count" context={{href: "./basket"}}/>
+  </>
+}
+
 function Shop({products}) {
   return <ResourcePage>
-    <header><Slot name="header.right"/></header>
+    <header><ShopActions/></header>
     {products.map(product =>
       <article key={product.id}>
         <h2>{product.name}</h2>
@@ -155,7 +235,7 @@ function Shop({products}) {
         </Slot.ContextProvide>
       </article>
     )}
-    <footer><Slot name="header.right"/></footer>
+    <footer><ShopActions/></footer>
   </ResourcePage>
 }
 ```
@@ -183,7 +263,8 @@ function Shop({products}) {
 
 Place each `SlotProxy` outside `ResourcePage` so it can register even when
 the page stays unmounted. Read placement-specific values inside the
-repeated child. This minimal provider shares one count across placements.
+repeated child. This minimal in-memory snippet illustrates placement sharing.
+The runnable provider reads the persistent projection described above.
 
 ```jsx
 import {useState} from "react"
@@ -196,6 +277,12 @@ function Action({add}) {
   return <button type="button" onClick={add}>Add to basket</button>
 }
 
+function Count({total}) {
+  const {href} = useSlotContext()
+  const label = <strong>Basket: {total}</strong>
+  return typeof href === "string" && href ? <a href={href}>{label}</a> : label
+}
+
 function Basket() {
   const [total, setTotal] = useState(0)
   return <>
@@ -203,7 +290,7 @@ function Basket() {
     <SlotProxy name="product.actions">
       <Action add={() => setTotal(n => n + 1)}/>
     </SlotProxy>
-    <SlotProxy name="header.right"><strong>Basket: {total}</strong></SlotProxy>
+    <SlotProxy name="basket.count"><Count total={total}/></SlotProxy>
   </>
 }
 

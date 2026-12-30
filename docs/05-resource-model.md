@@ -46,14 +46,13 @@ schema. A producer must not change its behavior for a particular consumer.
 This includes optimizations, defaults, display names, errors and fallbacks.
 Moving a special case to a shared helper or the runtime preserves the coupling.
 
-Use public contracts for behavior and project configuration for bindings.
-An authorized exact GraphQL root can be supplied through
-[`workerQueryFields`](24-resource-ui.md). An access grant alone says
+Use public contracts for behavior and verify the host’s effective bindings.
+The root launcher does not grant cross-resource query access. A grant alone says
 nothing about optional fields. Use [GraphQL introspection](24-resource-ui.md#worker-permissions)
 to discover published fields. All Workers can see role-visible schema metadata
 independently of their data grants. Keep permission failures and incomplete data
-visible. A navigation link to a registered resource root grants no access
-and must not drive business logic.
+visible. Navigation grants no access. The root owns the application's page
+routes and decides where to expose dependency contributions.
 
 Before changing either side, check whether substituting a different
 implementation of the same contract would require a code edit. Verify a
@@ -64,37 +63,11 @@ adding permissions or introducing another path.
 
 ## Resource data locations
 
-Durable data belongs to a resource, not to a runtime instance. The project may
-declare a default data root and may override the root for an individual resource:
-
-```json
-{
-  "version": 1,
-  "id": "analytics",
-  "defaultResource": "home",
-  "data": {"path": "../.datapath-data"},
-  "resources": [
-    {"path": "resources/home", "prefix": "home"},
-    {
-      "path": "/other/repository/reports",
-      "prefix": "reports",
-      "data": {"path": "/srv/datapath/reports"}
-    }
-  ]
-}
-```
-
-Resolution order is the resource entry's `data.path`, then the project
-`data.path` plus the resource ID, then the system project-data directory plus
-the resource ID. Relative paths resolve from the project directory. The
-resource-local `storage.path` remains relative to the resolved resource root.
-Changing an instance name therefore does not select a different database.
-
-Instance state still owns compiled artifacts, connector and engine metadata,
-ports, diagnostics, and watcher state. Removing a resource from a project does
-not delete its durable data. Concurrent writers to one resource root are not a
-supported production topology; explicit locking is deferred while multiple
-instances remain a debugging facility.
+Pass a dedicated working directory with `--work-dir`. Keep it outside the
+root package and store. The installation retains data by root ID, including
+the data of its dependencies. Resources with managed storage declare a relative `storage.path`.
+To preserve existing data, follow the [ownership and migration rules](09-source-lifecycle.md#ownership-model)
+before changing the working directory, storage driver or filename.
 
 ## Resource
 
@@ -110,37 +83,24 @@ A resource is a portable package describing a coherent set of related data-appli
 - Airbyte connector and synchronization declarations;
 - source-specific proxy and transformation configuration.
 
-Example structure:
+Choose a directory for the package and put `index.json` directly inside it.
+For example, the [shop root](../examples/shop/app/) contains these files.
 
 ```text
-.datapath/
-  project.json
-  resources/
-    news_feed/
-      index.json
-      graphql/
-        feed.graphql
-        article-count.graphql
-      hasura/
-        subgraph.hml
-        metadata/
-      dbt/
-        models/
-          daily_article_count.sql
-      connectors/
-        feed.yaml
-      ui/
-        dashboard.json
-        app.jsx
-        app.module.css
-        bundle.js
-        bundle.css
-      routes.json
-      proxy/
-        source.json
+app/
+  index.json
+  ui/
+    app.jsx
+    shop.module.css
+    bundle.js
+    bundle.css
 ```
 
-Not every directory is required. A data-only resource can omit the UI entirely.
+Pass the root directory to `--resource`. The CLI reads its dependencies from
+`<store>/<id>/<version>/index.json`. Keep each dependency in its own
+package. See [the shop layout](01-system-overview.md#resource-as-the-entry-point).
+
+A data-only resource can omit the UI entirely.
 
 ## Strict declarative boundary
 
@@ -170,8 +130,7 @@ under the resource path.
 
 Every resource declares its format with `manifestVersion` (integer `1`) and
 its release with `version` (exact SemVer). See [local resource graphs](resource-graph.md)
-for dependency pins and offline validation. The project and route tree have
-their own numeric `version` fields.
+for dependency pins and offline validation.
 
 ```json
 {
@@ -179,7 +138,6 @@ their own numeric `version` fields.
   "version": "0.1.0",
   "id": "news_feed",
   "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
-  "routing": {"file": "routes.json"},
   "queries": [{"id": "feed", "file": "graphql/feed.graphql"}],
   "storage": {"driver": "sqlite", "path": "news.sqlite"},
   "eventSource": "resource_events",
@@ -187,67 +145,19 @@ their own numeric `version` fields.
 }
 ```
 
-`routing.file` optionally references a versioned, resource-relative route tree.
-Route paths are always relative to the resource mount point; absolute paths and
-`.` or `..` path segments are invalid. Route IDs are stable within the complete
-tree, while each node may define an index route or contain
-ordered child routes:
+### Page paths
 
-```json
-{
-  "version": 1,
-  "root": {
-    "id": "root",
-    "children": [
-      {"id": "index", "index": true},
-      {"id": "article", "path": "articles/:articleId"}
-    ]
-  }
-}
-```
+The root React UI selects pages using `window.resourcePath`. The value is
+relative to the application mount and always begins with `/`. At the mount
+itself the value is `/`. For example, `/org/shop/basket?view=compact` under
+`/org/shop` gives the root `/basket` and `window.location.search` contains
+`?view=compact`. Embedded providers receive no page path.
 
-The compiler rejects duplicate route IDs,
-colliding sibling paths, multiple index children, malformed dynamic segments,
-and route files that escape their resource directory. Compiled frontend
-resources contain the script, optional styles and validated route tree.
-
-The web runtime matches the browser pathname against the compiled tree. Static
-routes take precedence over dynamic siblings, path parameters are URL-decoded,
-and index children match an exhausted parent path. All matching routes share the resource UI.
-An unchanged script and stylesheet keep the same Worker across URL changes.
-Unknown paths render a not-found state. Without a route tree, the resource UI handles the resource prefix and its paths.
-
-Route nodes may also declare typed page state stored in URL query parameters:
-
-```json
-{
-  "id": "analytics",
-  "path": "analytics",
-  "search": {
-    "interval": {
-      "type": "enum",
-      "values": ["1h", "24h", "7d"],
-      "default": "24h"
-    },
-    "tag": {
-      "type": "array",
-      "items": {"type": "string", "allowEmpty": false},
-      "default": []
-    }
-  }
-}
-```
-
-Supported scalar types are `string`, `enum`, `integer`, `number`, and
-`boolean`. Arrays use repeated query keys, for example
-`?tag=backend&tag=urgent`. Declarations are inherited along the active route
-chain; a descendant cannot redeclare a name owned by an ancestor. Resources
-that use the same public query key must declare compatible URL contracts so
-that cross-resource navigation cannot reinterpret a preserved value.
-
-The host validates route declarations during compilation. React reads the
-current URL through `window.location` and owns the search parameter encoding,
-defaults and UI state. See [resource location](24-resource-ui.md#resource-location).
+Keep path matching, query parsing, defaults and unknown-page handling in the
+resource UI. The host checks URL boundaries and protects service endpoints.
+The manifest has no page declarations. When migrating, remove `routing` from
+`index.json` and move any remaining URL logic into React. See
+[resource location](24-resource-ui.md#resource-location).
 
 ### File imports
 
@@ -345,37 +255,18 @@ CLI and runtime
 user data application
 ```
 
-The CLI provides `init`, `validate`, `dev`, project resource editing, and named local
-`start`, `restart`, `stop`, `status`, `logs`, and `config` commands. Validation
-supports human-readable and JSON diagnostic reports with stable diagnostic
-codes. The lower-level data runtime also provides compilation, candidate
-promotion, lifecycle, logs, and configuration operations. Instance state and
-compiled files live outside source repositories. Each instance binds one
-project; automatic watch mode, candidate health checks, promotion, and rollback
-are implemented.
+Use `datapath validate --resource <root> --resource-store <store> --json`
+to check the root and its dependencies. The CLI reports stable diagnostic
+codes. The [lifecycle guide](09-source-lifecycle.md#cli-lifecycle) describes
+the additional inputs for starting a named installation.
 
 ## Delivery modes
 
-Local and remote resource delivery share validation and compilation but use
-different transports:
-
-| Mode | Source | Intended behavior | Status |
-| --- | --- | --- | --- |
-| Development | current project path | temporary watch and fast feedback | partially implemented by `dev` |
-| Persistent local | one bound project path | automatic validated rebuild after file changes | implemented |
-| CI or remote | immutable resource bundle | authenticated, revisioned, atomic deployment | not implemented |
-
-Following a local path does not mean loading partially written files into live
-services. The runtime must debounce changes, create a consistent candidate
-snapshot, validate and compile it, and retain the last known good build if the
-candidate fails.
-
-UI-only edits use a fast publication path. The watcher compiles into temporary
-storage and compares every backend output with the active compilation. If the
-backend, GraphQL documents, and nginx root redirect are unchanged, it publishes
-only frontend declarations, without a candidate runtime or container restarts.
-Diagnostics report `mode: "frontend-only"`. Backend, GraphQL document, and root
-redirect changes retain the full candidate validation/promotion path.
+For a local checkout, start from the root directory. Rebuild changed UI
+assets and restart the same instance to apply source edits. The root
+launcher does not watch source directories. For an installed application,
+the [management API](25-resource-management-api.md) supports replacing
+the root package with revision checks.
 
 Frontend compilation also emits immutable `snapshots/<revision>/` files and an
 atomic `/runtime/revision.json` commit pointer. The pointer is installed after
@@ -386,13 +277,11 @@ requests until a full runtime promotion replaces the compilation tree. Legacy
 The standard frontend reads the revision pointer once on page load. In
 `datapath dev`, the browser checks it every second (`cache: no-store`).
 On change it loads the entire new generation before updating React state. It
-does not reload the document or modify the current URL; typed search state,
-including sorting, stays authoritative. Unchanged revisions do not refetch the
+preserves the current document and URL, including search parameters for sorting. Unchanged revisions do not refetch the
 resource payloads. Failed fetches keep the last working configuration and retry;
 invalid source declarations are never published. Resource objects with unchanged
-content retain their identity. A frontend bundle update itself still requires
-loading the new application once. Declaration edits update live in dev;
-reload the page to pick them up in the standard frontend.
+content retain their identity. Reload the standard frontend after
+publishing a new revision.
 
 Hasura subgraphs may be authored, tested, and compiled independently. A shared
 runtime can reuse unchanged subgraph artifacts, but it must validate final

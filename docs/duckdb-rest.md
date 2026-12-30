@@ -23,9 +23,9 @@ Here is a resource fragment.
 }
 ```
 
-### Project storage and ownership
+### Application storage and ownership
 
-Every managed DuckDB resource shares one project file. Its physical schema
+Managed DuckDB resources in the same application share one file. Its physical schema
 is `dp_<resource_id>`, including for a resource named `main`. The compiler
 reserves these names, the catalog name `project`, system namespaces and
 each declared REST mount schema. Duplicate mount aliases fail compilation.
@@ -33,16 +33,12 @@ The managed `storage.path` filename identifies the legacy input during
 migration. It no longer selects a separate writable file. A declaration
 without forms or REST continues to select an existing read-only file.
 
-The file is `<project-data>/.duckdb-<sha256(project-id)>/duckdb/project.duckdb`.
-The digest uses the UTF-8 project ID. The project data root is the project's
-resolved `data.path` or the system project data directory. A project instance
-is identified by that root and project ID. Changing CLI launch names preserves
-the binding. Use a distinct data root for each independent installation of the
-same project, including distinct roots for private connection settings.
-Per-resource overrides still locate legacy files, read-only files and grants.
-Keep the project directory separate from every resource data mount.
+The file is `<work-dir>/.runtime-data/<root-id>/duckdb/project.duckdb`.
+Use a separate working directory for each installation. Keep the root ID
+and working directory stable across restarts. See [Resource lifecycle](09-source-lifecycle.md)
+for the storage boundaries and ownership checks.
 
-Deploy producers before consumers in project manifest order. Trusted dbt
+The runtime deploys dependencies before their consumers. Trusted dbt
 models can join schema-qualified published relations in the same file.
 Use project-authorized bindings and public contracts. Do not hard-code
 private peers in reusable packages. This storage change supplies no new
@@ -51,15 +47,15 @@ can bind the same immutable versioned file in multiple projects through
 their existing read-only file declarations. They remain separate NDC sources.
 They are neither copied into the managed file nor attached for dbt joins.
 
-The [Hacker News resource](../examples/basic/.datapath/resources/hacker_news/index.json)
-declares an exclusive [form type](../examples/basic/.datapath/resources/hacker_news/schemas/read.json).
-The [dbt project](../examples/basic/.datapath/resources/hacker_news/dbt) uses
+The [Hacker News resource](../examples/basic/hacker_news/index.json)
+declares an exclusive [form type](../examples/basic/hacker_news/schemas/read.json).
+The [dbt project](../examples/basic/hacker_news/dbt) uses
 `profile: datapath_duckdb` and the local `datapath_browse` package.
 Follow the [mandatory journal macro workflow](21-append-only-field-journals.md#required-approach-for-all-journaled-tables).
 `datapath_table` preserves the sequence and the event table. `to_journal`
 selects just the read flag. `wide` resolves that flag by event order.
 `live_stories` selects from `hn.front_page`, mounted from the
-[Algolia connector](../examples/basic/.datapath/resources/hacker_news/rest/algolia.json).
+[Algolia connector](../examples/basic/hacker_news/rest/algolia.json).
 The instance suggests `hn.algolia.com`. It cannot contact this host until
 you allow a test. Live queries require a separate activation.
 `front_page` joins each current story with its latest user decision. Hasura
@@ -68,57 +64,17 @@ for inspecting the five underlying relations. GraphQL metadata is declared by th
 REST rows are never copied into the journal. Refresh and startup never write
 events. The startup GraphQL probe uses limit zero and skips the external API.
 
-### Offline migration and recovery
+### Legacy data and recovery
 
-Upgrade the Form API and DuckDB connector images together. Build the new
-connector image before migration. A previous image cannot produce the
-required validation receipt. Keep the prior release and project manifest
-available for recovery. Never run two instances over the same files.
+The runtime no longer provides project-based migration or rollback commands.
+It refuses to claim unrelated databases or replace an unreconciled legacy
+database. Changing the root ID or working directory selects different storage
+and does not migrate data.
 
-1. Inventory managed resources and their original
-   `<resource-data>/duckdb/<storage.path>` files. Resolve renamed resources
-   and unmatched files explicitly. Preserve original IDs, bindings, dbt
-   declarations, secrets and data. A file-only read-only database is excluded.
-2. Disable automatic promotion, stop the bound instance and confirm
-   `datapath status --instance "$INSTANCE" --json` reports `stopped`.
-   Confirm all other writers are stopped. Recover any WAL with the prior
-   engine before proceeding. Allow space for backups, staging and comparison
-   copies of the combined file.
-3. From the checkout, set `PROJECT` to the bound manifest directory,
-   `STATE` to the existing instance state directory and `INSTANCE` to its
-   CLI name. Use the same image namespace and version as for deployment.
-
-```sh
-python3 runtime/data/scripts/manage.py migrate-duckdb \
-  --project "$PROJECT" --state "$STATE" --instance "$INSTANCE"
-```
-
-The command takes exclusive locks and saves verified copies beside the
-managed directory under `migration/`. It stages the new file with the final
-catalog name. The existing dbt macros create journal tables and projections.
-The importer copies all event columns in insertion order, preserves the next
-sequence value including gaps and rebuilds projections. It compares column
-types, row contents, chronology and sequence positions, then binds derived
-views offline. Unmapped tables, incompatible layouts, nonstandard sequences,
-uncheckpointed files and changed inputs require manual reconciliation.
-The command records source and destination digests in `migration/cutover.json`
-before atomic replacement. An interrupted migration can be retried with the
-same arguments. The command never replaces an unrecognized project file.
-
-Before admitting writes, verify the expected journal counts, latest state
-and next sequence positions. Retain the originals and backups. To revert an
-unchanged cutover, keep the instance offline and run
-
-```sh
-python3 runtime/data/scripts/manage.py rollback-duckdb \
-  --project "$PROJECT" --state "$STATE" --instance "$INSTANCE"
-```
-
-Rollback archives the combined file and leaves the original databases in
-place for the prior release. A WAL, a changed source or a changed project
-file blocks automatic rollback. Even a redeploy can change the file digest.
-Preserve all versions, reconcile accepted events by UUID, timestamp, order
-and sequence position, then verify the merged history before reverting.
+If a previous installation requires migration, preserve its original release,
+bindings, configuration, databases, WAL files and any migration receipts.
+Keep writers stopped during recovery. Reconcile accepted events by UUID,
+timestamp, order and sequence position before switching installations.
 Never discard the WAL or restore an older snapshot over new writes.
 
 ### Normal deployment and locking
@@ -481,6 +437,14 @@ authority-relative paths such as `//other.example` and host overrides.
 Check the final destination before every request, including pagination.
 
 ### Test and activation
+
+The web host shows the **REST connections** panel above the root UI
+when the root declares REST connections. For example, when Hacker News
+is the root, choose **Connect algolia** to review the request or
+**Revoke algolia** to disconnect an active connection. The panel has no
+separate page URL. A dependency's connections cannot currently be managed
+through the application's web UI. Launching the dependency in a different
+installation manages that installation's settings.
 
 1. **Review locally.** Show the exact destination, method, path, headers,
    query and body in trusted runtime UI. Explain possible data transfers

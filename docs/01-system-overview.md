@@ -8,7 +8,7 @@ See the [Datapath glossary](22-glossary.md) for shared terminology.
 
 The system consists of two distributed parts:
 
-1. a local runtime that compiles file-based project declarations into configuration and an execution plan for the UI, Hasura, and other services;
+1. a local runtime that compiles file-based resource declarations into configuration and an execution plan for the UI, Hasura, and other services;
 2. a set of skills that teaches a coding agent to explore sources, create declarations, invoke the CLI, fix errors, and verify the result.
 
 Users operate the system through a coding agent and project files. There is no separate administration interface, studio, or control panel. The browser UI is the user's resulting data application, not a platform-management interface. The agent builds React interfaces inside resources.
@@ -35,8 +35,7 @@ Users operate the system through a coding agent and project files. There is no s
 - environment-variable resolution without writing secrets into committed configuration;
 - generation of reproducible derived configuration;
 - Docker images, Compose, and lifecycle commands for compile, start, stop, and status;
-- a single-project instance binding, live-reload supervisor, and planned remote
-  deployment path.
+- a named instance bound to a root resource, its dependencies and a work directory.
 
 The runtime executes resource-owned YAML manifests through PyAirbyte.
 
@@ -57,31 +56,39 @@ The `setup`, `explore`, and `visualize` skills, followed later by `connect-sourc
 
 ## Resource as the entry point
 
-The primary unit in a user project is a resource. A resource consists of an index file and a related directory that describe a coherent set of sources, operations, preparation steps, interfaces, and visualizations.
+A resource is a directory containing `index.json` and the files it references.
+Choose the root directory with `--resource`. Its name and location are up to
+the author. For example, the [shop](resource-slots.md#run-the-shop) uses
+this layout.
 
 ```text
-.datapath/
-  project.json
-  resources/
-    news_feed/
-      index.json
-      graphql/
-      hasura/
-      dbt/
-        airbyte/
-        models/
-      ui/
-      proxy/
+examples/shop/
+  app/
+    index.json
+    ui/
+  basket/0.4.0/
+    index.json
+    dbt/
+    graphql/
+    hasura/
+    schemas/
+    ui/
+  offers/0.1.0/
+    index.json
+    ui/
+  build.mjs
 ```
 
-Not every directory is required. The set of supported entities will grow. See [05-resource-model.md](./05-resource-model.md) for the detailed model.
+Here `app/` is the root and `examples/shop/` is the resource store. Only
+dependencies use the store's `<id>/<version>/` lookup rule. The root
+manifest selects them by exact version. A standalone resource can use an
+empty store. See the [resource model](05-resource-model.md#resource) and
+[launch guide](resource-graph.md#launch-an-application).
 
 ## Platform abstractions
 
-- `ProjectManifest`: the runtime root, default resource, and resource paths with
-  their URL prefixes.
-- `ResourceManifest`: index of one resource and references to its declarations.
-- `Resource`: GraphQL operation, variables, dependencies, and refresh rules.
+- Application: the selected root resource and its reachable dependencies.
+- `ResourceManifest`: the resource's `index.json`, including dependency pins.
 - `ResourceWorker`: executes the resource's React script in isolation.
 - Interface files declare the script and optional stylesheet. React owns
   rendering, filtering, event handlers and local state.
@@ -93,51 +100,18 @@ reads and Form API writes. See [React capabilities](24-resource-ui.md#react-capa
 
 Project build flow: `resource declarations → discovery and validation → dependency graph → execution plan → native service configuration → services`.
 
-Example files for a simple resource:
-
-```text
-.datapath/
-  project.json
-  resources/
-    sales/
-      index.json
-      hasura/*.json
-      graphql/*.graphql
-      ui/bundle.js
-      ui/app.jsx
-      ui/app.module.css
-      ui/bundle.js
-      ui/bundle.css
-```
-
-The version 1 project root directory is `.datapath`.
-
 ## Projects, resources, and runtime instances
 
-Project repositories contain committed `.datapath` declarations and remain the
-source of truth. Installed runtime code and operational state do not live inside
-those repositories. The CLI stores named local instance state under the user's
-application-data directory.
+Keep the source packages in version control. The CLI binds a named instance
+to one root at a time. Pass a dedicated `--work-dir` outside the packages and
+store for [data and runtime state](09-source-lifecycle.md#ownership-model).
+The gateway uses `--base-path` for the application mount. The root owns page
+routes and can expose dependency contributions through slots.
 
-One runtime instance is bound to exactly one project. The project manifest may
-reference resources using relative paths or absolute paths in other
-repositories, so cross-repository reuse does not require multiple project roots.
-The project owns each resource's URL prefix and selects one `defaultResource`.
-A resource remains portable: it does not declare its project, prefix, or default
-status and does not import another resource.
-
-Each project change is validated and compiled as a consistent candidate
-snapshot; only a successful candidate replaces the active build. CI and remote
-instances will use immutable project bundles because a remote runtime cannot
-follow a local path.
-
-Hasura subgraphs are developed and compiled independently. Activation in the
-shared GraphQL endpoint still includes supergraph composition validation so that
-global objects, names, connector schemas, and cross-subgraph relationships remain
-consistent. The current CLI persists one project binding per named instance.
-In the [target architecture](17-cross-platform-runtime-boundary.md#project-selection-and-state-ownership),
-each platform's application manager launches a selected root resource and its dependencies. Resources
-own persistent application state and the runtime is stateless.
+The launcher resolves dependencies from the store and validates the whole
+application before activation. Hasura checks the composed graph before
+publishing the shared GraphQL endpoint. Offline validation uses the same root and
+versioned store as launch.
 
 ## Shared filters: architectural direction for MVP 2+
 
@@ -168,7 +142,7 @@ A user can reference an existing external integration or keep a custom implement
 Migration between contract versions; cross-repository identities; GraphQL result
 typing beyond explicit paths; pagination; authentication propagation; reactive
 state; caching policy; trust rules for external connectors; and
-operational state requirements for connectors. Version 1 project, resource,
+operational state requirements for connectors. Version 1 resource,
 UI, and Hasura-wrapper contracts have JSON Schemas and
 semantic CLI validation. See [00-development-status.md](./00-development-status.md)
 for the implementation checklist.

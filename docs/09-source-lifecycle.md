@@ -2,9 +2,9 @@
 
 Each instance serves one root application. Every start resolves its recursive
 exact-version dependencies from the [resource store](resource-graph.md#launch-an-application).
-An unrelated directory has no effect on the application. Legacy project files
-remain available to offline tools. The launcher never imports their membership,
-prefixes, credentials or grants.
+An unrelated directory has no effect on the application. The CLI reads the selected
+root's `index.json` and the manifests of its dependencies. Use a separate
+working directory for installation data.
 
 ## CLI lifecycle
 
@@ -31,7 +31,7 @@ From the repository root, the two established local installations use these
 commands. Check status before changing a running installation.
 
 ```sh
-resources=examples/basic/.datapath/resources
+resources=examples/basic
 store=.datapath-data/resource-store
 datapath start --instance local --resource "$resources/codex" \
   --resource-store "$store" --work-dir .datapath-data/codex --port 3281 --base-path /
@@ -67,8 +67,11 @@ discards registered inactive data. It requires the current revision.
 ## Compiled routing contract
 
 The root opens directly at the mount. A root without UI shows a placeholder.
-A dependency with UI can be opened at its ID under that mount. Application
-membership supplies no extra Worker query grants. SQLite attachment access
+The root UI reads [`window.resourcePath`](24-resource-ui.md#resource-location)
+and selects its own pages. Dependency IDs reserve no paths. The root
+can expose contributions through [slots](resource-slots.md). A dependency
+has no separate page or page-level setup screen in this application.
+Application membership supplies no extra Worker query grants. SQLite attachment access
 requires an explicit attachment to a direct SQLite dependency.
 
 For a nested mount such as `/org/news`, send the full path to the gateway.

@@ -1,10 +1,12 @@
 # Physical table browser
 
-The [Table Browser](../examples/basic/.datapath/resources/table_browser/ui/app.tsx)
+The [Table Browser](../examples/basic/table_browser/ui/app.tsx)
 runs in a React ResourceWorker. Rebuild both the browser and uploader with
 `node examples/basic/build-resource-ui.mjs`.
 
-The `/tables` page shows published relations in a tree. Expand a resource to load its root relations, then expand a relation to load its immediate children. The URL records expanded paths in repeated `browseOpen` parameters and restores them on reload. For example, `/tables/sources/tasktracker/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
+The standalone browser has no provider grants and starts with an empty catalog.
+The route examples below assume a browser mounted at `/tables` with access to
+the named models. The page shows published relations in a tree. Expand a resource to load its root relations, then expand a relation to load its immediate children. The URL records expanded paths in repeated `browseOpen` parameters and restores them on reload. For example, `/tables/sources/tasktracker/task_timeline` shows task events as individual rows with the original SQLite column names and order. To browse a precomputed task snapshot, open `task_browser_snapshot`.
 
 For a wide view of `task_timeline`, assign `uuid` as the row identifier, `field` as the field name, `created_at` as the version, and `value` as the value. In `task_events`, task creation stores the identifier in `uuid` and leaves `task_uuid` empty. The timeline view normalizes the identifier across creation and subsequent events.
 
@@ -24,18 +26,13 @@ Declared column types and actual cell types travel separately. Integers use deci
 
 ## Connect a table
 
-Use the [dbt package](../runtime/data/dbt_packages/datapath_browse/README.md) to list relations and keys in `dbt/models/browse_table.sql`. Publish the resulting model through Hasura. The task tracker lists its relations in [browse_table.sql](../examples/basic/.datapath/resources/tasktracker/dbt/models/browse_table.sql).
+Use the [dbt package](../runtime/data/dbt_packages/datapath_browse/README.md) to list relations and keys in `dbt/models/browse_table.sql`. Publish the resulting model through Hasura. The task tracker lists its relations in [browse_table.sql](../examples/basic/tasktracker/dbt/models/browse_table.sql).
 
-The project owner grants access through the browser entry in `project.json`.
-For example, to publish only task tracker tables, use
-
-```json
-{
-  "path": "resources/table_browser",
-  "prefix": "tables",
-  "workerQueryFields": ["tasktracker__tasks__browse_table"]
-}
-```
+The launcher gives each Worker access to its own subgraph. Placing a provider
+beside the browser or declaring a dependency does not give the browser access.
+There is currently no package declaration for granting another resource's
+query root to the browser. The following discovery rules describe the Worker
+contract when the host supplies grants.
 
 The catalog lists the granted fields matching `<resource>__<scope>__browse_table`.
 Use the resource ID as the subgraph name and the standard generated GraphQL
@@ -46,11 +43,11 @@ produces a query error. No grants means an empty catalog. All Workers may query 
 ## DuckDB providers
 
 Managed DuckDB resources can publish the same model through their existing
-DuckDB Service. Follow the [Hacker News dbt model](../examples/basic/.datapath/resources/hacker_news/dbt/models/browse_table.sql)
-and [Hasura metadata](../examples/basic/.datapath/resources/hacker_news/hasura/subgraph.json).
+DuckDB Service. Follow the [Hacker News dbt model](../examples/basic/hacker_news/dbt/models/browse_table.sql)
+and [Hasura metadata](../examples/basic/hacker_news/hasura/subgraph.json).
 Declare equality operators and the filter and order types for the browser.
-Grant the exact query root to the browser. The example grants
-`hacker_news__hackernews__browse_table`. It includes all columns and DDL of
+The provider publishes `hacker_news__hackernews__browse_table`.
+Access to that field includes all columns and DDL of
 the following objects, including the shared history of edits.
 
 | Relation | Key | Contents |
@@ -61,7 +58,7 @@ the following objects, including the shared history of edits.
 | `read_state` | `row_id` | Latest read flag per story |
 | `front_page` | `id` | Current stories with read flags |
 
-Expand **Hacker News** in the catalog or open `/tables/sources/hacker_news/front_page` to see the joined rows.
+With access to the field, expand **Hacker News** in the catalog or open `/tables/sources/hacker_news/front_page` to see the joined rows.
 Listing the catalog, inspecting columns and browsing local journal relations
 do not fetch the feed. A live row count and a page of cells use separate
 requests. If the feed changes between them, reopen the table to refresh it.
@@ -97,4 +94,4 @@ a full scan.
 - Use the header buttons to hide or show columns. Use the controls above and below the table to set page size and navigate.
 - Copy the URL to share filters, ordering, and visible columns. For a row link, first select the arrow in its first visible cell. Repeat `column` in the URL to specify several visible columns.
 
-See the [browser declaration](../examples/basic/.datapath/resources/table_browser/index.json) and the [runtime ownership boundary](05-resource-model.md#runtime-ownership).
+See the [browser declaration](../examples/basic/table_browser/index.json) and the [runtime ownership boundary](05-resource-model.md#runtime-ownership).

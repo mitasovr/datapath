@@ -61,7 +61,7 @@ checks in their test plan; do not add artificial unit tests.
 For resource UI, use [$create-react-resource-ui](../create-react-resource-ui/SKILL.md).
 React source and compiled ResourceWorker assets belong in the resource.
 The following restriction applies to verification and tooling. Never add executable
-tests, runners, or helpers under `.datapath/resources/**`. Keep executable
+tests, runners, or helpers inside any resource package. Keep executable
 verification in repository-level test infrastructure and prefer supported
 declarative contracts for resource invariants. If no declaration can preserve
 an important invariant, record and discuss the missing runtime capability as a

@@ -35,8 +35,8 @@ connections, running subscriptions and other temporary execution handles
 can be discarded on shutdown. Restarting a project must require only the
 selected instance, root resource and its dependencies, without a separate runtime history.
 
-This is the target architecture. The current CLI persists a project binding
-for each named instance as described in [Project and resource lifecycle](09-source-lifecycle.md).
+The CLI persists a root resource binding for each named instance as
+described in [Resource lifecycle](09-source-lifecycle.md).
 
 ## Proposed crate boundaries
 

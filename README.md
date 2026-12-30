@@ -6,6 +6,10 @@ Build resource interfaces with [React in ResourceWorker](docs/24-resource-ui.md)
 Use [$create-react-resource-ui](.agents/skills/create-react-resource-ui/SKILL.md)
 for new screens and interactions. Interface files point directly to the script and optional stylesheet.
 
+For a new application, start with a directory containing `index.json`.
+The [shop example](docs/resource-slots.md#run-the-shop) shows a root package
+and two versioned dependencies.
+
 The independent examples include [Hacker News](examples/basic/README.md), a file uploader, a project tracker, and a browser for published tables.
 
 ## Quick Start
@@ -18,7 +22,7 @@ python3.12 -m venv .venv.local
 python3 -m pip install dbt-core==1.11.17 dbt-sqlite==1.10.0
 mkdir -p .datapath-data/resource-store
 python3 runtime/cli/datapath.py start --instance news --port 8080 --base-path / \
-  --resource examples/basic/.datapath/resources/hacker_news \
+  --resource examples/basic/hacker_news \
   --resource-store .datapath-data/resource-store --work-dir .datapath-data/news --build-images
 ```
 

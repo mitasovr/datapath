@@ -10,7 +10,7 @@ For new UI, follow [React in ResourceWorker](24-resource-ui.md). The React
 demo reads prices and restores saved choices through GraphQL and writes
 selection events through the Form API.
 
-The Hacker News resource reads individual stories and their shared read flags through the [published DuckDB view](../examples/basic/.datapath/resources/hacker_news/graphql/front-page.graphql).
+The Hacker News resource reads individual stories and their shared read flags through the [published DuckDB view](../examples/basic/hacker_news/graphql/front-page.graphql).
 
 ```text
 Hacker News API
@@ -30,15 +30,13 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ### Resource contracts and compilation
 
-- `.datapath/project.json` and indexed resource directories;
-- version 1 JSON Schemas for project, resource, UI, visualization,
+- [root packages and exact dependencies](resource-graph.md#launch-an-application) with one `index.json` per resource;
+- version 1 JSON Schemas for resource, UI, visualization,
   and Hasura wrapper declarations;
 - semantic validation across files with stable `DP` diagnostic codes;
 - compilation of multiple resources into shared Hasura inputs;
-- one project per runtime instance, with project-owned resource prefixes and a
-  required default resource;
-- a compiled safe resource catalog, root redirect, prefixed routing, and
-  cross-resource navigation by resource ID;
+- one root per instance, with a gateway mount and root-owned page routes;
+- slot contributions from reachable UI providers;
 - compilation of every UI resource into runtime JSON loaded by the generic
   frontend at runtime rather than embedded during the image build;
 - native GraphQL, SQL, and Hasura OpenDD content where a platform DSL
@@ -56,7 +54,7 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ### CLI
 
-- `datapath init`;
+- `datapath init` for a standalone React resource;
 - `datapath validate`, including JSON diagnostics;
 - `datapath dev` for the source-checkout development workflow;
 - `datapath start`, `datapath stop`, and `datapath status` for named local
@@ -65,7 +63,7 @@ GraphQL root fields use the `resource__scope__table` namespace.
   port configuration;
 - `datapath instances list` and deterministic automatic selection when exactly
   one instance is running;
-- `datapath resources` for atomic project-manifest resource edits;
+- `datapath resources resolve` for offline catalog resolution;
 - version reporting and external instance directories on macOS and Linux.
 
 ### Distribution preparation
@@ -79,8 +77,8 @@ GraphQL root fields use the `resource__scope__table` namespace.
   runtime version to the installed CLI;
 - Python runtime and frontend unit-test coverage gates with machine-readable,
   HTML, and combined Markdown reports;
-- a clean, isolated Docker acceptance environment covering GraphQL, watched
-  source promotion, restart, and cleanup;
+- a clean, isolated Docker acceptance environment covering GraphQL, uploads,
+  asset changes, restart persistence and cleanup;
 - an installed release-archive acceptance environment using an empty prefix and
   release-versioned Docker image names;
 - successful local image builds and an end-to-end production-runtime test.
@@ -89,12 +87,9 @@ GraphQL root fields use the `resource__scope__table` namespace.
 
 ### Project watching and live updates
 
-Each instance persists one project binding. A background watcher fingerprints
-that project's manifest and every referenced resource, including absolute
-external paths. Valid candidates are compiled and health-checked before
-promotion; invalid candidates retain the last-known-good runtime. Zero-downtime
-network switching is not implemented. The lifecycle is specified in
-[09-source-lifecycle.md](./09-source-lifecycle.md).
+The [root launcher](09-source-lifecycle.md) binds one application per instance.
+After changing a resource, rebuild any changed assets and restart the same
+instance.
 
 ### Remote deployment
 
@@ -141,7 +136,7 @@ files directly into container volumes.
 
 ## Recommended next engineering sequence
 
-The local single-project runtime and top-level resource routing are complete.
+The local runtime launches a root resource and its dependencies.
 The next sequence should add immutable remote bundles and authenticated
 deployment without reintroducing a second project registry.
 

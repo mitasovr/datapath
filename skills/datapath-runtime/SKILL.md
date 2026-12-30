@@ -39,7 +39,8 @@ events and data access in the resource.
 If the project has `$create-react-resource-ui`,
 use it for repository-specific build and verification steps.
 
-Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix.
+Select pages in the root UI with `window.resourcePath`. Use relative links. Keep `location`
+and `history` writes within the application mount.
 
 Check feasibility first. Tell the author immediately and at handoff when
 isolation limits a requested feature. Explain the affected behavior, evidence,
@@ -56,7 +57,7 @@ If several targets fit, ask which to use. Treat sandbox errors and degraded
 status as inconclusive. Investigate before changing lifecycle state. Keep
 management credentials out of source, logs, chat and published files.
 
-Only for explicit project administration, use `datapath resources` to edit
-bindings and `datapath validate --project PATH --json` to check a whole project.
-Keep these offline operations separate from publication. Follow applicable
+Validate an application with `datapath validate --resource PATH --resource-store STORE --json`.
+Use `datapath resources resolve --catalog DIR --root ID --json` to check a local
+catalog offline. Follow applicable
 workspace instructions when working in a checkout.

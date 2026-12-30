@@ -2,24 +2,28 @@
 
 Read this reference when creating or changing a Datapath project or resource.
 
-## Standalone or project work
+## Choose a resource directory
 
-For CLI publication, use the [standalone workflow](publishing.md) and skip the
-following project setup section. Use `datapath manage validate ./resource`
-after every coherent change.
+Create a directory such as `resource/` and put `index.json` directly inside
+it. Keep the existing layout when updating a package. A local application
+consists of the selected root package and its reachable dependencies.
+For CLI publication follow the [standalone workflow](publishing.md).
 
-## Offline project setup
-
-A repository owns `.datapath/project.json` and one or more indexed resource
-directories. One runtime instance binds one project. That project may reference
-resource directories in other repositories with absolute paths. Keep resource
-declarations portable and do not commit machine-specific instance state.
-
-Start an absent project with:
+For local development, create a resource store or use an existing one.
+The store can be empty for a standalone resource. For each dependency the
+CLI reads `<store>/<id>/<version>/index.json` using the exact version in
+the consuming package's `dependencies`. Validate after each coherent edit.
 
 ```sh
-datapath init <repository>
+mkdir -p store
+datapath validate --resource ./resource --resource-store ./store --json
 ```
+
+Keep the installation's working directory outside the packages and store.
+Declare only a relative `storage.path` in the resource. Preserve the existing
+working directory and root ID when updating an installation. Back up user
+data before a migration. See [runtime diagnostics](diagnostics.md) for
+instance checks and restart options.
 
 Inspect the versioned schemas and a nearby working resource before adding new
 declaration kinds. Prefer native formats where Datapath already delegates to a
@@ -29,12 +33,6 @@ Keep the data layer declarative. For any UI work follow
 [React resource UI](react-resource-ui.md). Store JSX or TSX, styles and built
 worker assets in the resource. Keep build helpers and tests outside it.
 Do not change runtime contracts or other resources to make the UI work.
-
-Durable storage is resolved by the project. `project.data.path` provides a
-default root and `resources[].data.path` may override one resource. The resource
-keeps only its relative `storage.path`; do not encode an instance name in a
-resource declaration. Treat existing databases as user data and back them up
-before changing either project-level path.
 
 ## Resource index
 
@@ -48,7 +46,7 @@ exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection and query identities must remain
 collision-safe inside the project.
 
-For offline project administration with SQLite and Hasura:
+For a resource with SQLite and Hasura, follow these steps.
 
 1. Declare the SQLite database and dbt models.
 2. Keep credentials out of committed config.
@@ -56,12 +54,6 @@ For offline project administration with SQLite and Hasura:
 4. Give the Hasura subgraph a valid `graphql.scope`.
 5. Expect GraphQL entities to be composed under
    `resource__scope__entity` naming.
-
-For offline projects only, run JSON diagnostics after every coherent edit:
-
-```sh
-datapath validate --project <repository>/.datapath --json
-```
 
 Do not reproduce compiler output in source files and do not infer that a valid
 declaration is operational until the runtime health and requested query pass.

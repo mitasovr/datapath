@@ -288,7 +288,7 @@ See [Airbyte's specification reference](https://docs.airbyte.com/platform/connec
 
 The worker reads packaged connector schemas from the installed executable.
 With the Airbyte environment installed the compiler extracts YAML schemas and
-validates empty and declared configurations. Offline projects compiled
+validates empty and declared configurations. Applications compiled
 without that environment fall back to runtime inspection for YAML.
 The running event worker inspects effective configuration before a read.
 A complete config, including an empty object for a parameterless source,
@@ -484,8 +484,8 @@ outside this contract.
 
 ### Local Codex sessions
 
-The [Codex resource](../examples/basic/.datapath/resources/codex/index.json) uses one
-`codex` connection to `source-codex`. Its [configured catalog](../examples/basic/.datapath/resources/codex/catalogs/codex.json)
+The [Codex resource](../examples/basic/codex/index.json) uses one
+`codex` connection to `source-codex`. Its [configured catalog](../examples/basic/codex/catalogs/codex.json)
 combines full snapshots with incremental session history. **Refresh** saves
 conversations and activity in the local database. Opening a session reads
 the saved data through GraphQL. Review [configuration and privacy](source-codex.md)

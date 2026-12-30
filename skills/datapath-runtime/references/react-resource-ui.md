@@ -44,10 +44,7 @@ introspection or add these two fields to `workerQueryFields`. Verify
 optional fields through `__type` before using them. Surface HTTP, GraphQL
 and incomplete metadata errors. Never parse error text to infer support.
 
-The project owner may grant additional exact GraphQL query roots via
-`resources[].workerQueryFields` in `project.json`. Read the list from
-`window.workerQueryFields`. The host checks aliases and fragments against
-the original grants. A resource cannot grant itself access. Never add a
+A dependency declaration grants no query access. A resource cannot grant itself access. Never add a
 cross-resource grant without authorization.
 
 Resources with exclusively owned form types can render `<input type="file">`.
@@ -60,29 +57,23 @@ Ordinary fetch remains JSON-only.
 
 ### Resource links
 
-For links between resources, look up the destination prefix in the active
-project configuration (`resources[].prefix`). Use the public prefix, which
-can differ from the resource ID. Only the host sees the registered prefix list
-at runtime. For example, from `/main` with `tasktracker` registered, render
-
-```jsx
-<a href="/tasktracker?detail=DP-0FCDB&interval=7d#notes">Open task</a>
-```
-
-The user can follow this same-origin link with or without a trailing slash
-on the root. Query parameters and fragments are preserved. Keep secrets out
-of URLs. The host strips `href` but keeps the text for unknown roots, nested
-destinations such as `/tasktracker/details`, external origins and URLs with
-the reserved `resource` query parameter. Paths below the current prefix are
-allowed. A link grants no additional data access.
+The root selects pages in React using read-only `window.resourcePath`.
+At `/shop/basket?view=all` under `/shop` the path is `/basket`. It starts
+with `/` and preserves percent encoding and trailing slashes. The root
+page sees `/`. Embedded providers have no page path. Handle unknown paths
+before mounting views that fetch data. Use relative links such as
+`<a href="./details">Details</a>` for pages under its mount. A dependency ID
+does not create a page. Keep secrets out of URLs. The `resource` query
+parameter is reserved. A link grants no additional data access.
 
 Verify the rendered `href` in the host Shadow DOM and follow the link.
 Check the destination URL including query and fragment. A Worker DOM
 snapshot alone cannot confirm that the host accepted the link.
 
-Read initial state from `window.location` at startup. Use `location` and
+Read query parameters and fragments from `window.location`. Use `location` and
 `history` only within the current prefix. Listen for `popstate` and
-`hashchange` for browser navigation.
+`hashchange` for browser navigation. After a history write the path updates
+immediately. Update React state explicitly to render the new page.
 
 ## Assemble and ship
 

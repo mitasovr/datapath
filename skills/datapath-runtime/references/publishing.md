@@ -33,13 +33,15 @@ source layout. Never overwrite an existing resource directory. Pick one starter.
 
 ### UI only
 
-Use the CLI's prebuilt React starter in a fresh scratch directory. Copy just
-the starter resource. Do not start the generated project.
+Create a standalone React resource in a new or empty directory. Keep
+the author workspace and build tools outside this directory.
 
 ```sh
-datapath init ./starter
-cp -R ./starter/.datapath/resources/main ./resource
+datapath init ./resource
 ```
+
+Check that `resource/index.json` and `resource/ui/` exist. If the CLI
+created a legacy project instead, update the CLI before continuing.
 
 Set resource/index.json to the following, substituting the chosen id.
 
@@ -54,10 +56,9 @@ Set resource/index.json to the following, substituting the chosen id.
 ```
 
 Edit resource/ui/app.tsx and app.css. Rebuild before validating any UI edits.
-The supplied bundles only represent the unmodified starter. Optional routing
-uses `"routing":{"file":"routes.json"}` and a tree such as
-`{"version":1,"root":{"id":"root","children":[{"id":"details","path":"items/:id"}]}}`.
-All routes use the same Worker.
+The supplied bundles only represent the unmodified starter. Handle page
+selection in React using [`window.resourcePath`](react-resource-ui.md#resource-links).
+Do not declare routes in the resource manifest.
 
 ### Writable SQLite and GraphQL
 
@@ -109,7 +110,7 @@ resource store. The server requires the exact pinned versions.
 ## Validate and publish
 
 Run from the author directory. The CLI packages and transfers the directory.
-No hand-written ZIP, project.json, runtime checkout or manual restart is needed.
+The CLI handles packaging and publication without a runtime checkout or manual restart.
 
 ```sh
 datapath manage validate ./resource

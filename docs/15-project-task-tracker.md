@@ -1,7 +1,7 @@
 # Project task tracker
 
 The repository owns a file-defined Datapath task-tracking resource in
-`examples/basic/.datapath/resources/tasktracker`. It stores an append-only SQLite event journal and
+`examples/basic/tasktracker`. It stores an append-only SQLite event journal and
 renders the current or historical project state as a Gantt chart.
 
 The dedicated `tracker` instance uses the existing SQLite file at
@@ -67,7 +67,7 @@ with executable verification checks, but does not require artificial unit tests.
 
 [React UI sources and ResourceWorker assets](24-resource-ui.md) belong inside
 the resource. Keep verification and build tooling outside it. Never place
-an executable test, helper, or test runner under `.datapath/resources/**`.
+an executable test, helper, or test runner inside a resource package.
 Express resource invariants with supported declarations where possible and keep
 executable verification in repository-level test infrastructure. If no
 declarative contract can represent the required invariant, record and discuss
@@ -144,7 +144,7 @@ Shareable task-tracker state is owned by the active route search parameters:
   timeline, and task cloud;
 - `detail` identifies the open task by its short task ID.
 
-The React interface in `examples/basic/.datapath/resources/tasktracker/ui` reads the Worker location,
+The React interface in `examples/basic/tasktracker/ui` reads the Worker location,
 uses `history.pushState` for changes and restores filters on `popstate`. Unknown
 query keys and fragments survive edits. Both UUIDs and short IDs work for
 selection. The page number and collapsed branches are local. Pages contain

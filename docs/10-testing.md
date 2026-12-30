@@ -53,8 +53,8 @@ python scripts/run_test_suite.py --rust-coverage
 ## Resource verification boundary
 
 Resource UI includes React sources and compiled assets. Tests and test helpers
-belong to the repository test suites described below, never under
-`.datapath/resources/**`. Repository-level tests may load resource fixtures,
+belong to the repository test suites described below. Keep them outside every
+resource package. Repository-level tests may load resource fixtures,
 validate and compile declarations, start an isolated runtime, execute indexed
 GraphQL operations, and verify rendered output.
 
@@ -75,8 +75,8 @@ python3 -m pip install -r requirements-test.txt
 python3 scripts/test_python.py
 ```
 
-The suite covers the CLI, declaration validation, resource compilation, source
-registration and watching, and candidate promotion and rollback. It currently
+The suite covers the CLI, declaration validation, resource compilation,
+exact dependency resolution, application activation and rollback. It currently
 runs against Python 3.11, 3.13, and 3.14 in CI.
 
 The initial quality gate is 55% total runtime coverage with branch measurement
@@ -128,7 +128,7 @@ cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 | Extraction | Native PDF geometry and Unicode, BIFF XLS, XLSX, CSV/TSV, and malformed files | Rust parser and Form API fixtures |
 | Form API | JSON and multipart requests follow the same schema and atomic write rules; oversized and invalid inputs do not write rows | Rust Form API and Form Runtime integration tests |
 | Uploader | Uploaded files appear in the table browser and duplicate files are rejected | SQLite model and Docker GraphQL tests |
-| Web and configuration | Routed components render and a valid config revision reloads | Frontend DOM and source watcher tests |
+| Web and configuration | Routed components render and a valid config revision reloads | Frontend DOM and application activation tests |
 | Release artifact | A clean archive install resolves all resources using its versioned images | Archive portability and release acceptance |
 
 ## Docker acceptance environment

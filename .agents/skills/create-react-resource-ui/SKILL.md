@@ -23,7 +23,7 @@ For changes to Table Browser, including provider names and labels, also use
 Apply [resource independence](../../../docs/05-resource-model.md#resource-independence)
 before editing any resource. Never adjust one resource's code for another
 resource's identity or private schema, in either direction. Resolve authorized
-bindings from project configuration. Do not select labels, queries, behavior
+bindings from the compiled application. Do not select labels, queries, behavior
 or optimizations by peer name, ID, route or exact root. Check existing branches
 and the built bundle. Test a substitute peer and no binding. If a common
 contract is missing, discuss the gap with the user before changing it.
@@ -83,12 +83,15 @@ this capability, report the gap instead of moving the join into React.
 
 Follow the repository task tracker, test plan and instance rules. Identify the target project, resource ID, route prefix, and requested interactions. Check the existing manifest and data contracts before adding dependencies or storage. Keep local-only state local. Include reads or writes only when needed.
 
-Use [react_demo](../../../examples/basic/.datapath/resources/react_demo/) as a working example. Its pricing model, shared selection and route are specific to that demo. The [UI guide](../../../docs/24-resource-ui.md) describes the runtime limits.
+Use [react_demo](../../../examples/basic/react_demo/) as a working example. Its pricing model, shared selection and route are specific to that demo. The [UI guide](../../../docs/24-resource-ui.md) describes the runtime limits.
 
 ## Wire the interface
 
-- For a new resource, register its path and unique prefix in the project's `project.json`. Preserve the existing default. For an existing resource, preserve routes and unrelated declarations.
-- Set `ui` directly in `index.json`. See the [manifest](../../../examples/basic/.datapath/resources/react_demo/index.json).
+- Put `index.json` directly in the package directory. Choose the root with
+  `--resource` and resolve its pinned dependencies from `--resource-store`.
+  Follow the [shop layout](../../../docs/resource-slots.md#run-the-shop) for
+  new examples. Preserve existing source paths when updating a resource.
+- Set `ui` directly in `index.json`. See the [manifest](../../../examples/basic/react_demo/index.json).
 - Compose the entire screen in JSX. Use this index fragment.
 
 ```json
@@ -99,7 +102,7 @@ Paths resolve relative to the resource directory and must stay inside the resour
 
 ## Write for the isolated DOM
 
-Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/basic/.datapath/resources/react_demo/ui/plan.jsx).
+Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).render(<App />)`. Use hooks, class names and delegated handlers such as `onClick`. No event bridge, special refs or custom renderer is needed. See [plan.jsx](../../../examples/basic/react_demo/ui/plan.jsx).
 
 - The Worker runs SES lockdown and evaluates Happy DOM and the bundle in a compartment. Use the supplied `document`, `window` and mediated `fetch`. Avoid global prototype patches, native Worker messaging, shared storage, external scripts and dynamic imports. Never fall back to executing the bundle on the host. A standalone preview may use synthetic data for debugging.
 - Shopify Remote DOM mirrors the body into a filtered Shadow DOM. Check the [host filter](../../../runtime/frontend/packages/ui-runtime/src/resource-worker-dom.ts) before choosing controls. An unsupported wrapper hides its subtree. Prefer buttons and supported HTML. Form API submissions do not require a DOM form. Text input is experimental. File selection requires an exclusively owned form type. Canvas, image tags, inline styles and disabled attributes are unavailable. Guard actions in handlers.
@@ -108,10 +111,12 @@ Use ordinary React and ReactDOM. Mount once with `createRoot(document.body).rend
 
 ## Resource links
 
-Use a plain `<a href>` for user navigation to another registered resource root. Keep `location` and `history` writes within the current resource prefix.
-Use the configured `resources[].prefix`, for example `<a href="/tasktracker?detail=DP-0FCDB#notes">Open task</a>`.
-Query parameters and fragments are allowed. The host strips `href` for unknown roots,
-subpaths of other resources, external origins and the reserved `resource` query parameter.
+Choose pages inside the root React UI using read-only `window.resourcePath`.
+It starts with `/`, excludes the launch prefix, query and fragment, and
+preserves percent encoding and trailing slashes. Handle unknown paths
+before fetching data. Embedded providers receive no page path. Use relative
+anchors for pages inside the mount. Dependency IDs have no automatic routes. Keep location
+and history writes within the mount. The `resource` query key is reserved.
 Verify the link in the host Shadow DOM and click through. See [resource location](../../../docs/24-resource-ui.md#resource-location).
 
 ## Read and write through fetch
@@ -128,10 +133,7 @@ introspection or add these two fields to `workerQueryFields`. Verify
 optional fields through `__type` before using them. Surface HTTP, GraphQL
 and incomplete metadata errors. Never parse error text to infer support.
 
-The project owner may grant additional exact GraphQL query roots via
-`resources[].workerQueryFields` in `project.json`. Read the list from
-`window.workerQueryFields`. The host checks aliases and fragments against
-the original grants. A resource cannot grant itself access. Never add a
+Dependency membership grants no query access. A resource cannot grant itself access. Never add a
 cross-resource grant without authorization.
 
 Resources with exclusively owned form types can render `<input type="file">`.
@@ -162,7 +164,7 @@ async function load(variables = {}) {
 }
 ```
 
-Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every data root field must belong to this resource or match an explicit project grant. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
+Derive the root prefix from the declared subgraph name and GraphQL scope, `<name>__<scope>__`. The host checks every operation, alias and root fragment. All operations must be queries and every data root field must belong to this resource or match an explicit host grant. Supply `operationName` for multiple operations. Hasura validates nested selections, filtering and ordering. The parser limit is 4,096 tokens. Paginate large results.
 
 ### Form API
 
@@ -181,7 +183,7 @@ async function save(period, seats) {
 
 Replace the example discriminator and fields with the target contract. Missing types yield 400, foreign or shared types 403. Surface server validation failures. Leave UUID and created_at generation to the server.
 
-For every journal follow the [mandatory dbt macro workflow](../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables). Stop and agree on the solution with the human if the predefined macros cannot cover any requirement. For SQLite and [DuckDB](../../../docs/16-form-api.md#duckdb-contract-for-resource-authors), use a persistent [datapath_table](../../../examples/basic/.datapath/resources/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/basic/.datapath/resources/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
+For every journal follow the [mandatory dbt macro workflow](../../../docs/21-append-only-field-journals.md#required-approach-for-all-journaled-tables). Stop and agree on the solution with the human if the predefined macros cannot cover any requirement. For SQLite and [DuckDB](../../../docs/16-form-api.md#duckdb-contract-for-resource-authors), use a persistent [datapath_table](../../../examples/basic/react_demo/dbt/models/selection_events.sql) with the shared dbt package. Append events and project current state through a [view](../../../examples/basic/react_demo/dbt/models/current_selection.sql). Decide whether state is shared or keyed per entity. Publish only what the UI reads. Restore state without writing on mount. Serialize rapid edits, acknowledge only the latest confirmed choice and offer retry on failure. Avoid blind retries of non-idempotent writes.
 
 ## Build and verify
 
@@ -195,16 +197,16 @@ behavior checks. When adding a new resource location, verify that its
 TypeScript files appear in the [compiler input list](../../../docs/10-testing.md#frontend)
 and update the resource UI configuration if needed.
 
-For the reference project, run from the repository root. Install dependencies only if needed.
+For the shop example, run from the repository root. Install dependencies only if needed.
 
 ```sh
 pnpm --dir runtime/frontend install --frozen-lockfile
 pnpm --dir runtime/frontend typecheck
-node examples/basic/build-react-demo.mjs
-datapath validate --project examples/basic/.datapath --json
+node examples/shop/build.mjs
+datapath validate --resource examples/shop/app --resource-store examples/shop --json
 pnpm --dir runtime/frontend test resource-fetch resource-ses resource-worker
 ```
 
-Substitute the actual builder and project paths. Inspect the compiled interface and verify the assets match the source build. Keep each serialized mutation batch within 100,000 characters.
+Substitute the actual builder, root and store paths. Inspect the compiled interface and verify the assets match the source build. Keep each serialized mutation batch within 100,000 characters.
 
 Use the existing healthy instance bound to the target project per repository instructions. Verify the actual route inside Datapath. Inspect the shadow root, test styling and clicks after updates, and confirm the expected totals or other visible results. For persistence, use authorized test data, confirm the journal and reload after acknowledgement. Test failure and retry with a simulated response. Check foreign access with mocked network calls and assert no request is forwarded. Report what was verified, any untested paths and any shared state changed during verification.

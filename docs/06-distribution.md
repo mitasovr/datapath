@@ -48,7 +48,7 @@ public Git remote before the first release. See
    `linux/arm64`, publishes SBOM and provenance, creates a GitHub release archive,
    and updates `Formula/datapath.rb` in the configured tap.
 5. Verify a clean installation with `brew install owner/tap/datapath` and run
-   the example project.
+   a standalone example resource.
 
 Do not move or recreate a published version tag. Publish a new patch version for
 any correction.
@@ -57,8 +57,9 @@ any correction.
 
 ```sh
 python3 scripts/check_version.py 0.1.0
-python3 runtime/cli/datapath.py validate --project examples/basic/.datapath
+python3 runtime/cli/datapath.py validate --resource examples/shop/app --resource-store examples/shop --json
 python3 -m pip install -r requirements-test.txt
+python3 -m unittest runtime.data.tests.test_isolated_application.BasicResourcesTest
 python3 scripts/test_python.py
 cargo test --workspace --locked --manifest-path runtime/rust/Cargo.toml
 pnpm --dir runtime/frontend test:coverage

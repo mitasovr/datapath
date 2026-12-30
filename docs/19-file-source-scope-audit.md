@@ -50,7 +50,7 @@ DP-CA2FC, DP-F11B9, and DP-72CB7 were in progress. DP-DF61C had partial coverage
 ## Historical verification
 
 - Frontend tests passed with 177 tests in 23 files.
-- `datapath validate --project examples/basic --json` checked 71 files with zero errors and warnings.
+- Validation of the former basic project checked 71 files with zero errors and warnings.
 - Synthetic SQLite probes reproduced the time-zone, publication, and deduplication findings.
 - `git diff --check HEAD` reported four trailing blank lines in existing Cargo and grouped-row fixture changes.
 - The local instance was healthy. Live upload evidence came from DP-C9C3F and DP-376C2. The audit used existing executable checks and made no new imports.

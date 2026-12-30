@@ -48,7 +48,7 @@ If the current driver cannot combine the inputs, identify the missing server
 capability before choosing another design. A read-only feed does not turn a
 persistent choice into session state.
 
-In [Hacker News](../examples/basic/.datapath/resources/hacker_news/dbt/models/front_page.sql),
+In [Hacker News](../examples/basic/hacker_news/dbt/models/front_page.sql),
 `live_stories` scans REST and `read_events` stores only user actions and event
 metadata. The public `front_page` view chooses the latest value by event order
 and defaults to unread. Returning stories recover their previous state.

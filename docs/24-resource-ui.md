@@ -71,15 +71,16 @@ outside this experiment. Use ordinary test text only.
 
 ## Wire up a resource
 
-The [React example](../examples/basic/.datapath/resources/react_demo/) includes
+The [React example](../examples/basic/react_demo/) includes
 source files and compiled assets. Keep the build tool and tests outside the
 resource.
 
-1. Choose the root package directory. The example uses
-   `examples/basic/.datapath/resources/react_demo`. Its UI opens at the
-   [runtime mount](09-source-lifecycle.md#compiled-routing-contract).
+1. Choose a directory for the root package, such as `app/` in the
+   [shop example](resource-slots.md#run-the-shop). Pass this directory as
+   `--resource`. The UI opens at the [runtime mount](09-source-lifecycle.md#compiled-routing-contract).
 
-2. Declare the UI in `resources/react_demo/index.json`.
+2. Declare the UI in the package's `index.json`. The React example uses
+   the following fields.
 
    ```json
    {
@@ -98,7 +99,7 @@ resource.
    }
    ```
 
-3. Supply the assets in `resources/react_demo/ui/`. Both paths resolve relative
+3. Supply the assets in the package’s `ui/` directory. Both paths resolve relative
    to the resource directory and must stay inside the resource. Each file must be UTF-8
    and at most **800,000 bytes**. Omit the entire `styles` property for an
    unstyled component. Datapath embeds the file contents in the compiled
@@ -107,21 +108,24 @@ resource.
 
 ### Create a starter resource
 
-`datapath init <directory>` creates a ready-built React screen in
-`.datapath/resources/main/ui`. Edit `app.tsx` and `app.css`, then rebuild
-`bundle.js` and `bundle.css` with the frontend toolchain. The CLI copies
-built assets and does not install Node dependencies. In this repository,
-`node examples/basic/build-resource-ui.mjs` rebuilds the CLI template,
-Personal Budget, Table Browser and Uploader. Rebuild a generated project
-separately after editing it.
+Run `datapath init ./resource` in the author workspace. The destination
+must be new or empty. Without a directory argument the CLI uses the
+current directory. It creates `index.json` with ID `main` and a ready-built
+React screen in `ui/`. Choose a stable resource ID before the first launch.
+Edit `ui/app.tsx` and `ui/app.css`, then rebuild `ui/bundle.js` and
+`ui/bundle.css`. Keep build tools outside the package.
+
+In this repository, `node examples/basic/build-resource-ui.mjs` rebuilds the
+CLI template, Personal Budget, Table Browser and Uploader. Rebuild a generated
+starter separately after editing it.
 
 ## Write the UI
 
 ### React and CSS Modules
 
-The [pricing component](../examples/basic/.datapath/resources/react_demo/ui/plan.jsx)
+The [pricing component](../examples/basic/react_demo/ui/plan.jsx)
 uses React state, delegated `onClick` handlers and inline SVG. A minimal entry
-point using its [CSS module](../examples/basic/.datapath/resources/react_demo/ui/plan.module.css)
+point using its [CSS module](../examples/basic/react_demo/ui/plan.module.css)
 looks like this.
 
 ```jsx
@@ -160,7 +164,7 @@ pnpm --dir runtime/frontend install --frozen-lockfile
 pnpm --dir runtime/frontend typecheck
 node examples/basic/build-react-demo.mjs
 mkdir -p .datapath-data/resource-store
-datapath validate --resource examples/basic/.datapath/resources/react_demo --resource-store .datapath-data/resource-store --json
+datapath validate --resource examples/basic/react_demo --resource-store .datapath-data/resource-store --json
 ```
 
 Ship both generated files, `bundle.js` and `bundle.css`, together. The
@@ -169,8 +173,8 @@ the previous bundle active.
 
 ### Read the resource’s GraphQL data
 
-The example includes a [dbt model](../examples/basic/.datapath/resources/react_demo/dbt/models/plan_rates.sql)
-and [Hasura subgraph](../examples/basic/.datapath/resources/react_demo/hasura/subgraph.json).
+The example includes a [dbt model](../examples/basic/react_demo/dbt/models/plan_rates.sql)
+and [Hasura subgraph](../examples/basic/react_demo/hasura/subgraph.json).
 The builder imports the GraphQL document as text. Use the same relative
 endpoint in the Worker as in the browser.
 
@@ -224,8 +228,7 @@ query Inspect($name: String!) {
 Check the HTTP response, GraphQL errors and the returned type before using
 the fields. A null type or incomplete response cannot confirm field absence.
 
-The root launcher does not import historical project grants. Declaring a
-dependency or a link never expands the rendering Worker's query permissions.
+Declaring a dependency or a link never expands the rendering Worker's query permissions.
 A resource cannot grant itself access.
 
 Resources with exclusively owned form types can render `<input type="file">`.
@@ -297,29 +300,58 @@ outside the current set.
 
 ### Resource location
 
-This section applies to the standalone page. Embedded providers receive
-neither the page's URL nor its history bridge. Their links lose `href`.
-Use buttons for embedded actions.
+The root Worker has a read-only `window.resourcePath` from startup. It
+contains the pathname after the launch prefix, with a leading slash and
+without the query or fragment. It preserves percent encoding and trailing
+slashes. At the mount itself it returns `/`. For example, `/product/basket`
+under `--base-path /product` gives the root `/basket`. The full browser
+pathname remains available through `window.location.pathname`.
 
-The host provides the current URL before the page script runs. Use `window.location`,
+Choose the page in React. Handle unknown paths before mounting views that
+fetch data. The host does not select a page or generate a not-found view.
+
+```jsx
+function App() {
+  const path = window.resourcePath;
+  if (path === "/") return <Catalog />;
+  if (path === "/basket" || path === "/basket/") return <Basket />;
+  return <p role="alert">Route not found: {path}</p>;
+}
+```
+
+Embedded providers receive no `window.resourcePath`, page URL or history bridge.
+Within a mounted slot, a provider can render a native anchor with a relative
+path, query or fragment such as `<a href="?product=42">View product</a>`.
+The host resolves it against the current page when inserting the anchor or
+updating its `href`. A history change alone does not recalculate existing links.
+The destination must remain in the page resource, even for nested slots.
+Absolute URLs, leading slashes, backslashes, other resources and reserved
+endpoints lose `href`. Put the anchor inside the placement. Clicks in a slot
+cannot activate an enclosing page anchor. Use buttons for embedded actions.
+
+For standalone pages, the host provides the current URL before the page script runs. Use `window.location`,
 `location.assign`, `location.replace`, `history.pushState` and `history.replaceState`.
-Browser navigation updates the Worker via `popstate` and `hashchange`.
+The path reflects navigation before `popstate` and `hashchange` listeners
+run. Read it again in those handlers. After `pushState` or `replaceState`
+it updates synchronously. Update React state explicitly because these writes
+do not dispatch `popstate`.
 The host validates URL writes and anchor destinations on insertion and update.
 Programmatic navigation stays within the current prefix.
 
-The root opens at the runtime mount. For user navigation to an included
-dependency with a UI, use a plain link to its ID. The host adds the mount.
+Only the root resource handles page URLs under the runtime mount. A
+dependency ID neither creates a page nor reserves a path. The root chooses
+where to place [slot contributions](resource-slots.md). For example, the
+shop selects the basket page in React and hosts the shopping list there.
 
 ```jsx
-<a href="/uploader">Open uploads</a>
+<a href="./basket">View basket</a>
 ```
 
-For example, the budget at `/finance/` opens uploads at `/finance/uploader`.
-A plain link to `/` returns to the application root. Query parameters and
-fragments are preserved. Keep secrets out of URLs. Cross-resource links are
-limited to registered roots. Worker history cannot cross that boundary.
-A link grants no additional data access. Paths inside the current resource
-remain available to its router. The `resource` query parameter is reserved.
+From the catalog at `/store/`, that link opens `/store/basket`. From a
+product page at `/store/product/42`, use `../basket`. A plain link to `/`
+returns to the application root. Query parameters and fragments are
+preserved. Keep secrets out of URLs. The `resource` query parameter is
+reserved. Navigation grants no additional data access.
 
 Use an explicit scheme to open a website or an application through the host dialog.
 
@@ -387,7 +419,7 @@ animations and fixed positioning. Content can extend outside the resource.
 
 Use JSX `<svg viewBox="0 0 360 148">` or create SVG nodes with
 `document.createElementNS("http://www.w3.org/2000/svg", "svg")`. The
-[seat chart](../examples/basic/.datapath/resources/react_demo/ui/plan.jsx)
+[seat chart](../examples/basic/react_demo/ui/plan.jsx)
 computes bar geometry in JSX and handles selection on each `g`.
 
 | Feature | Supported values |

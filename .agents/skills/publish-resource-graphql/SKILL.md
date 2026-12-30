@@ -7,8 +7,8 @@ For a resource UI consumer, use [$create-react-resource-ui](../create-react-reso
 Apply [resource independence](../../../docs/05-resource-model.md#resource-independence)
 to both producer and consumer. Do not tailor a resource's queries, SQL, schema
 or permissions to a named peer. Verify the same contract with another peer
-and without a binding. Workers can read data from their own subgraph and exact roots
-explicitly granted by the project through `workerQueryFields`. A grant does
+and without a binding. Workers can read data from their own subgraph. Dependency
+membership does not grant access to other subgraphs. A grant does
 not imply optional relationships. Never infer them from the peer's identity.
 Discuss missing capabilities and get user approval before changing shared
 contracts or adding grants. Do not switch to a declarative query component.

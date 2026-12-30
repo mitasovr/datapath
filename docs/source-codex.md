@@ -15,7 +15,7 @@ The resource uses one connection and one queue job per manual **Refresh**.
 
 ## Session details
 
-The [resource](../examples/basic/.datapath/resources/codex/index.json) sets
+The [resource](../examples/basic/codex/index.json) sets
 `connections.codex.config.start_date` to `2026-12-01`. This optional date is
 inclusive from midnight UTC. The connector queries the local user's
 `~/.codex/state_5.sqlite` in read-only mode. It includes non-subagent sessions

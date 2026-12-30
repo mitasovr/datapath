@@ -5,9 +5,10 @@ descriptions. The linked guides explain the behavior behind the terms.
 
 | Term | Meaning |
 | --- | --- |
-| Project | A file-defined Datapath application, rooted at a directory with a `project.json` manifest. |
-| [Resource](05-resource-model.md) | A named unit of a project that groups declarations for a related set of data, operations, and interfaces. |
-| [Runtime instance](01-system-overview.md) | A named environment bound to a project, with its own endpoint and lifecycle. |
+| [Application](resource-graph.md#launch-an-application) | A selected root resource and its reachable dependencies. |
+| Project | The author's workspace. The selected resource defines the application. |
+| [Resource](05-resource-model.md) | A portable package rooted at a directory containing `index.json`. |
+| [Runtime instance](01-system-overview.md) | A named installation with a selected root, work directory, endpoint and lifecycle. |
 | [Form API](16-form-api.md) | The write interface that validates submitted entities against registered schemas and writes them to their configured storage. |
 | Entity | One submitted data object. Its `type` selects the registered data type used to validate and store it. A field change can be one entity. |
 | [Append-only field change journal](21-append-only-field-journals.md) | A history of individual field changes. Each event records a container, a record, a field, its new value, and the time of recording. New events leave earlier events intact. |

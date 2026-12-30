@@ -26,7 +26,7 @@ restart after editing them.
 For example, set up a fresh store and validate the budget with its uploader.
 
 ```sh
-resources="$PWD/examples/basic/.datapath/resources"
+resources="$PWD/examples/basic"
 store="$PWD/.datapath-data/resource-store"
 mkdir -p "$store/uploader"
 ln -s "$resources/uploader" "$store/uploader/0.1.0"
@@ -41,7 +41,9 @@ datapath start --resource "$resources/personal_budget" --resource-store "$store"
   --work-dir "$PWD/.datapath-data/budget-app" --instance budget --port 8080 --base-path /budget
 ```
 
-The budget opens at `/budget/` and its uploader at `/budget/uploader`.
+The budget opens at `/budget/`. The example's existing `/uploader` link
+cannot open the uploader. Dependencies have no automatic page URLs. The
+budget would need to expose uploads through its own UI.
 The remaining basic examples stay outside the instance. See
 [resource lifecycle](09-source-lifecycle.md) for interactive use and restarts.
 
