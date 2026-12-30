@@ -9,8 +9,8 @@ working directory and port. The internal manager has no default state path.
 
 ```sh
 mkdir -p .datapath-data/resource-store
-datapath validate --resource examples/basic/.datapath/resources/uploader --resource-store .datapath-data/resource-store
-datapath start --resource examples/basic/.datapath/resources/uploader --resource-store .datapath-data/resource-store \
+datapath validate --resource examples/basic/uploader --resource-store .datapath-data/resource-store
+datapath start --resource examples/basic/uploader --resource-store .datapath-data/resource-store \
   --work-dir .datapath-data/upload-example --instance uploads --port 8080 --base-path /
 ```
 
@@ -23,7 +23,7 @@ Pass `--build-images` to rebuild local images or `--pull-images` to refresh
 versioned images explicitly. Find the application and GraphQL under the
 chosen mount at the requested port.
 
-Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/basic/.datapath/resources/hacker_news/graphql/front-page.graphql)
+Every resource subgraph declares `graphql.scope`. The compiler namespaces resource-owned GraphQL root fields as `resource__scope__table`. For example, the `hacker_news` resource, `hackernews` scope, and `front_page` model expose `hacker_news__hackernews__front_page`. Generated GraphQL types use the same namespace with PascalCase segments. The [Hacker News query](../../examples/basic/hacker_news/graphql/front-page.graphql)
 returns individual rows with `id`, `title`, `author`, `points`, `created_at`, `url`
 and `is_read`. The latter comes from the dbt journal projection. Refreshing
 the page issues a query without submitting a form.

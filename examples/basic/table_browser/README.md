@@ -13,23 +13,28 @@ The table browser reconstructs SQLite and DuckDB rows and columns from the `brow
    {{ datapath_browse.browse(source('warehouse', 'stock_events'), ['delivery_id', 'line_number']) }}
    ```
 
-   Check key uniqueness and apply the project declarations.
+   Check key uniqueness and rebuild the provider models.
 3. Open the configured browser route. Check that the columns, order, and row count agree with the source relation. Even an empty table has a `kind = table` catalog entry.
 
-## Connect a new database
+## Provider access
 
-Mount the database resource and publish its `browse_table` model through its Hasura subgraph. Grant its exact query root in the browser entry’s `workerQueryFields` in project.json. Open `/tables` and verify the corresponding branch. Table URLs follow `/tables/sources/<resource-id>/<table-name>`. If a source is missing, verify that the role can see the `<subgraph>__<scope>__browse_table` root field, its arguments, and its result fields.
+Publish the database's `browse_table` model through its Hasura subgraph.
+The standalone browser starts with an empty catalog. Declaring a dependency
+does not grant the browser access to the provider.
+Where the browser has access, check that the role can see the exact
+`<subgraph>__<scope>__browse_table` root field, its arguments and its result
+fields. A visible field alone does not grant access.
 
-See the [table browser contract](../../../../../docs/131-table-browser.md) for the grant format and provider requirements.
+See the [table browser contract](../../../docs/131-table-browser.md) for access rules and provider requirements.
 
-For [DuckDB providers](../../../../../docs/131-table-browser.md#duckdb-providers),
+For [DuckDB providers](../../../docs/131-table-browser.md#duckdb-providers),
 declare the collection and its filter and ordering types in Hasura.
 Verify the published relations under the provider in the catalog.
 The browser formats multiword IDs for display and keeps the original ID in links.
 
 The browser uses `__type` to check for the optional `row_cells` relationship
 before filtering by text. Introspection exposes the current role's metadata
-to all Workers. The catalog still requires explicit project grants.
+to all Workers. The catalog still requires explicit Worker grants.
 
 ## Wide layout
 

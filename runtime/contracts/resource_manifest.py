@@ -1,4 +1,4 @@
-"""Portable package metadata shared by the graph check and project readers."""
+"""Portable package metadata shared by the graph check and resource loaders."""
 
 import json
 from pathlib import Path

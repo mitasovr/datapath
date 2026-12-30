@@ -19,7 +19,7 @@ import datapath
 import manage
 
 
-BASIC = RUNTIME.parent / "examples/basic/.datapath/resources"
+BASIC = RUNTIME.parent / "examples/basic"
 
 
 def fixture(path):

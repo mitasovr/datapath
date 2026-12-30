@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[3]
-HACKER_NEWS = ROOT / "examples/basic/.datapath/resources/hacker_news"
+HACKER_NEWS = ROOT / "examples/basic/hacker_news"
 TARGET = ROOT / "runtime/duckdb-rest/target"
 sys.path.insert(0, str(ROOT / "runtime"))
 sys.path.insert(0, str(ROOT / "runtime/data/scripts"))

@@ -13,11 +13,52 @@ sys.path.insert(0, str(RUNTIME / "data/scripts"))
 import compile_resources
 import manage
 
-BASIC = RUNTIME.parent / "examples/basic/.datapath/resources"
+BASIC = RUNTIME.parent / "examples/basic"
 
 
 def read(path):
     return json.loads(path.read_text())
+
+
+class BasicResourcesTest(unittest.TestCase):
+    def test_independent_roots(self):
+        from runtime.cli.validation import validate_application
+
+        self.assertFalse((BASIC / "project.json").exists())
+        roots = sorted(path.parent for path in BASIC.glob("*/index.json"))
+        self.assertEqual({root.name for root in roots}, {
+            "codex", "hacker_news", "main", "personal_budget", "react_demo",
+            "table_browser", "tasktracker", "tic_tac_toe", "todolist", "uploader",
+        })
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            store = workspace / "store"
+            store.mkdir()
+            missing, _ = validate_application(BASIC / "personal_budget", store)
+            self.assertTrue(any("Missing dependency: uploader" in d.message for d in missing.diagnostics))
+            for root in roots:
+                version = read(root / "index.json")["version"]
+                directory = store / root.name
+                directory.mkdir()
+                (directory / version).symlink_to(root, target_is_directory=True)
+            for root in roots:
+                with self.subTest(root=root.name):
+                    report, name = validate_application(root, store)
+                    self.assertEqual(report.errors, 0, report.diagnostics)
+                    self.assertEqual(name, root.name)
+                    output = workspace / "compiled" / name
+                    compile_resources.compile_application(root, output, name, "test", store)
+                    expected = ["uploader", name] if name == "personal_budget" else [name]
+                    self.assertEqual([r["id"] for r in read(output / "resources.json")], expected)
+                    frontend = output / "frontend"
+                    index = read(frontend / "index.json")
+                    self.assertEqual(index["defaultResource"], name)
+                    entries = index["resources"]
+                    self.assertCountEqual([entry["id"] for entry in entries], expected)
+                    self.assertEqual({e["id"]: e["prefix"] for e in entries if "prefix" in e}, {name: ""})
+                    for entry in entries:
+                        self.assertNotIn("workerQueryFields", read(frontend / entry["file"]))
+                    self.assertFalse((output / "runtime.env").exists())
 
 
 class IsolatedApplicationTest(unittest.TestCase):
@@ -72,7 +113,7 @@ class IsolatedApplicationTest(unittest.TestCase):
             manage.check_instance_directory(package, package / "data", "local", "tasktracker")
         with self.assertRaises(ValueError):
             manage.check_instance_directory(package, BASIC, "local", "tasktracker")
-        for marker in ("runtime.env", "project-binding.json", "other.sqlite"):
+        for marker in ("runtime.env", "project-binding.json", "project.json", "other.sqlite"):
             other = self.root / marker
             other.touch()
             with self.assertRaises(ValueError):

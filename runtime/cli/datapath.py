@@ -7,21 +7,16 @@ import os
 from pathlib import Path
 import platform
 import re
-import signal
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
-from validation import validate_application, validate_project
-from project_binding import resolve_project
-from project_resources import ProjectResources
+from validation import validate_application
 
 
 RUNTIME = Path(__file__).resolve().parents[1]
 REPOSITORY = RUNTIME.parent
-DEFAULT_PROJECT = REPOSITORY / "examples/basic/.datapath"
 VERSION = "0.1.0"
 AGENT_EXECUTABLES = {
     "codex": ("codex",),
@@ -49,11 +44,6 @@ MANAGED_SKILL_MARKER = ".datapath-managed.json"
 
 def development_checkout():
     return (REPOSITORY / ".git").exists()
-
-
-def default_project():
-    candidate = Path.cwd() / ".datapath"
-    return candidate if candidate.is_dir() else DEFAULT_PROJECT
 
 
 def bundled_skill():
@@ -245,68 +235,28 @@ def print_report(report, json_output=False):
     )
 
 
-def init_project(destination: Path):
-    project = destination.resolve() / ".datapath"
-    manifest = project / "project.json"
-    if manifest.exists():
-        raise RuntimeError(f"Project already exists: {manifest}")
-    resource = project / "resources/main"
-    resource.mkdir(parents=True)
-    project_id = re.sub(r"[^A-Za-z0-9_-]+", "_", destination.resolve().name)
-    if not project_id or not project_id[0].isalpha():
-        project_id = "project_" + project_id
-    (project / "project.json").write_text(json.dumps({
-        "version": 1,
-        "id": project_id,
-        "defaultResource": "main",
-        "resources": [{"path": "resources/main", "prefix": "main"}],
-    }, indent=2) + "\n")
-    (resource / "index.json").write_text(json.dumps({
+def init_resource(destination: Path):
+    resource = destination.expanduser()
+    if resource.is_symlink() or (resource.exists() and (not resource.is_dir() or any(resource.iterdir()))):
+        raise RuntimeError(f"Expected a new or empty resource directory: {resource}")
+    resource.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(Path(__file__).resolve().parent / "starter", resource / "ui")
+    manifest = {
         "manifestVersion": 1,
         "version": "0.1.0",
         "id": "main",
         "ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"},
         "queries": [],
-    }, indent=2) + "\n")
-    shutil.copytree(Path(__file__).resolve().parent / "starter", resource / "ui")
-    print(f"Initialized Datapath project at {project}")
+    }
+    with (resource / "index.json").open("x", encoding="utf-8") as file:
+        file.write(json.dumps(manifest, indent=2) + "\n")
+    print(f"Initialized Datapath resource at {resource.resolve()}")
 
 
 def run_checked(command, **kwargs):
     result = subprocess.run(command, **kwargs)
     if result.returncode:
         raise RuntimeError(f"Command failed with exit code {result.returncode}: {command[0]}")
-
-
-def watcher_pid(state: Path):
-    path = state / "source-watcher.pid"
-    try:
-        pid = int(path.read_text().strip())
-    except (OSError, ValueError):
-        return None
-    result = subprocess.run(
-        ["ps", "-p", str(pid), "-o", "command="],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if result.returncode or "source_watcher.py" not in result.stdout or str(state) not in result.stdout:
-        path.unlink(missing_ok=True)
-        return None
-    return pid
-
-
-def stop_source_watcher(state: Path, instance: str):
-    pid = watcher_pid(state)
-    if not pid:
-        return
-    os.kill(pid, signal.SIGTERM)
-    for _ in range(30):
-        if not watcher_pid(state):
-            print(f"Source watcher stopped for instance {instance}.")
-            return
-        time.sleep(0.1)
-    raise RuntimeError(f"Source watcher did not stop for instance {instance}")
 
 
 def configured_port(state: Path):
@@ -452,74 +402,22 @@ def manage_instances(args):
 
 
 def manage_resources(args):
-    if args.resources_command == "resolve":
-        from contracts.resource_graph import resolve_graph
-        try:
-            graph = resolve_graph(args.catalog, args.root)
-        except (ValueError, OSError) as error:
-            if not args.json_output:
-                raise
-            print(json.dumps({"error": str(error)}))
-            raise SystemExit(1)
-        if args.json_output:
-            print(json.dumps(graph, indent=2))
-        else:
-            print(f"Root: {graph['root']}")
-            for item in graph["resources"]:
-                print(f"{item['id']} {item['version']}\t{item['path']}")
-            for warning in graph.get("warnings", []):
-                print(f"WARNING {warning['code']}: {warning['message']}")
-        return
-
-    project = resolve_project(args.project or default_project())
-    editor = ProjectResources(project)
-    if args.resources_command == "list":
-        resources = editor.resources()
-        manifest = editor.read()
-        if args.json_output:
-            print(json.dumps({
-                "project": str(project),
-                "defaultResource": manifest["defaultResource"],
-                "resources": resources,
-            }, indent=2))
-            return
-        for resource in resources:
-            marker = "default" if resource["isDefault"] else ""
-            print(f"{resource['id']}\t{resource['prefix']}\t{resource['path']}\t{marker}".rstrip())
-        return
-    if args.resources_command == "show":
-        resource = editor.show(args.resource_id)
-        if args.json_output:
-            print(json.dumps(resource, indent=2))
-        else:
-            print(f"{resource['id']}\t{resource['prefix']}\t{resource['path']}")
-        return
-    if args.resources_command == "add":
-        resource = editor.add(args.path, args.prefix)
-        if args.json_output:
-            print(json.dumps(resource, indent=2))
-        else:
-            print(f"Added resource {resource['id']} with prefix {resource['prefix']}")
-        return
-    if args.resources_command == "remove":
-        resource = editor.remove(args.resource_id)
-        if args.json_output:
-            print(json.dumps(resource, indent=2))
-        else:
-            print(f"Removed resource {resource['id']} from project manifest")
-        return
-    if args.resources_command == "prefix":
-        resource = editor.set_prefix(args.resource_id, args.prefix)
-        if args.json_output:
-            print(json.dumps(resource, indent=2))
-        else:
-            print(f"Resource {resource['id']} now uses prefix {resource['prefix']}")
-        return
-    resource = editor.set_default(args.resource_id)
+    from contracts.resource_graph import resolve_graph
+    try:
+        graph = resolve_graph(args.catalog, args.root)
+    except (ValueError, OSError) as error:
+        if not args.json_output:
+            raise
+        print(json.dumps({"error": str(error)}))
+        raise SystemExit(1)
     if args.json_output:
-        print(json.dumps(resource, indent=2))
+        print(json.dumps(graph, indent=2))
     else:
-        print(f"Default resource is now {resource['id']}")
+        print(f"Root: {graph['root']}")
+        for item in graph["resources"]:
+            print(f"{item['id']} {item['version']}\t{item['path']}")
+        for warning in graph.get("warnings", []):
+            print(f"WARNING {warning['code']}: {warning['message']}")
 
 
 def launch(args, manager):
@@ -579,43 +477,23 @@ def main():
     management_client.register(commands)
     import connector_manager
     connector_manager.register(commands)
-    init_parser = commands.add_parser("init", help="Create a minimal .datapath project")
-    init_parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd())
+    init_parser = commands.add_parser("init", help="Create a standalone React resource")
+    init_parser.add_argument("directory", nargs="?", type=Path, default=Path.cwd(),
+                             help="New or empty resource directory (default: current directory)")
     validate_parser = commands.add_parser("validate", help="Check the application and exact dependency versions")
-    check = validate_parser.add_mutually_exclusive_group(required=True)
-    check.add_argument("--resource", type=Path)
-    validate_parser.add_argument("--resource-store", type=Path)
-    check.add_argument("--project", type=Path, help="Check an archived project offline")
+    validate_parser.add_argument("--resource", type=Path, required=True)
+    validate_parser.add_argument("--resource-store", type=Path, required=True)
     validate_parser.add_argument("--json", action="store_true", dest="json_output")
     instances_parser = commands.add_parser("instances", help="Inspect Datapath runtime instances")
     instances_commands = instances_parser.add_subparsers(dest="instances_command", required=True)
     instances_list = instances_commands.add_parser("list", help="List running and stopped instances")
     instances_list.add_argument("--json", action="store_true", dest="json_output")
-    resources_parser = commands.add_parser("resources", help="Resolve a local catalog or edit project resources")
+    resources_parser = commands.add_parser("resources", help="Inspect a local resource catalog")
     resources_commands = resources_parser.add_subparsers(dest="resources_command", required=True)
     resolve = resources_commands.add_parser("resolve", help="Check exact dependencies and DuckDB schemas offline")
     resolve.add_argument("--catalog", type=Path, required=True, help="Directory containing */index.json")
     resolve.add_argument("--root", required=True, help="Root resource ID")
     resolve.add_argument("--json", action="store_true", dest="json_output")
-    resources_list = resources_commands.add_parser("list", help="List project resources")
-    resources_show = resources_commands.add_parser("show", help="Show one project resource")
-    resources_show.add_argument("resource_id")
-    resources_add = resources_commands.add_parser("add", help="Add a resource to the project")
-    resources_add.add_argument("path", type=Path)
-    resources_add.add_argument("--prefix", required=True)
-    resources_remove = resources_commands.add_parser("remove", help="Remove a resource from the project")
-    resources_remove.add_argument("resource_id")
-    resources_prefix = resources_commands.add_parser("prefix", help="Change a resource URL prefix")
-    resources_prefix.add_argument("resource_id")
-    resources_prefix.add_argument("prefix")
-    resources_default = resources_commands.add_parser("default", help="Select the default resource")
-    resources_default.add_argument("resource_id")
-    for resources_command in (
-        resources_list, resources_show, resources_add, resources_remove,
-        resources_prefix, resources_default,
-    ):
-        resources_command.add_argument("--project", type=Path)
-        resources_command.add_argument("--json", action="store_true", dest="json_output")
     agent_parser = commands.add_parser("agent", help="Install Datapath guidance for AI assistants")
     agent_commands = agent_parser.add_subparsers(dest="agent_command", required=True)
     agent_choices = [*AGENT_EXECUTABLES, "all"]
@@ -712,7 +590,7 @@ def main():
     if args.command == "manage":
         return management_client.run(args, instance_state, configured_port)
     if args.command == "init":
-        init_project(args.directory)
+        init_resource(args.directory)
         return
     if args.command == "resources":
         manage_resources(args)
@@ -724,12 +602,7 @@ def main():
         manage_agent_skills(args)
         return
     if args.command == "validate":
-        if args.resource is not None:
-            if args.resource_store is None:
-                parser.error("Resource validation requires --resource-store")
-            report, _ = validate_application(args.resource.expanduser(), args.resource_store.expanduser().resolve())
-        else:
-            report = validate_project(resolve_project(args.project))
+        report, _ = validate_application(args.resource.expanduser(), args.resource_store.expanduser().resolve())
         print_report(report, args.json_output)
         if report.errors:
             raise SystemExit(1)
@@ -763,8 +636,6 @@ def main():
         return
 
     if args.command in {"stop", "status"}:
-        if args.command == "stop":
-            stop_source_watcher(state, args.instance)
         command = [
             sys.executable, str(manage), args.command,
             "--state", str(state),
@@ -774,9 +645,6 @@ def main():
             command.append("--json")
         if args.command == "status":
             result = subprocess.run(command)
-            if not args.json_output:
-                status = "running" if watcher_pid(state) else "stopped"
-                print(f"Source watcher: {status}")
             if result.returncode:
                 raise SystemExit(result.returncode)
             return

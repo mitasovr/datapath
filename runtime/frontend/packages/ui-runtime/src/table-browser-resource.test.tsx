@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 import React from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useTableRoute } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/browser";
-import { TableBrowserView } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/table-browser.js";
+import { useTableRoute } from "../../../../../examples/basic/table_browser/ui/browser";
+import { TableBrowserView } from "../../../../../examples/basic/table_browser/ui/table-browser.js";
+
+beforeEach(() => {
+  Object.defineProperty(window, "resourcePath", {
+    configurable: true, get: () => window.location.pathname.replace(/^\/tables(?=\/|$)/, "") || "/",
+  });
+});
 
 afterEach(() => {
+  Reflect.deleteProperty(window, "resourcePath");
   cleanup();
   vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
@@ -18,7 +25,7 @@ function FixtureView({recordKeyColumns}: {recordKeyColumns?: Record<string,strin
     return (await response.json()).data.records;
   }, []);
   return <TableBrowserView table={table!} search={search} dispatch={dispatch} read={read}
-    navigationResource="fixture" browseRoute="browse" recordKeyColumns={recordKeyColumns}/>;
+    navigationResource="fixture" recordKeyColumns={recordKeyColumns}/>;
 }
 
 const columns = ["key", "group", "amount", "payload", "code"];
@@ -260,7 +267,7 @@ test.each(["wide", "physical"] as const)("loads only matching row cells in %s", 
       row_cells: cells.filter(other => other.row_key === cell.row_key).reverse(),
     })) as Row[];
   });
-  render(<TableBrowserView table="sample" browseRoute="browse" dispatch={() => undefined}
+  render(<TableBrowserView table="sample" dispatch={() => undefined}
     read={readPhysical} loadRowCells={async () => readRowCells}
     search={{ layout, pivotRow: "group", pivotField: "key", pivotVersion: "amount",
       pivotValue: "payload", browseFilters: [JSON.stringify(["group", "A"])],

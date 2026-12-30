@@ -3,17 +3,16 @@
 import json
 import re
 from pathlib import Path
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PROJECT = ROOT / "examples/basic/.datapath"
-BROWSER = PROJECT / "resources/table_browser"
-COMPILER = ROOT / "runtime/data/scripts/compile_resources.py"
+BASIC = ROOT / "examples/basic"
+BROWSER = BASIC / "table_browser"
+sys.path.insert(0, str(ROOT / "runtime/data/scripts"))
+from compile_resources import compile_application
 
 
 def read(path):
@@ -21,66 +20,34 @@ def read(path):
 
 
 class TableBrowserProviderTest(unittest.TestCase):
-    def compile(self, *additional_resources, fields=None):
+    def compile(self, *additional_resources):
         with tempfile.TemporaryDirectory() as work:
             workspace = Path(work)
-            project = workspace / ".datapath"
-            shutil.copytree(BROWSER, project / "resources/table_browser")
-            metadata = project / "resources/metadata"
-            metadata.mkdir()
-            (metadata / "index.json").write_text(json.dumps({
-                "manifestVersion": 1, "version": "0.1.0", "id": "metadata", "hasura": "subgraph.json",
-            }))
-            (metadata / "subgraph.json").write_text(json.dumps({
-                "name": "metadata", "graphql": {"scope": "test"}, "objects": [],
-            }))
-            for resource in additional_resources:
-                folder = project / "resources" / resource
-                folder.mkdir()
-                (folder / "index.json").write_text(json.dumps({"manifestVersion": 1, "version": "0.1.0", "id": resource}))
-            (project / "project.json").write_text(json.dumps({
-                "version": 1,
-                "defaultResource": "table_browser",
-                "resources": [
-                    {"path": "resources/table_browser", "prefix": "tables",
-                     **({"workerQueryFields": fields} if fields is not None else {})},
-                    {"path": "resources/metadata", "prefix": "metadata"},
-                    *[{"path": f"resources/{name}", "prefix": name} for name in additional_resources],
-                ],
-            }))
+            store = workspace / "store"
+            store.mkdir()
+            for name in additional_resources:
+                folder = store / name / "0.1.0"
+                folder.mkdir(parents=True)
+                (folder / "index.json").write_text(json.dumps({
+                    "manifestVersion": 1, "version": "0.1.0", "id": name,
+                }))
             output = workspace / "compiled"
-            result = subprocess.run([
-                sys.executable, "-B", str(COMPILER), "--project", str(project), "--output", str(output),
-            ], capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            compile_application(BROWSER, output, "table_browser", "test", store)
             return read(output / "frontend/resources/table_browser.json")
 
-    def test_example_mounts_the_reusable_browser_directly(self):
-        bindings = read(PROJECT / "project.json")["resources"]
-        browser = next(item for item in bindings if item["path"] == "resources/table_browser")
-        self.assertEqual(browser["prefix"], "tables")
-        self.assertCountEqual(browser["workerQueryFields"], [
-            "tasktracker__tasks__browse_table", "uploader__files__browse_table",
-            "personal_budget__budget__browse_table", "hacker_news__hackernews__browse_table",
-        ])
-        self.assertFalse(any("workerQueryFields" in item for item in bindings if item != browser))
-        self.assertFalse((PROJECT / "compositions/table_browser").exists())
+    def test_browser_declares_no_provider_or_grant(self):
+        browser = read(BROWSER / "index.json")
+        self.assertEqual(browser["id"], "table_browser")
+        self.assertFalse(browser.get("dependencies"))
+        self.assertNotIn("workerQueryFields", browser)
         self.assertFalse((BROWSER / "templates").exists())
 
-    def test_compiler_passes_only_project_grants(self):
-        field = "warehouse__items__browse_table"
-        self.assertNotIn("workerQueryFields", self.compile())
-        self.assertEqual(self.compile(fields=[field])["workerQueryFields"], [field])
-        for invalid in [["__schema"], ["warehouse*"], [field, field], field]:
-            with self.subTest(fields=invalid), self.assertRaisesRegex(AssertionError, "workerQueryFields must list"):
-                self.compile(fields=invalid)
-
-    def test_browser_sources_and_bundle_do_not_embed_granted_providers(self):
-        bindings = read(PROJECT / "project.json")["resources"]
-        browser = next(item for item in bindings if item["path"] == "resources/table_browser")
+    def test_browser_sources_and_bundle_do_not_embed_providers(self):
         self.assertTrue((BROWSER / "ui/bundle.js").is_file())
-        for field in browser["workerQueryFields"]:
-            resource = field.split("__")[0]
+        providers = [path.parents[1].name for path in BASIC.glob("*/hasura/subgraph.json")
+                     if "browse_table" in path.read_text()]
+        self.assertTrue({"tasktracker", "uploader", "personal_budget", "hacker_news"} <= set(providers))
+        for resource in providers:
             name = r"[ _-]?".join(map(re.escape, resource.split("_")))
             for path in (BROWSER / "ui").rglob("*"):
                 if path.is_file():
@@ -91,17 +58,8 @@ class TableBrowserProviderTest(unittest.TestCase):
         browser = self.compile()
         self.assertEqual(browser, self.compile("warehouse", "orders"))
         self.assertEqual(browser["queries"], {})
+        self.assertNotIn("workerQueryFields", browser)
 
         self.assertTrue(browser["ui"]["source"])
         self.assertTrue(browser["ui"]["styles"])
-        browse, = browser["routes"]["root"]["children"]
-        self.assertEqual(browse["path"], "sources/:resource/:table")
-        self.assertNotIn("interface", browse)
-
-    def test_browse_routes_preserve_sort_filters_hidden_columns_and_wide_roles(self):
-        search = self.compile()["routes"]["root"]["search"]
-        self.assertEqual(search["layout"], {"type": "enum", "values": ["physical", "wide"], "default": "physical"})
-        for name in ("pivotRow", "pivotField", "pivotVersion", "pivotValue"):
-            self.assertEqual(search[name]["type"], "string")
-        for name in ("pivotOrder", "browseOrder", "browseFilters", "hiddenColumn", "browseOpen"):
-            self.assertEqual(search[name], {"type": "array", "items": {"type": "string"}, "default": []})
+        self.assertNotIn("routes", browser)

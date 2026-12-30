@@ -7,7 +7,7 @@ from scripts.sqlite_test_support import build_resource
 
 
 ROOT = Path(__file__).resolve().parents[2]
-TRACKER = ROOT / "examples/basic/.datapath/resources/tasktracker"
+TRACKER = ROOT / "examples/basic/tasktracker"
 
 
 class TaskTableBrowserTest(unittest.TestCase):

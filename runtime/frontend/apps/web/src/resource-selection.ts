@@ -1,17 +1,10 @@
-import {
-  notifyRouterLocationChange,
-  resourceURL,
-  ROUTER_LOCATION_CHANGE_EVENT,
-  type RouterAdapter,
-  type RouterLocation,
-  type SlotRegistry,
-} from "@datapath/ui-runtime";
+import { resourcePath, resourceURL, type SlotRegistry } from "@datapath/ui-runtime";
 
 export interface RuntimeResourceEntry {
   id: string;
   label: string;
   file: string;
-  prefix: string;
+  prefix?: string;
   isDefault: boolean;
   restConnections?: boolean;
 }
@@ -25,7 +18,7 @@ export interface RuntimeIndex {
   resources: RuntimeResourceEntry[];
 }
 
-/** Only UI entries get a route. Backend-only owners still belong to the application. */
+/** Keep dependency bundles available for slots. Only the root has a page URL. */
 export function mountApplication(index: RuntimeIndex, base: string): RuntimeIndex {
   const legacy = index.applicationIds === undefined;
   const ids = legacy ? [index.defaultResource] : index.applicationIds;
@@ -40,96 +33,37 @@ export function mountApplication(index: RuntimeIndex, base: string): RuntimeInde
   }
   const resources = index.resources.map(entry => {
     const root = entry.id === index.defaultResource;
-    const prefix = root ? "" : entry.id;
-    if (!ids.includes(entry.id) || /^(api|assets|graphql|health|runtime)$/.test(prefix) ||
-        (entry.prefix !== prefix && !(legacy && entry.prefix === undefined)) ||
-        (entry.isDefault !== root && !(legacy && entry.isDefault === undefined))) {
+    if (!ids.includes(entry.id) || (entry.isDefault !== root && !(legacy && entry.isDefault === undefined))) {
       throw new Error("Invalid application route");
     }
-    return {...entry, isDefault: root, prefix: [base, prefix].filter(Boolean).join("/")};
+    if (root) {
+      if (entry.prefix !== "" && !(legacy && entry.prefix === undefined)) throw new Error("Invalid root prefix");
+      return {...entry, isDefault:true, prefix:base};
+    }
+    // Older application snapshots used the dependency ID as a prefix. Discard it.
+    const {prefix, ...provider} = entry;
+    if (prefix !== undefined && (prefix !== entry.id || /^(api|assets|graphql|health|runtime)$/.test(prefix))) {
+      throw new Error("Invalid dependency prefix");
+    }
+    return provider;
   });
   return {...index, resources};
 }
 
-export function applicationRoutes(index: RuntimeIndex) {
-  const root = index.resources.find(entry => entry.id === index.defaultResource);
-  if (!root || (!index.applicationIds && index.resources.length !== 1)) {
-    throw new Error("Invalid application root");
-  }
-  return {base: root.prefix, dependencies: index.resources.filter(entry => entry !== root).map(entry => entry.id)};
-}
-
 export interface ProjectLocation {
-  entry: RuntimeResourceEntry;
+  entry: RuntimeResourceEntry & {prefix: string};
   internalPath: string;
-}
-
-function prefixedPath(prefix: string, internalPath = "/"): string {
-  return (prefix ? "/" + prefix : "") + internalPath;
 }
 
 export function resolveProjectLocation(url: URL, index: RuntimeIndex): ProjectLocation {
   if (url.searchParams.has("resource")) throw new Error("Reserved query parameter: resource");
-  const routes = applicationRoutes(index);
-  const segment = url.pathname.slice(prefixedPath(routes.base).length).split("/")[0]!;
-  const id = routes.dependencies.includes(segment) ? segment : index.defaultResource;
-  const entry = index.resources.find(item => item.id === id)!;
-  if (!resourceURL(url.href, url.href, entry.prefix, entry.isDefault ? routes.dependencies : [])) {
+  const entry = index.resources.find(item => item.id === index.defaultResource);
+  if (!entry?.isDefault || entry.prefix === undefined || (!index.applicationIds && index.resources.length !== 1)) {
+    throw new Error("Invalid application root");
+  }
+  const {prefix} = entry;
+  if (!resourceURL(url.href, url.href, prefix)) {
     throw new Error("Outside the resource route");
   }
-  return { entry, internalPath: url.pathname.slice(prefixedPath(entry.prefix, "").length) || "/" };
-}
-
-export function projectUrl(
-  entry: Pick<RuntimeResourceEntry, "prefix">,
-  internalUrl: string,
-): string {
-  const url = new URL(internalUrl, "https://datapath.invalid");
-  return `${prefixedPath(entry.prefix, url.pathname)}${url.search}${url.hash}`;
-}
-
-export function createProjectRouterAdapter(
-  target: Window,
-  index: RuntimeIndex,
-  currentEntry: RuntimeResourceEntry,
-): RouterAdapter {
-  let currentKey: string | undefined;
-  let currentLocation: RouterLocation | undefined;
-  const getLocation = () => {
-    const pathname = resolveProjectLocation(
-      new URL(target.location.href), index,
-    ).internalPath;
-    const { search, hash } = target.location;
-    const key = `${pathname}\0${search}\0${hash}`;
-    if (key !== currentKey) {
-      currentKey = key;
-      currentLocation = { pathname, search, hash };
-    }
-    return currentLocation!;
-  };
-  return {
-    getLocation,
-    subscribe(listener) {
-      target.addEventListener("popstate", listener);
-      target.addEventListener("hashchange", listener);
-      target.addEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
-      return () => {
-        target.removeEventListener("popstate", listener);
-        target.removeEventListener("hashchange", listener);
-        target.removeEventListener(ROUTER_LOCATION_CHANGE_EVENT, listener);
-      };
-    },
-    notifyLocationChange() {
-      notifyRouterLocationChange(target);
-    },
-    navigate(internalUrl, history) {
-      const method = history === "replace" ? "replaceState" : "pushState";
-      const path = projectUrl(currentEntry, internalUrl);
-      if (resolveProjectLocation(new URL(path, target.location.href), index).entry.id !== currentEntry.id) {
-        throw new Error("Navigation outside resource");
-      }
-      target.history[method](null, "", path);
-      notifyRouterLocationChange(target);
-    },
-  };
+  return {entry:{...entry, prefix}, internalPath:resourcePath(url.pathname, prefix)};
 }

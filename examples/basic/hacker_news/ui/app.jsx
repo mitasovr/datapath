@@ -254,4 +254,7 @@ function App() {
     <FrontPage/>
   </main>;
 }
-createRoot(document.body).render(<App/>);
+const path = window.resourcePath;
+createRoot(document.body).render(
+  path === "/" ? <App/> : <p role="alert">Route not found: {path}</p>
+);

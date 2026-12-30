@@ -84,7 +84,7 @@ class RestConnections(unittest.TestCase):
 
     def test_news(self):
         from runtime.contracts.rest import rest_bindings
-        news = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources/hacker_news"
+        news = Path(__file__).resolve().parents[3] / "examples/basic/hacker_news"
         index = json.loads((news / "index.json").read_text())
         self.assertNotIn("manifest", index["storage"])
         hn = rest_bindings(news, index)["algolia"]

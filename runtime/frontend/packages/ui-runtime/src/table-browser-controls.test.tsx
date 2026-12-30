@@ -2,7 +2,7 @@
 import React from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { cycleTableSort, TableColumnControls, TableFilters } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/table-browser-controls.js";
+import { cycleTableSort, TableColumnControls, TableFilters } from "../../../../../examples/basic/table_browser/ui/table-browser-controls.js";
 
 afterEach(cleanup);
 

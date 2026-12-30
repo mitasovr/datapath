@@ -50,7 +50,7 @@ def run(args, instance_state, configured_port):
         raise RuntimeError("Set DATAPATH_MANAGEMENT_TOKEN")
     if args.action == "serve":
         from functools import partial
-        from management import make_server, project_lock
+        from management import make_server, instance_lock
         from management_store import read
         from manage import runtime_endpoint
         from urllib.parse import urlsplit
@@ -58,7 +58,7 @@ def run(args, instance_state, configured_port):
         port = configured_port(state)
         url = runtime_endpoint(state / "runtime.env")
         base = urlsplit(url).path
-        with project_lock(state):
+        with instance_lock(state):
             gateway_probe(port, base, read(state / "compiled/frontend/revision.json"))
             with make_server(state, token, args.port, url) as server:
                 server.store.instance = args.instance

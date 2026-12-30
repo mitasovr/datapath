@@ -43,7 +43,7 @@ Follow the [journal workflow](../../../../docs/21-append-only-field-journals.md#
 for every journaled table. Both adapters provide `datapath_table`, `to_journal`,
 `with_priority` and `wide`.
 
-For DuckDB see [Hacker News](../../../../examples/basic/.datapath/resources/hacker_news/dbt).
+For DuckDB see [Hacker News](../../../../examples/basic/hacker_news/dbt).
 Set `profile: datapath_duckdb` and use the same local package dependency.
 In `datapath_table`, configure `sequence='read_revision'` for a column with
 `default nextval('read_revision')`. On redeploy the materialization checks

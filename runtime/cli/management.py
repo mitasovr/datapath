@@ -1,5 +1,9 @@
 """Loopback-only resource management. One serialized writer per instance."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import fcntl
+import os
+from pathlib import Path
 from socketserver import TCPServer
 import hashlib
 import hmac
@@ -9,11 +13,29 @@ import re
 import threading
 import uuid
 
-from project_resources import project_lock
 from management_store import Store, read
 from urllib.parse import urlsplit
 from resource_package import MAX_UPLOAD, Problem
-from source_watcher import write_json_atomic
+
+
+@contextmanager
+def instance_lock(state: Path):
+    fd = os.open(state, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Instance already managed") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def write_json_atomic(path: Path, value: dict):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2) + "\n")
+    temporary.replace(path)
 
 
 class Server(ThreadingHTTPServer):

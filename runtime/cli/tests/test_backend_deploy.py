@@ -17,7 +17,7 @@ import manage
 from management_store import Store
 from resource_package import pack, unpack, Problem
 
-BASIC = CLI.parents[1] / "examples/basic/.datapath/resources"
+BASIC = CLI.parents[1] / "examples/basic"
 TRACKER = BASIC / "tasktracker"
 
 

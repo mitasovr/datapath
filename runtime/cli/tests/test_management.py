@@ -34,6 +34,24 @@ def package(source="run()", *, fields=None, **extra):
     return result.getvalue()
 
 
+class ManagementStateTest(unittest.TestCase):
+    def test_exclusive_lock_and_atomic_job_updates(self):
+        import management
+
+        with tempfile.TemporaryDirectory() as folder:
+            state = Path(folder)
+            job = state / "jobs/job.json"
+            with management.instance_lock(state):
+                management.write_json_atomic(job, {"status": "pending"})
+                with self.assertRaises(RuntimeError), management.instance_lock(state):
+                    self.fail("A second writer acquired the instance lock")
+            with management.instance_lock(state):
+                with job.open() as previous:
+                    management.write_json_atomic(job, {"status": "done"})
+                    self.assertEqual(json.load(previous), {"status": "pending"})
+                self.assertEqual(json.loads(job.read_text()), {"status": "done"})
+
+
 class ManagementTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -249,18 +267,18 @@ class ManagementTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", body=package("other"), **headers)[0], 409)
         self.assertEqual(self.tag("demo"), tag)
 
-    def test_bad_routes_are_diagnostics(self):
+    def test_rejects_retired_routing_field_on_the_manifest(self):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("index.json", json.dumps({
                 "id": "demo", "manifestVersion": 1, "version": "0.1.0", "ui": {"script": "ui/app.js"},
                 "queries": [], "routing": {"file": "routes.json"},
             }))
-            z.writestr("routes.json", "{}")
+            z.writestr("routes.json", json.dumps({"version": 1, "root": {"id": "home"}}))
             z.writestr("ui/app.js", "run()")
         status, result, _ = self.request("POST", "/api/resources/demo/validate", archive.getvalue())
         self.assertEqual(status, 422)
-        self.assertEqual(result["file"], "routes.json")
+        self.assertEqual(result["file"], "index.json")
 
     def test_gateway_failure_reverts_committed_pointer(self):
         old = json.loads((self.front / "revision.json").read_text())
@@ -314,7 +332,7 @@ class ReleaseClientTest(unittest.TestCase):
 
     def test_budget_pin_round_trips_only_with_backend_trust(self):
         from resource_package import pack, unpack, Problem
-        key, body = pack(CLI.parents[1] / "examples/basic/.datapath/resources/personal_budget")
+        key, body = pack(CLI.parents[1] / "examples/basic/personal_budget")
         with tempfile.TemporaryDirectory() as work:
             target = Path(work) / key
             with self.assertRaisesRegex(Problem, "trusted-backend"):
@@ -326,7 +344,9 @@ class ReleaseClientTest(unittest.TestCase):
 
     def test_all_basic_resources_round_trip_every_file(self):
         from resource_package import pack, unpack
-        for manifest in (CLI.parents[1] / "examples/basic/.datapath/resources").glob("*/index.json"):
+        manifests = list((CLI.parents[1] / "examples/basic").glob("*/index.json"))
+        self.assertEqual(len(manifests), 10)
+        for manifest in manifests:
             with self.subTest(root=manifest.parent.name), tempfile.TemporaryDirectory() as work:
                 source = manifest.parent
                 key, raw = pack(source)

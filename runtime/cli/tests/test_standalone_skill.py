@@ -10,9 +10,9 @@ CLI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CLI))
 from datapath import install_agent_skill
 from resource_package import pack, unpack
-from validation import validate_project
+from validation import validate_application
 sys.path.insert(0, str(CLI.parent / "data/scripts"))
-from compile_resources import compile_project
+from compile_resources import compile_application
 
 
 class StandaloneSkillTest(unittest.TestCase):
@@ -30,16 +30,13 @@ class StandaloneSkillTest(unittest.TestCase):
             (source / "ui/bundle.css").write_text("main{}")
             key, body = pack(source)
             self.assertEqual(key, "quote_tool")
-            project = root / "target"
-            release = project / "resources" / key
+            release = root / "target"
+            store = root / "store"
+            store.mkdir()
             unpack(body, release, key, trusted=True)
             self.assertEqual((release / "ui/plan.jsx").read_bytes(), (source / "ui/plan.jsx").read_bytes())
-            (project / "project.json").write_text(json.dumps({
-                "id": "test", "version": 1, "defaultResource": key,
-                "resources": [{"path": "resources/" + key, "prefix": key}],
-            }))
-            report = validate_project(project)
+            report, _ = validate_application(release, store)
             self.assertFalse(report.errors, report.diagnostics)
-            compile_project(project, root / "compiled")
+            compile_application(release, root / "compiled", key, "test", store)
             registry = json.loads((root / "compiled/form-api/data-types.json").read_text())
             self.assertIn("quote_tool_selection", registry)

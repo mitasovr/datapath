@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 const web = new URL("../../runtime/frontend/apps/web/", import.meta.url);
 const { build } = createRequire(new URL("package.json", web))("esbuild");
 await build({
-  absWorkingDir: fileURLToPath(new URL(".datapath/resources/react_demo/ui/", import.meta.url)),
+  absWorkingDir: fileURLToPath(new URL("react_demo/ui/", import.meta.url)),
   nodePaths: [fileURLToPath(new URL("node_modules/", web))],
   entryPoints: ["plan.jsx"],
   outfile: "bundle.js",

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {afterEach, test, vi, expect} from "vitest";
+import {resolveProjectLocation} from "./resource-selection";
 import {watchRuntimeConfiguration} from "./runtime-config";
 import {resourceRequest} from "../../../packages/ui-runtime/src/resource-fetch";
 
@@ -37,7 +38,7 @@ test("rejects multi-resource snapshots without application IDs before fetching a
 });
 
 const root = {id:"main",prefix:"",isDefault:true,file:"main.json"};
-const peer = {id:"library",prefix:"library",isDefault:false,file:"library.json"};
+const peer = {id:"library",isDefault:false,file:"library.json"};
 const graph = {
   defaultResource:"main", applicationIds:["backend","main","library"],
   resources:[peer,root], graphqlResources:{backend__db__:{id:"backend",scope:"db"}},
@@ -65,10 +66,20 @@ test("loads the mounted root and all UI dependencies without granting backend ac
   const {api,data,error} = await load(graph);
   expect(error).not.toHaveBeenCalled();
   const config = data.mock.calls[0]![0];
-  expect(config.index.resources).toEqual([{...peer,prefix:"org/app/library"},{...root,prefix:"org/app"}]);
+  expect(config.index.resources).toEqual([peer,{...root,prefix:"org/app"}]);
   expect(config.resources).toEqual({main:{id:"main"}, library:{id:"library",ui:{source:"run()"}}});
   expect(api.mock.calls.map(([url]) => url).sort()).toEqual(
     ["index.json","library.json","main.json","revision.json"].map(file => "/org/app/runtime/" + file));
+});
+
+test("ignores an old dependency prefix while keeping its bundle available", async () => {
+  const {data,error} = await load({...graph, resources:[{...peer,prefix:peer.id},root]});
+  expect(error).not.toHaveBeenCalled();
+  const config = data.mock.calls[0]![0];
+  expect(config.index.resources).toEqual([peer,root]);
+  expect(config.resources.library.ui.source).toBe("run()");
+  expect(resolveProjectLocation(new URL("https://example.test/library"), config.index))
+    .toEqual({entry:root,internalPath:"/library"});
 });
 
 test("rejects foreign owners, noncanonical prefixes and inconsistent graph membership before fetching packages", async () => {

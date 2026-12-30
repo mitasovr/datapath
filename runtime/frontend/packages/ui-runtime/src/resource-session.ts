@@ -2,8 +2,7 @@ import { createSlotLayout, hasContent } from "./slot-layout";
 import { encodeContext } from "./slot-context";
 import { z } from "zod";
 import type { CompiledResource } from "@datapath/contracts";
-import type { ApplicationRoutes } from "./resource-location";
-import { resourceLinkURL } from "./resource-location";
+import { resourceLinkURL, slotLinkURL } from "./resource-location";
 import { connectResourceDOM } from "./resource-worker-dom";
 import { mountResourceRoot } from "./resource-worker-styles";
 import { startResourceWorker } from "./resource-worker";
@@ -35,10 +34,9 @@ export function mountResourceSession(host: HTMLElement, page: CompiledResource, 
   slotRegistry?: SlotRegistry;
   owners?: Readonly<Record<string, {id: string; scope: string}>>;
   prefix?: string;
-  routes?: ApplicationRoutes;
   onError(message: string): void;
 }) {
-  const {resources, slotRegistry, routes, owners} = options;
+  const {resources, slotRegistry, owners} = options;
   const live = new Map<string, Participant>();
   const failed = new Set<string>();
   const layouts = new WeakMap<Element, ReturnType<typeof createSlotLayout>>();
@@ -136,7 +134,8 @@ export function mountResourceSession(host: HTMLElement, page: CompiledResource, 
               if (provider.outputs.get(placement.id) === dom) {
                 provider.connection.dispatch({...event, output:placement.id});
               }
-            }, undefined, Boolean(resource.workerFormTypes?.length),
+            }, href => slotLinkURL(href, window.location.href, options.prefix),
+            Boolean(resource.workerFormTypes?.length),
             (child, nodeId) => register(id, child, nodeId, [...ancestry, id], changed));
             const dom = {...receiver, update(records: unknown) {
               receiver.update(records);
@@ -218,7 +217,7 @@ export function mountResourceSession(host: HTMLElement, page: CompiledResource, 
     const root = standalone ? mountResourceRoot(host, styles) : document.createElement("div");
     const outputs = new Map<string, Receiver>();
     const body = connectResourceDOM(root, event => connection.dispatch(event),
-      href => prefix !== undefined ? resourceLinkURL(href, window.location.href, prefix, routes) : undefined,
+      href => prefix !== undefined ? resourceLinkURL(href, window.location.href, prefix) : undefined,
       Boolean(workerFormTypes?.length), (marker, nodeId) => register(id, marker, nodeId, standalone ? [id] : []));
     function file(key: string) {
       for (const dom of [body, ...outputs.values()]) {
@@ -239,8 +238,7 @@ export function mountResourceSession(host: HTMLElement, page: CompiledResource, 
         stop(id);
         console.warn(message, id);
       }
-    }, prefixes, workerFormTypes, prefix, workerQueryFields, file,
-    routes && prefix === routes.base ? routes.dependencies : [], standalone);
+    }, prefixes, workerFormTypes, prefix, workerQueryFields, file, standalone);
     const participant: Participant = {connection, body, styles, outputs, proxies:new Map(), demands:new Set()};
     live.set(id, participant);
     return participant;

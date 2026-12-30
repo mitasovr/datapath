@@ -34,16 +34,15 @@ class DockerAcceptanceProjectTest(unittest.TestCase):
     def test_staged_example_is_self_contained_and_valid(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory).resolve()
-            project = acceptance.stage_project(workspace)
-            manifest = project / ".datapath/project.json"
-            document = json.loads(manifest.read_text())
-            resources = [(manifest.parent / entry["path"]).resolve() for entry in document["resources"]]
-            self.assertNotIn("inventory", {path.name for path in resources})
-            self.assertTrue(all(path.is_relative_to(project) for path in resources))
-            self.assertTrue({"main", "tasktracker"} <= {path.name for path in resources})
-            self.assertTrue((manifest.parent / document["data"]["path"]).resolve().is_relative_to(workspace))
+            resource = acceptance.stage_uploader(workspace)
+            self.assertEqual(resource.parent, workspace)
+            self.assertEqual(json.loads((resource / "index.json").read_text())["id"], "uploader")
+            self.assertFalse(list(workspace.rglob("project.json")))
+            store = workspace / "store"
+            store.mkdir()
             result = subprocess.run(
-                [sys.executable, str(acceptance.CLI), "validate", "--project", str(project)],
+                [sys.executable, str(acceptance.CLI), "validate", "--resource", str(resource),
+                 "--resource-store", str(store)],
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

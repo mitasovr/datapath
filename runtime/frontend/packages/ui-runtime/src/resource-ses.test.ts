@@ -33,6 +33,7 @@ test("hydrates location before user code and ignores queued snapshots older than
   const worker = await bundleWorker();
   const source = `
     if (window.datapath?.resources !== undefined) throw Error("Worker received the project catalog");
+    if (window.resourcePath !== "/") throw Error("missing root path");
     if (location !== window.location || location.search !== "?initial") throw Error("missing initial location");
     const result = document.createElement("p");
     result.textContent = location.href;
@@ -41,7 +42,7 @@ test("hydrates location before user code and ignores queued snapshots older than
     location.search = "?changed";
     location.replace("#test");
     try { location.href = "/sibling"; } catch {}
-    try { history.pushState(null, "", "/main/library/private"); } catch {}
+    try { history.pushState(null, "", "/main/api/private"); } catch {}
     if (location.href !== "https://example.test/main?changed#test") throw Error("scope mismatch");
   `;
   const script = `
@@ -51,7 +52,6 @@ test("hydrates location before user code and ignores queued snapshots older than
     const writes = [], mutations = [];
     const bridge = {
       prefix: "main",
-      excluded: ["library"],
       catalog: JSON.stringify([{id:"main", label:"Main", prefix:"main"}]),
       async read() { return { href: "https://example.test/main?initial", version: 3 }; },
       async write(...args) { writes.push(args); }
@@ -69,5 +69,5 @@ test("hydrates location before user code and ignores queued snapshots older than
   expect(output).toContain('"push",3');
   expect(output).toContain('"replace",3');
   expect(output).not.toContain("/sibling");
-  expect(output).not.toContain("/main/library/private");
+  expect(output).not.toContain("/main/api/private");
 });

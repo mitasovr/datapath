@@ -9,7 +9,8 @@ from runtime.data.scripts.dbt_storage import dbt_executable, deploy_resource
 from runtime.data.scripts.resource_events import poll
 
 
-RESOURCES = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources"
+ROOT = Path(__file__).resolve().parents[3]
+RESOURCES = ROOT / "examples/basic"
 
 
 @unittest.skipUnless(dbt_executable(), "requires dbt-sqlite")
@@ -105,7 +106,7 @@ class UploaderBudgetTest(unittest.TestCase):
                 """, ("a" * 64,)).fetchall(), expected)
 
     def test_extracts_only_matching_pdf_and_keeps_multipage_blocks(self):
-        extractor = RESOURCES.parents[3] / "runtime/rust/target/debug/datapath-extract"
+        extractor = ROOT / "runtime/rust/target/debug/datapath-extract"
         if not extractor.is_file():
             self.skipTest("build datapath-extract with cargo build -p datapath-extract")
         observations = []

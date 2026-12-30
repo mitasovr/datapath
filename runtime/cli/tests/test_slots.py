@@ -110,7 +110,7 @@ class SlotTest(unittest.TestCase):
         self.package("shared", provides=["header.rigth"])
         self.package("unused", hosts=["header.rigth"])
         report = Report(left)
-        validate_resource(left, report, root_launch=True)
+        validate_resource(left, report)
         self.assertEqual(report.diagnostics, [])
         command = ("resources", "resolve", "--root", "app", "--catalog", self.catalog)
         graph = json.loads(self.cli(*command, "--json"))
@@ -130,7 +130,7 @@ class SlotTest(unittest.TestCase):
     def test_package_does_not_repeat_a_declaration_error(self):
         source = self.package("app", provides=["bad", "bad"])
         report = Report(source)
-        validate_resource(source, report, root_launch=True)
+        validate_resource(source, report)
         self.assertEqual(report.errors, 1)
         self.assertIn("ui.slots.provides", report.diagnostics[0].message)
 

@@ -1,10 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  resourceManifestSchema,
-  routeTreeSchema,
-  validateRouteTree,
-} from "./index.ts";
-
+import { resourceManifestSchema } from "./index.ts";
 
 describe("declaration contracts", () => {
   test("accepts a complete resource manifest", () => {
@@ -13,10 +8,9 @@ describe("declaration contracts", () => {
       id: "dashboard",
       ui: { script: "ui/app.js" },
       queries: [{ id: "stories", file: "graphql/stories.graphql" }],
-      routing: { file: "routes.json" },
     });
     expect(value.id).toBe("dashboard");
-    expect(value.routing?.file).toBe("routes.json");
+    expect(resourceManifestSchema.safeParse({...value, routing: {file:"routes.json"}}).success).toBe(false);
   });
 
   test("accepts inline SQLite data types and rejects legacy declarations", () => {
@@ -69,118 +63,6 @@ describe("declaration contracts", () => {
     })).toThrow();
   });
 
-  test("rejects legacy route mounts", () => {
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        children: [{ id: "todos", mount: { dependency: "todos" } }],
-      },
-    })).toThrow();
-  });
-
-  test("accepts a nested relative route tree", () => {
-    const value = routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        children: [
-          { id: "list", index: true },
-          {
-            id: "details",
-            path: ":todoId",
-            children: [
-              { id: "edit", path: "edit" },
-            ],
-          },
-        ],
-      },
-    });
-
-    expect(value.root.children?.[1]?.path).toBe(":todoId");
-  });
-
-  test("accepts typed search parameter declarations", () => {
-    const value = routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        search: {
-          interval: { type: "enum", values: ["1h", "24h"], default: "24h" },
-          archived: { type: "boolean", default: false },
-          limit: { type: "integer", minimum: 1, maximum: 100, default: 20 },
-          score: { type: "number", minimum: 0 },
-          query: { type: "string", allowEmpty: false },
-          tag: {
-            type: "array",
-            items: { type: "string", allowEmpty: false },
-            default: [],
-          },
-        },
-      },
-    });
-
-    expect(value.root.search?.interval.default).toBe("24h");
-  });
-
-  test("rejects invalid search defaults and duplicate active-chain names", () => {
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        search: { interval: { type: "enum", values: ["1h"], default: "24h" } },
-      },
-    })).toThrow();
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        search: {
-          page: {
-            type: "array",
-            items: { type: "integer", default: 1 },
-            default: ["not-an-integer"],
-          },
-        },
-      },
-    })).toThrow();
-
-    const tree = routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        search: { interval: { type: "string" } },
-        children: [{
-          id: "dashboard",
-          index: true,
-          search: { interval: { type: "string" } },
-        }],
-      },
-    });
-    expect(validateRouteTree(tree)).toContain(
-      'route "dashboard" redeclares search parameter "interval" from an ancestor',
-    );
-  });
-
-  test("rejects structurally invalid route nodes", () => {
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: {
-        id: "root",
-        children: [
-          { id: "list", index: true, path: "list" },
-        ],
-      },
-    })).toThrow();
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: { id: "root", path: "/absolute" },
-    })).toThrow();
-    expect(() => routeTreeSchema.parse({
-      version: 1,
-      root: { id: "root", path: "../admin" },
-    })).toThrow();
-  });
 });
 
 test("source-sqlite projects through a connection catalog", () => {

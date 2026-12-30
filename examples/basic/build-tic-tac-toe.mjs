@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 const web = new URL("../../runtime/frontend/apps/web/", import.meta.url);
 const { build } = createRequire(new URL("package.json", web))("esbuild");
 await build({
-  absWorkingDir: fileURLToPath(new URL(".datapath/resources/tic_tac_toe/ui/", import.meta.url)),
+  absWorkingDir: fileURLToPath(new URL("tic_tac_toe/ui/", import.meta.url)),
   nodePaths: [fileURLToPath(new URL("node_modules/", web))],
   entryPoints: ["game.jsx"],
   outfile: "bundle.js",

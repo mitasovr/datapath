@@ -8,4 +8,8 @@ function PersonalBudget() {
   </main>;
 }
 
-createRoot(document.body).render(<PersonalBudget />);
+declare const window: Window & {readonly resourcePath: string};
+const path = window.resourcePath;
+createRoot(document.body).render(
+  path === "/" ? <PersonalBudget/> : <p role="alert">Route not found: {path}</p>
+);

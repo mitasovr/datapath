@@ -1,15 +1,12 @@
 import { RestSetup } from "./rest-setup";
 import { ConnectionSetup } from "./connection-setup";
-import { StrictMode, useEffect, useMemo, useState } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ResourceScopeContext, GraphqlResourceIdsContext, ResourceRenderer } from "@datapath/ui-runtime";
-import type { RouterAdapter } from "@datapath/ui-runtime";
 import type { CompiledResource } from "@datapath/contracts";
 import "./styles.css";
 import { watchRuntimeConfiguration } from "./runtime-config.js";
 import {
-  applicationRoutes,
-  createProjectRouterAdapter,
   resolveProjectLocation,
   type ProjectLocation,
   type RuntimeIndex,
@@ -18,7 +15,7 @@ import {
 function RuntimeApplication() {
   const [index, setIndex] = useState<RuntimeIndex>();
   const [resources, setResources] = useState<Record<string, CompiledResource>>();
-  const [locationVersion, setLocationVersion] = useState(0);
+  const [, setLocationVersion] = useState(0);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -49,15 +46,9 @@ function RuntimeApplication() {
   } catch (reason) {
     locationError = reason instanceof Error ? reason.message : String(reason);
   }
-  const router = useMemo<RouterAdapter | undefined>(() => {
-    if (!index || !location) return undefined;
-    return createProjectRouterAdapter(window, index, location.entry);
-  }, [index, location?.entry.id, locationVersion]);
-  const routes = useMemo(() => index && applicationRoutes(index), [index]);
-
   if (error) return <div className="dp-error" role="alert">{error}</div>;
   if (locationError) return <div className="dp-error" role="alert">{locationError}</div>;
-  if (!index || !resources || !location || !router) {
+  if (!index || !resources || !location) {
     return <div className="dp-status">Loading runtime configuration…</div>;
   }
   const resource = resources[location.entry.id];
@@ -67,11 +58,8 @@ function RuntimeApplication() {
   return <GraphqlResourceIdsContext.Provider value={index.graphqlResources}>
     {location.entry.restConnections && <RestSetup key={location.entry.id} resource={location.entry.id}
       refresh={() => window.location.reload()} />}
-    <ResourceScopeContext.Provider value={{...location.entry, routes, resources, slotRegistry:index.slotRegistry}}>
-    <ResourceRenderer
-      resource={resource}
-      router={router}
-    />
+    <ResourceScopeContext.Provider value={{...location.entry, resources, slotRegistry:index.slotRegistry}}>
+      <ResourceRenderer resource={resource}/>
     </ResourceScopeContext.Provider>
   </GraphqlResourceIdsContext.Provider>;
 }

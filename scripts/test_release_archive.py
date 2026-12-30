@@ -70,7 +70,7 @@ def main():
     archive = temporary / f"datapath-{version_number}.tar.gz"
     install_root = temporary / f"datapath-{version_number}"
     data_home = temporary / "data"
-    project = temporary / "work/examples/basic"
+    resource = temporary / "work/uploader"
     instance = "release-" + uuid4().hex[:12]
     namespace = "datapath-" + instance
     port = free_port()
@@ -98,7 +98,7 @@ def main():
             source.extractall(temporary, filter="data")
         if (install_root / ".git").exists():
             raise RuntimeError("Release installation unexpectedly contains Git metadata")
-        shutil.copytree(install_root / "examples/basic", project)
+        shutil.copytree(install_root / "examples/basic/uploader", resource)
 
         for image, dockerfile in images.items():
             run(["docker", "build", "-f", dockerfile, "-t", image, "."], cwd=install_root)
@@ -125,7 +125,7 @@ def main():
         ], environment=environment)
         store = temporary / "store"
         store.mkdir()
-        run(cli + ["start", "--resource", str(project / ".datapath/resources/uploader"),
+        run(cli + ["start", "--resource", str(resource),
                    "--resource-store", str(store), "--work-dir", str(data_home), "--port", str(port),
                    "--base-path", "/", "--instance", instance], environment=environment)
         graphql_smoke_test(port)

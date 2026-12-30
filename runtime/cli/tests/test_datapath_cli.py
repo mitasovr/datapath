@@ -13,7 +13,6 @@ CLI = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CLI))
 
 import datapath
-from project_binding import ProjectBinding
 
 
 class DatapathCliTest(unittest.TestCase):
@@ -21,7 +20,7 @@ class DatapathCliTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(value))
 
-    def create_project(self, root: Path) -> Path:
+    def create_legacy_project(self, root: Path) -> Path:
         project = root / "project" / ".datapath"
         self.write_json(project / "project.json", {
             "version": 1,
@@ -48,69 +47,34 @@ class DatapathCliTest(unittest.TestCase):
             datapath.main()
         return output.getvalue()
 
-    def test_resource_commands_edit_the_project_manifest_without_instance_state(self):
+    def test_project_commands_are_rejected_without_touching_files(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = self.create_project(root)
-            external = root / "external"
-            self.write_json(external / "index.json", {
-                "manifestVersion": 1, "version": "0.1.0",
-                "id": "external",
-                "ui": {"script": "ui/app.js"},
-                "queries": [],
-
-            })
-            (external / 'ui/app.js').parent.mkdir(parents=True, exist_ok=True)
-            (external / 'ui/app.js').write_text("run()")
-            output = self.invoke(
-                "resources", "add", str(external), "--prefix", "tools",
-                "--project", str(project), "--json", data_home=root / "unused-state"
-            )
-            self.assertEqual(json.loads(output)["id"], "external")
-            output = self.invoke(
-                "resources", "list", "--project", str(project), "--json",
-                data_home=root / "other-unused-state",
-            )
-            payload = json.loads(output)
-            self.assertEqual(
-                [(item["id"], item["prefix"]) for item in payload["resources"]],
-                [("main", "main"), ("external", "tools")],
-            )
-            self.assertEqual(payload["defaultResource"], "main")
-
-            output = self.invoke(
-                "resources", "show", "external", "--project", str(project), "--json",
-                data_home=root / "unused-state",
-            )
-            self.assertEqual(json.loads(output)["id"], "external")
-            self.invoke(
-                "resources", "prefix", "external", "utilities",
-                "--project", str(project), data_home=root / "unused-state",
-            )
-            self.invoke(
-                "resources", "default", "external", "--project", str(project),
-                data_home=root / "unused-state",
-            )
-            self.invoke(
-                "resources", "remove", "main", "--project", str(project),
-                data_home=root / "unused-state",
-            )
-
-            manifest = json.loads((project / "project.json").read_text())
-            self.assertEqual(manifest["defaultResource"], "external")
-            self.assertEqual(
-                manifest["resources"],
-                [{"path": str(external.resolve()), "prefix": "utilities"}],
-            )
-            self.assertFalse((root / "unused-state").exists())
-            self.assertTrue((project / "resources/main/index.json").exists())
+            legacy = self.create_legacy_project(root)
+            manifest = legacy / "project.json"
+            original = manifest.read_bytes()
+            for cwd in (legacy, legacy.parent):
+                with contextlib.chdir(cwd):
+                    for args in (["validate", "--project", str(legacy)],
+                                 ["resources", "list"], ["resources", "show", "main"],
+                                 ["resources", "prefix", "main", "changed"],
+                                 ["resources", "default", "main"], ["resources", "remove", "main"],
+                                 ["resources", "add", "missing"]):
+                        with self.subTest(args=args, cwd=cwd), contextlib.redirect_stderr(io.StringIO()):
+                            with self.assertRaises(SystemExit) as raised:
+                                self.invoke(*args, data_home=root / "state")
+                            self.assertEqual(raised.exception.code, 2)
+                            self.assertEqual(manifest.read_bytes(), original)
+            self.assertFalse((root / "state").exists())
 
     def test_validate_json_and_config_get(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = self.create_project(root)
+            self.invoke("init", str(root / "main"), data_home=root / "state")
+            (root / "store").mkdir()
             output = self.invoke(
-                "validate", "--project", str(project), "--json", data_home=root / "state"
+                "validate", "--resource", str(root / "main"),
+                "--resource-store", str(root / "store"), "--json", data_home=root / "state"
             )
             self.assertTrue(json.loads(output)["valid"])
             self.compose_state(root)
@@ -118,27 +82,6 @@ class DatapathCliTest(unittest.TestCase):
                 "config", "get", "port", "--instance", "test", data_home=root / "state"
             )
             self.assertEqual(output.strip(), "4328")
-
-    def test_resource_edit_errors_leave_the_manifest_unchanged(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            project = self.create_project(root)
-            manifest_path = project / "project.json"
-            original = manifest_path.read_bytes()
-
-            with self.assertRaisesRegex(RuntimeError, "default resource"):
-                self.invoke(
-                    "resources", "remove", "main", "--project", str(project),
-                    data_home=root / "unused-state",
-                )
-            self.assertEqual(manifest_path.read_bytes(), original)
-
-            with self.assertRaisesRegex(RuntimeError, "Unknown resource"):
-                self.invoke(
-                    "resources", "prefix", "missing", "other",
-                    "--project", str(project), data_home=root / "unused-state",
-                )
-            self.assertEqual(manifest_path.read_bytes(), original)
 
     def test_logs_and_config_set_dispatch_to_runtime_manager(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -296,8 +239,6 @@ class DatapathCliTest(unittest.TestCase):
                 patch.object(datapath, "run_checked") as dispatch, \
                 patch.object(datapath.subprocess, "run") as process, \
                 patch.object(datapath.subprocess, "Popen") as spawn, \
-                patch.object(datapath, "start_source_watcher", create=True) as start_watcher, \
-                patch.object(datapath, "stop_source_watcher", create=True) as stop_watcher, \
                 patch.object(datapath, "discover_compose_instances") as discover, \
                 self.assertRaises(SystemExit) as failure:
             self.invoke(*arguments, data_home=home)
@@ -305,8 +246,6 @@ class DatapathCliTest(unittest.TestCase):
         dispatch.assert_not_called()
         process.assert_not_called()
         spawn.assert_not_called()
-        start_watcher.assert_not_called()
-        stop_watcher.assert_not_called()
         discover.assert_not_called()
         self.assertEqual(before, {p.relative_to(home): p.read_bytes() if p.is_file() else None
                                   for p in home.rglob("*")})
@@ -316,7 +255,7 @@ class DatapathCliTest(unittest.TestCase):
         for command in ("start", "restart", "dev"):
             with self.subTest(command=command), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                project = self.create_project(root)
+                project = self.create_legacy_project(root)
                 for selection in (("--project", str(project)),
                                   ("--catalog", str(project / "resources"), "--root", "main")):
                     with self.subTest(selection=selection[0]):
@@ -331,9 +270,9 @@ class DatapathCliTest(unittest.TestCase):
     def test_launch_requires_both_directories_even_with_a_saved_binding(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = self.create_project(root)
+            project = self.create_legacy_project(root)
             home = root / "state"
-            ProjectBinding(home / "instances/chosen").bind(project, watch=False)
+            self.write_json(home / "instances/chosen/project-binding.json", {"path": str(project)})
             install = root / "install"
             for command in ("start", "restart"):
                 for options, missing in (
@@ -353,34 +292,71 @@ class DatapathCliTest(unittest.TestCase):
     def test_plain_launch_never_discovers_an_instance_or_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = self.create_project(root)
-            with patch.object(datapath, "default_project", return_value=project) as default:
+            project = self.create_legacy_project(root)
+            with contextlib.chdir(project.parent):
                 for command in ("start", "restart", "dev"):
                     with self.subTest(command=command):
                         self.assert_launch_rejected(root / command, command)
-                default.assert_not_called()
 
     def test_image_preparation_flags_are_mutually_exclusive(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = self.create_project(root)
+            self.invoke("init", str(root / "main"), data_home=root / "state")
             for command in ("start", "restart"):
                 with self.subTest(command=command):
                     errors = self.assert_launch_rejected(
                         root / "state", command, "--instance", "chosen",
-                        "--resource", str(project / "resources/main"), "--work-dir", str(root / "install"),
+                        "--resource", str(root / "main"), "--work-dir", str(root / "install"),
                         "--build-images", "--pull-images",
                     )
                     self.assertIn("--build-images", errors)
                     self.assertIn("--pull-images", errors)
 
-    def test_init_creates_a_valid_project(self):
+    def test_init_creates_a_standalone_resource(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            destination = root / "new-project"
-            self.invoke("init", str(destination), data_home=root / "state")
-            report = datapath.validate_project(destination / ".datapath")
-            self.assertEqual(report.errors, 0)
+            store = root / "store"
+            store.mkdir()
+            for current in (False, True):
+                destination = root / ("current" if current else "new")
+                with self.subTest(current=current):
+                    if current:
+                        destination.mkdir()
+                        with contextlib.chdir(destination):
+                            self.invoke("init", data_home=root / "state")
+                    else:
+                        self.invoke("init", str(destination), data_home=root / "state")
+                    self.assertEqual({p.name for p in destination.iterdir()}, {"index.json", "ui"})
+                    manifest = json.loads((destination / "index.json").read_text())
+                    self.assertEqual(manifest["id"], "main")
+                    for name in ("app.tsx", "app.css", "bundle.js", "bundle.css"):
+                        self.assertEqual((destination / "ui" / name).read_bytes(), (CLI / "starter" / name).read_bytes())
+                    result = self.invoke("validate", "--resource", str(destination),
+                                         "--resource-store", str(store), "--json", data_home=root / "state")
+                    self.assertTrue(json.loads(result)["valid"])
+                    with self.assertRaises(RuntimeError):
+                        self.invoke("init", str(destination), data_home=root / "state")
+                    self.assertEqual(json.loads((destination / "index.json").read_text()), manifest)
+
+    def test_init_refuses_occupied_or_linked_destinations_without_writes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for i, name in enumerate(("index.json", "ui/app.tsx", ".datapath/project.json", "notes.txt")):
+                destination = root / str(i)
+                source = destination / name
+                source.parent.mkdir(parents=True)
+                source.write_text("existing work")
+                with self.subTest(path=name), self.assertRaises(RuntimeError):
+                    self.invoke("init", str(destination), data_home=root / "state")
+                self.assertEqual([p for p in destination.rglob("*") if p.is_file()], [source])
+                self.assertEqual(source.read_text(), "existing work")
+            target = root / "target"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            with self.assertRaises(RuntimeError):
+                self.invoke("init", str(link), data_home=root / "state")
+            self.assertFalse(any(target.iterdir()))
 
     def test_agent_skill_project_install_status_and_uninstall(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -2,7 +2,21 @@
 
 The examples include the catalog, task tracker, Hacker News, file uploader,
 Personal Budget, Table Browser, Codex sessions, React demo, tic-tac-toe and
-to-do list. All ten resources live under `.datapath/resources`. Select one root per instance. Each root brings its declared dependencies.
+to-do list. Each directory directly under `examples/basic/` with an
+`index.json` is an independent resource. Select one root per instance.
+The CLI resolves the root's declared dependencies from the resource store.
+Sibling resources do not automatically share routes, data or permissions.
+The standalone Table Browser starts with an empty catalog.
+
+To validate and compile all examples offline, run
+`python3 -m unittest runtime.data.tests.test_isolated_application.BasicResourcesTest`
+from the repository root. The test creates a temporary store and a separate
+output directory for each root. To validate a single resource, run the CLI.
+
+```sh
+mkdir -p .datapath-data/resource-store
+datapath validate --resource examples/basic/tasktracker --resource-store .datapath-data/resource-store --json
+```
 
 ## Hacker News
 
@@ -48,4 +62,5 @@ Each resource declares its UI in `index.json`,
 for example `{"ui": {"script": "ui/bundle.js", "styles": "ui/bundle.css"}}`. Run
 `node examples/basic/build-resource-ui.mjs` from the checkout root to
 rebuild Personal Budget, Table Browser, Uploader and the CLI starter template.
-Personal Budget links to the registered Uploader root with a native anchor.
+The Uploader link in Personal Budget requires a separately mounted Uploader.
+Declaring a dependency does not register a browser route.

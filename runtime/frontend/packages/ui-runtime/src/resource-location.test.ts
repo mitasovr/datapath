@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { resourceLinkURL } from "./resource-location";
+import { resourceLinkURL, slotLinkURL } from "./resource-location";
 import { expect, test } from "vitest";
 import { ROOT_ID } from "@remote-dom/core";
 import { connectResourceDOM } from "./resource-worker-dom";
@@ -46,6 +46,26 @@ test("location starts with the snapshot, applies writes synchronously and follow
   expect(calls).toHaveLength(2);
 });
 
+test.each(["", "product", "org/product"])("root path stays relative to %s across writes and browser history", prefix => {
+  const target = new EventTarget() as Window & {readonly resourcePath: string};
+  const mount = "https://example.test" + (prefix ? "/" + prefix : "");
+  const sync = installLocation(target, mount + "?initial", prefix, () => {});
+  expect(target.resourcePath).toBe("/");
+  expect(Reflect.set(target, "resourcePath", "/other")).toBe(false);
+  target.history.pushState(null, "", mount + "/basket?active#items");
+  expect(target.resourcePath).toBe("/basket");
+  expect(target.location.pathname).toBe(new URL(mount + "/basket").pathname);
+  target.history.replaceState(null, "", "product/Fern%20vase/");
+  target.location.hash = "details";
+  expect(target.resourcePath).toBe("/product/Fern%20vase/");
+  const seen: string[] = [];
+  target.addEventListener("popstate", () => seen.push(target.resourcePath));
+  sync(mount + "/basket");
+  sync(mount + "/api/forms");
+  expect(seen).toEqual(["/basket"]);
+  expect(target.resourcePath).toBe("/basket");
+});
+
 test("host rejects stale writes and never lets a worker leave its active prefix", async () => {
   const { ThreadMessagePort } = await import("@quilted/threads");
   const { startResourceWorker } = await import("./resource-worker");
@@ -66,7 +86,7 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
   });
   port1.start();
   port2.start();
-  const worker = startResourceWorker("", () => {}, () => {}, [], [], "main", [], undefined, ["library"]);
+  const worker = startResourceWorker("", () => {}, () => {}, [], [], "main");
   try {
     await vi.waitFor(() => expect(bridge).toBeDefined());
     const snapshot = await bridge.read();
@@ -75,7 +95,7 @@ test("host rejects stale writes and never lets a worker leave its active prefix"
     expect(window.location.href).toBe(snapshot.href);
     await vi.waitFor(() => expect(updates.length).toBe(1));
     const next = await bridge.read();
-    await bridge.write(next.href, "/main/library/book", "push", next.version);
+    await bridge.write(next.href, "/main/api/forms", "push", next.version);
     expect(window.location.href).toBe(snapshot.href);
     const active = await bridge.read();
     await bridge.write(active.href, "?x=1", "replace", active.version);
@@ -197,53 +217,46 @@ test("app link dialog shows the exact URI and keeps it pinned until dismissed", 
   }
 });
 
-test("only plain links to registered roots cross application resource boundaries", () => {
-  for (const mount of ["","org/app"]) {
-    const root = mount ? "/" + mount : "";
-    const origin = "https://example.test";
-    const app = {base:mount, dependencies:["library","notes"]};
-    const link = (href:string, from = mount) => resourceLinkURL(href, origin + root + "/library", from, app);
-    expect(link("/library?q=1#x")).toBe(origin + root + "/library?q=1#x");
-    expect(link(root + "/library/")).toBe(origin + root + "/library/");
-    expect(link("/library/book/1")).toBeUndefined();
-    expect(link(root + "/library/book/1")).toBeUndefined();
-    expect(link("/library?resource=other")).toBeUndefined();
-    const library = mount ? mount + "/library" : "library";
-    expect(link("/notes", library)).toBe(origin + root + "/notes");
-    expect(link("/", library)).toBe(origin + root + "/");
-    expect(link(root + "/notes/private", library)).toBeUndefined();
-    expect(link(root + "/library/book/1", library)).toBe(origin + root + "/library/book/1");
-    expect(link(root + "/unrelated", library)).toBeUndefined();
+test("root anchors use the mount without treating IDs as registered shortcuts", () => {
+  for (const mount of ["","org/app","library"]) {
+    const root = "https://example.test" + (mount ? "/" + mount : "");
+    const link = (href:string) => resourceLinkURL(href, root + "/page", mount);
+    expect(link("/?q=1#notes")).toBe(root + "/?q=1#notes");
+    expect(link("library/book/1")).toBe(root + "/library/book/1");
+    expect(link("library?resource=other")).toBeUndefined();
+    expect(link("api/forms")).toBeUndefined();
+    if (mount === "org/app") expect(link("/library")).toBeUndefined();
   }
 });
 
-test("renders a registered sibling anchor even if the mount has the same name", () => {
-  const root = document.createElement("section");
-  const app = {base:"library", dependencies:["library"]};
-  const dom = connectResourceDOM(root, () => {}, href =>
-    resourceLinkURL(href, "https://example.test/library/", app.base, app));
-  try {
-    dom.update([[0, ROOT_ID, { id:"a", type:1, element:"a", attributes:{href:"/library"}, children:[] }, 0]]);
-    const link = root.querySelector("a")!;
-    expect(link.href).toBe("https://example.test/library/library");
-    dom.update([[3, "a", "href", "/library/library/private"]]);
-    expect(link.hasAttribute("href")).toBe(false);
-  } finally { dom.close(); }
-});
-
-test("root history rejects dependency routes synchronously even when mounted", () => {
+test("root history can use dependency names and rejects service paths", () => {
   for (const mount of ["","org/app"]) {
     const root = mount ? "/" + mount : "";
     const initial = "https://example.test" + root + "/";
     const target = new EventTarget() as Window;
     const calls: string[] = [];
-    installLocation(target, initial, mount, (_from, href) => calls.push(href), ["library"]);
-    for (const path of ["/library","/library/nested","/%6cibrary","//library","/a/../library"]) {
+    installLocation(target, initial, mount, (_from, href) => calls.push(href));
+    target.history.pushState(null, "", root + "/library/nested");
+    expect(calls).toEqual([initial + "library/nested"]);
+    for (const path of ["/api/forms","/graphql","/runtime/config","/assets","/health"]) {
       expect(() => target.history.pushState(null, "", root + path)).toThrow();
       expect(() => target.location.replace(root + path)).toThrow();
     }
-    expect(target.location.href).toBe(initial);
-    target.history.replaceState(null, "", root + "/library2");
-    expect(calls).toEqual([initial + "library2"]);
+    expect(target.location.href).toBe(initial + "library/nested");
   }
+});
+
+test("embedded anchors allow only relative links scoped to the current page resource", () => {
+  const page = "https://example.test/main/?filter=one";
+  const resolve = (href:string) => slotLinkURL(href, page, "main");
+  for (const href of ["#two", "?product=1", "items/3", "./items#one", "./library", "library/private"]) {
+    expect(resolve(href)).toBe(new URL(href, page).href);
+  }
+  for (const href of ["", " /main/", "//example.test/main/", page, " JAVASCRIPT:alert(1)",
+      "java\nscript:x", "foo\\bar", "mailto:a@b.test", "?resource=library", "../other",
+      "gr%61phql", "api/forms", "%2e%2e/other", "x%2fy", "x%255cy"]) {
+    expect(resolve(href),href).toBeUndefined();
+  }
+  expect(slotLinkURL("?id=1", page, undefined)).toBeUndefined();
+  expect(slotLinkURL("../ok", "https://example.test/outside/", "main")).toBeUndefined();
 });

@@ -18,11 +18,6 @@ from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
-if __package__:
-    from .build_release_archive import snapshot_project
-else:
-    from build_release_archive import snapshot_project
-
 
 REPOSITORY = Path(__file__).resolve().parents[1]
 CLI = REPOSITORY / "runtime/cli/datapath.py"
@@ -183,14 +178,8 @@ def upload_smoke_test(port):
     require_upload_count(port, 1)
 
 
-def stage_project(workspace: Path) -> Path:
-    source = REPOSITORY / "examples/basic"
-    project = workspace / "examples/basic"
-    manifest = source / ".datapath/project.json"
-    content = snapshot_project(manifest)
-    shutil.copytree(source, project, ignore=shutil.ignore_patterns(".datapath-data"))
-    (project / manifest.relative_to(source)).write_bytes(content)
-    return project
+def stage_uploader(workspace: Path) -> Path:
+    return shutil.copytree(REPOSITORY / "examples/basic/uploader", workspace / "uploader")
 
 
 def main():
@@ -198,7 +187,7 @@ def main():
     parser.add_argument("--keep", action="store_true", help="Keep containers and state for debugging")
     args = parser.parse_args()
     temporary = Path(tempfile.mkdtemp(prefix="datapath-acceptance-"))
-    project = stage_project(temporary)
+    resource_directory = stage_uploader(temporary)
     data_home = temporary / "data"
     instance = "acceptance-" + uuid4().hex[:12]
     state = data_home / ".runtime" / instance
@@ -211,7 +200,6 @@ def main():
     cli = [sys.executable, str(CLI)]
     store = temporary / "store"
     store.mkdir()
-    resource_directory = project / ".datapath/resources/uploader"
     launch = ["--resource", str(resource_directory), "--instance", instance, "--work-dir", str(data_home),
               "--resource-store", str(store), "--port", str(port), "--base-path", "/"]
     try:

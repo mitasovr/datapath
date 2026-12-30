@@ -130,8 +130,8 @@ export async function createDOM(fetch: typeof globalThis.fetch, standalone = tru
       target.dispatchEvent(remoteEvent as unknown as Event);
     };
   };
-  function bind(href: string, prefix: string, send: Navigate, excluded?: readonly string[]) {
-    return installLocation(window as unknown as Window, href, prefix, send, excluded);
+  function bind(href: string, prefix: string, send: Navigate) {
+    return installLocation(window as unknown as Window, href, prefix, send);
   }
   return { observe, window, bind };
 }

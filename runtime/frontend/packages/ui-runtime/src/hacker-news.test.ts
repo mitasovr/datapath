@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
 import { expect, test, vi } from "vitest";
 
-const bundle = readFileSync(new URL("../../../../../examples/basic/.datapath/resources/hacker_news/ui/bundle.js", import.meta.url), "utf8");
+const bundle = readFileSync(new URL("../../../../../examples/basic/hacker_news/ui/bundle.js", import.meta.url), "utf8");
 const article = {id: "11", title: "Article", url: "https://example.org/a?q=1#notes", created_at: new Date(2020, 0, 2, 23, 58).toISOString()};
 const ask = {id: "12", title: "Ask HN", created_at: "2019-01-01T00:00:00Z"};
 const bad = {id: "13", title: "Bad URL", url: "javascript:void(0)", created_at: "2018-01-01T00:00:00Z"};
@@ -19,6 +19,7 @@ test("unavailable feed explains where to check the connection without claiming i
     return page.Response.json({errors:[{message:"internal error"}]});
   });
   try {
+    Object.defineProperty(page, "resourcePath", {value:"/"});
     page.eval(bundle);
     await vi.waitFor(() => expect(page.document.body.textContent).toContain("Connect algolia"));
     expect(page.document.body.textContent).not.toContain("internal error");
@@ -46,6 +47,7 @@ test("live queries keep arrival order across refreshes and recover without a wri
   const refresh = () => body.querySelector("button.sync")!.dispatchEvent(new page.MouseEvent("click", {bubbles:true}));
   const links = () => Array.from(body.querySelectorAll("tbody a"), a => [a.textContent, a.getAttribute("href")]);
   try {
+    Object.defineProperty(page, "resourcePath", {value:"/"});
     page.eval(bundle);
     await vi.waitFor(() => expect(body.textContent).toContain("Article"));
     expect(links()).toEqual([["Article",article.url],["Ask HN","https://news.ycombinator.com/item?id=12"]]);
@@ -99,6 +101,7 @@ test("read and undo append events and render the authoritative journal, includin
         {...article, is_read:unread ? 0 : 1}, {...ask, is_read:0},
       ]}});
     });
+    Object.defineProperty(page, "resourcePath", {value:"/"});
     page.eval(bundle);
     const body = page.document.body;
     const mark = () => body.querySelector("tbody button")!;
@@ -165,6 +168,7 @@ test("rapid marks on different stories survive both pending writes and a pending
   const click = (index: number) => body.querySelectorAll("tbody button")[index]
     .dispatchEvent(new page.MouseEvent("click", {bubbles:true}));
   try {
+    Object.defineProperty(page, "resourcePath", {value:"/"});
     page.eval(bundle);
     await vi.waitFor(() => expect(body.querySelectorAll("tbody button")).toHaveLength(3));
     click(0);

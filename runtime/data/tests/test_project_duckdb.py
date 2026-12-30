@@ -17,7 +17,8 @@ class ProjectStorage(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name).resolve()
-        self.state = self.root / "state"
+        self.source = self.root / "beta"
+        self.state = manage.bind_instance(self.source, self.root / "work", "test", "beta")
         self.registry = self.state / "compiled/duckdb"
         self.registry.mkdir(parents=True)
         for owner in ("alpha", "beta"):
@@ -28,58 +29,34 @@ class ProjectStorage(unittest.TestCase):
                     "storage": {"driver": "duckdb", "path": "project.duckdb"}}
             (self.registry / f"{owner}.json").write_text(json.dumps(spec))
             (self.state / "compiled/duckdb-dbt" / owner / "dbt").mkdir(parents=True)
-        self.manifest("one")
-
-    def manifest(self, name):
-        (self.root / "project.json").write_text(json.dumps({
-            "id": name, "data": {"path": "data"}, "resources": [{"path":"alpha"}, {"path":"beta"}]}))
+        (self.state / "compiled/resources.json").write_text(json.dumps([
+            {"id": name, "path": str(self.root / name)} for name in ("alpha", "beta")
+        ]))
+        self.roots = manage.application_storage(self.source, self.state, self.state / "compiled", "beta", register=True)
 
     def test_old_image_and_unreconciled_legacy_cannot_publish(self):
         db = self.database()
         db.write_bytes(b"old")
         with patch.object(manage, "run") as build:
             with self.assertRaisesRegex(ValueError, "validation"):
-                manage.deploy_duckdb(self.root, self.state, {}, {})
-            old = self.root / "data/beta/duckdb/old.duckdb"
+                manage.deploy_duckdb(self.source, self.state, {}, {})
+            old = self.roots["beta"] / "duckdb/old.duckdb"
             old.parent.mkdir(parents=True)
             old.write_bytes(b"events")
             build.reset_mock()
             with self.assertRaisesRegex(ValueError, "migrat"):
-                manage.deploy_duckdb(self.root, self.state, {}, {})
+                manage.deploy_duckdb(self.source, self.state, {}, {})
             build.assert_not_called()
-
-    def test_offline_command_requires_bound_stopped_instance(self):
-        (self.state / "project-binding.json").write_text(json.dumps({"path":str(self.root)}))
-        (self.state / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281\n")
-        args = ["manage.py", "migrate-duckdb", "--state", str(self.state), "--instance", "state",
-                "--project", str(self.root)]
-        with patch.object(sys, "argv", args), patch.object(manage, "observe_compose") as observe, \
-                patch.object(manage, "probe_gateway") as gateway, patch.object(manage, "compile_resources") as build, \
-                patch.object(manage, "migrate_duckdb") as migrate:
-            observe.return_value = {"available":True, "services":[]}
-            gateway.return_value = {"reachable":True, "healthy":True}
-            with self.assertRaisesRegex(ValueError, "stopped"):
-                manage.main()
-            build.assert_not_called()
-            args[5] = "unknown"
-            with self.assertRaisesRegex(ValueError, "bound"):
-                manage.main()
-            migrate.assert_not_called()
-            args[5] = "state"
-            gateway.return_value = {"reachable":False, "healthy":False}
-            manage.main()
-            self.assertNotEqual(build.call_args.args[1], self.state / "compiled")
-            self.assertFalse(migrate.call_args.kwargs["rollback"])
 
     def test_namespace_collision(self):
         items = [{"resource":{"id":owner},"subgraph":None,"frontend":{"id":owner},
                   "duckdb":{"managed":True,"rest":{"crm":{"schema":"orders"}}}}
                  for owner in ("alpha","beta")]
         with self.assertRaisesRegex(ValueError, "schema"):
-            emit_compiled(items, self.root / "out")
+            emit_compiled(items, self.root / "out", "beta", {})
 
     def database(self):
-        config = json.loads(manage.configure_resource_storage(self.root, self.state).read_text())
+        config = json.loads(manage.configure_resource_storage(self.source, self.state).read_text())
         volumes = config["services"]["duckdb-connector"]["volumes"]
         writer, = [v for v in volumes if not v.get("read_only")]
         self.assertEqual(writer["target"], "/databases/project")
@@ -87,9 +64,10 @@ class ProjectStorage(unittest.TestCase):
 
     def test_projects_and_atomic_deployment(self):
         db = self.database()
-        self.manifest("two")
-        self.assertNotEqual(db, self.database())
-        self.manifest("one")
+        other = manage.bind_instance(self.source, self.root / "other", "other", "beta")
+        (other / "compiled").mkdir()
+        (other / "compiled/resources.json").write_bytes((self.state / "compiled/resources.json").read_bytes())
+        self.assertNotEqual(db, manage.project_database(manage.resource_data_roots(self.source, other)))
         db.write_bytes(b"old")
         calls = []
         def build(args, environment):
@@ -107,19 +85,19 @@ class ProjectStorage(unittest.TestCase):
                 raise RuntimeError("beta")
         with patch.object(manage, "run", side_effect=build):
             with self.assertRaisesRegex(RuntimeError, "beta"):
-                manage.deploy_duckdb(self.root, self.state, {}, {})
+                manage.deploy_duckdb(self.source, self.state, {}, {})
             self.assertEqual(db.read_bytes(), b"old")
-            manage.deploy_duckdb(self.root, self.state, {}, {})
+            manage.deploy_duckdb(self.source, self.state, {}, {})
         self.assertEqual(calls, [b"old", b"old+", b"old", b"old+"])
         self.assertEqual(db.read_bytes(), b"old++")
 
     def test_cutover_interruption_retry_and_rollback(self):
         db = self.database()
-        old = self.root / "data/alpha/duckdb/old.duckdb"
+        old = self.roots["alpha"] / "duckdb/old.duckdb"
         old.parent.mkdir(parents=True)
         old.write_bytes(b"original")
         with self.assertRaisesRegex(ValueError, "migrat"):
-            manage.deploy_duckdb(self.root, self.state, {}, {})
+            manage.deploy_duckdb(self.source, self.state, {}, {})
         def build(args, environment):
             work = Path(next(a.split(":")[0] for a in args if a.endswith(":/resource:ro")))
             owner = json.loads((work / "mounts.json").read_text())["ownerSchema"]
@@ -134,16 +112,16 @@ class ProjectStorage(unittest.TestCase):
                     raise InterruptedError()
                 replace(src, dst)
             with patch.object(manage.os, "replace", side_effect=interrupt), self.assertRaises(InterruptedError):
-                manage.migrate_duckdb(self.root, self.state, {})
+                manage.migrate_duckdb(self.source, self.state, {})
             self.assertFalse(db.exists())
-            manage.migrate_duckdb(self.root, self.state, {})
-            manage.migrate_duckdb(self.root, self.state, {})
+            manage.migrate_duckdb(self.source, self.state, {})
+            manage.migrate_duckdb(self.source, self.state, {})
             self.assertEqual(db.read_bytes(), b"combined")
             self.assertEqual(old.read_bytes(), b"original")
-            manage.migrate_duckdb(self.root, self.state, {}, rollback=True)
+            manage.migrate_duckdb(self.source, self.state, {}, rollback=True)
             self.assertFalse(db.exists())
-            manage.migrate_duckdb(self.root, self.state, {})
+            manage.migrate_duckdb(self.source, self.state, {})
             db.write_bytes(b"new writes")
             with self.assertRaisesRegex(ValueError, "changed"):
-                manage.migrate_duckdb(self.root, self.state, {}, rollback=True)
+                manage.migrate_duckdb(self.source, self.state, {}, rollback=True)
             self.assertEqual(db.read_bytes(), b"new writes")

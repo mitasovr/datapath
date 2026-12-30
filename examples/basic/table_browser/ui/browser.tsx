@@ -54,8 +54,10 @@ function rowCellsLoader({type, document}: NonNullable<Provider["rowCells"]>) {
 
 const catalogReader = (provider: Provider) => reader(provider.catalogDocument);
 
+declare const window: Window & {readonly resourcePath: string};
+
 export function useTableRoute() {
-  const snapshot = () => readRoute(new URL(window.location.href));
+  const snapshot = () => readRoute(new URL(window.location.href), window.resourcePath);
   const [route, setRoute] = useState(snapshot);
   useEffect(() => {
     const refresh = () => setRoute(snapshot());
@@ -63,7 +65,7 @@ export function useTableRoute() {
     return () => window.removeEventListener("popstate", refresh);
   }, []);
   function dispatch(action: TableAction) {
-    const url = nextUrl(new URL(window.location.href), action);
+    const url = nextUrl(new URL(window.location.href), window.resourcePath, action);
     window.history.pushState(null, "", url.href);
     setRoute(snapshot());
   }
@@ -71,10 +73,11 @@ export function useTableRoute() {
 }
 
 export function Browser({providers}: {providers: Provider[]}) {
-  const {search, resource, table, dispatch} = useTableRoute();
+  const {search, path, resource, table, dispatch} = useTableRoute();
   const provider = providers.find(p => p.id === resource);
   const read = useMemo(() => provider && reader(provider.document), [provider]);
   const loadRowCells = useMemo(() => provider?.rowCells && rowCellsLoader(provider.rowCells), [provider]);
+  if (!table && path !== "/") return <p role="alert">Route not found: {path}</p>;
   const expanded = new Set<string>(search.browseOpen);
   const actions: CatalogActions = {
     expanded,
@@ -87,7 +90,7 @@ export function Browser({providers}: {providers: Provider[]}) {
         : [...expanded,key];
       dispatch({type:"updateSearch",set:{browseOpen}});
     },
-    openTable: (id,name) => dispatch(openBrowserTable("browse",name,id)),
+    openTable: (id,name) => dispatch(openBrowserTable(name,id)),
   };
   return <main className="tables">
     <nav className="tb-catalog" aria-label="Table catalog">
@@ -96,7 +99,7 @@ export function Browser({providers}: {providers: Provider[]}) {
         createReader={catalogReader} actions={actions} />)}</ul> : <p>No tables are published.</p>}
     </nav>
     {table && (read ? <TableBrowserView key={JSON.stringify([resource,table])} table={table} search={search}
-      read={read} loadRowCells={loadRowCells} browseRoute="browse" dispatch={dispatch} withCatalog />
+      read={read} loadRowCells={loadRowCells} dispatch={dispatch} withCatalog />
       : <p role="alert">Source {resource} is not available.</p>)}
   </main>;
 }

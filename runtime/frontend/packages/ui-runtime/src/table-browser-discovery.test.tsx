@@ -1,11 +1,18 @@
 // @vitest-environment happy-dom
 import React from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { providersFor } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/providers";
-import { Browser } from "../../../../../examples/basic/.datapath/resources/table_browser/ui/browser";
+import { providersFor } from "../../../../../examples/basic/table_browser/ui/providers";
+import { Browser } from "../../../../../examples/basic/table_browser/ui/browser";
+
+beforeEach(() => {
+  Object.defineProperty(window, "resourcePath", {
+    configurable: true, get: () => window.location.pathname.replace(/^\/tables(?=\/|$)/, "") || "/",
+  });
+});
 
 afterEach(() => {
+  Reflect.deleteProperty(window, "resourcePath");
   cleanup();
   vi.unstubAllGlobals();
   window.history.replaceState(null,"","/");
@@ -201,4 +208,13 @@ test("a stale type lookup cannot select the reader for a different provider", as
   await screen.findByText("second");
   await act(async () => { resume(); await pauseFirst; });
   expect(requests).toEqual(["metadata", "metadata", "flat"]);
+});
+
+test("unknown paths do not load a catalog", () => {
+  window.history.replaceState(null, "", "/tables/missing/sources/alpha/third");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  render(<Browser providers={providers}/>);
+  expect(screen.getByRole("alert").textContent).toContain("Route not found");
+  expect(fetch).not.toHaveBeenCalled();
 });

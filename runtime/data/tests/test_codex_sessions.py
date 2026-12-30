@@ -4,15 +4,13 @@ from pathlib import Path
 import unittest
 
 
-PROJECT = Path(__file__).resolve().parents[3] / "examples/basic/.datapath"
-RESOURCE = PROJECT / "resources/codex"
+RESOURCE = Path(__file__).resolve().parents[3] / "examples/basic/codex"
 
 
 class CodexResourceTest(unittest.TestCase):
-    def test_registered_worker_and_query(self):
-        project = json.loads((PROJECT / "project.json").read_text())
-        self.assertIn({"path": "resources/codex", "prefix": "codex"}, project["resources"])
+    def test_worker_and_query(self):
         index = json.loads((RESOURCE / "index.json").read_text())
+        self.assertEqual(index["id"], "codex")
         bundle = (RESOURCE / index["ui"]["script"]).read_text()
         self.assertIn("codex__history__sessions", bundle)
         self.assertIn("codex__history__sessions", (RESOURCE / index["queries"][0]["file"]).read_text())

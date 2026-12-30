@@ -1,5 +1,5 @@
 import {expect, test} from "vitest";
-import {providersFor} from "../../../../../examples/basic/.datapath/resources/table_browser/ui/providers";
+import {providersFor} from "../../../../../examples/basic/table_browser/ui/providers";
 
 test("constructs queries only for explicitly granted table providers", () => {
   expect(providersFor([])).toEqual([]);

@@ -13,7 +13,7 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
 }) {
   const scope = useContext(ResourceScopeContext);
   const prefix = scope && scope.id === resourceId ? scope.prefix : undefined;
-  const {routes, slotRegistry, resources} = scope ?? {};
+  const {slotRegistry, resources} = scope ?? {};
   const owners = useContext(GraphqlResourceIdsContext);
   const container = useRef<HTMLElement>(null);
   const [error, setError] = useState("");
@@ -23,12 +23,12 @@ export function ResourceWorker({ props, resourceId, formTypes, queryFields }: {
     try {
       return mountResourceSession(container.current!, {
         id:resourceId, ui:props, workerFormTypes:formTypes, workerQueryFields:queryFields, queries:{},
-      }, {owners, prefix, routes, slotRegistry, resources, onError:setError});
+      }, {owners, prefix, slotRegistry, resources, onError:setError});
     } catch {
       setError("Resource worker could not start");
       return undefined;
     }
-  }, [props.source, props.styles, owners, resourceId, formTypes, queryFields, prefix, routes, slotRegistry, resources]);
+  }, [props.source, props.styles, owners, resourceId, formTypes, queryFields, prefix, slotRegistry, resources]);
 
   return <><section ref={container} />{error && <p role="alert">{error}</p>}</>;
 }

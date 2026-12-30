@@ -9,7 +9,7 @@ test("the built main catalog links to the table browser, which displays only gra
   const page = new Window({url: "https://local.test/main"});
   const destination = new Window({url: "https://local.test/tables"});
   try {
-    page.eval(bundle("examples/basic/.datapath/resources/main"));
+    page.eval(bundle("examples/basic/main"));
     await vi.waitFor(() => expect(page.document.querySelector('a[href="/tables"]')).toBeTruthy());
     const link = page.document.querySelector<HTMLAnchorElement>('a[href="/tables"]')!;
     expect(link.textContent).toContain("Table Browser");
@@ -26,7 +26,8 @@ test("the built main catalog links to the table browser, which displays only gra
     Object.defineProperty(destination, "workerQueryFields", {
       value: ["north_store__stock__browse_table", "other__db__secret"],
     });
-    destination.eval(bundle("examples/basic/.datapath/resources/table_browser"));
+    Object.defineProperty(destination, "resourcePath", {value:"/"});
+    destination.eval(bundle("examples/basic/table_browser"));
     await vi.waitFor(() => expect(destination.document.body.textContent).toContain("Table catalog"));
     const buttons = Array.from(destination.document.querySelectorAll("button"), item => item.textContent);
     expect(buttons).toEqual([expect.stringContaining("North Store")]);

@@ -148,4 +148,7 @@ function App(){
   if(error) return <p role="alert">{error}<button onClick={()=>{setError("");retry(attempt+1)}}>Retry</button></p>;
   return records?<Tracker records={records}/>:<p>Loading task tracker…</p>;
 }
-createRoot(document.body).render(<App/>);
+const path = window.resourcePath;
+createRoot(document.body).render(
+  path === "/" ? <App/> : <p role="alert">Route not found: {path}</p>
+);

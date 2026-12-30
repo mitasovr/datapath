@@ -6,7 +6,7 @@ from scripts.sqlite_test_support import model_sql
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RESOURCE = ROOT / "examples/basic/.datapath/resources/tasktracker"
+RESOURCE = ROOT / "examples/basic/tasktracker"
 
 
 class TaskTimelineProjectionTests(unittest.TestCase):

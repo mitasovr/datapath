@@ -3,7 +3,7 @@ import {
   TableColumnControls, TableFilters, cycleTableSort,
   type TableFilter, type TableSort,
 } from "./table-browser-controls.js";
-import type { TableAction as DeclarativeAction } from "./navigation";
+import { pageSizes, tableDefaults, type TableAction } from "./navigation";
 import {
   applyPhysicalOperations, exactCellFilter, formatCell, isCellType, matchesNativeRecord,
   usePhysicalAnchor, usePhysicalCatalog, usePhysicalColumns, usePhysicalRows, serverTextMatch, useScan,
@@ -236,23 +236,17 @@ function WideGrid({ fields, rows, rowColumn, anchor, moveField }: {
   </table></div>;
 }
 
-const pageSizes = ["2", "5", "10", "25", "50", "100"];
 const emptyWideFields: string[] = [];
 
-export function openBrowserTable(route: string, table: string, resource?: string): DeclarativeAction {
-  return { type: "navigate", to: { route, params: { ...(resource ? { resource } : {}), table }, search: {
-    browseSort: "row_id", browseDirection: "asc", browseOrder: [], browseFilters: [], hiddenColumn: [], column: [],
-    browsePage: 0, pageSize: "25", record: "", rawRow: "", filterRecord: "", filterColumn: "", filterValue: "",
-    pageSort: "", pageDirection: "", pageFilter: "", pageSizeAtNavigation: "", pageFilterColumn: "", pageFilterValue: "",
-    layout: "physical", pivotRow: "", pivotField: "", pivotVersion: "", pivotValue: "", pivotOrder: [],
-  } } };
+export function openBrowserTable(table: string, resource?: string): TableAction {
+  return {type:"navigate", to:{params:{resource, table}, search:tableDefaults}};
 }
 
-export function TableBrowserView({ table, search, read, loadRowCells, browseRoute, tableAliases, recordKeyColumns, dispatch, error, navigationResource, withCatalog }: {
-  withCatalog?: boolean; navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords; browseRoute: string;
+export function TableBrowserView({ table, search, read, loadRowCells, tableAliases, recordKeyColumns, dispatch, error, navigationResource, withCatalog }: {
+  withCatalog?: boolean; navigationResource?: string; table: string; search: TableBrowserSearch; read: ReadPhysicalRecords;
   loadRowCells?: () => Promise<ReadPhysicalRecords | null>;
   tableAliases?: Record<string, string>; recordKeyColumns?: Record<string, string>;
-  dispatch: (action: DeclarativeAction) => void; error?: string;
+  dispatch: (action: TableAction) => void; error?: string;
 }) {
   const tableName = tableAliases && Object.hasOwn(tableAliases, table) ? tableAliases[table] ?? table : table;
   const recordKeyColumn = recordKeyColumns && Object.hasOwn(recordKeyColumns, tableName) ? recordKeyColumns[tableName] : undefined;
@@ -379,7 +373,7 @@ export function TableBrowserView({ table, search, read, loadRowCells, browseRout
         {catalog?.data?.map(({ table_name, relation_type }) => {
           const selected = table_name === tableName;
           return <button key={table_name} className="tb-table-tab" type="button" aria-current={selected ? "page" : undefined}
-            onClick={() => { if (!selected) dispatch(openBrowserTable(browseRoute, table_name, navigationResource)); }}>
+            onClick={() => { if (!selected) dispatch(openBrowserTable(table_name, navigationResource)); }}>
             <span className="tb-nav-copy"><strong>{table_name}</strong></span>
             <span className="tb-kind" data-object-type={relation_type}>{relation_type.toUpperCase()}</span>
           </button>;

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from runtime.data.scripts import resource_events
 
-HACKER_NEWS = Path(__file__).resolve().parents[3] / "examples/basic/.datapath/resources/hacker_news"
+HACKER_NEWS = Path(__file__).resolve().parents[3] / "examples/basic/hacker_news"
 AIRBYTE_FIXTURE = Path(__file__).parent / "fixtures/airbyte"
 
 
@@ -363,11 +363,11 @@ class DeclarationTest(unittest.TestCase):
         import io
         from runtime.cli.resource_package import pack
         with patch.object(sys, "path", [str(Path(resource_events.__file__).parent), *sys.path]):
-            from compile_resources import compile_project
+            from compile_resources import compile_application
             with tempfile.TemporaryDirectory() as work:
                 output = Path(work) / "compiled"
-                compile_project(HACKER_NEWS.parents[1], output)
-                self.assertNotIn("hacker_news", json.loads((output / "dbt/events.json").read_text()))
+                compile_application(HACKER_NEWS, output, "hacker_news", "test")
+                self.assertFalse((output / "dbt/events.json").exists())
                 registry = json.loads((output / "form-api/sqlite-collections.json").read_text())
                 self.assertNotIn("hacker_news", registry)
                 worker = json.loads((output / "frontend/resources/hacker_news.json").read_text())
@@ -402,9 +402,7 @@ class DeclarationTest(unittest.TestCase):
                     self.assertEqual((output / "duckdb-dbt/hacker_news" / path).read_bytes(), packed.read(path))
                 schema = spec["schema"]["schema"]
                 self.assertCountEqual([c["name"] for c in schema["collections"]], ["front_page","browse_table"])
-                browser = json.loads((output / "frontend/resources/table_browser.json").read_text())
-                self.assertEqual([f for f in browser["workerQueryFields"] if f.startswith("hacker_news__")],
-                                 ["hacker_news__hackernews__browse_table"])
+                self.assertFalse((output / "frontend/resources/table_browser.json").exists())
                 self.assertIn("dbt/models/browse_table.sql", packed.namelist())
                 self.assertEqual(set(schema["object_types"]["front_page"]["fields"]), set(fields))
                 self.assertNotIn("duckdb.sql", packed.namelist())
@@ -414,7 +412,10 @@ class DeclarationTest(unittest.TestCase):
                 from compile_resources import compile_resource
                 config = compile_resource(AIRBYTE_FIXTURE, "fixture", "example")["dbtEvents"]
                 binding = config["connections"]["front_page"]
-                registry = json.loads((output / "dbt/events.json").read_text())
+                codex = Path(work) / "codex"
+                compile_application(HACKER_NEWS.parent / "codex", codex, "codex", "test")
+                registry = json.loads((codex / "dbt/events.json").read_text())
+                self.assertEqual(set(registry), {"codex"})
                 packaged = registry["codex"]["connections"]
                 self.assertTrue(packaged)
                 for connection in packaged.values():

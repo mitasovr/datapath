@@ -16,7 +16,7 @@ sys.path[:0] = [str(RUNTIME / "cli"), str(RUNTIME / "data/scripts")]
 import datapath
 import manage
 
-BASIC = RUNTIME.parent / "examples/basic/.datapath/resources"
+BASIC = RUNTIME.parent / "examples/basic"
 
 
 def read(path):
@@ -52,7 +52,7 @@ class RootLaunchTest(unittest.TestCase):
 
     def process(self, command, **kwargs):
         if command[0] == sys.executable:
-            self.assertIn(Path(command[1]).name, {"compile_resources.py", "build_metadata.py"})
+            self.assertEqual(Path(command[1]).name, "build_metadata.py")
             return self.real_run(command, capture=True, **kwargs)
         self.assertEqual(command[:2], ["docker", "compose"])
         self.launches.append(command)
@@ -122,7 +122,7 @@ class RootLaunchTest(unittest.TestCase):
         self.assertNotIn("ui", read(self.state / "compiled/frontend/resources/app.json"))
 
     def test_invalid_inputs_before_state_changes(self):
-        for resource, options in ((BASIC.parent, ()), (BASIC / "main", ("--base-path","/../x"))):
+        for resource, options in ((BASIC, ()), (BASIC / "main", ("--base-path","/../x"))):
             with self.subTest(path=resource), self.assertRaises((SystemExit, ValueError, RuntimeError)):
                 self.cli("start", resource, *options)
             self.assertFalse(self.work.exists())
@@ -130,7 +130,7 @@ class RootLaunchTest(unittest.TestCase):
 
     def test_internal_manager_rejects_project_start_and_promotion(self):
         for action in ("start","promote"):
-            with patch.object(sys, "argv", ["manage.py", action, "--project", str(BASIC.parent),
+            with patch.object(sys, "argv", ["manage.py", action, "--project", str(BASIC),
                                            "--state", str(self.state), "--instance", "chosen"]), \
                     patch.object(manage, "start_runtime") as start, \
                     redirect_stderr(io.StringIO()), self.assertRaises((SystemExit, ValueError)):

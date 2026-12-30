@@ -10,7 +10,6 @@ import { render, cleanup } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { bundleWorker } from "../../../apps/web/bundle-worker";
 import { ResourceRenderer, ResourceScopeContext } from "./index";
-import { createBrowserRouterAdapter } from "./router";
 import type { CompiledResource } from "@datapath/contracts";
 
 // Exercise the production SES entry and Threads transport in separate isolates.
@@ -69,7 +68,7 @@ const script = (id:string, source:string): CompiledResource => ({id, queries:{},
 function open(page: CompiledResource, peers: CompiledResource[], slotRegistry: Record<string, {hosts:string[];providers:string[]}> = registry) {
   const resources = Object.fromEntries([page,...peers].map(r => [r.id,r]));
   const view = render(<ResourceScopeContext.Provider value={{id:page.id, prefix:"", slotRegistry, resources}}>
-    <ResourceRenderer resource={page} router={createBrowserRouterAdapter(window)}/>
+    <ResourceRenderer resource={page}/>
   </ResourceScopeContext.Provider>);
   const root = view.container.querySelector("section")!.shadowRoot!;
   return {root, view};
@@ -136,7 +135,7 @@ test("rejects undeclared roles and recursive branches while keeping other conten
     document.body.addEventListener("click", () => document.querySelector("p").textContent="leaked");
   `);
   const peer = script("peer", `
-    if (typeof location !== "undefined" || window.location.search || window.workerQueryFields.length)
+    if ("resourcePath" in window || typeof location !== "undefined" || window.location.search || window.workerQueryFields.length)
       throw Error("leaked page state");
     document.body.innerHTML = '<span data-dp-proxy="fake"></span><span data-dp-proxy="product.actions"></span>';
     const slots = window.resourceSlots;

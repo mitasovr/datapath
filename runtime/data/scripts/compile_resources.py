@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Compile project resources into one deterministic runtime input tree."""
+"""Compile a root and its dependencies into a deterministic runtime input tree."""
 
-import argparse
 import json
 import re
 import shutil
@@ -17,7 +16,7 @@ if str(RUNTIME) not in sys.path:
 
 from contracts.worker_ui import load_ui
 from contracts.configured_catalog import unique
-from contracts.resource_graph import DuckDBNamespaces, application_packages, validate_dependencies
+from contracts.resource_graph import DuckDBNamespaces, application_packages
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.slots import ApplicationSlots
 from contracts.rest import rest_bindings
@@ -26,18 +25,7 @@ from resource_events import connector_job
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
-ROUTE_IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-ROUTE_PATH = re.compile(
-    r"^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*)(?:/(?:[A-Za-z0-9._-]+|:[A-Za-z][A-Za-z0-9_]*))*$"
-)
 SAFE_RELATIVE_PATH = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$")
-RESOURCE_PREFIX = re.compile(
-    r"^[A-Za-z0-9][A-Za-z0-9._~-]*(?:/[A-Za-z0-9][A-Za-z0-9._~-]*)*$"
-)
-RESERVED_RESOURCE_PREFIXES = {"api", "graphql", "runtime"}
-CACHE_VERSION = 26
-
-
 def read_json(path: Path, *, unique_keys=False):
     try:
         return json.loads(path.read_text(), object_pairs_hook=unique if unique_keys else None)
@@ -59,209 +47,12 @@ def require_identifier(value: str, label: str):
         raise ValueError(f"{label} must match {IDENTIFIER.pattern}: {value!r}")
 
 
-def require_route_identifier(value: str, label: str):
-    if not isinstance(value, str) or not ROUTE_IDENTIFIER.fullmatch(value):
-        raise ValueError(f"{label} must match {ROUTE_IDENTIFIER.pattern}: {value!r}")
-
-
-def validate_route_tree(routes, resource_id):
-    if not isinstance(routes, dict) or set(routes) != {"version", "root"}:
-        raise ValueError(f"Resource {resource_id} routing must contain version and root")
-    if routes.get("version") != 1 or not isinstance(routes.get("root"), dict):
-        raise ValueError(f"Resource {resource_id} routing must use version 1 and an object root")
-
-    route_ids = set()
-
-    def search_scalar_accepts(declaration, value):
-        kind = declaration.get("type") if isinstance(declaration, dict) else None
-        if kind == "string":
-            return isinstance(value, str) and (value != "" or declaration.get("allowEmpty") is not False)
-        if kind == "enum":
-            return isinstance(value, str) and value in declaration.get("values", [])
-        if kind == "boolean":
-            return isinstance(value, bool)
-        if kind not in {"integer", "number"} or isinstance(value, bool):
-            return False
-        if not isinstance(value, (int, float)) or (kind == "integer" and not isinstance(value, int)):
-            return False
-        return (
-            (declaration.get("minimum") is None or value >= declaration["minimum"])
-            and (declaration.get("maximum") is None or value <= declaration["maximum"])
-        )
-
-    def validate_search_parameter(name, declaration, *, allow_default=True):
-        if not isinstance(declaration, dict):
-            raise ValueError(
-                f"Resource {resource_id} search parameter {name} must be an object"
-            )
-        kind = declaration.get("type")
-        allowed = {
-            "string": {"type", "allowEmpty", "default"},
-            "enum": {"type", "values", "default"},
-            "integer": {"type", "minimum", "maximum", "default"},
-            "number": {"type", "minimum", "maximum", "default"},
-            "boolean": {"type", "default"},
-        }.get(kind)
-        if allowed is None:
-            raise ValueError(
-                f"Resource {resource_id} search parameter {name} has unsupported type {kind!r}"
-            )
-        if not allow_default:
-            allowed -= {"default"}
-        unknown = set(declaration) - allowed
-        if unknown:
-            raise ValueError(
-                f"Resource {resource_id} search parameter {name} has unknown fields: "
-                f"{', '.join(sorted(unknown))}"
-            )
-        default = declaration.get("default")
-        if kind == "string":
-            if "allowEmpty" in declaration and not isinstance(declaration["allowEmpty"], bool):
-                raise ValueError(f"Resource {resource_id} search parameter {name} allowEmpty must be boolean")
-            if default is not None and not isinstance(default, str):
-                raise ValueError(f"Resource {resource_id} search parameter {name} default must be a string")
-            if default == "" and declaration.get("allowEmpty") is False:
-                raise ValueError(f"Resource {resource_id} search parameter {name} default cannot be empty")
-        elif kind == "enum":
-            values = declaration.get("values")
-            if not isinstance(values, list) or not values or not all(isinstance(item, str) for item in values):
-                raise ValueError(f"Resource {resource_id} search parameter {name} values must be strings")
-            if len(set(values)) != len(values):
-                raise ValueError(f"Resource {resource_id} search parameter {name} values must be unique")
-            if default is not None and default not in values:
-                raise ValueError(f"Resource {resource_id} search parameter {name} default must be one of values")
-        elif kind in {"integer", "number"}:
-            numeric = lambda item: isinstance(item, (int, float)) and not isinstance(item, bool)
-            minimum = declaration.get("minimum")
-            maximum = declaration.get("maximum")
-            if any(value is not None and not numeric(value) for value in (minimum, maximum)):
-                raise ValueError(f"Resource {resource_id} search parameter {name} bounds must be numeric")
-            if default is not None and (
-                not numeric(default) or (kind == "integer" and not isinstance(default, int))
-            ):
-                raise ValueError(f"Resource {resource_id} search parameter {name} has an invalid default")
-            if minimum is not None and maximum is not None and minimum > maximum:
-                raise ValueError(f"Resource {resource_id} search parameter {name} minimum exceeds maximum")
-            if default is not None and (
-                (minimum is not None and default < minimum)
-                or (maximum is not None and default > maximum)
-            ):
-                raise ValueError(f"Resource {resource_id} search parameter {name} default is outside its range")
-        elif kind == "boolean" and default is not None and not isinstance(default, bool):
-            raise ValueError(f"Resource {resource_id} search parameter {name} default must be boolean")
-
-    def validate_search(search, route_id, inherited):
-        effective = set(inherited)
-        if search is None:
-            return effective
-        if not isinstance(search, dict):
-            raise ValueError(f"Resource {resource_id} route {route_id} search must be an object")
-        for name, declaration in search.items():
-            if not isinstance(name, str) or not ROUTE_IDENTIFIER.fullmatch(name):
-                raise ValueError(f"Resource {resource_id} has invalid search parameter {name!r}")
-            if name in effective:
-                raise ValueError(
-                    f"Resource {resource_id} route {route_id} redeclares search parameter {name}"
-                )
-            effective.add(name)
-            if isinstance(declaration, dict) and declaration.get("type") == "array":
-                unknown = set(declaration) - {"type", "items", "default"}
-                if unknown:
-                    raise ValueError(
-                        f"Resource {resource_id} search parameter {name} has unknown fields: "
-                        f"{', '.join(sorted(unknown))}"
-                    )
-                validate_search_parameter(name, declaration.get("items"), allow_default=False)
-                if "default" in declaration:
-                    if not isinstance(declaration["default"], list):
-                        raise ValueError(f"Resource {resource_id} search parameter {name} default must be an array")
-                    if any(
-                        not search_scalar_accepts(declaration.get("items"), item)
-                        for item in declaration["default"]
-                    ):
-                        raise ValueError(
-                            f"Resource {resource_id} search parameter {name} array default contains an invalid item"
-                        )
-            else:
-                validate_search_parameter(name, declaration)
-        return effective
-
-    def visit(node, inherited_search=None):
-        inherited_search = inherited_search or set()
-        if not isinstance(node, dict):
-            raise ValueError(f"Resource {resource_id} route node must be an object")
-        unknown = set(node) - {"id", "path", "index", "search", "children"}
-        if unknown:
-            raise ValueError(
-                f"Resource {resource_id} route has unknown fields: {', '.join(sorted(unknown))}"
-            )
-        route_id = node.get("id")
-        if not isinstance(route_id, str) or not ROUTE_IDENTIFIER.fullmatch(route_id):
-            raise ValueError(f"Resource {resource_id} has an invalid route id: {route_id!r}")
-        if route_id in route_ids:
-            raise ValueError(f"Resource {resource_id} has duplicate route id: {route_id}")
-        route_ids.add(route_id)
-        effective_search = validate_search(node.get("search"), route_id, inherited_search)
-
-        path = node.get("path")
-        if path is not None and (not isinstance(path, str) or not ROUTE_PATH.fullmatch(path)):
-            raise ValueError(f"Resource {resource_id} route {route_id} has an invalid relative path")
-        index = node.get("index")
-        if index is not None and index is not True:
-            raise ValueError(f"Resource {resource_id} route {route_id} index must be true")
-        children = node.get("children", [])
-        if not isinstance(children, list):
-            raise ValueError(f"Resource {resource_id} route {route_id} children must be an array")
-        if index and (path is not None or "children" in node):
-            raise ValueError(f"Resource {resource_id} index route {route_id} cannot have path or children")
-
-        dynamic_parameters = [
-            segment for segment in (path or "").split("/") if segment.startswith(":")
-        ]
-        if len(set(dynamic_parameters)) != len(dynamic_parameters):
-            raise ValueError(
-                f"Resource {resource_id} route {route_id} repeats a dynamic parameter"
-            )
-
-        if sum(child.get("index") is True for child in children if isinstance(child, dict)) > 1:
-            raise ValueError(f"Resource {resource_id} route {route_id} has multiple index routes")
-        sibling_paths = {}
-        for child in children:
-            if isinstance(child, dict) and isinstance(child.get("path"), str):
-                normalized = "/".join(
-                    ":" if segment.startswith(":") else segment
-                    for segment in child["path"].split("/")
-                )
-                if normalized in sibling_paths:
-                    raise ValueError(
-                        f"Resource {resource_id} routes {sibling_paths[normalized]} and "
-                        f"{child.get('id')} have a colliding sibling path"
-                    )
-                sibling_paths[normalized] = child.get("id")
-            visit(child, effective_search)
-
-    visit(routes["root"])
-    return routes
-
-
 def compile_frontend_resource(resource_directory: Path, index):
     resource_id = index["id"]
     queries = index.get("queries", [])
     compiled = {"id": resource_id}
     if "ui" in index:
         compiled["ui"] = load_ui(resource_directory, index["ui"])
-    compiled_routes = None
-    routing = index.get("routing")
-    if routing is not None:
-        if not isinstance(routing, dict) or set(routing) != {"file"}:
-            raise ValueError(f"Resource {resource_id} routing must contain only file")
-        routing_file = routing.get("file")
-        if not isinstance(routing_file, str):
-            raise ValueError(f"Resource {resource_id} routing.file must be a string")
-        compiled_routes = validate_route_tree(
-            read_json(resolve_inside(resource_directory, routing_file)),
-            resource_id,
-        )
     compiled_queries = {}
     for entry in queries:
         query_id = entry.get("id")
@@ -278,8 +69,6 @@ def compile_frontend_resource(resource_directory: Path, index):
             compiled_queries[query_id]["smokeVariables"] = entry["smokeVariables"]
 
     compiled["queries"] = compiled_queries
-    if compiled_routes is not None:
-        compiled["routes"] = compiled_routes
     return compiled
 
 
@@ -522,12 +311,7 @@ def validate_composition(subgraphs):
                     type_names[projected] = subgraph["name"]
 
 
-def emit_compiled(
-    contributions,
-    output_directory: Path,
-    cache_entries=None,
-    frontend_project=None,
-):
+def emit_compiled(contributions, output_directory: Path, root: str, slot_registry):
     subgraphs = {}
     resource_index = []
     frontend_resources = []
@@ -540,7 +324,7 @@ def emit_compiled(
         resource = contribution["resource"]
         resource_id = resource["id"]
         if resource_id in resource_ids:
-            raise ValueError(f"Duplicate resource id across projects: {resource_id}")
+            raise ValueError(f"Duplicate resource id: {resource_id}")
         resource_ids.add(resource_id)
         spec = contribution.get("duckdb", {})
         if spec.get("managed"):
@@ -573,7 +357,7 @@ def emit_compiled(
             subgraphs[name] = subgraph
 
     if not subgraphs and not frontend_resources:
-        raise ValueError("The project declares neither a UI nor a Hasura subgraph")
+        raise ValueError("The application declares neither a UI nor a Hasura subgraph")
     validate_composition(subgraphs)
     sorted_frontend = sorted(frontend_resources, key=lambda item: item["id"])
     if output_directory.exists():
@@ -612,19 +396,10 @@ def emit_compiled(
         (frontend_output / "resources" / f"{resource['id']}.json").write_text(
             json.dumps(resource, indent=2) + "\n"
         )
-    default_resource = (
-        frontend_project["defaultResource"]
-        if frontend_project is not None
-        else (sorted_frontend[0]["id"] if sorted_frontend else None)
-    )
-    resource_prefixes = (
-        frontend_project["prefixes"] if frontend_project is not None else {}
-    )
-    slot_registry = (frontend_project or {}).get("slotRegistry")
     (frontend_output / "index.json").write_text(json.dumps({
-        "defaultResource": default_resource,
+        "defaultResource": root,
         **({"slotRegistry": slot_registry} if slot_registry else {}),
-        **({"applicationIds": sorted(resource_ids)} if resource_prefixes.get(default_resource) == "" else {}),
+        "applicationIds": sorted(resource_ids),
         "graphqlResources": {
             f"{subgraph['name']}__{subgraph['graphql']['scope']}__": {"id": contribution["resource"]["id"], "scope": subgraph["graphql"]["scope"]}
             for contribution in contributions if (subgraph := contribution["subgraph"])
@@ -635,19 +410,12 @@ def emit_compiled(
                 "label": resource["id"],
                 **({"restConnections": True} if resource["id"] in rest_resources else {}),
                 "file": f"resources/{resource['id']}.json",
-                **({
-                    "prefix": resource_prefixes[resource["id"]],
-                    "isDefault": resource["id"] == default_resource,
-                } if frontend_project is not None else {}),
+                **({"prefix": ""} if resource["id"] == root else {}),
+                "isDefault": resource["id"] == root,
             }
             for resource in sorted_frontend
         ],
     }, indent=2) + "\n")
-    if resource_prefixes.get(default_resource):
-        default_prefix = resource_prefixes[default_resource]
-        (frontend_output / "root-redirect.conf").write_text(
-            f"location = / {{ return 307 /{default_prefix}; }}\n"
-        )
     (form_api_output / "schemas.json").write_text(
         json.dumps({name: schemas[name] for name in sorted(schemas)}, indent=2) + "\n"
     )
@@ -663,134 +431,28 @@ def emit_compiled(
         json.dumps(sqlite_registry, indent=2, sort_keys=True) + "\n"
     )
     (output_directory / "resources.json").write_text(json.dumps(resource_index, indent=2) + "\n")
-    if cache_entries is not None:
-        (output_directory / ".compile-cache.json").write_text(json.dumps({
-            "version": CACHE_VERSION,
-            "resources": cache_entries,
-        }, indent=2) + "\n")
     write_frontend_snapshot(frontend_output)
 
 
-def compile_project(project_directory: Path, output_directory: Path):
-    project_directory = project_directory.resolve()
-    manifest = read_json(project_directory / "project.json")
-    if manifest.get("version") != 1 or not isinstance(manifest.get("resources"), list):
-        raise ValueError("project.json must use version 1 and declare a resources array")
-    default_resource = manifest.get("defaultResource")
-    require_identifier(default_resource, "Project defaultResource")
-    project_id = manifest.get("id", "project")
-    contributions = []
-    prefixes = {}
-    for resource_ref in manifest["resources"]:
-        if not isinstance(resource_ref, dict) or not isinstance(resource_ref.get("path"), str):
-            raise ValueError("Each project resource must contain a path")
-        prefix = resource_ref.get("prefix")
-        if not isinstance(prefix, str) or not RESOURCE_PREFIX.fullmatch(prefix):
-            raise ValueError(f"Invalid resource prefix: {prefix!r}")
-        if prefix.split("/", 1)[0] in RESERVED_RESOURCE_PREFIXES:
-            raise ValueError(f"Reserved resource prefix: {prefix}")
-        if prefix in prefixes.values():
-            raise ValueError(f"Duplicate resource prefix: {prefix}")
-        if any(
-            prefix.startswith(f"{existing}/")
-            or existing.startswith(f"{prefix}/")
-            for existing in prefixes.values()
-        ):
-            raise ValueError(f"Overlapping resource prefix: {prefix}")
-        declared_path = Path(resource_ref["path"])
-        resource_directory = (
-            declared_path.resolve()
-            if declared_path.is_absolute()
-            else (project_directory / declared_path).resolve()
-        )
-        contribution = compile_resource(
-            resource_directory, resource_ref["path"], project_id, default_resource=default_resource
-        )
-        resource_id = contribution["resource"]["id"]
-        if resource_id in prefixes:
-            raise ValueError(f"Duplicate resource id: {resource_id}")
-        fields = resource_ref.get("workerQueryFields", [])
-        if (not isinstance(fields, list)
-                or any(not isinstance(field, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", field) for field in fields)
-                or len(fields) != len(set(fields))):
-            raise ValueError("workerQueryFields must list unique GraphQL field names")
-        if fields and contribution.get("frontend"):
-            contribution["frontend"]["workerQueryFields"] = fields
-        prefixes[resource_id] = prefix
-        contributions.append(contribution)
-    validate_dependencies({item["resource"]["id"]: item["resource"] for item in contributions})
-    sqlite_resources = {item["resource"]["id"] for item in contributions if "sqliteCollections" in item}
-    event_registry = {}
-    for item in contributions:
-        if "dbtEvents" in item:
-            resource_id = item["resource"]["id"]
-            config = item["dbtEvents"]
-            for name in config["attachments"]:
-                if name not in sqlite_resources:
-                    raise ValueError(f"Resource {resource_id} attaches unknown SQLite resource: {name}")
-            event_registry[resource_id] = config
-    public_search = {}
-    for contribution in contributions:
-        frontend = contribution.get("frontend")
-        routes = frontend.get("routes") if isinstance(frontend, dict) else None
-        if not isinstance(routes, dict):
-            continue
-        resource_id = frontend["id"]
-        pending = [routes["root"]]
-        while pending:
-            node = pending.pop()
-            for name, declaration in (node.get("search") or {}).items():
-                canonical = json.dumps(declaration, sort_keys=True, separators=(",", ":"))
-                previous = public_search.get(name)
-                if previous is not None and previous[1] != canonical:
-                    resources = sorted([previous[0], resource_id])
-                    raise ValueError(
-                        f"Incompatible public search parameter {name!r} between resources "
-                        f"{resources[0]} and {resources[1]}"
-                    )
-                public_search[name] = (resource_id, canonical)
-            pending.extend(node.get("children") or [])
-    if default_resource not in prefixes:
-        raise ValueError(
-            f"Project defaultResource references unknown resource: {default_resource}"
-        )
-    emit_compiled(
-        contributions,
-        output_directory,
-        frontend_project={
-            "defaultResource": default_resource,
-            "prefixes": prefixes,
-        },
-    )
-
-    sources = [(project_directory / entry["path"]).resolve() for entry in manifest["resources"]]
-    copy_storage_models(((path, read_json(path / "index.json", unique_keys=True)) for path in sources),
-                        output_directory, event_registry)
-
-
 def compile_application(resource: Path, output_directory: Path, resource_id: str, instance: str, store=None):
-    """Compile the root and its dependencies in deployment order without project grants."""
+    """Compile the root and its dependencies in dependency order."""
     packages = application_packages(resource, store)
     if packages[-1][1]["id"] != resource_id:
         raise ValueError("Resource identity changed")
     target = output_directory.resolve()
     contributions = []
     events = {}
-    prefixes = {}
     for directory, index in packages:
         if target.is_relative_to(directory) or directory.is_relative_to(target):
             raise ValueError("Resource and compiled output must be separate")
         key = index["id"]
         item = application_contribution(directory, index, instance, resource_id)
         contributions.append(item)
-        prefixes[key] = "" if key == resource_id else key
         if "dbtEvents" in item:
             events[key] = item["dbtEvents"]
-    emit_compiled(contributions, output_directory, frontend_project={
-        "defaultResource": resource_id, "prefixes": prefixes,
-        "slotRegistry": ApplicationSlots(resource_id, {index["id"]: index for _, index in packages}).registry,
-    })
-    copy_storage_models(packages, output_directory, events, link=True)
+    slots = ApplicationSlots(resource_id, {index["id"]: index for _, index in packages})
+    emit_compiled(contributions, output_directory, resource_id, slots.registry)
+    link_storage_models(packages, output_directory, events)
 
 
 def application_contribution(resource, index, instance, root):
@@ -810,35 +472,19 @@ def application_contribution(resource, index, instance, root):
     return item
 
 
-def copy_storage_models(entries, output_directory, event_registry, *, link=False):
+def link_storage_models(entries, output_directory, event_registry):
     snapshot = output_directory / "dbt"
     duckdb_snapshot = output_directory / "duckdb-dbt"
-    for directory in (snapshot, duckdb_snapshot):
-        if directory.exists():
-            shutil.rmtree(directory)
     for resource, index in entries:
         storage = index.get("storage")
         if storage and (storage["driver"] == "sqlite" or "dataTypes" in index or "restConnections" in index):
             target = (snapshot if storage["driver"] == "sqlite" else duckdb_snapshot) / index["id"]
-            if link:
-                target.mkdir(parents=True, exist_ok=True)
-                (target / "dbt").symlink_to(resource / "dbt", target_is_directory=True)
-            else:
-                shutil.copytree(resource / "dbt", target / "dbt",
-                            ignore=shutil.ignore_patterns("target", "logs", "dbt_packages", "rest-connections"))
+            target.mkdir(parents=True, exist_ok=True)
+            (target / "dbt").symlink_to(resource / "dbt", target_is_directory=True)
             (target / "storage.json").write_text(json.dumps(storage))
     if event_registry:
         (snapshot / "events.json").write_text(json.dumps(event_registry))
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--project", required=True, type=Path)
-    parser.add_argument("--output", required=True, type=Path)
-    args = parser.parse_args()
-    compile_project(args.project.resolve(), args.output.resolve())
-    print(f"Compiled project {args.project} into {args.output}")
-
-
 if __name__ == "__main__":
-    main()
+    raise SystemExit("Use datapath validate --resource PATH --resource-store STORE to check an application.")

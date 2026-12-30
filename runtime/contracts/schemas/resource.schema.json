@@ -75,14 +75,6 @@
     "id": {"$ref": "#/$defs/storageIdentifier"},
     "ui": {"$ref": "ui.schema.json"},
     "queries": {"type": "array", "items": {"$ref": "#/$defs/queryEntry"}},
-    "routing": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["file"],
-      "properties": {
-        "file": {"type": "string", "minLength": 1}
-      }
-    },
     "schemas": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
     "storage": {"oneOf": [{
       "type": "object",

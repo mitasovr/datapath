@@ -65,25 +65,28 @@ class Combined(unittest.TestCase):
     def test_move_redeploy_rollback_and_foreign_hook(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
-            project = root / "project"
-            state = root / "state"
+            project = root / "second"
+            state = manage.bind_instance(project, root / "work", "test", "second")
             compiled = state / "compiled"
-            project.mkdir()
             (compiled / "duckdb").mkdir(parents=True)
             owners = ["first", "second"]
-            (project / "project.json").write_text(json.dumps({
-                "id":"join", "data":{"path":"../data"}, "resources":[{"path":n} for n in owners]}))
+            (compiled / "resources.json").write_text(json.dumps([
+                {"id": name, "path": str(root / name)} for name in owners
+            ]))
+            for owner in owners:
+                (root / owner).mkdir()
+                (root / owner / "index.json").write_text(json.dumps({"id": owner}))
+            roots = manage.application_storage(project, state, compiled, "second", register=True)
             legacy = {}
             for owner in owners:
-                resource = project / owner
+                resource = root / owner
                 folder = resource / "dbt"
                 models = folder / "models"
                 models.mkdir(parents=True)
                 for name in ("dbt_project.yml","packages.yml","models/read_events.sql",
                              "models/read_journal.sql","models/read_state.sql"):
                     shutil.copyfile(HACKER_NEWS / "dbt" / name, folder / name)
-                (resource / "index.json").write_text(json.dumps({"id":owner}))
-                old = root / "data" / owner / "duckdb/old.duckdb"
+                old = roots[owner] / "duckdb/old.duckdb"
                 deploy_resource(resource, old, driver="duckdb")
                 subprocess.run([os.environ["DUCKDB"], "-no-agent","-init",os.devnull,old,"-c",
                     f"insert into read_events(uuid,created_at,id,is_read) values ('{owner}','same','q',1);"

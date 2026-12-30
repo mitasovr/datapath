@@ -205,23 +205,17 @@ class SQLiteSourceTest(unittest.TestCase):
         import shutil
         import sys
         with patch.object(sys, "path", [str(Path(events.__file__).parent), *sys.path]):
-            from compile_resources import compile_project
-        project = self.root / "project"
-        resource = project / "resources/test_feed"
+            from compile_resources import compile_application
+        resource = self.root / "test_feed"
         example = Path(__file__).parents[3] / "runtime/data/tests/fixtures/airbyte"
         shutil.copytree(example, resource)
-        (project / "project.json").write_text(json.dumps({
-            "version": 1, "id": "project", "defaultResource": "test_feed",
-            "data": {"path": "../data"},
-            "resources": [{"path":"resources/test_feed", "prefix":"news"}],
-        }))
         shutil.copytree(self.catalog.parent, resource / "catalogs", dirs_exist_ok=True)
         index = resource / "index.json"
         doc = json.loads(index.read_text())
         doc["connectors"] = self.index["connectors"]
         doc["connections"] = self.index["connections"]
         index.write_text(json.dumps(doc))
-        compile_project(project, self.root / "compiled")
+        compile_application(resource, self.root / "compiled", "test_feed", "test")
         registry = (self.root / "compiled/dbt/events.json").read_text()
         self.assertNotIn(str(self.source), registry)
         config = json.loads(registry)["test_feed"]

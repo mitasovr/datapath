@@ -103,11 +103,6 @@ def compose_command(env_file, instance):
     return command
 
 
-def resolve_data_path(project: Path, value: str) -> Path:
-    declared = Path(value).expanduser()
-    return declared.resolve() if declared.is_absolute() else (project / declared).resolve()
-
-
 def data_path(directory, resource_id):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", resource_id):
         raise ValueError("Invalid resource ID")
@@ -188,46 +183,21 @@ def bind_instance(resource, directory, instance, resource_id, store=None):
     return state
 
 
-def resource_data_roots(project: Path, state: Path) -> dict[str, Path]:
-    project = project.resolve()
-    if state.parent.name == ".runtime":
-        directory = state.parent.parent
-        owner = json.loads((state / "instance.json").read_text())
-        resource_id = owner["resource"]
-        check_instance_directory(project, directory, state.name, resource_id)
-        source = project / "index.json"
-        if not source.is_file() or source.is_symlink() or json.loads(source.read_text())["id"] != resource_id:
-            raise ValueError("Resource source changed after compilation")
-        records = json.loads((state / "compiled/resources.json").read_text())
-        if not records or records[-1]["path"] != str(project) or records[-1]["id"] != resource_id:
-            raise ValueError("Unexpected resource in the active build")
-        return application_storage(project, state, state / "compiled", resource_id)
-    manifest = json.loads((project / "project.json").read_text())
-    project_id = manifest.get("id")
-    if not isinstance(project_id, str) or not project_id:
-        raise ValueError("Project manifest requires an id")
-    project_data = manifest.get("data")
-    if isinstance(project_data, dict) and isinstance(project_data.get("path"), str):
-        default_root = resolve_data_path(project, project_data["path"])
-    else:
-        default_root = (state.parent.parent / "projects" / project_id / "data").resolve()
-    # A project binding survives runtime recreation and resource path overrides.
-    key = hashlib.sha256(project_id.encode()).hexdigest()
-    roots = {"@project": default_root / (".duckdb-" + key)}
-    for entry in manifest.get("resources", []):
-        declared = Path(entry["path"])
-        resource = declared.resolve() if declared.is_absolute() else (project / declared).resolve()
-        resource_manifest = json.loads((resource / "index.json").read_text())
-        resource_id = resource_manifest.get("id")
-        if not isinstance(resource_id, str) or not resource_id:
-            raise ValueError(f"Resource at {resource} requires an id")
-        resource_data = entry.get("data")
-        if isinstance(resource_data, dict) and isinstance(resource_data.get("path"), str):
-            root = resolve_data_path(project, resource_data["path"])
-        else:
-            root = default_root / resource_id
-        roots[resource_id] = root.resolve()
-    return roots
+def resource_data_roots(resource: Path, state: Path) -> dict[str, Path]:
+    resource = resource.resolve()
+    if state.parent.name != ".runtime":
+        raise ValueError("Resource storage requires a bound instance")
+    directory = state.parent.parent
+    owner = json.loads((state / "instance.json").read_text())
+    resource_id = owner["resource"]
+    check_instance_directory(resource, directory, state.name, resource_id)
+    source = resource / "index.json"
+    if not source.is_file() or source.is_symlink() or json.loads(source.read_text())["id"] != resource_id:
+        raise ValueError("Resource source changed after compilation")
+    records = json.loads((state / "compiled/resources.json").read_text())
+    if not records or records[-1]["path"] != str(resource) or records[-1]["id"] != resource_id:
+        raise ValueError("Unexpected resource in the active build")
+    return application_storage(resource, state, state / "compiled", resource_id)
 
 
 def journal_directory(root, filename):
@@ -256,7 +226,7 @@ def project_database(roots):
 
 
 def managed_models(state, roots):
-    # Project order allows a downstream dbt project to read an earlier schema.
+    # Dependency order allows a downstream dbt project to read an earlier schema.
     result = {}
     registry = state / "compiled/duckdb"
     for resource in roots:
@@ -456,12 +426,6 @@ def private_connection_mounts(project, state, roots):
         private = directory.resolve()
         if private.is_relative_to(state.resolve()) or private.is_relative_to(project.resolve()):
             raise ValueError("REST connection data must be outside runtime and resource definitions")
-        manifest = project / "project.json"
-        if not (state / "instance.json").exists() and manifest.is_file():
-            for item in json.loads(manifest.read_text())["resources"]:
-                source = (project / item["path"]).resolve()
-                if private.is_relative_to(source) or source.is_relative_to(private):
-                    raise ValueError("REST connection directory overlaps a resource package")
         for other, path in roots.items():
             if other != resource_id and (private.is_relative_to(path.resolve()) or path.resolve().is_relative_to(private)):
                 raise ValueError(f"REST connection directory overlaps {other}")
@@ -835,17 +799,6 @@ def print_runtime_status(report, json_output=False):
     for diagnostic in report["diagnostics"]:
         print(f"Diagnostic: {diagnostic}")
     print(f"Recommended action: {report['recommended_action']}")
-
-
-def compile_resources(project: Path, compiled: Path):
-    command = [
-        sys.executable,
-        str(RUNTIME / "scripts/compile_resources.py"),
-        "--output",
-        str(compiled),
-    ]
-    command.extend(["--project", str(project)])
-    run(command)
 
 
 def deploy_storage(project, state, overrides):
@@ -1266,15 +1219,14 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["compile", "migrate-duckdb", "rollback-duckdb", "start", "stop", "status", "logs", "config-port"],
+        choices=["start", "stop", "status", "logs", "config-port"],
     )
-    parser.add_argument("--project", type=Path)
     parser.add_argument("--resource", type=Path)
     parser.add_argument("--resource-store", type=Path)
     parser.add_argument("--running", action="store_true")
     parser.add_argument("--base-path", default="/")
     parser.add_argument("--state", type=Path, required=True)
-    parser.add_argument("--instance", help="Required for all actions except offline compilation")
+    parser.add_argument("--instance")
     image_mode = parser.add_mutually_exclusive_group()
     image_mode.add_argument("--build-images", action="store_true")
     image_mode.add_argument("--pull-images", action="store_true")
@@ -1284,23 +1236,14 @@ def main():
     parser.add_argument("--port", type=int)
     parser.add_argument("--json", action="store_true", dest="json_output")
     args = parser.parse_args()
-    if args.action != "compile" and not args.instance:
+    if not args.instance:
         parser.error(f"{args.action} requires --instance")
     state = args.state.resolve()
     if args.action == "start":
-        if not args.resource or not args.resource_store or not args.port or args.project or args.state.absolute() != state:
+        if not args.resource or not args.resource_store or not args.port or args.state.absolute() != state:
             parser.error("Start requires --resource and a dedicated instance state")
         return launch_application(args.resource.resolve(), state, args.instance, args.base_path, args.resource_store.resolve(), args.port,
                                   "build" if args.build_images else "pull" if args.pull_images else None, args.running)
-    if args.action in {"compile", "migrate-duckdb", "rollback-duckdb"}:
-        if not args.project:
-            parser.error("Offline project command requires --project")
-        project = args.project.resolve()
-        if args.action == "compile":
-            if (state / "instance.json").exists():
-                parser.error("Cannot overwrite a runtime instance")
-            return compile_resources(project, state / "compiled")
-
     if args.action == "status":
         env_file = state / "runtime.env"
         if env_file.exists():
@@ -1320,22 +1263,6 @@ def main():
             report.update(workDir=str(state.parent.parent), resource=owner["resource"], resourceStore=owner["store"])
         print_runtime_status(report, args.json_output)
         raise SystemExit(status_exit_code(report))
-
-    if args.action in {"migrate-duckdb", "rollback-duckdb"}:
-        binding = json.loads((state / "project-binding.json").read_text())
-        if "root" in binding or state.name != args.instance or Path(binding["path"]).resolve() != project:
-            raise ValueError("Migration requires the bound project and instance")
-        env_file = state / "runtime.env"
-        environment = dict(os.environ, DATAPATH_STATE_DIR=str(state))
-        observed = observe_compose(compose_command(env_file, args.instance), environment)
-        endpoint = "http://127.0.0.1:" + environment_values(env_file)["DATAPATH_GRAPHQL_PORT"]
-        report = classify_runtime_status(args.instance, endpoint, observed, probe_gateway(endpoint))
-        if report["state"] != "stopped":
-            raise ValueError("Migration requires a confirmed stopped runtime")
-        with tempfile.TemporaryDirectory(dir=state.parent) as temp:
-            compile_resources(project, Path(temp) / "compiled")
-            print(migrate_duckdb(project, Path(temp), environment, rollback=args.action == "rollback-duckdb"))
-        return
 
     env_file, environment, compose = runtime_context(state, args.instance)
 

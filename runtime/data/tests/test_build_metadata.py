@@ -13,7 +13,7 @@ from build_metadata import compile_subgraph, pascal_case
 class BuildMetadataTest(unittest.TestCase):
     def test_personal_budget_publishes_domain_rows_and_card_relationship(self):
         project = Path(__file__).resolve().parents[3]
-        subgraph = project / "examples/basic/.datapath/resources/personal_budget/hasura/subgraph.json"
+        subgraph = project / "examples/basic/personal_budget/hasura/subgraph.json"
         objects = json.loads(subgraph.read_text())["objects"]
         models = {obj["definition"]["name"]: obj["definition"] for obj in objects if obj["kind"] == "Model"}
         for root, collection in (

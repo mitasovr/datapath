@@ -103,8 +103,6 @@ def files_for(index, names=(), *, trusted=False):
             files.add(index["ui"]["script"])
             if "styles" in index["ui"]:
                 files.add(index["ui"]["styles"])
-        if "routing" in index:
-            files.add(index["routing"]["file"])
         if "hasura" in index:
             files.add(index["hasura"])
         for field, attr in (("queries", "file"), ("dataTypes", "schema"), ("schemas", "file")):

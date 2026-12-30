@@ -26,7 +26,7 @@ FAST = {
         ["pnpm", "--dir", "runtime/frontend", "build"],
     ],
     "contracts": [
-        [PYTHON, "runtime/cli/datapath.py", "validate", "--project", "examples/basic/.datapath"],
+        [PYTHON, "-m", "unittest", "runtime.data.tests.test_isolated_application.BasicResourcesTest"],
         [PYTHON, "scripts/validate_skills.py"],
     ],
 }
@@ -209,9 +209,6 @@ def main():
             commands = [["cargo", "llvm-cov", *commands[0][2:], "--json", "--summary-only",
                          "--output-path", str(rust_output)]]
         with tempfile.TemporaryDirectory(prefix="datapath-test-") as state:
-            if suite == "contracts":
-                commands = commands + [[PYTHON, "runtime/data/scripts/manage.py", "compile",
-                                        "--project", "examples/basic/.datapath", "--state", state]]
             started = time.time()
             item = execute(suite, commands, folder, state=state)
             item["coverage"] = coverage(suite, started)

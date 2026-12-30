@@ -1,10 +1,11 @@
 import {runtimePath} from "./runtime-path";
 import { resourceURL } from "./resource-location";
-import { notifyRouterLocationChange, ROUTER_LOCATION_CHANGE_EVENT } from "./router";
 import type { LocationBridge, LocationUpdate, PlacementUpdate } from "./resource-worker-entry";
 import { resourceRequest } from "./resource-fetch";
 import { ThreadWebWorker } from "@quilted/threads";
 import type { run, ResourceEvent } from "./resource-worker-entry";
+
+const LOCATION_CHANGE = "datapath:locationchange";
 
 export function startResourceWorker(
   source: string,
@@ -15,7 +16,6 @@ export function startResourceWorker(
   prefix?: string,
   queryFields: readonly string[] = [],
   file?: (key:string) => File | undefined,
-  excluded: readonly string[] = [],
   standalone = true,
 ) {
   const worker = new Worker(runtimePath("/assets/resource-worker-entry.js"));
@@ -25,10 +25,10 @@ export function startResourceWorker(
 
   let version = 0;
   let writing = false;
-  const events = ["popstate", "hashchange", ROUTER_LOCATION_CHANGE_EVENT];
+  const events = ["popstate", "hashchange", LOCATION_CHANGE];
   function snapshot() {
     const href = window.location.href;
-    if (prefix === undefined || !resourceURL(href, href, prefix, excluded)) return;
+    if (prefix === undefined || !resourceURL(href, href, prefix)) return;
     return {href, version};
   }
   function changed() {
@@ -38,7 +38,7 @@ export function startResourceWorker(
     if (next) dispatch(next);
   }
   const bridge: LocationBridge | undefined = prefix !== undefined ? {
-    prefix, excluded,
+    prefix,
     async read() {
       const initial = !closed && snapshot();
       if (!initial) throw new Error("Inactive resource");
@@ -46,13 +46,13 @@ export function startResourceWorker(
     },
     async write(from, href, mode, expected) {
       if (closed || !snapshot()) return;
-      const safe = resourceURL(href, window.location.href, prefix, excluded);
+      const safe = resourceURL(href, window.location.href, prefix);
       if (!safe || from !== window.location.href || expected !== version ||
           (mode !== "push" && mode !== "replace")) return changed();
       writing = true;
       try {
         window.history[mode === "push" ? "pushState" : "replaceState"](null, "", safe);
-        notifyRouterLocationChange(window);
+        window.dispatchEvent(new Event(LOCATION_CHANGE));
       } catch {
         writing = false;
         changed();

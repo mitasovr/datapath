@@ -99,19 +99,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - name: Validate example and skills
+      - name: Validate skills and compile each basic resource independently
         run: |
           python -m pip install -r requirements-test.txt
-          python3 runtime/cli/datapath.py validate --project examples/basic/.datapath
           python3 scripts/validate_skills.py
-      - name: Compile runtime inputs
-        run: |
-          temporary_state="$(mktemp -d)"
-          python3 runtime/data/scripts/manage.py compile \
-            --project examples/basic/.datapath \
-            --state "$temporary_state"
-          test -f "$temporary_state/compiled/frontend/index.json"
-          test -f "$temporary_state/compiled/frontend/resources/hacker_news.json"
+          python3 -m unittest runtime.data.tests.test_isolated_application.BasicResourcesTest
       - name: Validate Compose
         env:
           DATAPATH_STATE_DIR: ${{ runner.temp }}/datapath-compose

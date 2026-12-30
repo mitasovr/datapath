@@ -197,8 +197,6 @@ def application_packages(source, store):
         key = index["id"]
         if expected and (key, index["version"]) != (expected, version):
             raise ValueError(f"Expected {expected} {version}, found {key} {index['version']}")
-        if expected and "ui" in index and key in {"api", "assets", "graphql", "health", "runtime"}:
-            raise ValueError(f"Reserved dependency path: {key}")
         packages[key] = (directory, index)
         for name, pin in sorted(index.get("dependencies", {}).items()):
             if store is None:

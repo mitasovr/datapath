@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-RESOURCE_ROOT = REPOSITORY_ROOT / "examples/basic/.datapath/resources/tasktracker"
+RESOURCE_ROOT = REPOSITORY_ROOT / "examples/basic/tasktracker"
 RESOURCE_INDEX_PATH = RESOURCE_ROOT / "index.json"
 QUERY_PATH = RESOURCE_ROOT / "graphql/task-timeline.graphql"
 SQL_PATH = RESOURCE_ROOT / "dbt/models/task_timeline.sql"
@@ -14,15 +14,12 @@ TRACKER_SKILL_PATH = REPOSITORY_ROOT / ".agents/skills/project-task-tracker/SKIL
 
 class TaskTrackerResourceTest(unittest.TestCase):
     def test_catalog_and_tracker_are_separate(self):
-        project = REPOSITORY_ROOT / "examples/basic/.datapath"
-        manifest = json.loads((project / "project.json").read_text())
-        self.assertEqual(manifest["defaultResource"], "main")
-        resources = {r["prefix"]: (project / r["path"]).resolve() for r in manifest["resources"]}
-        self.assertNotIn("todos", resources)
-        self.assertEqual(resources["tasktracker"], RESOURCE_ROOT)
-        self.assertEqual(json.loads((resources["main"] / "index.json").read_text())["id"], "main")
-        catalog = json.loads((resources["main"] / "index.json").read_text())["ui"]
-        self.assertIn("script", catalog)
+        catalog = json.loads((RESOURCE_ROOT.parent / "main/index.json").read_text())
+        tracker = json.loads(RESOURCE_INDEX_PATH.read_text())
+        self.assertEqual((catalog["id"], tracker["id"]), ("main", "tasktracker"))
+        self.assertIn("script", catalog["ui"])
+        self.assertFalse(catalog.get("dependencies"))
+        self.assertFalse(tracker.get("dependencies"))
 
     def test_tracker_mounts_only_its_resource_worker(self) -> None:
         resource = json.loads(RESOURCE_INDEX_PATH.read_text(encoding="utf-8"))

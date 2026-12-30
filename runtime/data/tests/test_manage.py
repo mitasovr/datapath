@@ -13,15 +13,15 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import manage
+from compile_resources import compile_application
 
 
 class ActivationTest(unittest.TestCase):
     def test_project_start_and_candidate_are_retired(self):
         self.assertFalse(hasattr(manage, "promote_runtime"))
-        with patch.object(manage, "compile_resources") as compile_old, patch.object(manage, "stop_resource_events") as stop:
+        with patch.object(manage, "stop_resource_events") as stop:
             with self.assertRaises(ValueError):
                 manage.start_runtime(Path("project"), Path("state"), "test")
-            compile_old.assert_not_called()
             stop.assert_not_called()
 
     def test_failed_activation_restores_wal_and_removes_new_database(self):
@@ -65,36 +65,31 @@ class ActivationTest(unittest.TestCase):
 
 
 class RuntimeConfigurationTest(unittest.TestCase):
-    def test_offline_compile_without_instance(self):
-        project = SCRIPTS.parents[2] / "examples/basic/.datapath"
+    def test_legacy_tools_reject_projects_before_creating_state(self):
         with tempfile.TemporaryDirectory() as temporary:
-            state = Path(temporary)
-            result = subprocess.run(
-                [sys.executable, SCRIPTS / "manage.py", "compile", "--project", project, "--state", state],
-                capture_output=True, text=True,
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            frontend = state / "compiled/frontend"
-            self.assertTrue((frontend / "index.json").is_file())
-            self.assertTrue((frontend / "resources/hacker_news.json").is_file())
-            self.assertFalse((state / "runtime.env").exists())
-
-    def test_offline_compile_cannot_replace_instance_state(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            (Path(temporary) / "instance.json").write_text("{}")
-            with patch.object(sys, "argv", ["manage.py", "compile", "--project", ".", "--state", temporary]), \
-                    patch.object(manage, "compile_resources") as compile_project, \
-                    patch("argparse.ArgumentParser.error", side_effect=SystemExit(2)) as error:
-                with self.assertRaises(SystemExit):
-                    manage.main()
-                self.assertIn("Cannot overwrite a runtime instance", error.call_args.args[0])
-                compile_project.assert_not_called()
+            folder = Path(temporary)
+            state = folder / "state"
+            manifest = folder / "project.json"
+            manifest.write_text("invalid")
+            commands = [["manage.py", action, "--instance", "test", "--state", state]
+                        for action in ("compile", "migrate-duckdb", "rollback-duckdb")]
+            commands.append(["compile_resources.py", "--output", state])
+            for script, *args in commands:
+                with self.subTest(script=script, args=args):
+                    result = subprocess.run(
+                        [sys.executable, SCRIPTS / script, *args, "--project", folder],
+                        capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("Traceback", result.stderr)
+                    self.assertFalse(state.exists())
+                    self.assertEqual(manifest.read_text(), "invalid")
 
     def test_runtime_commands_still_require_an_instance(self):
         with tempfile.TemporaryDirectory() as temporary, \
                 patch.object(manage, "runtime_context", side_effect=AssertionError("Unexpected runtime access")), \
                 patch.object(manage, "probe_gateway", side_effect=AssertionError("Unexpected gateway request")):
-            for action in ("start", "stop", "status", "logs", "config-port", "migrate-duckdb", "rollback-duckdb"):
+            for action in ("start", "stop", "status", "logs", "config-port"):
                 with self.subTest(action=action), patch.object(
                     sys, "argv", ["manage.py", action, "--state", temporary]
                 ), patch("argparse.ArgumentParser.error", side_effect=SystemExit(2)) as error:
@@ -102,77 +97,36 @@ class RuntimeConfigurationTest(unittest.TestCase):
                         manage.main()
                     self.assertIn("--instance", error.call_args.args[0])
 
-    def write_resource(self, project: Path, resource_id: str):
-        resource = project / "resources" / resource_id
-        resource.mkdir(parents=True)
-        (resource / "index.json").write_text(json.dumps({
-            "manifestVersion": 1, "version": "0.1.0",
-            "id": resource_id,
-            "entrypoint": {"interface": "main"},
-            "interfaces": [{"id": "main", "file": "ui.json"}],
-            "queries": [],
+    def test_empty_instance_is_rejected_before_accessing_state(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(
+            manage, "runtime_context", side_effect=AssertionError("Unexpected runtime access")
+        ), patch.object(sys, "argv", ["manage.py", "stop", "--state", temporary, "--instance", ""]), \
+                patch("argparse.ArgumentParser.error", side_effect=SystemExit(2)) as error:
+            with self.assertRaises(SystemExit):
+                manage.main()
+            self.assertIn("--instance", error.call_args.args[0])
+            self.assertFalse(any(Path(temporary).iterdir()))
 
-        }))
-        (resource / "ui.json").write_text(json.dumps({"script":"app.js"}))
-        (resource / "app.js").write_text("run()")
-
-    def test_resource_data_roots_follow_override_project_and_system_precedence(self):
+    def test_storage_never_falls_back_to_an_unbound_project(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = root / "repository/.datapath"
-            self.write_resource(project, "main")
-            self.write_resource(project, "reports")
-            (project / "project.json").write_text(json.dumps({
-                "version": 1,
-                "id": "analytics",
-                "defaultResource": "main",
-                "data": {"path": "../shared-data"},
-                "resources": [
-                    {"path": "resources/main", "prefix": "main"},
-                    {
-                        "path": "resources/reports",
-                        "prefix": "reports",
-                        "data": {"path": str(root / "reports-data")},
-                    },
-                ],
-            }))
-            state = root / "app/instances/debug"
-
-            roots = manage.resource_data_roots(project, state)
-
-            self.assertEqual(roots["main"], (project / "../shared-data/main").resolve())
-            self.assertEqual(roots["reports"], (root / "reports-data").resolve())
-
-            manifest = json.loads((project / "project.json").read_text())
-            manifest.pop("data")
-            manifest["resources"][1].pop("data")
-            (project / "project.json").write_text(json.dumps(manifest))
-            roots = manage.resource_data_roots(project, state)
-            self.assertEqual(
-                roots["main"],
-                (root / "app/projects/analytics/data/main").resolve(),
-            )
+            (root / "project.json").write_text(json.dumps({"id": "stale", "resources": []}))
+            with self.assertRaisesRegex(ValueError, "instance"):
+                manage.resource_data_roots(root, root / "state")
 
     def test_writes_resource_bind_mounts_for_both_storage_services(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            project = root / "repository/.datapath"
-            self.write_resource(project, "main")
-            (project / "project.json").write_text(json.dumps({
-                "version": 1,
-                "id": "analytics",
-                "defaultResource": "main",
-                "resources": [{"path": "resources/main", "prefix": "main"}],
-            }))
-            state = root / "app/instances/debug"
-
-            override = manage.configure_resource_storage(project, state)
+            source = SCRIPTS.parents[2] / "examples/basic/tasktracker"
+            state = manage.bind_instance(source, root.resolve() / "work", "debug", "tasktracker")
+            compile_application(source, state / "compiled", "tasktracker", "debug")
+            override = manage.configure_resource_storage(source, state)
             value = json.loads(override.read_text())
 
             expected = {
                 "type": "bind",
-                "source": str((root / "app/projects/analytics/data/main").resolve()),
-                "target": "/data/main",
+                "source": str((root / "work/tasktracker").resolve()),
+                "target": "/data/tasktracker",
             }
             self.assertIn(expected, value["services"]["form-api"]["volumes"])
             self.assertIn(expected, value["services"]["sqlite-connector"]["volumes"])
@@ -475,13 +429,12 @@ class DuckdbMountTest(unittest.TestCase):
             base = Path(work)
             project = base / "project"
             project.mkdir()
-            (project / "project.json").write_text(json.dumps({"resources":[{"path":"../external"}]}))
             registry = base / "state/compiled/duckdb"
             registry.mkdir(parents=True)
             spec = {"storage":{"driver":"duckdb", "path":"project.duckdb"},
                     "managed":True, "rest":{"one":{"schema":"hn"}}}
             (registry / "news.json").write_text(json.dumps(spec))
-            root = base / "external/data"
+            root = project / "data"
             with patch.object(manage, "resource_data_roots", return_value={"news":root}), self.assertRaises(ValueError):
                 manage.configure_resource_storage(project, base / "state")
             from runtime.contracts.worker_ui import load_ui

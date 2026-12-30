@@ -1,7 +1,6 @@
 import importlib.util
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -20,17 +19,14 @@ class BuildReleaseArchiveTest(unittest.TestCase):
     def test_archive_contains_installable_runtime_without_repository_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "datapath-test.tar.gz"
-            source_manifest = build_release_archive.REPOSITORY / "examples/basic/.datapath/project.json"
-            original = source_manifest.read_bytes()
             build_release_archive.build_archive("test", archive)
-            self.assertEqual(source_manifest.read_bytes(), original)
             with tarfile.open(archive) as source:
                 names = set(source.getnames())
                 source.extractall(temporary, filter="data")
 
             self.assertIn("datapath-test/runtime/cli/datapath.py", names)
             self.assertIn("datapath-test/runtime/data/compose.yaml", names)
-            self.assertIn("datapath-test/examples/basic/.datapath/project.json", names)
+            self.assertFalse(any("/.datapath-data/" in name for name in names))
             self.assertIn("datapath-test/skills/datapath-runtime/SKILL.md", names)
             self.assertFalse(any("/.git/" in name for name in names))
             self.assertFalse(any("node_modules" in name for name in names))
@@ -39,72 +35,70 @@ class BuildReleaseArchiveTest(unittest.TestCase):
             starter = Path(temporary) / "new-project"
             subprocess.run([sys.executable, cli, "init", starter], cwd=temporary,
                            check=True, capture_output=True)
-            subprocess.run([sys.executable, cli, "validate", "--project", starter / ".datapath"],
+            store = Path(temporary) / "store"
+            store.mkdir()
+            subprocess.run([sys.executable, cli, "validate", "--resource", starter, "--resource-store", store],
                            cwd=temporary, check=True, capture_output=True)
-            self.assertTrue((starter / ".datapath/resources/main/ui/bundle.js").is_file())
-            example = (installation / "examples/basic").resolve()
-            project = example / ".datapath"
-            manifest = json.loads((project / "project.json").read_text())
-            for resource in manifest["resources"]:
-                self.assertTrue((project / resource["path"]).resolve().is_relative_to(example))
-            self.assertTrue(
-                (project / manifest["data"]["path"]).resolve().is_relative_to(installation.resolve())
-            )
-            self.assertTrue((project / "resources/main/ui/bundle.js").is_file())
-            for name in ("tasktracker",):
-                resource = project / "resources" / name
-                self.assertTrue((resource / "index.json").is_file())
-                self.assertTrue((resource / "dbt/dbt_project.yml").is_file())
+            self.assertTrue((starter / "ui/bundle.js").is_file())
+            basic = installation / "examples/basic"
+            relocated = basic.rename(Path(temporary) / "standalone-example")
+            self.assertFalse((relocated / ".datapath").exists())
+            self.assertTrue((relocated / "main/ui/bundle.js").is_file())
+            self.assertTrue((relocated / "tasktracker/dbt/dbt_project.yml").is_file())
+            packages = sorted(relocated.glob("*/index.json"))
+            self.assertEqual([p.parent.name for p in packages], sorted(
+                p.parent.name for p in (build_release_archive.REPOSITORY / "examples/basic").glob("*/index.json")
+            ))
+            for manifest in packages:
+                index = json.loads(manifest.read_text())
+                directory = store / index["id"]
+                directory.mkdir()
+                (directory / index["version"]).symlink_to(manifest.parent, target_is_directory=True)
+            for manifest in packages:
+                with self.subTest(resource=manifest.parent.name):
+                    result = subprocess.run(
+                        [sys.executable, cli, "validate", "--resource", manifest.parent,
+                         "--resource-store", store], cwd=temporary, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-            relocated = Path(temporary) / "standalone-example"
-            shutil.copytree(example, relocated)
-            shutil.rmtree(example)
-            subprocess.run(
-                [sys.executable, str(installation / "runtime/cli/datapath.py"),
-                 "validate", "--project", str(relocated / ".datapath")],
-                cwd=temporary,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-
-    def test_basic_project_owns_all_resources_and_keeps_data_bindings(self):
-        repository = build_release_archive.REPOSITORY
-        project = repository / "examples/basic/.datapath"
-        manifest = json.loads((project / "project.json").read_text())
-        resources = {entry["prefix"]: Path(entry["path"]) for entry in manifest["resources"]}
-        self.assertFalse((repository / ".datapath/project.json").exists())
-        self.assertFalse(any(".datapath-data/" in str(p) for p in build_release_archive.distribution_files()))
-        self.assertTrue(all(path.parent == Path("resources") for path in resources.values()))
-        for prefix, resource in (("main", "main"), ("tasktracker", "tasktracker")):
-            path = resources[prefix]
-            self.assertFalse(path.is_absolute())
-            self.assertEqual((project / path).resolve(), project / "resources" / resource)
-
-        bindings = {r["prefix"]: (project / r["data"]["path"]).resolve()
-                    for r in manifest["resources"] if "data" in r}
-        self.assertEqual(bindings["main"], repository / ".datapath-data/catalog")
-        self.assertEqual(bindings["tasktracker"], repository / ".datapath-data/main")
-
-    def test_external_resource_is_rejected(self):
+    def test_release_preserves_project_json_as_an_ordinary_package_file(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
-            repository = root / "repository"
-            project = repository / "examples/test/.datapath"
-            project.mkdir(parents=True)
-            for external in (root / "external", repository / ".datapath/resources/external"):
-                with self.subTest(path=external):
-                    external.mkdir(parents=True)
-                    (external / "index.json").write_text("{}")
-                    manifest = project / "project.json"
-                    manifest.write_text(json.dumps({"resources": [{"path": str(external)}]}))
-                    with (
-                        patch.object(build_release_archive, "REPOSITORY", repository),
-                        patch.object(build_release_archive, "distribution_files", return_value=[manifest]),
-                        patch.object(build_release_archive, "git_files", return_value=[external / "index.json"]),
-                        self.assertRaisesRegex(ValueError, "outside the example"),
-                    ):
-                        build_release_archive.build_archive("test", root / "test.tar.gz")
+            resource = root / "examples/sample"
+            files = {
+                "index.json": json.dumps({
+                    "manifestVersion": 1, "id": "sample", "version": "0.1.0",
+                    "ui": {"script": "app.js"}, "schemas": [{"id": "event", "file": "project.json"}],
+                }).encode(),
+                "app.js": b"void 0;",
+                "project.json": b'{"type": "object", "title": "Project"}\n',
+                "schemas/project.json": b'{"type": "object"}',
+                ".datapath/project.json": b"opaque bytes",
+            }
+            for name, content in files.items():
+                path = resource / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            archive = root / "test.tar.gz"
+            with patch.object(build_release_archive, "REPOSITORY", root), patch.object(
+                    build_release_archive, "git_files", return_value=[resource / name for name in files]):
+                build_release_archive.build_archive("test", archive)
+            with tarfile.open(archive) as source:
+                source.extractall(root, filter="data")
+            restored = root / "datapath-test/examples/sample"
+            for name, content in files.items():
+                with self.subTest(name=name):
+                    self.assertTrue((restored / name).is_file())
+                    self.assertEqual((restored / name).read_bytes(), content)
+            store = root / "store"
+            store.mkdir()
+            cli = build_release_archive.REPOSITORY / "runtime/cli/datapath.py"
+            result = subprocess.run(
+                [sys.executable, cli, "validate", "--resource", restored, "--resource-store", store],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

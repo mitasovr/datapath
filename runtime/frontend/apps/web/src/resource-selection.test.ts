@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, test, vi } from "vitest";
-import {
-  createProjectRouterAdapter,
-  resolveProjectLocation,
-} from "./resource-selection.js";
+import { describe, expect, test } from "vitest";
+import { resolveProjectLocation } from "./resource-selection.js";
 
 const entry = { id: "news", label: "news", file: "resources/news.json", prefix: "", isDefault: true };
 const index = {defaultResource: "news", resources: [entry]};
@@ -29,45 +26,6 @@ describe("single resource routing", () => {
     expect(() => resolveProjectLocation(new URL("https://example.test/org/newsroom"), nested)).toThrow();
   });
 
-  test("publishes the internal path, search, and hash through one stable snapshot", () => {
-    window.history.replaceState(null, "", "/task-1?view=compact#summary");
-    const router = createProjectRouterAdapter(window, index, index.resources[0]!);
-
-    expect(router.getLocation()).toEqual({
-      pathname: "/task-1",
-      search: "?view=compact",
-      hash: "#summary",
-    });
-    expect(router.getLocation()).toBe(router.getLocation());
-
-    const listener = vi.fn();
-    router.subscribe(listener);
-    router.navigate("/task-1?view=full#details", "replace");
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(router.getLocation()).toEqual({
-      pathname: "/task-1",
-      search: "?view=full",
-      hash: "#details",
-    });
-  });
-
-  test("publishes an externally produced project location change", () => {
-    window.history.replaceState(null, "", "/task-1?view=compact");
-    const router = createProjectRouterAdapter(window, index, index.resources[0]!);
-    const listener = vi.fn();
-    router.subscribe(listener);
-
-    window.history.replaceState(null, "", "/task-1?view=full#details");
-    router.notifyLocationChange();
-
-    expect(listener).toHaveBeenCalledOnce();
-    expect(router.getLocation()).toEqual({
-      pathname: "/task-1",
-      search: "?view=full",
-      hash: "#details",
-    });
-  });
 });
 
 describe("application routes", () => {
@@ -75,27 +33,26 @@ describe("application routes", () => {
   const peer = {...entry, id:"library", prefix:"org/app/library", isDefault:false};
   const graph = {defaultResource:root.id, applicationIds:["data","library","news"], resources:[peer,root]};
 
-  test("selects visible dependencies at exact segment boundaries with or without a mount", () => {
+  test("keeps dependency IDs and subpaths in the root, including old indexes", () => {
     const resolve = (path: string) => resolveProjectLocation(new URL(path, "https://example.test"), graph);
     expect(resolve("/org/app/")).toEqual({entry:root, internalPath:"/"});
-    expect(resolve("/org/app/library?q=1#x")).toEqual({entry:peer, internalPath:"/"});
-    expect(resolve("/org/app/library/book/1")).toEqual({entry:peer, internalPath:"/book/1"});
+    expect(resolve("/org/app/library?q=1#x")).toEqual({entry:root, internalPath:"/library"});
+    expect(resolve("/org/app/library/book/1")).toEqual({entry:root, internalPath:"/library/book/1"});
     expect(resolve("/org/app/library_extra")).toEqual({entry:root, internalPath:"/library_extra"});
     expect(resolve("/org/app/data")).toEqual({entry:root, internalPath:"/data"});
     expect(() => resolve("/org/application/library")).toThrow();
     expect(() => resolve("/org/app/library?resource=news")).toThrow();
     const standalone = {...graph, resources:[entry, {...peer, prefix:"library"}]};
-    expect(resolveProjectLocation(new URL("https://example.test/library"), standalone).entry.id).toBe(peer.id);
+    expect(resolveProjectLocation(new URL("https://example.test/library"), standalone).entry.id).toBe(root.id);
   });
 
-  test("does not allow the root router to write inside another resource", () => {
-    window.history.replaceState(null, "", "/org/app/");
-    const router = createProjectRouterAdapter(window, graph, root);
+  test("the root can use dependency names but cannot enter service paths", () => {
+    const resolve = (path: string) => resolveProjectLocation(new URL("https://example.test/org/app" + path), graph);
     for (const path of ["/library", "/library/nested", "/%6cibrary", "/a/../library"]) {
-      expect(() => router.navigate(path, "push")).toThrow();
-      expect(window.location.pathname).toBe("/org/app/");
+      expect(resolve(path).internalPath).toBe(new URL(path, window.location.origin).pathname);
     }
-    router.navigate("/library_extra", "replace");
-    expect(window.location.pathname).toBe("/org/app/library_extra");
+    for (const path of ["/api/forms","/runtime","/assets/app","/graphql","/health","/gr%61phql","/?resource=library"]) {
+      expect(() => resolve(path)).toThrow();
+    }
   });
 });

@@ -52,7 +52,10 @@ class SlotExampleTest(unittest.TestCase):
                                  ["basket"] if "basket" in peers else [])
                 self.assertCountEqual([row["id"] for row in index["resources"]], ["shop", *peers])
                 for row in index["resources"]:
-                    self.assertEqual(row["prefix"], "" if row["id"] == "shop" else row["id"])
+                    if row["id"] == "shop":
+                        self.assertEqual(row["prefix"], "")
+                    else:
+                        self.assertNotIn("prefix", row)
                     self.assertEqual(row["isDefault"], row["id"] == "shop")
                     package = read(front / row["file"])
                     self.assertFalse(package.get("workerQueryFields"))

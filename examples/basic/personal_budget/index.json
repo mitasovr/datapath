@@ -9,9 +9,6 @@
     "script": "ui/bundle.js",
     "styles": "ui/bundle.css"
   },
-  "routing": {
-    "file": "routes.json"
-  },
   "queries": [],
   "hasura": "hasura/subgraph.json",
   "storage": {
