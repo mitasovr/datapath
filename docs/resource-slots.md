@@ -124,6 +124,27 @@ python3 runtime/cli/datapath.py status --instance "$instance" --json
 python3 runtime/cli/datapath.py stop --instance "$instance"
 ```
 
+## Load the shop catalog
+
+The shop owns the [catalog seed](../examples/shop/app/dbt/seeds/catalog.csv).
+Each row defines a variant. Keep `product_id` stable across releases because
+saved basket lines and product URLs use it. Use a single URL segment for
+each ID, avoiding slashes and the special segments `.` and `..`. Prices are whole dollars.
+Use unique `sort_order` values, six-digit hex colors and 0 or 1 for the
+striped and featured flags. The UI supplies SVG geometry for mug, bowl,
+vase, tumbler and cup.
+
+Deployment loads the seed in `dp_shop` and creates the
+[products view](../examples/shop/app/dbt/models/products.sql). The reader
+can query [shop__catalog__products](../examples/shop/app/graphql/products.graphql).
+The Worker sorts by `sort_order` before filtering or reversing the list.
+A CSV change needs a new deployment with the same work directory.
+It requires no UI rebuild and leaves the basket journal intact.
+
+A failed catalog read offers **Reload catalog**. Saved basket lines remain
+editable while the catalog is unavailable. Product links return when the
+catalog loads and the variant still exists.
+
 ## Persist a shared basket
 
 Version 0.4.0 uses a single event table. When switching from the earlier

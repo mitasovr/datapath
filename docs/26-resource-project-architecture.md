@@ -651,7 +651,9 @@ per resource behind a common namespace is superseded.
 
 **Decided.** DuckDB is the default for active SQL models and CSV seeds.
 A resource with either can supply data without forms, REST, a UI or a
-GraphQL publication.
+GraphQL publication. In DP-B8F74 the shop loads its [catalog seed](../examples/shop/app/dbt/seeds/catalog.csv)
+into `dp_shop` and publishes `products` for the Worker through Hasura.
+The optional basket keeps its own journal in `dp_basket`.
 Empty, disabled-only and UI-only packages need no database build.
 
 The runtime supplies the project configuration, owner schema, profile and

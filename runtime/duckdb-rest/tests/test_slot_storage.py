@@ -1,4 +1,5 @@
 """Offline deployment of the slot example with the DuckDB journal macros."""
+import csv
 import json
 import os
 import shutil
@@ -8,7 +9,10 @@ import unittest
 from pathlib import Path
 
 from test_journal import ROOT
-from test_project import deploy_image
+from test_project import deploy_image, local_dbt
+from unittest.mock import patch
+import manage
+from compile_resources import compile_application
 
 EXAMPLE = ROOT / "examples/shop"
 
@@ -38,6 +42,38 @@ class SlotStorageTest(unittest.TestCase):
         output = subprocess.check_output([os.environ["DUCKDB"], "-no-agent", "-json",
                                          "-init", os.devnull, self.db, "-c", statement])
         return json.loads(output) if output else []
+
+    def test_seeded_shop_upgrade_and_redeploy_preserve_basket(self):
+        self.deploy("basket")
+        self.sql("""insert into dp_basket.changes(uuid,created_at,operation,product_id,product_name,quantity)
+                    values ('z','same','add','Tide-mug-stripe','Tide mug',2)""")
+        events = self.sql("select * from dp_basket.changes")
+        items = self.sql("select * from dp_basket.items")
+        app = shutil.copytree(EXAMPLE / "app", self.root / "app")
+        state = manage.bind_instance(app, self.root / "work", "test", "shop", EXAMPLE)
+        compiled = state / "compiled"
+        seed = app / "dbt/seeds/catalog.csv"
+        with patch.object(manage, "run", side_effect=local_dbt):
+            for attempt in range(2):
+                if attempt:
+                    seed.write_text(seed.read_text().replace("Tide mug,32,", "Updated mug,34,"))
+                compile_application(app, compiled, "shop", "test", EXAMPLE)
+                roots = manage.application_storage(app, state, compiled, "shop", register=True)
+                if not attempt:
+                    db = manage.project_database(roots)
+                    db.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(self.db, db)
+                    self.db = db
+                manage.deploy_duckdb(app, state, {}, {})
+                rows = self.sql("select * from dp_shop.products order by sort_order")
+                expected = list(csv.DictReader(seed.read_text().splitlines()))
+                for row in expected:
+                    for key in ("sort_order", "price", "striped", "featured"):
+                        row[key] = int(row[key])
+                self.assertEqual(rows, expected)
+                self.assertEqual(rows[0]["price"], 34 if attempt else 32)
+                self.assertEqual(self.sql("select * from dp_basket.changes"), events)
+                self.assertEqual(self.sql("select * from dp_basket.items"), items)
 
     def test_basket_additions_survive_redeployment(self):
         self.deploy("basket")

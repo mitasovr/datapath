@@ -3,6 +3,8 @@
   "id": "shop",
   "version": "0.5.0",
   "dependencies": {"basket": "0.4.0", "offers": "0.1.0"},
+  "hasura": "hasura/subgraph.json",
+  "queries": [{"id": "products", "file": "graphql/products.graphql"}],
   "ui": {
     "script": "ui/bundle.js",
     "styles": "ui/bundle.css",

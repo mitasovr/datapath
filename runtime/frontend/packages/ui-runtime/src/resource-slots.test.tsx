@@ -70,7 +70,15 @@ let store: ReturnType<typeof mockStore>;
 function mockStore() {
   const items = new Map<string,{product_id:string;product_name:string;quantity:number}>();
   const writes = vi.fn();
-  const state = {items, writes, reject:false, readError:false};
+  const state = {items, writes, reject:false, readError:false, catalog:async () => {
+    const seed = new URL("../../../../../examples/shop/app/dbt/seeds/catalog.csv", import.meta.url);
+    const rows = readFileSync(seed, "utf8").trim().split(/\r?\n/).slice(1).map(line => {
+      const [order,product_id,product_name,price,shape,color,background,striped,featured] = line.split(",");
+      return {sort_order:+order,product_id,product_name,price:+price,shape,color,background,
+        striped:+striped,featured:+featured};
+    });
+    return Response.json({data:{shop__catalog__products:rows.reverse()}});
+  }};
   vi.stubGlobal("fetch", async (url:string, init:RequestInit) => {
     const body = JSON.parse(String(init.body));
     if (url === "/api/forms") {
@@ -86,6 +94,7 @@ function mockStore() {
       } else return Response.json({}, {status:400});
       return Response.json({}, {status:201});
     }
+    if (body.query.includes("shop__catalog__products")) return state.catalog();
     if (body.query.includes("basket__current__items") && !state.readError) {
       return Response.json({data:{basket__current__items:[...items.values()]}});
     }
@@ -104,7 +113,9 @@ const script = (id:string, source:string): CompiledResource => ({id, queries:{},
 
 function open(page: CompiledResource, peers: CompiledResource[], slotRegistry: Record<string, {hosts:string[];providers:string[]}> = registry, prefix = "") {
   const resources = Object.fromEntries([page,...peers].map(r => [r.id,r]));
-  const owners = resources.basket ? {"basket__current__":{id:"basket",scope:"current"}} : undefined;
+  const owners: Record<string,{id:string;scope:string}> = {};
+  if (resources.basket) owners.basket__current__ = {id:"basket",scope:"current"};
+  if (resources.shop) owners.shop__catalog__ = {id:"shop",scope:"catalog"};
   const view = render(<GraphqlResourceIdsContext.Provider value={owners}>
     <ResourceScopeContext.Provider value={{id:page.id, prefix, slotRegistry, resources}}>
       <ResourceRenderer resource={page}/>
@@ -241,6 +252,55 @@ function shopRegistry(providers:string[]) {
   return Object.fromEntries(Object.keys(registry).map(name=>[name, {hosts:["shop"], providers}]));
 }
 
+test("the shop reads the catalog on mount and retries without a local fallback or writes", async () => {
+  let release!: (response:Response) => void;
+  store.catalog = () => new Promise(resolve => { release = resolve; });
+  const {root,view} = open(example("shop"), [], shopRegistry([]));
+  await eventually(()=>expect(root.textContent).toContain("Loading catalog"));
+  await eventually(()=>expect(release).toBeTypeOf("function"));
+  release(Response.json({errors:[{message:"Unavailable"}]}));
+  await eventually(()=>expect(root.textContent).toContain("Catalog unavailable"));
+  expect(root.querySelector("article")).toBeNull();
+  const product = {product_id:"custom",product_name:"New bowl",price:49,sort_order:1,
+    shape:"bowl",color:"#010203",background:"#fefefe",striped:0,featured:1};
+  store.catalog = async () => Response.json({data:{shop__catalog__products:[product]}});
+  control(root,"Reload catalog").click();
+  await eventually(()=>expect(root.querySelector("article h2")?.textContent).toBe("New bowl"));
+  expect(root.querySelector("article")?.textContent).toContain("$49");
+  expect(root.querySelector("article")?.textContent).toContain("Solid glaze");
+  expect(root.querySelectorAll("article")).toHaveLength(1);
+  view.unmount();
+  store.catalog = async () => Response.json({data:{shop__catalog__products:[]}});
+  const empty = open(example("shop"), [], shopRegistry([]));
+  await eventually(()=>expect(empty.root.textContent).toContain("No products available"));
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
+test("a failed product read keeps a return link without providers", async () => {
+  window.history.replaceState(null,"","/shop/product/Tide-mug-stripe");
+  store.catalog = async () => Response.json({}, {status:503});
+  const {root} = open(example("shop"), [], shopRegistry([]), "shop");
+  await eventually(()=>expect(root.textContent).toContain("Catalog unavailable"));
+  expect(root.querySelector("a")?.href).toBe("https://example.test/shop/");
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
+test("saved basket lines survive a failed catalog read and regain links on retry", async () => {
+  window.history.replaceState(null,"","/basket");
+  store.items.set("Tide-mug-stripe",{product_id:"Tide-mug-stripe",product_name:"Tide mug",quantity:2});
+  const read = store.catalog;
+  store.catalog = async () => Response.json({}, {status:503});
+  const {root} = open(example("shop"), [example("basket")]);
+  const list = () => output(root, "basket.items");
+  await eventually(()=>expect(root.textContent).toContain("Catalog unavailable"));
+  await eventually(()=>expect(list()?.textContent).toContain("Qty 2"));
+  expect(list()?.querySelector("li a")).toBeNull();
+  store.catalog = read;
+  control(root,"Reload catalog").click();
+  await eventually(()=>expect(list()?.querySelector("li a")?.textContent).toBe("Tide mug"));
+  expect(store.writes).not.toHaveBeenCalled();
+});
+
 test.each(["", "shop", "team/store", "org/product"])("catalog, both counters and basket link to shop pages under /%s", async prefix => {
   const base = prefix ? "/" + prefix + "/" : "/";
   window.history.replaceState(null,"",base);
@@ -274,6 +334,7 @@ test.each(["", "shop", "team/store", "org/product"])("catalog, both counters and
   expect(root.querySelector("article")).toBeNull();
   expect(root.querySelector("a")?.href).toBe(window.location.origin + base);
   await eventually(()=>expect(output(root,"basket.items")?.textContent).toContain("In basket: 1"));
+  await eventually(()=>expect(output(root,"basket.items")?.querySelector("li a")).toBeTruthy());
   const product = output(root,"basket.items")!.querySelector("li a");
   expect(product?.textContent).toBe("Tide mug");
   expect(product?.href).toBe(target);
@@ -447,9 +508,11 @@ test("the shop handles encoded paths and trailing slashes within its mount", asy
 });
 
 test("only the shop renders its not-found page for a path named after a dependency", async () => {
+  const read = vi.spyOn(store,"catalog");
   window.history.replaceState(null,"","/shop/offers?view=basket");
   const {root} = open(example("shop"), [example("offers")], shopRegistry(["offers"]), "shop");
   await eventually(()=>expect(root.textContent).toContain("Route not found: /offers"));
+  expect(read).not.toHaveBeenCalled();
   expect(started).toHaveBeenCalledOnce();
   expect(store.writes).not.toHaveBeenCalled();
 });
@@ -509,6 +572,7 @@ test("a failed provider is local to the slot and cannot use the page grants", as
   const basket = script("basket", `
     Promise.all([
       fetch("/api/forms", {method:"POST",body:'{"type":"shop_write"}'}),
+      fetch("/graphql", {method:"POST",body:'{"query":"{shop__catalog__products{product_id}}"}'}),
       fetch("/graphql", {method:"POST",body:'{"query":"{shop__db__items{id}}"}'})
     ]).then(responses => {
       if (responses.every(r => r.status === 403)) {
@@ -841,7 +905,11 @@ test("Each uses first fill per placement and preserves returning order and live 
   const second = contributions(cards()[0]!)[1]!;
   const wrapper = cards()[0]!.querySelector("footer")!.lastElementChild;
   next();
-  await eventually(() => expect(labels()).toEqual([["a"],["z"]]));
+  // The host removes wrappers after the provider clears its shadow content.
+  await eventually(() => {
+    expect(labels()).toEqual([["a"],["z"]]);
+    expect(cards().map(card=>card.querySelectorAll("footer > div").length)).toEqual([1,1]);
+  });
   expect(cards()[0]!.querySelector("footer")!.firstElementChild === wrapper).toBe(true);
   expect(contributions(cards()[0]!)[0] === second).toBe(true);
   next();

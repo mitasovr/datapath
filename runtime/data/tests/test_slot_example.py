@@ -1,5 +1,7 @@
 """Compile the checked-in shop and three optional provider combinations."""
 
+import csv
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -25,6 +27,27 @@ class SlotExampleTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.directory = Path(temp.name).resolve()
 
+    def test_seed_matches_the_original_ordered_variants_and_only_products_are_published(self):
+        seed = (SHOP / "dbt/seeds/catalog.csv").read_text()
+        rows = list(csv.DictReader(seed.splitlines()))
+        self.assertEqual(len(rows), 100)
+        self.assertEqual(len({row["product_id"] for row in rows}), 100)
+        self.assertEqual(sum(int(row["featured"]) for row in rows), 10)
+        # Snapshot of the former JSX generator including order, colors, stripes and prices.
+        self.assertEqual(hashlib.sha256(seed.encode()).hexdigest(),
+                         "e3547b7f71a3d7f292efbfdac704dcb58d40e01622133008379d45e1868cd30b")
+        manifest = read(SHOP / "index.json")
+        self.assertNotIn("dataTypes", manifest)
+        self.assertNotIn("storage", manifest)
+        objects = read(SHOP / manifest["hasura"])["objects"]
+        models = [o["definition"] for o in objects if o["kind"] == "ModelPermissions"]
+        self.assertEqual(models, [{"modelName": "products", "permissions": [
+            {"role": "reader", "select": {"filter": None}}]}])
+        bundle = (SHOP / manifest["ui"]["script"]).read_text()
+        self.assertIn("shop__catalog__products", bundle)
+        for token in ("Tide-mug-stripe", "Tide", "#254f70", "basket__current__", "basket_change"):
+            self.assertNotIn(token, bundle)
+
     def test_only_the_requested_providers_are_reachable_with_the_same_shop_ui(self):
         original = read(SHOP / "index.json")
         pins = original["dependencies"]
@@ -43,7 +66,10 @@ class SlotExampleTest(unittest.TestCase):
                 index = read(front / "index.json")
                 self.assertEqual(index["defaultResource"], "shop")
                 self.assertCountEqual(index["applicationIds"], ["shop", *peers])
-                owners = {}
+                owners = {"shop__catalog__": {"id": "shop", "scope": "catalog"}}
+                shop = read(out / "duckdb/shop.json")
+                self.assertEqual(shop["ownerSchema"], "dp_shop")
+                self.assertFalse(shop["journals"])
                 if "basket" in peers:
                     owners["basket__current__"] = {"id": "basket", "scope": "current"}
                     registry = read(out / "duckdb/basket.json")

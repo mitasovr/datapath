@@ -1,0 +1,309 @@
+{
+  "name": "shop",
+  "graphql": {
+    "scope": "catalog"
+  },
+  "objects": [
+    {
+      "kind": "DataConnectorLink",
+      "version": "v1",
+      "definition": {
+        "name": "shop_db",
+        "url": {
+          "singleUrl": {
+            "value": "http://duckdb-connector:3000/ndc/shop"
+          }
+        },
+        "headers": {},
+        "schema": {
+          "version": "v0.2",
+          "capabilities": {
+            "version": "0.2.4",
+            "capabilities": {
+              "query": {},
+              "mutation": {},
+              "relationships": null
+            }
+          },
+          "schema": {
+            "scalar_types": {
+              "text": {
+                "representation": {
+                  "type": "string"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              },
+              "number": {
+                "representation": {
+                  "type": "int32"
+                },
+                "aggregate_functions": {},
+                "comparison_operators": {
+                  "_eq": {
+                    "type": "equal"
+                  }
+                },
+                "extraction_functions": {}
+              }
+            },
+            "object_types": {
+              "products": {
+                "fields": {
+                  "sort_order": {
+                    "type": {
+                      "type": "named",
+                      "name": "number"
+                    }
+                  },
+                  "product_id": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "product_name": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "price": {
+                    "type": {
+                      "type": "named",
+                      "name": "number"
+                    }
+                  },
+                  "shape": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "color": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "background": {
+                    "type": {
+                      "type": "named",
+                      "name": "text"
+                    }
+                  },
+                  "striped": {
+                    "type": {
+                      "type": "named",
+                      "name": "number"
+                    }
+                  },
+                  "featured": {
+                    "type": {
+                      "type": "named",
+                      "name": "number"
+                    }
+                  }
+                },
+                "foreign_keys": {}
+              }
+            },
+            "collections": [
+              {
+                "name": "products",
+                "arguments": {},
+                "type": "products",
+                "uniqueness_constraints": {}
+              }
+            ],
+            "functions": [],
+            "procedures": []
+          }
+        }
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "shop_db",
+        "dataConnectorScalarType": "text",
+        "representation": "String"
+      }
+    },
+    {
+      "kind": "DataConnectorScalarRepresentation",
+      "version": "v1",
+      "definition": {
+        "dataConnectorName": "shop_db",
+        "dataConnectorScalarType": "number",
+        "representation": "Int"
+      }
+    },
+    {
+      "kind": "ObjectType",
+      "version": "v1",
+      "definition": {
+        "name": "products",
+        "fields": [
+          {
+            "name": "sort_order",
+            "type": "Int!"
+          },
+          {
+            "name": "product_id",
+            "type": "String!"
+          },
+          {
+            "name": "product_name",
+            "type": "String!"
+          },
+          {
+            "name": "price",
+            "type": "Int!"
+          },
+          {
+            "name": "shape",
+            "type": "String!"
+          },
+          {
+            "name": "color",
+            "type": "String!"
+          },
+          {
+            "name": "background",
+            "type": "String!"
+          },
+          {
+            "name": "striped",
+            "type": "Int!"
+          },
+          {
+            "name": "featured",
+            "type": "Int!"
+          }
+        ],
+        "graphql": {
+          "typeName": "Products"
+        },
+        "dataConnectorTypeMapping": [
+          {
+            "dataConnectorName": "shop_db",
+            "dataConnectorObjectType": "products",
+            "fieldMapping": {
+              "sort_order": {
+                "column": {
+                  "name": "sort_order"
+                }
+              },
+              "product_id": {
+                "column": {
+                  "name": "product_id"
+                }
+              },
+              "product_name": {
+                "column": {
+                  "name": "product_name"
+                }
+              },
+              "price": {
+                "column": {
+                  "name": "price"
+                }
+              },
+              "shape": {
+                "column": {
+                  "name": "shape"
+                }
+              },
+              "color": {
+                "column": {
+                  "name": "color"
+                }
+              },
+              "background": {
+                "column": {
+                  "name": "background"
+                }
+              },
+              "striped": {
+                "column": {
+                  "name": "striped"
+                }
+              },
+              "featured": {
+                "column": {
+                  "name": "featured"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "Model",
+      "version": "v1",
+      "definition": {
+        "name": "products",
+        "objectType": "products",
+        "source": {
+          "dataConnectorName": "shop_db",
+          "collection": "products"
+        },
+        "orderableFields": [],
+        "graphql": {
+          "selectMany": {
+            "queryRootField": "products"
+          },
+          "selectUniques": []
+        }
+      }
+    },
+    {
+      "kind": "TypePermissions",
+      "version": "v1",
+      "definition": {
+        "typeName": "products",
+        "permissions": [
+          {
+            "role": "reader",
+            "output": {
+              "allowedFields": [
+                "sort_order",
+                "product_id",
+                "product_name",
+                "price",
+                "shape",
+                "color",
+                "background",
+                "striped",
+                "featured"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "kind": "ModelPermissions",
+      "version": "v1",
+      "definition": {
+        "modelName": "products",
+        "permissions": [
+          {
+            "role": "reader",
+            "select": {
+              "filter": null
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

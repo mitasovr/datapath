@@ -1,0 +1,13 @@
+query Products {
+  shop__catalog__products {
+    sort_order
+    product_id
+    product_name
+    price
+    shape
+    color
+    background
+    striped
+    featured
+  }
+}
