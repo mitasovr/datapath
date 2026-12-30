@@ -113,7 +113,7 @@ class ValidationTest(unittest.TestCase):
         home = CLI.parents[1] / "examples/basic/hacker_news"
         self.assertEqual(json.loads((home / "index.json").read_text())["id"], "hacker_news")
         self.assertEqual(json.loads((home / "hasura/subgraph.json").read_text())["name"], "hacker_news")
-        self.assertIn("name: hacker_news", (home / "dbt/dbt_project.yml").read_text())
+        self.assertFalse((home / "dbt/dbt_project.yml").exists())
         interface = json.loads((home / "index.json").read_text())["ui"]
         source = (home / interface["script"]).read_text()
         declaration = json.loads((home / "index.json").read_text())
@@ -134,7 +134,7 @@ class ValidationTest(unittest.TestCase):
         self.assertTrue(duckdb_storage(index))
         for change in ({"path": "../bad.duckdb"}, {"sql":"../other.sql"}, {"flag":"id"}, {"path":"bad.db"}):
             with self.assertRaises(ValueError):
-                duckdb_storage({**index, "storage": {**index["storage"], **change}})
+                duckdb_storage({**index, "storage": {"driver": "duckdb", **change}})
         for change in ({"dataTypes":[]}, {"connections":{}}, {"hasura":None},
                        {"dataTypes":[{**index["dataTypes"][0],"writeCheck":"checks"}]}):
             with self.assertRaises(ValueError):
@@ -144,15 +144,14 @@ class ValidationTest(unittest.TestCase):
         from contracts.connections import duckdb_storage
         source = CLI.parents[1] / "examples/basic/hacker_news"
         index = json.loads((source / "index.json").read_text())
-        self.assertNotIn("sql", index["storage"])
+        self.assertNotIn("storage", index)
         with self.assertRaises(ValueError):
-            duckdb_storage({**index, "storage": {**index["storage"], "sql":"duckdb.sql"}})
+            duckdb_storage({**index, "storage": {"driver":"duckdb", "sql":"duckdb.sql"}})
         with tempfile.TemporaryDirectory() as work:
             resource = self.create_resource(Path(work))
             copytree(source, resource, dirs_exist_ok=True)
             self.write_json(resource / "index.json", {**index, "id":"main"})
-            (resource / "dbt/dbt_project.yml").unlink()
-            self.assertIn("dbt/dbt_project.yml", str(self.validate(resource).diagnostics))
+            self.assertEqual(self.validate(resource).errors, 0)
 
     def test_managed_duckdb_without_rest(self):
         import io
@@ -167,7 +166,7 @@ class ValidationTest(unittest.TestCase):
             copytree(source, resource, dirs_exist_ok=True)
             index = json.loads((resource / "index.json").read_text())
             index["id"] = "main"
-            index["storage"].pop("restMounts")
+            index.pop("restMounts")
             index.pop("restConnectors")
             index.pop("restConnections")
             (resource / "rest/algolia.json").unlink()
@@ -193,12 +192,9 @@ class ValidationTest(unittest.TestCase):
             compile_application(resource, output, "main", "test")
             self.assertNotIn("schema", json.loads((output / "duckdb/main.json").read_text()))
             self.assertIn("story_read_event", json.loads((output / "form-api/data-types.json").read_text()))
-            (resource / "dbt/dbt_project.yml").unlink()
-            self.assertTrue(self.validate(resource).errors)
-            with self.assertRaises(ValueError):
-                compile_application(resource, output, "main", "test")
+            self.assertFalse((resource / "dbt/dbt_project.yml").exists())
 
-    def test_duckdb_driver_for_reads_only(self):
+    def test_explicit_duckdb_files_are_rejected(self):
         with tempfile.TemporaryDirectory() as work:
             resource = self.create_resource(Path(work))
             manifest = resource / "index.json"
@@ -211,7 +207,7 @@ class ValidationTest(unittest.TestCase):
             self.assertTrue(self.validate(resource).errors)
             storage = {"driver": "duckdb", "path": "catalog.duckdb"}
             self.write_json(manifest, {**index, "storage": storage})
-            self.assertEqual(self.validate(resource).errors, 0)
+            self.assertTrue(self.validate(resource).errors)
             for extra in ({"eventSource":"jobs"}, {"connections":{}}, {"dataTypes":[]},
                           {"storage":{**storage, "manifest":"rest.yaml"}},
                           {"storage":{**storage, "path":"../other.duckdb"}}):

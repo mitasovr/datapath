@@ -65,7 +65,7 @@ adding permissions or introducing another path.
 
 Pass a dedicated working directory with `--work-dir`. Keep it outside the
 root package and store. The installation retains data by root ID, including
-the data of its dependencies. Resources with managed storage declare a relative `storage.path`.
+the data of its dependencies. SQLite resources declare a relative `storage.path`. DuckDB storage is automatic.
 To preserve existing data, follow the [ownership and migration rules](09-source-lifecycle.md#ownership-model)
 before changing the working directory, storage driver or filename.
 
@@ -301,10 +301,11 @@ supergraph composition before activating the common GraphQL endpoint.
 
 ## DuckDB storage
 
-A resource can own one DuckDB file with a Form API journal, virtual REST
-tables and dbt views. For writes declare `path`, nonempty `dataTypes` and a dbt
-project. Add `hasura` only for GraphQL publication and `manifest` only for REST. Without forms, choose either `manifest`
-(in-memory REST) or `path` (existing read-only file). See [DuckDB driver configuration](duckdb-rest.md#datapath-driver).
+The application owns the DuckDB file. Omit `storage` and put SQL models
+in `dbt/models` or CSV seeds in `dbt/seeds`. The runtime supplies the dbt
+configuration, standard package and `dp_<resource_id>` schema. Declare
+`dataTypes` for journals, top-level `restMounts` for REST and `hasura`
+for GraphQL publication as needed. See [DuckDB driver configuration](duckdb-rest.md#datapath-driver).
 Use the [journal projection](21-append-only-field-journals.md#user-changes-to-source-data)
 when users annotate, override or otherwise change what they see.
 

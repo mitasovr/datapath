@@ -24,7 +24,7 @@ def registry(root, resource=HACKER_NEWS, index=None):
     if index is None:
         index = json.loads((resource / "index.json").read_text())
     path = root / (index["id"] + ".json")
-    spec = {"storage": index["storage"], "managed": True, "rest": rest_bindings(resource, index)}
+    spec = {"storage": {"driver": "duckdb", "path": "project.duckdb"}, "managed": True, "rest": rest_bindings(resource, index)}
     path.write_text(json.dumps(spec))
     return path
 
@@ -56,8 +56,6 @@ class JournalTest(unittest.TestCase):
             db = root / "sales.duckdb"
             models = root / "dbt/models"
             models.mkdir(parents=True)
-            for name in ("dbt_project.yml", "packages.yml"):
-                shutil.copyfile(HACKER_NEWS / "dbt" / name, root / "dbt" / name)
             (models / "paired_orders.sql").write_text(
                 "select n.id, s.amount from crm_north.orders n join crm_south.orders s using (id)")
             (root / "rest").mkdir()
@@ -73,8 +71,7 @@ class JournalTest(unittest.TestCase):
                 "id": "sales",
                 "restConnectors": {"crm": {"file": "rest/crm.json"}},
                 "restConnections": {name: {"restConnector": "crm"} for name in names},
-                "storage": {"driver": "duckdb", "path": db.name,
-                            "restMounts": [{"restConnection": name, "schema": "crm_" + name} for name in names]},
+                "restMounts": [{"restConnection": name, "schema": "crm_" + name} for name in names],
             })
             deploy(root, db, mounts)
             run_sql(db, mounts, "select id, amount from paired_orders limit 0")
@@ -97,8 +94,6 @@ class JournalTest(unittest.TestCase):
             project = root / "dbt"
             models = project / "models"
             models.mkdir(parents=True)
-            for name in ("dbt_project.yml", "packages.yml"):
-                shutil.copyfile(HACKER_NEWS / "dbt" / name, project / name)
             for name in ("read_events", "read_journal", "read_state"):
                 shutil.copyfile(HACKER_NEWS / "dbt/models" / (name + ".sql"), models / (name + ".sql"))
             (models / "browse_table.sql").write_text("{{ datapath_browse.browse('read_events','uuid') }}")
@@ -126,7 +121,6 @@ class JournalTest(unittest.TestCase):
                     spec = json.loads((root / "notes.json").read_text())
                     index = json.loads((HACKER_NEWS / "index.json").read_text())
                     index["id"] = "notes"
-                    spec["storage"]["restMounts"] = index["storage"]["restMounts"]
                     spec["rest"] = rest_bindings(HACKER_NEWS, index)
                     (root / "notes.json").write_text(json.dumps(spec))
                     with urlopen(req, timeout=6) as response:

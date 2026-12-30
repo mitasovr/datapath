@@ -42,16 +42,13 @@ export const resourceManifestSchema = z.object({
     restConnector: storageIdentifierSchema,
     prefill: z.object({domain: z.string().optional()}).strict().optional(),
   }).strict()).optional(),
-  storage: z.discriminatedUnion("driver", [z.object({
+  storage: z.object({
     driver: z.literal("sqlite"),
     path: z.string().regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/),
-  }).strict(), z.object({
-    driver: z.literal("duckdb"),
-    path: z.string().regex(/^[a-zA-Z0-9_-]+[.]duckdb$/),
-    restMounts: z.array(z.object({
-      restConnection: storageIdentifierSchema, schema: storageIdentifierSchema,
-    }).strict()).min(1).optional(),
-  }).strict()]).optional(),
+  }).strict().optional(),
+  restMounts: z.array(z.object({
+    restConnection: storageIdentifierSchema, schema: storageIdentifierSchema,
+  }).strict()).min(1).optional(),
   dataTypes: z.array(dataTypeEntrySchema).optional(),
   eventSource: z.string().regex(/^[a-z][a-z0-9_]*$/).optional(),
   connectors: z.record(storageIdentifierSchema, z.union([
@@ -70,10 +67,10 @@ export const resourceManifestSchema = z.object({
   }).strict()).optional(),
   hasura: z.string().min(1).optional(),
 }).strict().refine(m => {
-  if (m.storage?.driver !== "duckdb") return !m.restConnections && !m.restConnectors;
+  if (m.storage) return !m.restConnections && !m.restConnectors && !m.restMounts;
   if (m.connectors || m.connections || m.eventSource ||
       (m.dataTypes && (!m.dataTypes.length || m.dataTypes.some(d => d.writeCheck)))) return false;
-  const mounts = m.storage.restMounts;
+  const mounts = m.restMounts;
   if (!mounts) return !m.restConnections && !m.restConnectors;
   const connections = m.restConnections, connectors = m.restConnectors;
   return !!connections && !!connectors && Object.keys(connections).length === mounts.length &&

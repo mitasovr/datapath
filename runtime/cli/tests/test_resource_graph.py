@@ -14,8 +14,7 @@ V = "1.0.0"
 
 def mounted(schema):
     return {
-        "storage": {"driver": "duckdb", "path": "local.duckdb",
-                    "restMounts": [{"restConnection": "stream", "schema": schema}]},
+        "restMounts": [{"restConnection": "stream", "schema": schema}],
         "restConnections": {"stream": {"restConnector": "api"}},
         "restConnectors": {"api": {"file": "rest/api.json"}},
     }
@@ -118,12 +117,12 @@ class ResourceGraphTest(unittest.TestCase):
 
     def test_mount_must_reference_a_declared_connection(self):
         spec = mounted("feed")
-        spec["storage"]["restMounts"][0]["restConnection"] = "missing"
+        spec["restMounts"][0]["restConnection"] = "missing"
         self.write("shop", **spec)
         with self.assertRaisesRegex(ValueError, "shop.*mount reference"):
             self.resolve()
         self.write("shop", **{**spec, "storage": {"driver": "sqlite", "path": "file.sqlite"}})
-        with self.assertRaisesRegex(ValueError, "shop.*REST"):
+        with self.assertRaisesRegex(ValueError, "shop.*(REST|storage)"):
             self.resolve()
 
     def test_example_catalog(self):
@@ -167,13 +166,13 @@ class ResourceGraphTest(unittest.TestCase):
         self.write("right", **mounted("dp_cart"))
         with self.assertRaisesRegex(ValueError, "dp_cart.*managed"):
             self.resolve()
-        journal = {"storage": {"driver": "duckdb", "path": "events.duckdb"},
-                   "dataTypes": [{"type": "item", "schema": "item.json", "table": "items"}]}
+        journal = {"dataTypes": [{"type": "item", "schema": "item.json", "table": "items"}]}
         self.write("cart", **journal)
         with self.assertRaisesRegex(ValueError, "dp_cart.*managed"):
             self.resolve()
-        self.write("cart", storage=journal["storage"])
-        self.resolve()  # Read-only files do not claim a managed schema.
+        self.write("cart")
+        with self.assertRaisesRegex(ValueError, "dp_cart.*managed"):
+            self.resolve()  # The manifest-only graph reserves inferred model namespaces too.
         self.write("cart", **journal)
         self.write("right", **journal)
         self.resolve()  # Equal table names in different schemas are independent.
@@ -187,7 +186,7 @@ class ResourceGraphTest(unittest.TestCase):
             for word in ("reserved", name, "shop -> api"):
                 self.assertIn(word.lower(), str(error.exception).lower())
         spec = mounted("feed")
-        spec["storage"]["restMounts"].append({"restConnection": "second", "schema": "feed"})
+        spec["restMounts"].append({"restConnection": "second", "schema": "feed"})
         spec["restConnections"]["second"] = {"restConnector": "api"}
         self.write("api", **spec)
         with self.assertRaisesRegex(ValueError, "feed.*stream.*second"):

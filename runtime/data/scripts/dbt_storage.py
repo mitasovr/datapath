@@ -73,7 +73,7 @@ def dbt_executable():
 
 def deploy_resource(resource, database, *, attachments=None, selector=None, variables=None, driver="sqlite", duckdb_extension=None, schema="main"):
     source = resource / "dbt"
-    if not (source / "dbt_project.yml").is_file():
+    if driver != "duckdb" and not (source / "dbt_project.yml").is_file():
         raise ValueError(f"Resource {resource} requires dbt/dbt_project.yml")
     if driver == "duckdb":
         dbt = shutil.which(os.environ.get("DATAPATH_DUCKDB_DBT", "dbt"))
@@ -91,6 +91,14 @@ def deploy_resource(resource, database, *, attachments=None, selector=None, vari
         project = work / "project"
         shutil.copytree(source, project, ignore=shutil.ignore_patterns("target", "logs", "dbt_packages"))
         if driver == "duckdb":
+            config = project / "dbt_project.yml"
+            if not config.exists():
+                # Direct offline builds have no compiled snapshot.
+                name = schema.removeprefix("dp_") if schema != "main" else "datapath_resource"
+                config.write_text(f"name: {name}\nprofile: datapath_duckdb\nconfig-version: 2\nseeds: {{+fast: false}}\n")
+            packages = project / "packages.yml"
+            if not packages.exists():
+                packages.write_text('packages:\n  - local: "{{ env_var(\'DATAPATH_DBT_PACKAGES_ROOT\') }}/datapath_browse"\n')
             profile = {"type": "duckdb", "threads": 1, "schema": schema, "path": str(database.resolve()),
                        "settings": {"enable_external_access": False}}
             if schema != "main":
@@ -112,7 +120,7 @@ def deploy_resource(resource, database, *, attachments=None, selector=None, vari
         (work / "profiles.yml").write_text(json.dumps({
             "datapath_" + profile["type"]: {"target": "local", "outputs": {"local": profile}}
         }))
-        for action in ("deps", "build" if selector else "run"):
+        for action in ("deps", "build" if selector or driver == "duckdb" else "run"):
             entrypoint = [dbt]
             if (attachments or variables) and action != "deps":
                 with Path(dbt).open() as executable:
@@ -122,7 +130,7 @@ def deploy_resource(resource, database, *, attachments=None, selector=None, vari
                 entrypoint = [*shlex.split(shebang[2:]), str(Path(__file__).with_name("dbt_sqlite_uri.py"))]
             command = [*entrypoint, "--quiet", action, "--project-dir", str(project),
                        "--profiles-dir", directory]
-            if action == "build":
+            if action == "build" and selector:
                 command.extend(["--select", selector])
             if action != "deps" and (attachments or variables):
                 vars_path = work / "vars.json"
@@ -345,7 +353,7 @@ def deploy_managed(resource, database, extension):
                 settings = json.dumps({"mounted": True, "manifest": str(path)}).replace("'", "''")
                 con.execute(f"set session datapath_rest='{settings}'")
             validate_views(con, peer["ownerSchema"])
-    (database.parent / ".validated").write_text(owner)
+    (database.parent / ".validated").write_text("dbt-build:" + owner)
 
 
 if __name__ == "__main__":

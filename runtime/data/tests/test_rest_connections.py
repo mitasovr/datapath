@@ -24,8 +24,8 @@ class RestConnections(unittest.TestCase):
             "restConnectors": {"crm": {"file": "rest/crm.json"}},
             "restConnections": {name: {"restConnector": "crm", "prefill": {"domain": "api.example.org"}}
                                 for name in ("north", "south")},
-            "storage": {"driver": "duckdb", "path": "sales.duckdb", "restMounts": [
-                {"restConnection": name, "schema": "crm_" + name} for name in ("north", "south")]},
+            "restMounts": [
+                {"restConnection": name, "schema": "crm_" + name} for name in ("north", "south")],
         }
 
     def compile(self):
@@ -56,8 +56,8 @@ class RestConnections(unittest.TestCase):
             (self.spec["auth"], "header", "Host"),
             (self.index["restConnections"]["north"], "prefill", {"key": "hidden"}),
             (self.index["restConnections"]["north"], "enabled", True),
-            (self.index["storage"]["restMounts"][0], "schema", "crm_south"),
-            (self.index["storage"]["restMounts"][0], "restConnection", "missing"),
+            (self.index["restMounts"][0], "schema", "crm_south"),
+            (self.index["restMounts"][0], "restConnection", "missing"),
             (self.index["restConnectors"]["crm"], "file", "../crm.json"),
         ]:
             with self.subTest(key=key):
@@ -78,7 +78,7 @@ class RestConnections(unittest.TestCase):
         index = dict(self.index, manifestVersion=1, version="0.1.0",id="sales",ui={"script":"ui/app.js"},queries=[])
         self.assertIn("rest/crm.json", files_for(index, trusted=True))
         self.assertEqual(self.compile()["north"]["spec"]["auth"]["parameter"], "key")
-        index["storage"]["restMounts"][0]["schema"] = "main"
+        index["restMounts"][0]["schema"] = "main"
         with self.assertRaises(ValueError):
             rest_bindings(self.root, index)
 
@@ -86,7 +86,7 @@ class RestConnections(unittest.TestCase):
         from runtime.contracts.rest import rest_bindings
         news = Path(__file__).resolve().parents[3] / "examples/basic/hacker_news"
         index = json.loads((news / "index.json").read_text())
-        self.assertNotIn("manifest", index["storage"])
+        self.assertNotIn("storage", index)
         hn = rest_bindings(news, index)["algolia"]
         self.assertEqual(hn["prefill"], {"domain": "hn.algolia.com"})
         self.assertEqual(hn["spec"]["check"], {"table": "front_page", "operation": "list"})

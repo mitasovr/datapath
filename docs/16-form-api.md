@@ -9,8 +9,8 @@ Workers must name an exclusively owned type. For one file, use
 [host-mediated upload](24-resource-ui.md#worker-permissions).
 
 The Form API is the schema-driven write boundary for Datapath resources. A
-resource registers a discriminator, JSON Schema, SQLite or DuckDB journal table, and storage
-location. Clients submit complete entities to `/api/forms`; the API validates
+resource registers a discriminator, JSON Schema and journal table. The compiler
+resolves the storage location. Clients submit complete entities to `/api/forms`; the API validates
 them and persists the schema properties without assigning domain meaning to
 their names.
 
@@ -58,7 +58,7 @@ the solution with the human before changing the implementation.
 
 ## DuckDB contract for resource authors
 
-Use a [managed DuckDB file](duckdb-rest.md#datapath-driver) with `path` and nonempty `dataTypes`. REST is optional. Form submissions work without `hasura`. Declare it only for GraphQL publication.
+Use a [managed DuckDB file](duckdb-rest.md#datapath-driver) with nonempty `dataTypes` and a dbt journal model. Omit `storage`. REST is optional. Form submissions work without `hasura`. Declare it only for GraphQL publication.
 Declare the table in a dbt model with `{{ config(materialized='datapath_table', sequence='revision') }}`. Supply `uuid VARCHAR
 PRIMARY KEY`, `created_at VARCHAR NOT NULL`, and `event_order BIGINT NOT NULL
 DEFAULT nextval('revision')` with a persistent sequence declared by the resource.

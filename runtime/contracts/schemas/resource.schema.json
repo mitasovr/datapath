@@ -42,27 +42,18 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["manifestVersion", "id", "version"],
-  "if": {"required":["storage"], "properties":{"storage":{"properties":{"driver":{"const":"duckdb"}}}}},
-  "then": {
-    "not": {"anyOf":[{"required":["eventSource"]},{"required":["triggers"]},{"required":["connections"]},{"required":["connectors"]}]},
-    "if": {"required":["dataTypes"]},
-    "then": {
-      "properties":{
-        "storage":{"required":["path"]},
-        "dataTypes":{"minItems":1,"items":{"not":{"required":["writeCheck"]}}}
-      }
-    }
+  "if": {"required": ["storage"]},
+  "then": {"not": {"required": ["restConnections"]}},
+  "else": {
+    "not": {"anyOf": [{"required": ["eventSource"]}, {"required": ["triggers"]}]},
+    "properties": {"dataTypes": {"minItems": 1, "items": {"not": {"required": ["writeCheck"]}}}}
   },
-  "allOf": [{
-    "if": {"required":["restConnections"]},
-    "then": {"properties":{"storage":{"required":["restMounts"]}}},
-    "else": {"properties":{"storage":{"not":{"required":["restMounts"]}}}}
-  }],
   "dependentRequired": {
     "connections": ["connectors", "storage", "eventSource"],
     "connectors": ["connections"],
-    "restConnections": ["restConnectors", "storage"],
-    "restConnectors": ["restConnections"]
+    "restConnections": ["restConnectors", "restMounts"],
+    "restConnectors": ["restConnections"],
+    "restMounts": ["restConnections"]
   },
   "properties": {
     "manifestVersion": {"const": 1},
@@ -76,7 +67,7 @@
     "ui": {"$ref": "ui.schema.json"},
     "queries": {"type": "array", "items": {"$ref": "#/$defs/queryEntry"}},
     "schemas": {"type": "array", "items": {"$ref": "#/$defs/fileEntry"}},
-    "storage": {"oneOf": [{
+    "storage": {
       "type": "object",
       "additionalProperties": false,
       "required": ["driver", "path"],
@@ -88,23 +79,17 @@
         },
         "attachments": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/storageIdentifier"}}
       }
-    }, {
-      "type": "object", "additionalProperties": false, "required": ["driver", "path"],
-      "properties": {
-        "driver": {"const": "duckdb"},
-        "path": {"type": "string", "pattern": "^[a-zA-Z0-9_-]+[.]duckdb$"},
-        "restMounts": {
-          "type": "array", "minItems": 1, "uniqueItems": true,
-          "items": {
-            "type": "object", "additionalProperties": false, "required": ["restConnection", "schema"],
-            "properties": {
-              "restConnection": {"$ref": "#/$defs/storageIdentifier"},
-              "schema": {"$ref": "#/$defs/storageIdentifier"}
-            }
-          }
+    },
+    "restMounts": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["restConnection", "schema"],
+        "properties": {
+          "restConnection": {"$ref": "#/$defs/storageIdentifier"},
+          "schema": {"$ref": "#/$defs/storageIdentifier"}
         }
       }
-    }]},
+    },
     "restConnectors": {
       "type": "object", "minProperties": 1,
       "propertyNames": {"$ref": "#/$defs/storageIdentifier"},

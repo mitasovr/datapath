@@ -27,6 +27,8 @@ def main():
         ["cargo", "test", "--locked"],
         ["cargo", "test", "--locked", "--manifest-path", str(ROOT / "runtime/rust/Cargo.toml"),
          "-p", "datapath-form-core", "--test", "duckdb", "--", "--include-ignored"],
+        [str(Path(env["DATAPATH_DUCKDB_DBT"]).with_name("python")), "-m", "unittest", "discover",
+         "-s", str(ROOT / "runtime/data/tests"), "-p", "test_managed_dbt.py", "-v"],
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v"],
     ):
         subprocess.run(command, cwd=REST, env=env, check=True)

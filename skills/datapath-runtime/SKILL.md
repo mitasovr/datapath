@@ -1,6 +1,6 @@
 ---
 name: datapath-runtime
-description: Build, validate, publish, update and troubleshoot Datapath resources with the installed datapath CLI. Use for Datapath apps, ResourceWorker UIs, SQLite forms, GraphQL and local instance management, including work outside the Datapath repository.
+description: Build, validate, publish, update and troubleshoot Datapath resources with the installed datapath CLI. Use for Datapath apps, ResourceWorker UIs, managed DuckDB, SQLite forms, GraphQL and local instance management, including work outside the Datapath repository.
 ---
 
 # Datapath runtime
@@ -20,7 +20,8 @@ release directory. Never patch the host, generated metadata or instance state.
   service exposes metadata and cannot reconstruct source files. Preserve local
   work and stop on a conflicting revision.
 - **Data** — read [Resource authoring](references/resource-authoring.md)
-  for storage, GraphQL, forms and testing. The included
+  for storage, GraphQL, forms and testing. Omit storage for managed DuckDB
+  models and seeds. Keep existing SQLite paths explicit. The included
   [pricing example](assets/pricing/index.json) contains the matching declarations
   and React source. Copy it before editing.
 - **Troubleshooting** — use the publishing guide for management errors and

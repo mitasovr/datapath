@@ -551,7 +551,7 @@ class DuckdbMountTest(unittest.TestCase):
                 self.assertNotIn("REST_MANIFEST", " ".join(args))
                 self.assertIn("none", args)
                 db = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / "project.duckdb"
-                (db.parent / ".validated").write_text("dp_notes")
+                (db.parent / ".validated").write_text("dbt-build:dp_notes")
                 db.write_bytes(b"ok")
             with patch.object(manage, "resource_data_roots", return_value=roots), patch.object(manage, "run", side_effect=build):
                 services = json.loads(manage.configure_resource_storage(Path("."), state).read_text())["services"]
@@ -579,7 +579,7 @@ class DuckdbMountTest(unittest.TestCase):
                 self.assertIn("REST_MOUNTS=/resource/mounts.json", args)
                 target = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / db.name
                 self.assertEqual(target.read_bytes(), b"old")
-                (target.parent / ".validated").write_text("dp_news")
+                (target.parent / ".validated").write_text("dbt-build:dp_news")
                 target.write_bytes(b"changed")
                 self.assertEqual(db.read_bytes(), b"old")
                 if environment.get("fail"):

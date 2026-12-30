@@ -20,8 +20,9 @@ from contracts.resource_graph import DuckDBNamespaces, application_packages
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.slots import ApplicationSlots
 from contracts.rest import rest_bindings
-from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
+from contracts.connections import bindings, duckdb_storage
 from resource_events import connector_job
+from contracts.managed_dbt import managed_project
 
 
 IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -103,26 +104,25 @@ def compile_resource(resource_directory: Path, resource_path: str, project_id: s
             "schema": read_json(resolve_inside(resource_directory, entry["file"])),
         })
 
-    storage = index.get("storage")
-    compiled_storage = None
+    duckdb_storage(index)
     rest = rest_bindings(resource_directory, index)
-    if duckdb_storage(index):
-        contribution["duckdb"] = {"storage": storage}
+    storage = index.get("storage")
+    config = None if storage else managed_project(resource_directory, index)
+    compiled_storage = None
+    if config:
+        compiled_storage = {"driver": "duckdb", "path": "project.duckdb"}
+        contribution["dbt"] = config
+        contribution["duckdb"] = {
+            "storage": compiled_storage, "managed": True, "ownerSchema": "dp_" + resource_id,
+        }
         if rest:
             contribution["duckdb"]["rest"] = rest
-        if "dataTypes" in index or rest:
-            contribution["duckdb"].update(
-                managed=True, ownerSchema="dp_" + resource_id, legacyPath=storage["path"],
-                storage={**storage, "path": "project.duckdb"},
-            )
-            read_declaration(resource_directory, "dbt/dbt_project.yml", None)
-            compiled_storage = {"driver": "duckdb", "path": "project.duckdb"}
     elif "storage" in index:
         if (not isinstance(storage, dict) or not {"driver", "path"} <= set(storage)
                 or set(storage) - {"driver", "path", "attachments"}):
             raise ValueError(f"Resource {resource_id} storage must declare driver and path, with optional attachments")
         if storage["driver"] != "sqlite":
-            raise ValueError(f"Resource {resource_id} storage driver must be sqlite or duckdb")
+            raise ValueError(f"Resource {resource_id} explicit storage must use SQLite")
         storage_path = storage["path"]
         if (
             not isinstance(storage_path, str)
@@ -453,6 +453,9 @@ def compile_application(resource: Path, output_directory: Path, resource_id: str
     slots = ApplicationSlots(resource_id, {index["id"]: index for _, index in packages})
     emit_compiled(contributions, output_directory, resource_id, slots.registry)
     link_storage_models(packages, output_directory, events)
+    for (directory, index), item in zip(packages, contributions):
+        if "dbt" in item:
+            snapshot_project(directory, output_directory / "duckdb-dbt" / index["id"], item["dbt"])
 
 
 def application_contribution(resource, index, instance, root):
@@ -465,7 +468,7 @@ def application_contribution(resource, index, instance, root):
         raise ValueError("Resource changed during compilation")
     for obj in (item["subgraph"] or {}).get("objects", []):
         if obj.get("kind") == "DataConnectorLink":
-            driver = index.get("storage", {}).get("driver")
+            driver = "duckdb" if "duckdb" in item else index.get("storage", {}).get("driver")
             endpoint = f"http://{driver}-connector:3000/ndc/{resource_id}"
             if driver not in {"sqlite", "duckdb"} or obj["definition"].get("url") != {"singleUrl": {"value": endpoint}}:
                 raise ValueError("Data connector must belong to this resource")
@@ -474,16 +477,30 @@ def application_contribution(resource, index, instance, root):
 
 def link_storage_models(entries, output_directory, event_registry):
     snapshot = output_directory / "dbt"
-    duckdb_snapshot = output_directory / "duckdb-dbt"
     for resource, index in entries:
         storage = index.get("storage")
-        if storage and (storage["driver"] == "sqlite" or "dataTypes" in index or "restConnections" in index):
-            target = (snapshot if storage["driver"] == "sqlite" else duckdb_snapshot) / index["id"]
+        if storage:
+            target = snapshot / index["id"]
             target.mkdir(parents=True, exist_ok=True)
             (target / "dbt").symlink_to(resource / "dbt", target_is_directory=True)
             (target / "storage.json").write_text(json.dumps(storage))
     if event_registry:
         (snapshot / "events.json").write_text(json.dumps(event_registry))
+
+
+def snapshot_project(resource, target, settings):
+    config, packages = settings
+    project = target / "dbt"
+    if (resource / "dbt").is_dir():
+        shutil.copytree(resource / "dbt", project,
+                        ignore=shutil.ignore_patterns("target", "logs", "dbt_packages", "package-lock.yml"))
+    else:
+        project.mkdir(parents=True)
+    (project / "packages.yml").write_text(json.dumps({"packages": packages}, indent=2) + "\n")
+    # JSON values in a YAML block mapping keep the runtime hook list extensible.
+    (project / "dbt_project.yml").write_text("".join(
+        f"{key}: {json.dumps(value)}\n" for key, value in config.items()
+    ))
 
 
 if __name__ == "__main__":

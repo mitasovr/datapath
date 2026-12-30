@@ -14,7 +14,6 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:
 from contracts.configured_catalog import unique
 from contracts.rest import rest_files
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
-from contracts.connections import duckdb_storage
 
 
 MAX_UPLOAD = 2_500_000
@@ -31,11 +30,11 @@ class Problem(Exception):
             self.details["file"] = file
 
 
-BACKEND_KEYS = {"hasura", "storage", "dataTypes", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections"}
+BACKEND_KEYS = {"hasura", "storage", "restMounts", "dataTypes", "eventSource", "triggers", "connectors", "connections", "restConnectors", "restConnections"}
 
 
-def needs_backend(index):
-    return bool(index.get("queries") or BACKEND_KEYS.intersection(index))
+def needs_backend(index, directory=None):
+    return bool((directory and (directory / "dbt").exists()) or index.get("queries") or BACKEND_KEYS.intersection(index))
 
 
 def check_paths(names):
@@ -111,7 +110,7 @@ def files_for(index, names=(), *, trusted=False):
         files.update(item["configuredCatalog"] for item in index.get("connections", {}).values())
         if "restConnectors" in index:
             files.update(rest_files(index).values())
-        if "storage" in index and (not duckdb_storage(index) or "dataTypes" in index or "restConnections" in index):
+        if "storage" in index:
             files.add("dbt/dbt_project.yml")
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Problem(422, "Invalid resource file declaration", "index.json") from exc

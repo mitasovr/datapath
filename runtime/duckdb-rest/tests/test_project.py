@@ -29,6 +29,44 @@ def local_dbt(args, environment):
 
 
 class Combined(unittest.TestCase):
+    def test_seed_only_provider_and_model_only_consumer(self):
+        from compile_resources import compile_application
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            app = root / "app"
+            store = root / "store"
+            provider = store / "catalog/1.0.0"
+            (provider / "dbt/seeds").mkdir(parents=True)
+            (app / "dbt/models").mkdir(parents=True)
+            package = {"manifestVersion": 1, "version": "1.0.0"}
+            (provider / "index.json").write_text(json.dumps(dict(package, id="catalog")))
+            (app / "index.json").write_text(json.dumps(dict(package, id="shop", dependencies={"catalog": "1.0.0"})))
+            items = provider / "dbt/seeds/items.csv"
+            model = app / "dbt/models/items.sql"
+            model.write_text("select label from dp_catalog.items")
+            state = manage.bind_instance(app, root / "work", "test", "shop", store)
+            compiled = state / "compiled"
+            with patch.object(manage, "run", side_effect=local_dbt):
+                for label in ("Cup", "Mug"):
+                    items.write_text(f"id,label\n1,{label}\n")
+                    compile_application(app, compiled, "shop", "test", store)
+                    roots = manage.application_storage(app, state, compiled, "shop", register=True)
+                    db = manage.project_database(roots)
+                    self.assertFalse(json.loads((compiled / "form-api/data-types.json").read_text()))
+                    self.assertFalse(json.loads((compiled / "frontend/index.json").read_text())["graphqlResources"])
+                    manage.deploy_duckdb(app, state, {}, {})
+                    rows = subprocess.check_output([os.environ["DUCKDB"], "-no-agent", "-json", "-init",
+                                                    os.devnull, db, "-c", "select * from dp_shop.items"])
+                    self.assertEqual(json.loads(rows), [{"label": label}])
+                previous = db.read_bytes()
+                items.write_text("id,label\n1,Unpublished\n")
+                model.write_text("select missing from dp_catalog.items")
+                compile_application(app, compiled, "shop", "test", store)
+                with self.assertRaisesRegex(RuntimeError, "missing"):
+                    manage.deploy_duckdb(app, state, {}, {})
+                self.assertEqual(db.read_bytes(), previous)
+
     def test_managed_rest_and_absent_binding(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
@@ -83,7 +121,7 @@ class Combined(unittest.TestCase):
                 folder = resource / "dbt"
                 models = folder / "models"
                 models.mkdir(parents=True)
-                for name in ("dbt_project.yml","packages.yml","models/read_events.sql",
+                for name in ("models/read_events.sql",
                              "models/read_journal.sql","models/read_state.sql"):
                     shutil.copyfile(HACKER_NEWS / "dbt" / name, folder / name)
                 old = roots[owner] / "duckdb/old.duckdb"

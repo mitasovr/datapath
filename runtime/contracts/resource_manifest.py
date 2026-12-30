@@ -16,6 +16,8 @@ RESOURCE_FIELDS = frozenset(_SCHEMA["properties"])
 def validate_package(index, *, check_ui=True):
     if not isinstance(index, dict):
         raise ValueError("Resource manifest must be an object")
+    if "storage" in index and (not isinstance(index["storage"], dict) or index["storage"].get("driver") != "sqlite"):
+        raise ValueError("Only SQLite uses explicit storage. Remove storage for managed DuckDB.")
     if type(index.get("manifestVersion")) is not int or index["manifestVersion"] != 1:
         raise ValueError("manifestVersion must be the integer 1")
     if not isinstance(index.get("id"), str) or not NAME.fullmatch(index["id"]):

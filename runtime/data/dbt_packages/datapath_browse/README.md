@@ -1,6 +1,7 @@
 # Datapath table browser for SQLite and DuckDB
 
-Add the local package from `DATAPATH_DBT_PACKAGES_ROOT` to a SQLite or DuckDB dbt project. Call
+Managed DuckDB builds include this package automatically. For SQLite add the
+local package from `DATAPATH_DBT_PACKAGES_ROOT`. Call
 `{{ datapath_browse.browse('entries', 'uuid') }}` once per relation in
 `browse_table.sql`, separating calls with SQL `union all`. Pass a dbt model
 name or a relation returned by `source()`, and a column name or a list of
@@ -44,7 +45,7 @@ for every journaled table. Both adapters provide `datapath_table`, `to_journal`,
 `with_priority` and `wide`.
 
 For DuckDB see [Hacker News](../../../../examples/basic/hacker_news/dbt).
-Set `profile: datapath_duckdb` and use the same local package dependency.
+The runtime supplies the `datapath_duckdb` profile and local package dependency.
 In `datapath_table`, configure `sequence='read_revision'` for a column with
 `default nextval('read_revision')`. On redeploy the materialization checks
 the declared types, defaults, nullability and constraints and preserves rows.

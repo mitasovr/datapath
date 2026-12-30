@@ -5,20 +5,51 @@ Datapath or load it in the DuckDB CLI.
 
 ## Datapath driver
 
-Choose the source in a resource’s `index.json`. Publication uses the existing
-Hasura model declarations. The compiler points the single DataConnectorLink at
-the internal DuckDB service and gives it the declared collections and fields.
+Datapath manages one DuckDB file per application. Omit `storage` for
+DuckDB. A resource with an enabled SQL model under `dbt/models/` or
+CSV seed under `dbt/seeds/` gets its own schema. A resource can have
+only a seed, only a model or both. Empty directories, disabled-only
+projects and UI-only resources do not start a database build.
 
-For live tables, declare [REST connections](#rest-connections) and a managed
-DuckDB file with a dbt project. Mounts also work without user forms or Hasura.
+For example, put a CSV with a header in `dbt/seeds/products.csv` and
+select from it in `dbt/models/catalog.sql`.
 
-For a **journal without REST**, declare a filename and a nonempty `dataTypes`
-array. Include the dbt project and use the same journal macros as Hacker News.
-Here is a resource fragment.
+```sql
+select id, name from {{ ref('products') }}
+```
+
+The compiler snapshots the project outside the package. It generates
+`dbt_project.yml` with the resource ID as project name, config version 2,
+the `datapath_duckdb` profile and the standard local `datapath_browse`
+dependency in `packages.yml`. The offline build runs `dbt deps` and
+`dbt build`. The adapter binds CSV rows as parameters with `+fast: false`
+to keep external file access disabled. Seeds are release data and are
+reloaded on deployment. Keep user changes in separate append-only journals.
+
+An optional `dbt/dbt_project.yml` can set a project name, quoted version,
+`vars`, relative `model-paths`, `seed-paths`, `macro-paths` and nested
+`models` or `seeds` options. Keep the profile and config version above.
+Use literal boolean `enabled` values in project options, node properties
+and inline model configuration. Datapath controls the schema, database
+and seed loading mode. YAML overrides require PyYAML on the compiler host.
+Using `.dbtignore` also requires the Python pathspec package. The default
+layout needs neither. For example, to disable a draft seed, use
+
+```yaml
+seeds:
+  inventory:
+    draft:
+      +enabled: false
+```
+
+For live data, declare [REST connections](#rest-connections) and a model
+or seed to run the mount hook. For a journal, declare a nonempty `dataTypes`
+array and matching persistent dbt models. Both features are optional.
+Add Hasura objects and permissions only for GraphQL publication. The compiler
+points the DataConnectorLink at the internal service.
 
 ```json
 {
-  "storage": {"driver": "duckdb", "path": "notes.duckdb"},
   "dataTypes": [{"type": "note_event", "table": "note_events", "schema": "schemas/note.json"}]
 }
 ```
@@ -29,9 +60,9 @@ Managed DuckDB resources in the same application share one file. Its physical sc
 is `dp_<resource_id>`, including for a resource named `main`. The compiler
 reserves these names, the catalog name `project`, system namespaces and
 each declared REST mount schema. Duplicate mount aliases fail compilation.
-The managed `storage.path` filename identifies the legacy input during
-migration. It no longer selects a separate writable file. A declaration
-without forms or REST continues to select an existing read-only file.
+Remove the previous DuckDB `storage` object when updating a package.
+Move any nested `restMounts` to the top level and keep the same connection
+names and schemas. Explicit SQLite declarations remain supported.
 
 The file is `<work-dir>/.runtime-data/<root-id>/duckdb/project.duckdb`.
 Use a separate working directory for each installation. Keep the root ID
@@ -42,10 +73,8 @@ The runtime deploys dependencies before their consumers. Trusted dbt
 models can join schema-qualified published relations in the same file.
 Use project-authorized bindings and public contracts. Do not hard-code
 private peers in reusable packages. This storage change supplies no new
-dependency resolver, Worker grant or GraphQL root. Read-only data packages
-can bind the same immutable versioned file in multiple projects through
-their existing read-only file declarations. They remain separate NDC sources.
-They are neither copied into the managed file nor attached for dbt joins.
+dependency resolver, Worker grant or GraphQL root. Each installation
+loads its own copy of any seed data.
 
 The [Hacker News resource](../examples/basic/hacker_news/index.json)
 declares an exclusive [form type](../examples/basic/hacker_news/schemas/read.json).
@@ -96,8 +125,7 @@ opens the managed database. The Form API and SQLite reader have no mount of
 its dedicated `duckdb/` directory. Do not overlap that directory with any
 other resource mount. With managed databases, the service runs as the host
 operator's UID and GID. Allow that user to read the registry and credentials
-and write the managed database directory. Projects with only read-only
-DuckDB sources use the image default UID 65534.
+and write the managed database directory.
 
 Overlapping requests share one DuckDB instance for the project. Each
 operation opens its own connection. NDC queries run in read-only transactions.
@@ -116,20 +144,14 @@ during maintenance. Normal termination drains active requests before exit.
 Backups require a closed, checkpointed file. Preserve the WAL after an
 abnormal shutdown and recover the database before redeployment.
 
-Rebuild both the Form API and DuckDB service images when upgrading.
+Rebuild the DuckDB service image when upgrading to DP-F2280. The host checks
+the build receipt and rejects older images that could silently skip seeds.
+Rebuild both the Form API and DuckDB service images when upgrading the write contract.
 See the [internal write contract](16-form-api.md#duckdb-contract-for-resource-authors).
 
-For an existing read-only database file omit `dataTypes` and use this declaration.
-
-```json
-{"storage": {"driver": "duckdb", "path": "catalog.duckdb"}}
-```
-
-Put a closed, checkpointed database under the resource data root. The file
-must be readable by the service user. The runtime mounts
-only this file read-only for that resource. Each collection names a table or
-view in the file. The reader disables external access for file queries.
-The database stays outside the resource package.
+The old read-only DuckDB file declaration is retired. Preserve external
+files for explicit reconciliation. The managed deployment rejects an
+unmapped file or WAL instead of silently starting an empty database.
 
 The optional Compose service `duckdb-connector` runs for DuckDB projects. It
 has no published port. Install only trusted backend packages and review every
@@ -356,7 +378,7 @@ describe live tables. They do not enable Airbyte sync in DuckDB.
 
 ### Resource index
 
-Include `dbt/dbt_project.yml` and use the standard dbt build. The runtime
+Use the [managed dbt defaults](#datapath-driver). The runtime
 installs an offline hook in the temporary dbt project that creates the
 mounted views before models run. Declare each connection once, under a
 distinct schema. JSON connector files work with the standalone Python CLI.
@@ -382,14 +404,10 @@ Reject unknown references and conflicting table names before making requests.
       "prefill": { "domain": "south.example.com" }
     }
   },
-  "storage": {
-    "driver": "duckdb",
-    "path": "sales.duckdb",
-    "restMounts": [
-      { "restConnection": "north", "schema": "crm_north" },
-      { "restConnection": "south", "schema": "crm_south" }
-    ]
-  }
+  "restMounts": [
+    { "restConnection": "north", "schema": "crm_north" },
+    { "restConnection": "south", "schema": "crm_south" }
+  ]
 }
 ```
 

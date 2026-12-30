@@ -15,11 +15,11 @@ of implementation. Examples illustrate intent. They do not define new APIs.
 ## Baseline on main at e649ace
 
 [DuckDB support](duckdb-rest.md) shipped in stages through DP-83C80 and
-DP-99F07. Keep SQLite support in scope. The former proposal to start by
-building a DuckDB connector is obsolete. Current options include a read-only
-existing file, an in-memory REST source and a managed resource file for
-journals or mounted REST views. Managed journals also work without REST or
-GraphQL. Changing storage modes requires an explicit migration.
+DP-99F07. The former proposal to start by building a DuckDB connector is
+obsolete. At this baseline the options included a read-only existing file,
+an in-memory REST source and a managed resource file. Question 19 records
+the replacement of these alternatives and the separate SQLite transition.
+Changing storage modes requires an explicit migration.
 
 The Rust DuckDB service owns each managed file during normal operation.
 Concurrent operations share an engine and use individual connections.
@@ -480,9 +480,9 @@ a real email. Consider blocking external effects until explicitly configured.
 
 **Decided.** Yes. All consumers of one version share one physical immutable
 dataset, such as a country list. Each version has its own data. User journals
-stay separate. dbt seeds are a possible delivery method. Neither seeds nor the
-current per-resource DuckDB driver guarantee physical sharing across projects.
-Placement and read-only access remain implementation questions.
+stay separate. DP-F2280 supports data-only resources using dbt seeds. Each
+installation loads a local copy into its managed file. Physical sharing across
+installations and read-only access remain implementation questions.
 
 ## 13. What does composition cost?
 
@@ -646,6 +646,33 @@ Each resource owns its schema. Shared storage preserves the append-only
 write boundary in question 4, public contracts and Worker access checks.
 Separate application instances keep separate files. The proposal to retain one database
 per resource behind a common namespace is superseded.
+
+### Managed dbt resources — DP-F2280
+
+**Decided.** DuckDB is the default for active SQL models and CSV seeds.
+A resource with either can supply data without forms, REST, a UI or a
+GraphQL publication.
+Empty, disabled-only and UI-only packages need no database build.
+
+The runtime supplies the project configuration, owner schema, profile and
+standard journal macros in disposable builds. An optional validated
+`dbt/dbt_project.yml` can set project and node options. This keeps small
+packages portable and applies the same build to seed-only packages and
+journals. Use dbt's bound seed inserts so file access stays disabled.
+The [driver contract](duckdb-rest.md#datapath-driver) defines the details.
+
+Remove DuckDB `storage` immediately. REST mounts move to top-level
+`restMounts` without changing the connection identity or approval revision.
+The compiler still emits internal database bindings for the service and Form
+API. No resource can select a DuckDB filename. Preserve existing project
+files and check previous ownership and migration receipts before deployment.
+
+**Deferred by the author.** Retire SQLite and port its resources in a separate
+change. Existing SQLite packages retain explicit storage, attachments,
+checks and events. DP-6D874 needs atomic write validation, upload events,
+PDF processing and immediate edit history. Codex also needs private sync
+checkpoints committed consistently with imported rows. A package change
+does not authorize migrating an installed database or restarting a tracker.
 
 ### Migration plan — DP-76570 and DP-16358 (30818b1)
 

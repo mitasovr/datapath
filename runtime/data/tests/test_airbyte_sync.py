@@ -392,12 +392,12 @@ class DeclarationTest(unittest.TestCase):
                 self.assertNotIn("hn.algolia.com", (output / "frontend/resources/hacker_news.json").read_text())
                 spec = json.loads((output / "duckdb/hacker_news.json").read_text())
                 self.assertEqual(spec["storage"]["path"], "project.duckdb")
-                self.assertEqual(spec["legacyPath"], "news.duckdb")
+                self.assertNotIn("legacyPath", spec)
                 self.assertEqual(spec["ownerSchema"], "dp_hacker_news")
                 self.assertEqual(spec["journals"], {"story_read_event":{"table":"read_events","columns":["id","is_read"]}})
                 self.assertFalse((output / "duckdb/hacker_news.sql").exists())
                 packed = zipfile.ZipFile(io.BytesIO(pack(HACKER_NEWS)[1]))
-                for path in ["dbt/dbt_project.yml", "dbt/packages.yml", "dbt/models/read_events.sql",
+                for path in ["dbt/models/read_events.sql",
                              "dbt/models/read_journal.sql", "dbt/models/read_state.sql", "dbt/models/front_page.sql"]:
                     self.assertEqual((output / "duckdb-dbt/hacker_news" / path).read_bytes(), packed.read(path))
                 schema = spec["schema"]["schema"]

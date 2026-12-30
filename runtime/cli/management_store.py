@@ -105,11 +105,12 @@ class Store:
     def replace(self, key, source, candidate, validate):
         old = self.binding
         previous = Path(old["source"])
-        if not self.trusted_backend and any(
-            needs_backend(read(Path(record["path"]) / "index.json"))
-            for record in read(self.active / "resources.json")
-        ):
-            raise Problem(422, "Replacing a backend requires serve --trusted-backend")
+        if not self.trusted_backend:
+            if (self.active / "duckdb").is_dir() or any(
+                needs_backend(read(Path(record["path"]) / "index.json"))
+                for record in read(self.active / "resources.json")
+            ):
+                raise Problem(422, "Replacing a backend requires serve --trusted-backend")
         store = Path(old["store"])
         report, root = validate_application(source, store)
         if report.errors:
@@ -117,7 +118,7 @@ class Store:
             raise Problem(422, issue.message, Path(issue.file).name)
         if not self.trusted_backend:
             from contracts.resource_graph import application_packages
-            if any(needs_backend(index) for _, index in application_packages(source, store)):
+            if any(needs_backend(index, directory) for directory, index in application_packages(source, store)):
                 raise Problem(422, "Backend dependencies require serve --trusted-backend")
         try:
             compile_application(source, candidate, key, self.instance, store)

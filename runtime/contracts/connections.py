@@ -71,33 +71,18 @@ def bindings(root, index, checked=None):
 
 
 def duckdb_storage(index):
-    """Validate DuckDB storage shared by the CLI and compiler."""
-    storage = index.get("storage")
-    if not isinstance(storage, dict) or storage.get("driver") != "duckdb":
+    """Validate manifest-level requirements independently of dbt discovery."""
+    if "storage" in index:
+        if not isinstance(index["storage"], dict) or index["storage"].get("driver") != "sqlite":
+            raise ValueError("Remove storage for managed DuckDB")
+        if {"restConnectors", "restConnections", "restMounts"}.intersection(index):
+            raise ValueError("REST mounts require managed DuckDB")
         return False
     if {"eventSource", "triggers", "connectors", "connections"}.intersection(index):
         raise ValueError("DuckDB resources do not support sync or triggers")
-    if {"restConnectors","restConnections"}.intersection(index) or "restMounts" in storage:
-        if (set(storage) != {"driver", "path", "restMounts"}
-                or not isinstance(storage["path"], str)
-                or not re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])
-                or not isinstance(storage["restMounts"], list) or not storage["restMounts"]
-                or not index.get("restConnectors") or not index.get("restConnections")):
-            raise ValueError("REST mounts require a managed DuckDB file, connectors and connections")
-        if "dataTypes" not in index:
-            return True
-        storage = {k:v for k,v in storage.items() if k != "restMounts"}
     if "dataTypes" in index:
-        if (set(storage) - {"driver", "path"}
-                or not isinstance(storage.get("path"), str)
-                or not re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])):
-            raise ValueError("A DuckDB journal requires a local .duckdb file")
-        types = index.get("dataTypes")
+        types = index["dataTypes"]
         if (("hasura" in index and not index["hasura"]) or not isinstance(types, list) or not types
                 or any(not isinstance(item, dict) or "writeCheck" in item for item in types)):
             raise ValueError("A DuckDB journal needs form types without writeCheck")
-        return True
-    if (set(storage) == {"driver", "path"} and isinstance(storage["path"], str)
-            and re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", storage["path"])):
-        return True
-    raise ValueError("DuckDB storage requires a local .duckdb filename")
+    return bool(index.get("dataTypes") or index.get("restConnections"))

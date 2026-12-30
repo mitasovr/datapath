@@ -243,16 +243,31 @@ def managed_models(state, roots):
 def legacy_sources(roots, models):
     sources = {}
     for resource, spec in models.items():
-        name = spec["legacyPath"]
-        folder = journal_directory(roots[resource], name)
-        source = folder / name
-        if (any(path != source for path in folder.glob("*.duckdb"))
-                or any(folder.glob("*.duckdb.wal"))):
+        root = roots[resource]
+        if any(root.glob("*.duckdb")) or any(root.glob("*.duckdb.wal")):
+            raise ValueError(f"Unmapped read-only DuckDB file for {resource}. Reconcile before migration.")
+        if any(root.glob("*.sqlite*")):
+            raise ValueError(f"Unmapped SQLite data for {resource}. Reconcile before migration.")
+        folder = journal_directory(root, "project.duckdb")
+        candidates = list(folder.glob("*.duckdb"))
+        if len(candidates) > 1 or any(folder.glob("*.duckdb.wal")):
             raise ValueError(f"Unmapped legacy database for {resource}. Reconcile before migration.")
-        if source.exists() or Path(str(source) + ".wal").exists():
-            if source in sources.values():
-                raise ValueError("Duplicate legacy database binding")
-            sources[resource] = source
+        if not candidates:
+            continue
+        source, = candidates
+        journal_directory(root, source.name)
+        expected = spec.get("legacyPath")
+        if "@project" in roots:
+            marker = roots["@project"] / "storage.json"
+            if marker.is_file():
+                retained = json.loads(marker.read_text())
+                if retained["id"] == resource and retained.get("driver") == "duckdb":
+                    expected = retained["path"]
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", source.name) or (expected and source.name != expected):
+            raise ValueError(f"Unmapped legacy database for {resource}. Reconcile before migration.")
+        if source in sources.values():
+            raise ValueError("Duplicate legacy database binding")
+        sources[resource] = source
     return sources
 
 
@@ -288,8 +303,9 @@ def build_project(state, models, environment, staged, sources):
                  *rest_env, image, "python3", "/app/scripts/dbt_storage.py", "/db/" + staged.name],
                 environment=environment)
             checkpointed(staged)
+            # Older images report only the schema and can skip every seed.
             proof = staged.parent / ".validated"
-            if proof.is_symlink() or not proof.is_file() or proof.read_text() != spec["ownerSchema"]:
+            if proof.is_symlink() or not proof.is_file() or proof.read_text() != "dbt-build:" + spec["ownerSchema"]:
                 raise ValueError(f"Missing DuckDB validation for {resource}. Rebuild the connector image.")
             proof.unlink()
 
@@ -1157,8 +1173,15 @@ def application_storage(source, state, compiled, key, *, register=False):
         data = data_path(directory, key)
     expected = {"id": key, "directory": str(data.relative_to(directory)), "driver": storage.get("driver"), "path": storage.get("path")}
     marker = private / "storage.json"
-    if marker.is_file() and json.loads(marker.read_text()) != expected:
-        raise ValueError("Retained database configuration requires migration")
+    if marker.is_file():
+        retained = json.loads(marker.read_text())
+        # Older managed roots pinned a per-resource filename even after cutover.
+        if (not storage and (compiled / "duckdb" / (key + ".json")).is_file()
+                and retained.get("driver") == "duckdb" and isinstance(retained.get("path"), str)
+                and re.fullmatch(r"[a-zA-Z0-9_-]+[.]duckdb", retained["path"])):
+            expected.update(driver="duckdb", path=retained["path"])
+        if retained != expected:
+            raise ValueError("Retained database configuration requires migration")
     records = json.loads((compiled / "resources.json").read_text())
     roots = {}
     for item in records:

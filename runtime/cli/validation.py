@@ -17,7 +17,8 @@ from contracts.resource_graph import application_packages
 from contracts.resource_manifest import RESOURCE_FIELDS, validate_package
 from contracts.slots import ApplicationSlots
 from contracts.rest import rest_bindings
-from contracts.connections import bindings, duckdb_storage, declaration as read_declaration
+from contracts.connections import bindings, duckdb_storage
+from contracts.managed_dbt import managed_project
 
 
 IDENTIFIER = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -179,16 +180,16 @@ def validate_resource(resource: Path, report: Report):
 
     try:
         bindings(resource, index, report.checked_files)
-        rest = rest_bindings(resource, index, report.checked_files)
-        if duckdb_storage(index):
-            if "dataTypes" in index or rest:
-                read_declaration(resource, "dbt/dbt_project.yml", report.checked_files)
+        duckdb_storage(index)
+        rest_bindings(resource, index, report.checked_files)
+        if "storage" not in index and isinstance(resource_id, str):
+            managed_project(resource, index, report.checked_files)
     except (ValueError, OSError) as exc:
         report.error("DP065", index_file, str(exc))
 
     storage = index.get("storage")
     data_types = index.get("dataTypes", [])
-    if "storage" in index and not (isinstance(storage, dict) and storage.get("driver") == "duckdb"):
+    if "storage" in index:
         if not isinstance(storage, dict):
             report.error("DP060", index_file, "storage must be an object.")
         else:
@@ -207,7 +208,7 @@ def validate_resource(resource: Path, report: Report):
                         require_identifier(name, "SQLite attachment", index_file, report)
                         seen.add(name)
             if storage.get("driver") != "sqlite":
-                report.error("DP060", index_file, "storage.driver must be sqlite or duckdb.")
+                report.error("DP060", index_file, "Only SQLite accepts explicit storage.")
             storage_path = storage.get("path")
             if (
                 not isinstance(storage_path, str)
@@ -244,8 +245,6 @@ def validate_resource(resource: Path, report: Report):
     if not isinstance(data_types, list):
         report.error("DP060", index_file, "dataTypes must be an array.")
         data_types = []
-    if data_types and not isinstance(storage, dict):
-        report.error("DP060", index_file, "A resource with dataTypes must declare storage.")
     seen_data_types = set()
     for declaration in data_types:
         if not isinstance(declaration, dict):

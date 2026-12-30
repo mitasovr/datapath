@@ -122,19 +122,16 @@ def validate_dependencies(resources, path=str, *, available=None):
 def validate_namespaces(manifests, path):
     namespaces = DuckDBNamespaces(path)
     for name, index in manifests.items():
-        storage = index.get("storage", {})
-        if not isinstance(storage, dict):
-            raise ValueError(f"{path(name)}: invalid storage declaration")
-        mounts = storage.get("restMounts", [])
+        if "storage" not in index:
+            namespaces.managed(name)
+        mounts = index.get("restMounts", [])
         if not isinstance(mounts, list):
             raise ValueError(f"{path(name)}: invalid restMounts")
-        if storage.get("driver") == "duckdb" and ("dataTypes" in index or mounts):
-            namespaces.managed(name)
-            for mount in mounts:
-                if (not isinstance(mount, dict) or set(mount) != {"restConnection", "schema"}
-                        or not isinstance(mount["schema"], str) or not isinstance(mount["restConnection"], str)):
-                    raise ValueError(f"{path(name)}: invalid REST mount")
-                namespaces.mount(name, mount["restConnection"], mount["schema"])
+        for mount in mounts:
+            if (not isinstance(mount, dict) or set(mount) != {"restConnection", "schema"}
+                    or not isinstance(mount["schema"], str) or not isinstance(mount["restConnection"], str)):
+                raise ValueError(f"{path(name)}: invalid REST mount")
+            namespaces.mount(name, mount["restConnection"], mount["schema"])
 
     # Check individual declarations after collisions, so e.g. FEED vs feed
     # retains both origins even when one spelling is invalid for deployment.

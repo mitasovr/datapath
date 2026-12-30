@@ -118,9 +118,10 @@ requirements include both paths, even if the first pin is unavailable.
 Conflicting versions: shop -> cart -> auth 1.3.0 and shop -> payments -> auth 1.3.1
 ```
 
-Managed DuckDB journals and resources with REST mounts claim `dp_<id>`.
-Each REST mount also claims its schema. Read-only DuckDB files and SQLite
-resources have no managed schema claim. Comparisons ignore case across
+Manifest resolution reserves `dp_<id>` for each non-SQLite resource so
+a REST mount cannot shadow a model or seed that is discovered later.
+Only active projects need a physical schema. Each top-level `restMounts`
+entry also claims its schema. SQLite resources have no managed schema claim. Comparisons ignore case across
 the entire graph. Conflicts name the owners and paths. The reserved names
 are `project`, `main`, `temp`, `information_schema`, `pg_catalog` and `system`.
 Table names can repeat across schemas.

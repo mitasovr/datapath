@@ -105,16 +105,11 @@ def validate_spec(spec):
 
 def rest_declarations(index):
     """Check mount references without opening connector files."""
-    storage = index.get("storage", {})
-    if not isinstance(storage, dict):
-        require(not {"restConnectors", "restConnections"}.intersection(index), "storage")
+    if not {"restConnectors", "restConnections", "restMounts"}.intersection(index):
         return {}, {}
-    if not {"restConnectors", "restConnections"}.intersection(index) and "restMounts" not in storage:
-        return {}, {}
-    require(storage.get("driver") == "duckdb", "storage driver")
     files = rest_files(index)
     instances = objects(index.get("restConnections"), "connections")
-    mounts = storage.get("restMounts")
+    mounts = index.get("restMounts")
     require(isinstance(mounts, list) and mounts, "mounts")
     result = {}
     schemas = {"main", "temp", "information_schema", "pg_catalog", "system"}

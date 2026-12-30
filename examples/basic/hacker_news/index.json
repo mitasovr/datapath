@@ -28,16 +28,12 @@
       }
     }
   },
-  "storage": {
-    "driver": "duckdb",
-    "path": "news.duckdb",
-    "restMounts": [
-      {
-        "restConnection": "algolia",
-        "schema": "hn"
-      }
-    ]
-  },
+  "restMounts": [
+    {
+      "restConnection": "algolia",
+      "schema": "hn"
+    }
+  ],
   "dataTypes": [
     {
       "type": "story_read_event",

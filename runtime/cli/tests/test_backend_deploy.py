@@ -111,6 +111,29 @@ class BackendDeploy(unittest.TestCase):
         self.assertEqual(list(self.store.catalog()), ["main"])
         self.stop.assert_not_called()
 
+    def test_model_only_dependency_requires_trust_on_install_and_replacement(self):
+        archive = self.root / "app"
+        unpack(pack(BASIC / "main")[1], archive, "main")
+        path = archive / "index.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "dependencies": {"stock": "0.1.0"}}))
+        provider = self.library / "stock/0.1.0"
+        (provider / "dbt/models").mkdir(parents=True)
+        (provider / "dbt/models/items.sql").write_text("select 1 as id")
+        (provider / "index.json").write_text(json.dumps(
+            {"manifestVersion": 1, "id": "stock", "version": "0.1.0"}))
+        self.store.trusted_backend = False
+        with self.assertRaisesRegex(Problem, "trusted-backend"):
+            self.apply(archive, validate=True)
+        self.store.trusted_backend = True
+        self.apply(archive)
+        self.store.trusted_backend = False
+        with self.assertRaisesRegex(Problem, "trusted-backend"):
+            self.apply(BASIC / "main", validate=True)
+        # A local checkout may have changed after compilation.
+        (provider / "dbt").rename(provider / "removed")
+        with self.assertRaisesRegex(Problem, "trusted-backend"):
+            self.apply(BASIC / "main", validate=True)
+
     def test_dependency_must_be_present_and_trusted_before_activation(self):
         archive = self.root / "app"
         unpack(pack(BASIC / "main")[1], archive, "main")

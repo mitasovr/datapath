@@ -68,6 +68,7 @@ describe("declaration contracts", () => {
 test("source-sqlite projects through a connection catalog", () => {
   const accepts = (catalog: string, extra = {}) => resourceManifestSchema.safeParse({
     manifestVersion: 1, version: "0.1.0", id: "news", queries: [], ui: { script: "ui/app.js" },
+    storage: {driver: "sqlite", path: "news.sqlite"}, eventSource: "jobs",
     connectors: { local: { type: "source-sqlite", ...extra } },
     connections: { feed: { connector: "local", destination: "runs", config: {path: "~/test.db"}, configuredCatalog: catalog } },
   }).success;
@@ -79,12 +80,22 @@ test("source-sqlite projects through a connection catalog", () => {
   expect(accepts("catalogs/items.json", { path: "/tmp/x" })).toBe(false);
 });
 
+test("managed projects omit DuckDB storage and reserve write checks for SQLite", () => {
+  const pkg = {manifestVersion: 1, version: "1.0.0", id: "stock"};
+  const event = {type: "edit", table: "edits", schema: "edit.json"};
+  expect(resourceManifestSchema.safeParse({...pkg, dataTypes: [event]}).success).toBe(true);
+  for (const extra of [
+    {storage: {driver: "duckdb", path: "stock.duckdb"}},
+    {dataTypes: [{...event, writeCheck: "checks"}]}, {eventSource: "jobs"},
+  ]) expect(resourceManifestSchema.safeParse({...pkg, ...extra}).success).toBe(false);
+});
+
 test("live REST mounts have no Airbyte sync destination or pre-authorized origin", () => {
   const manifest = {
     manifestVersion: 1, version: "0.1.0", id: "feed", ui: {script:"ui/bundle.js"}, queries: [],
     restConnectors: {news:{file:"rest/news.json"}},
     restConnections: {feed:{restConnector:"news", prefill:{domain:"example.org"}}},
-    storage: {driver:"duckdb", path:"news.duckdb", restMounts:[{restConnection:"feed", schema:"stories"}]},
+    restMounts: [{restConnection:"feed", schema:"stories"}],
   };
   expect(resourceManifestSchema.safeParse(manifest).success).toBe(true);
   for (const extra of [

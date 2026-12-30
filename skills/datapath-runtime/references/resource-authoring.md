@@ -20,7 +20,7 @@ datapath validate --resource ./resource --resource-store ./store --json
 ```
 
 Keep the installation's working directory outside the packages and store.
-Declare only a relative `storage.path` in the resource. Preserve the existing
+Only SQLite declares a relative `storage.path` in the resource. Preserve the existing
 working directory and root ID when updating an installation. Back up user
 data before a migration. See [runtime diagnostics](diagnostics.md) for
 instance checks and restart options.
@@ -46,6 +46,16 @@ exists and is part of the resource. Keep ids lowercase and stable. Resource,
 subgraph, connection and query identities must remain
 collision-safe inside the project.
 
+For managed DuckDB, omit `storage`. Put SQL models in `dbt/models/` and
+CSV seeds in `dbt/seeds/`. Either works independently. Use `ref()` between
+nodes. The runtime supplies the project configuration, `datapath_duckdb`
+profile and standard `datapath_browse` dependency in disposable builds.
+Use an optional `dbt/dbt_project.yml` only for supported overrides. Keep
+the generated schema and file binding. Use top-level `restMounts` with
+`restConnectors` and `restConnections`. Keep journals separate from seeds.
+Verify a second deployment preserves existing events. Database setup grants
+no GraphQL access. Existing SQLite resources keep their explicit declarations.
+
 For a resource with SQLite and Hasura, follow these steps.
 
 1. Declare the SQLite database and dbt models.
@@ -60,7 +70,7 @@ declaration is operational until the runtime health and requested query pass.
 
 ## Declare a writable form resource
 
-Declare the data contract in the resource. Build its UI with React in
+The following example uses SQLite. Declare the data contract in the resource. Build its UI with React in
 ResourceWorker. See the [included example](../assets/pricing/index.json) and its
 [Hasura subgraph](../assets/pricing/hasura/subgraph.json).
 

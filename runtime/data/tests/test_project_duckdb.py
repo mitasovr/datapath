@@ -37,6 +37,16 @@ class ProjectStorage(unittest.TestCase):
     def test_old_image_and_unreconciled_legacy_cannot_publish(self):
         db = self.database()
         db.write_bytes(b"old")
+        def models_only(args, environment):
+            folder = Path(next(a[:-4] for a in args if a.endswith(":/db")))
+            work = Path(next(a.split(":")[0] for a in args if a.endswith(":/resource:ro")))
+            (folder / ".validated").write_text(json.loads((work / "mounts.json").read_text())["ownerSchema"])
+            (folder / db.name).write_bytes(b"missing seeds")
+
+        with patch.object(manage, "run", side_effect=models_only):
+            with self.assertRaisesRegex(ValueError, "validation"):
+                manage.deploy_duckdb(self.source, self.state, {}, {})
+        self.assertEqual(db.read_bytes(), b"old")
         with patch.object(manage, "run") as build:
             with self.assertRaisesRegex(ValueError, "validation"):
                 manage.deploy_duckdb(self.source, self.state, {}, {})
@@ -78,7 +88,7 @@ class ProjectStorage(unittest.TestCase):
             work = Path(next(a.split(":")[0] for a in args if a.endswith(":/resource:ro")))
             owner = json.loads((work / "mounts.json").read_text())["ownerSchema"]
             staged = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / db.name
-            (staged.parent / ".validated").write_text(owner)
+            (staged.parent / ".validated").write_text("dbt-build:" + owner)
             calls.append(staged.read_bytes())
             staged.write_bytes(staged.read_bytes() + b"+")
             if len(calls) == 2:
@@ -102,7 +112,7 @@ class ProjectStorage(unittest.TestCase):
             work = Path(next(a.split(":")[0] for a in args if a.endswith(":/resource:ro")))
             owner = json.loads((work / "mounts.json").read_text())["ownerSchema"]
             staged = Path(next(a[:-4] for a in args if a.endswith(":/db"))) / db.name
-            (staged.parent / ".validated").write_text(owner)
+            (staged.parent / ".validated").write_text("dbt-build:" + owner)
             staged.write_bytes(b"combined")
         with patch.object(manage, "run", side_effect=build):
             import os

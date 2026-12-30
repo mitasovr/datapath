@@ -22,4 +22,11 @@ For persistent user changes, publish the [resource SQL projection](../../../docs
 that combines the source with its Form API journal. Do not expose raw inputs
 for client-side reconciliation.
 
+For [managed DuckDB](../../../docs/duckdb-rest.md#datapath-driver), omit
+`storage`. SQL models and CSV seeds activate the build independently of
+Hasura, forms or REST. The runtime supplies the dbt project defaults,
+standard macros and owner schema. Publish selected relations and explicit
+role permissions separately. Verify a repeated build preserves journal rows.
+Keep existing SQLite declarations intact during DuckDB authoring.
+
 Follow [Selecting models for Hasura](../../../docs/05-resource-model.md#selecting-models-for-hasura). Use the consumer query to justify each published model. Check existing names, role permissions, and nested query results when adding a relationship. For the table browser, check whether the existing `browse_table` model already serves the required data.
