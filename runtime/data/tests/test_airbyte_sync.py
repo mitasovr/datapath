@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from runtime.data.scripts import resource_events
 
@@ -78,6 +78,36 @@ class AirbyteSyncTest(unittest.TestCase):
             settings.write_text(json.dumps({"example":{"hacker_news":{"front_page":{"config":{"region":"us"}}}}}))
             self.poll()
             self.assertEqual(read.call_args.args[-2:], ({"region":"us"}, []))
+
+    @unittest.skipUnless(importlib.util.find_spec("airbyte"), "requires PyAirbyte")
+    def test_invalid_override_finishes_without_changing_settings_or_checkpoint(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import yaml
+        connection = self.resources["hacker_news"]["connections"]["front_page"]
+        manifest = yaml.safe_load((AIRBYTE_FIXTURE / "connectors/hacker_news.yaml").read_text())
+        manifest["spec"]["connection_specification"].update(required=["tag"], properties={"tag": {"type": "string"}})
+        connection.update(manifest=yaml.safe_dump(manifest), config={"tag": "default"})
+        baseline = {"records": [1], "state": [{"type": "LEGACY", "data": {"offset": 1}}]}
+        with patch.object(resource_events, "read_airbyte", return_value=baseline):
+            self.poll()
+        queue = self.root / "queue"
+        settings = self.root / "connections.json"
+        saved = json.dumps({"example": {"hacker_news": {"front_page": {"config": {}}}}})
+        settings.write_text(saved)
+        self.enqueue("two", connection="front_page")
+        with ThreadPoolExecutor(1) as pool, self.assertLogs("datapath.resource_events", "ERROR"):
+            worker = resource_events.SyncWorker(pool)
+            resource_events.poll(self.root, queue, self.resources, worker=worker)
+            pool.submit(lambda: None).result(timeout=60)
+            resource_events.poll(self.root, queue, self.resources, worker=worker)
+        with closing(sqlite3.connect(queue)) as db:
+            self.assertEqual(db.execute("select request_id, state from airbyte_checkpoints").fetchall(),
+                             [("one", json.dumps(baseline["state"]))])
+            self.assertEqual(db.execute("select completed from events where unique_key='two'").fetchone(), (1,))
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("select status, records from airbyte_runs where request_id='two'").fetchone(),
+                             ("failed", None))
+        self.assertEqual(settings.read_text(), saved)
 
     def test_no_inline_destination_or_streams_in_settings(self):
         path = self.root / "connections.json"
@@ -279,6 +309,21 @@ class ConnectorTest(unittest.TestCase):
         for message in [{"trace": {"type": "ERROR"}}, {"trace": {"stream_status": {"status": "INCOMPLETE"}}}]:
             with self.assertRaises(ValueError):
                 list(airbyte_read.messages([json.dumps(message)]))
+
+    def test_invalid_settings_rejected_before_discovery(self):
+        from runtime.data.scripts import airbyte_read
+        schema = {"type": "object", "required": ["key"]}
+        for manifest in ({"type": "DeclarativeSource", "spec": {"connection_specification": schema}},
+                         {"type": "source-example"}):
+            with self.subTest(manifest=manifest), patch.object(airbyte_read, "get_source") as get_source:
+                source = get_source.return_value
+                source.config_spec = schema
+                discovery = PropertyMock()
+                type(source).discovered_catalog = discovery
+                with self.assertRaises(airbyte_read.jsonschema.ValidationError):
+                    airbyte_read.read(manifest, {}, [], {"streams": []})
+                discovery.assert_not_called()
+                source.executor.execute.assert_not_called()
 
     def test_connector_contract(self):
         import os

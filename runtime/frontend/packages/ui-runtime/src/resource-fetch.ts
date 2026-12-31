@@ -115,9 +115,6 @@ export function resourceRequest(
         method: "POST", ...(typeof body === "string" && {headers: { "Content-Type": "application/json" }}),
         mode: "same-origin", credentials: "same-origin", redirect: "error", body, signal,
       });
-      if (url === "/api/forms" && response.ok && typeof window !== "undefined") {
-        window.dispatchEvent(new Event("datapath:form-accepted"));
-      }
       return {
         status: response.status, body: await response.text(),
         contentType: response.headers.get("content-type") ?? "application/json",

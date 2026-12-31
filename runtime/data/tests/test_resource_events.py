@@ -9,6 +9,23 @@ from runtime.data.scripts import resource_events
 
 
 class ResourceEventsTest(unittest.TestCase):
+    def test_worker_polls_without_a_setup_server(self):
+        import json
+        import sys
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            config = state / "resource-events.json"
+            config.write_text(json.dumps({"generation": "one", "private": directory, "resources": {}}))
+            (state / "runtime.env").write_text("DATAPATH_GRAPHQL_PORT=3281")
+            (state / "compiled/frontend").mkdir(parents=True)
+            with patch.object(sys, "path", [str(Path(resource_events.__file__).parent), *sys.path]), \
+                    patch("socket.socket.bind", side_effect=AssertionError("unexpected listener")), \
+                    patch.object(resource_events.time, "sleep", side_effect=lambda _: config.unlink()) as sleep:
+                resource_events.main(state, "one")
+            sleep.assert_called_once_with(2)
+            self.assertTrue((state / "resource-events.sqlite").is_file())
+            self.assertFalse((state / "compiled/frontend/connection-port.json").exists())
+
     def test_duplicates_and_failure_isolation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

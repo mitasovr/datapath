@@ -84,6 +84,9 @@ def get_source(manifest, config, executable=None):
 
 def read(manifest, config, state, configured, executable=None, capabilities=None):
     source = get_source(manifest, config, executable)
+    schema = (manifest["spec"]["connection_specification"] if manifest["type"] == "DeclarativeSource"
+              else source.config_spec)
+    jsonschema.Draft7Validator(schema).validate(config)
     catalog = ConfiguredAirbyteCatalog.model_validate(configured)
     available = source.discovered_catalog.streams
     discovered = {(item.namespace, item.name): item for item in available}

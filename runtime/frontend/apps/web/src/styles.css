@@ -80,14 +80,9 @@ body,
   display: block; width: 100%; box-sizing: border-box; margin-top: .35rem; padding: .65rem;
   font: inherit; font-weight: 400; border-radius: .5rem; border: 1px solid #98a2b3;
 }
-.dp-connection :is([role=alert], .error-detail) { color: #b42318; }
+.dp-connection [role=alert] { color: #b42318; }
 .dp-connection button[type=submit] { background: #175cd3; color: white; border-color: #175cd3; }
 .dp-connection button:disabled { opacity: .6; cursor: wait; }
-.dp-connection .glyphicon::after { content: attr(class); }
-.dp-connection .glyphicon-plus::after { content: "+"; }
-.dp-connection .glyphicon-remove::after { content: "×"; }
-.dp-connection .glyphicon-arrow-up::after { content: "↑"; }
-.dp-connection .glyphicon-arrow-down::after { content: "↓"; }
 
 .dp-rest-bar { background: #f0f5ff; border-bottom: 1px solid #d5e0f3; color: #23395a; padding: .6rem 1rem; font-size: .9rem; }
 .dp-rest-bar > div { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }

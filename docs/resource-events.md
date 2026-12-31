@@ -262,7 +262,7 @@ Never put passwords, tokens or other secrets in resource defaults. Installing
 a trusted backend resource can give it read access to any supported SQLite
 file accessible to the host account. Review paths and catalogs before use.
 
-### Interactive connection setup
+### Connection validation
 
 Both sources describe fields with Airbyte JSON Schema. Packaged SQLite exposes
 `connectionSpecification` through its CDK spec. A declarative source uses
@@ -290,31 +290,15 @@ The worker reads packaged connector schemas from the installed executable.
 With the Airbyte environment installed the compiler extracts YAML schemas and
 validates empty and declared configurations. Applications compiled
 without that environment fall back to runtime inspection for YAML.
-The running event worker inspects effective configuration before a read.
-A complete config, including an empty object for a parameterless source,
-requires no interaction. For missing required values, the request stays
-pending without occupying a read slot. After a successful form submission the host
-signals the worker without forwarding form data. The worker also scans
-every two seconds to pick up writes from other clients. The shell keeps a
-long-poll request open on a loopback endpoint outside ResourceWorker.
-Changes to the active prompt release the request immediately. It displays one request at a time
-across the instance. Open the runtime on localhost or 127.0.0.1. The form starts with
-the public values declared in `connections.<name>.config`, including nested
-values. Edit these fields to supply a complete replacement config. The
-local setup API requires no owner code. Anyone with local access can submit
-a pending setup. Existing private values are never sent back to the browser.
+The event worker scans for new requests every two seconds, even when no
+browser is open. Each Airbyte read validates the effective configuration
+against the connector schema before stream discovery. An empty object is
+valid for a parameterless source. Missing required values or other schema
+errors produce a failed receipt. The previous checkpoint and private settings
+remain unchanged. Correct the settings and submit a new request.
 
-**Validate & Save** validates the schema and invokes PyAirbyte `source.check()`.
-For SQLite this opens and inspects the database. For a declarative
-`CheckStream` this makes a real source request. Failed checks leave the
-form open for another attempt. On success the worker saves the private
-override, pins the new revision and resumes the original request. Cancel,
-Escape or 15 minutes without a response for the active prompt produce
-a failed receipt. Closing a tab alone leaves the prompt available until
-timeout. The form supports JSON Schema choices, arrays and nested values,
-ordering, hidden fields and multiline input. Passwords and other secret
-inputs are visible as plain text while editing. The form does not
-implement Airbyte's hosted OAuth flow or all presentation hints.
+The browser does not request Airbyte settings or poll a local setup service.
+REST connections have a [separate setup flow](duckdb-rest.md).
 
 ### Private connection settings
 

@@ -194,31 +194,18 @@ def handle_airbyte(queue, source, config, key, name, revision):
 
 class SyncWorker:
     """Reserve one slot per resource connection, even across repeated polls."""
-    def __init__(self, executor, capacity=4, setup=None):
-        self.setup = setup
+    def __init__(self, executor, capacity=4):
         self.executor = executor
         self.capacity = capacity
         self.pending = {}
         self.retry_after = {}
 
-    def run(self, *job):
-        if self.setup and job[-1] is not False:
-            try:
-                if self.setup.waiting(*job):
-                    return True
-            except Exception:
-                LOGGER.error("Cannot inspect connection configuration")
-                return handle_airbyte(*job[:-1], None)
-        return handle_airbyte(*job)
-
     def submit(self, identity, queue, source, config, key, name, revision):
         slot = (source, name)
-        if self.setup and self.setup.paused(source, key):
-            return
         if time.monotonic() < self.retry_after.get(slot, 0):
             return
         if slot not in self.pending and len(self.pending) < self.capacity:
-            future = self.executor.submit(self.run, queue, source, config, key, name, revision)
+            future = self.executor.submit(handle_airbyte, queue, source, config, key, name, revision)
             self.pending[slot] = (identity, future)
 
     def drain(self, db):
@@ -227,8 +214,7 @@ class SyncWorker:
                 continue
             del self.pending[slot]
             try:
-                if future.result() is True:
-                    continue
+                future.result()
             except Exception:
                 self.retry_after[slot] = time.monotonic() + 30
                 LOGGER.exception("Cannot persist Airbyte run %s", identity)
@@ -445,12 +431,8 @@ def dispatch(projects, resources, source, event, key, payload):
 def main(state, generation):
     configuration = state / "resource-events.json"
     with (state / "resource-events.lock").open("a") as lock, ThreadPoolExecutor(max_workers=4) as executor:
-        from connection_setup import Setup, serve
-        setup = Setup(Path(json.loads(configuration.read_text())["private"]), connector_job)
-        worker = SyncWorker(executor, setup=setup)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        with serve(state, setup):
-            run_loop(state, generation, configuration, worker)
+        run_loop(state, generation, configuration, SyncWorker(executor))
 
 
 def run_loop(state, generation, configuration, worker):
@@ -461,11 +443,9 @@ def run_loop(state, generation, configuration, worker):
             return
         if config["generation"] != generation:
             return
-        worker.setup.wake.clear()
-        worker.setup.expire(time.monotonic())
         poll(state / "compiled/dbt", Path(config.get("private", state)) / "resource-events.sqlite",
              config["resources"], config.get("extractor"), worker)
-        worker.setup.wake.wait(timeout=2)
+        time.sleep(2)
 
 
 if __name__ == "__main__":
